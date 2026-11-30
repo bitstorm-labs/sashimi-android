@@ -7,7 +7,12 @@ plugins {
 
 android {
     namespace = "dev.bitstorm.sashimi"
-    compileSdk = 37
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     lint {
         // Version bumps are owned by Dependabot (.github/dependabot.yml), so lint's
