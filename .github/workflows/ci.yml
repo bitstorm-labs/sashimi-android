@@ -144,7 +144,7 @@ jobs:
       # Sideload distribution: attach the APK to a GitHub Release for the tag
       # (pattern from sappho-android's build-release workflow).
       - name: Create GitHub Release with APK
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true
@@ -168,7 +168,7 @@ jobs:
       # fastlane requires Ruby >= 3.3; the runner's system Ruby is 3.2.3.
       - name: Set up Ruby
         if: steps.playkey.outputs.present == 'true'
-        uses: ruby/setup-ruby@145243922b4465b78e04dd66294782c7de45901f # v1.345.0
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
         with:
           ruby-version: '3.3'
 
