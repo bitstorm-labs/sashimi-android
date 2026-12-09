@@ -109,12 +109,12 @@ fun HomeScreen(
 
     val wrappedBanner = ServiceLocator.wrappedBanner
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
-    // Collected so a dismissal recomposes. showsBanner may seed the set from prefs (a state write),
-    // so it runs once per wrap and dismissal change, not on every recomposition.
+    // Collected so a dismissal recomposes. showsBanner is a pure read (the stored years load once
+    // when the memory is built), so calling it here never writes state during composition.
     val dismissedWrappedYears by wrappedBanner.dismissedYears.collectAsStateWithLifecycle()
     val bannerYear =
         remember(wrapped, dismissedWrappedYears) {
-            wrapped?.takeIf { it.year !in dismissedWrappedYears && wrappedBanner.showsBanner(it) }?.year
+            wrapped?.takeIf { wrappedBanner.showsBanner(it) }?.year
         }
 
     val snackbar = remember { SnackbarHostState() }

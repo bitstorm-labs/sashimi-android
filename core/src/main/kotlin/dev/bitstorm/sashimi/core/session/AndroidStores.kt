@@ -266,15 +266,21 @@ class PrefsWrappedBannerStore(
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun isDismissed(year: Int): Boolean = prefs.getBoolean(key(year), false)
+    override fun dismissedYears(): Set<Int> =
+        prefs.all
+            .filter { (k, v) -> k.startsWith(KEY_PREFIX) && v == true }
+            .keys
+            .mapNotNull { it.removePrefix(KEY_PREFIX).toIntOrNull() }
+            .toSet()
 
     override fun dismiss(year: Int) {
         prefs.edit().putBoolean(key(year), true).apply()
     }
 
-    private fun key(year: Int) = "banner.dismissed.$year"
+    private fun key(year: Int) = "$KEY_PREFIX$year"
 
     companion object {
         private const val PREFS_NAME = "sashimi_wrapped"
+        private const val KEY_PREFIX = "banner.dismissed."
     }
 }

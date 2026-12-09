@@ -3,7 +3,9 @@ package dev.bitstorm.sashimi.core.wrapped
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.session.PrefsWrappedBannerStore
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,9 +38,12 @@ class WrappedBannerMemoryTest {
     fun `prefs store survives a new instance`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         PrefsWrappedBannerStore(ctx).dismiss(2026)
-        val again = PrefsWrappedBannerStore(ctx)
-        assertTrue(again.isDismissed(2026))
-        assertFalse(again.isDismissed(2027))
+        ctx
+            .getSharedPreferences("sashimi_wrapped", Context.MODE_PRIVATE)
+            .edit()
+            .putString("other", "x")
+            .apply()
+        assertEquals(setOf(2026), PrefsWrappedBannerStore(ctx).dismissedYears())
     }
 
     @Test
@@ -52,5 +57,21 @@ class WrappedBannerMemoryTest {
     fun `a dismissal already in the store is honoured by a new memory`() {
         val store = InMemoryWrappedBannerStore().apply { dismiss(2026) }
         assertFalse(WrappedBannerMemory(store).showsBanner(full))
+    }
+
+    @Test
+    fun `stored dismissals are loaded when the memory is built`() {
+        val store = InMemoryWrappedBannerStore().apply { dismiss(2025) }
+        assertEquals(setOf(2025), WrappedBannerMemory(store).dismissedYears.value)
+    }
+
+    @Test
+    fun `showsBanner only reads, so it is safe to call during composition`() {
+        val store = InMemoryWrappedBannerStore().apply { dismiss(2026) }
+        val memory = WrappedBannerMemory(store)
+        val before = memory.dismissedYears.value
+        assertFalse(memory.showsBanner(full))
+        assertTrue(memory.showsBanner(full.copy(year = 2027)))
+        assertSame(before, memory.dismissedYears.value)
     }
 }
