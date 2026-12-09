@@ -1,8 +1,8 @@
 package dev.bitstorm.sashimi.ui.wrapped
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -24,10 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -48,6 +50,8 @@ private val HERO_MIN = 20.sp
 private val HERO_LINE_HEIGHT = 1.1.em
 private val HORIZONTAL_PADDING = 24.dp
 private val VERTICAL_PADDING = 56.dp
+private val TOP_CLEARANCE = 72.dp // below the progress bars and the X
+private const val FEATURE_POSTER_HEIGHT_SHARE = 0.35f
 private val BOTTOM_CLEARANCE = 96.dp // keeps the summary clear of the Share button
 private val POSTER_CORNER = 8.dp
 private const val POSTER_ASPECT = 2f / 3f
@@ -84,20 +88,48 @@ fun WrappedCardContent(
 
 // --- building blocks ---
 
+/**
+ * A card's column, centred in the space between the progress bars and X ([TOP_CLEARANCE]) and
+ * [bottom]. It never scrolls (that would fight drag-to-close): content taller than the space,
+ * on a landscape phone or at a large font scale, is scaled down uniformly to fit. The lambda
+ * gets the column's available height, for sizing posters.
+ */
 @Composable
 private fun CardColumn(
     bottom: Dp = VERTICAL_PADDING,
-    content: @Composable ColumnScope.() -> Unit,
+    content: @Composable ColumnScope.(availableHeight: Dp) -> Unit,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .padding(start = HORIZONTAL_PADDING, end = HORIZONTAL_PADDING, top = VERTICAL_PADDING, bottom = bottom),
-        verticalArrangement = Arrangement.Center,
-        content = content,
-    )
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .padding(start = HORIZONTAL_PADDING, end = HORIZONTAL_PADDING, top = TOP_CLEARANCE, bottom = bottom),
+        contentAlignment = Alignment.Center,
+    ) {
+        val available = maxHeight
+        Column(Modifier.fillMaxWidth().fitHeight()) { content(available) }
+    }
 }
+
+/** Measures at natural height and, when that overflows the bounds, scales down about the centre. */
+private fun Modifier.fitHeight(): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+        val bounded = constraints.hasBoundedHeight
+        val height = if (bounded) constraints.maxHeight else placeable.height
+        val scale = fitScale(placeable.height, height)
+        layout(placeable.width, height) {
+            placeable.placeWithLayer(0, (height - placeable.height) / 2) {
+                scaleX = scale
+                scaleY = scale
+            }
+        }
+    }
+
+/** The uniform scale that fits [content] px into [available] px; 1 when it already fits. */
+internal fun fitScale(
+    content: Int,
+    available: Int,
+): Float = if (content <= available || content <= 0) 1f else available.toFloat() / content
 
 @Composable
 private fun Eyebrow(text: String) {
@@ -196,6 +228,12 @@ private fun NameTile(
     }
 }
 
+/** A 2:3 poster at most [max] wide and at most [FEATURE_POSTER_HEIGHT_SHARE] of [availableHeight] tall. */
+private fun posterWidth(
+    max: Dp,
+    availableHeight: Dp,
+): Dp = minOf(max, availableHeight * FEATURE_POSTER_HEIGHT_SHARE * POSTER_ASPECT)
+
 // --- cards ---
 
 @Composable
@@ -247,7 +285,7 @@ private fun ShowOfYearCard(
     CardColumn {
         Eyebrow("Your show of the year")
         Spacer(Modifier.height(20.dp))
-        Poster(show.id, show.name, FEATURE_POSTER, posterUrl)
+        Poster(show.id, show.name, posterWidth(FEATURE_POSTER, it), posterUrl)
         Spacer(Modifier.height(20.dp))
         Hero(show.name, maxSize = TITLE_MAX)
         Spacer(Modifier.height(8.dp))
@@ -300,7 +338,7 @@ private fun MoviesCard(
         if (movie != null) {
             Eyebrow("Your movie of the year")
             Spacer(Modifier.height(16.dp))
-            Poster(movie.id, movie.name, MOVIE_POSTER, posterUrl)
+            Poster(movie.id, movie.name, posterWidth(MOVIE_POSTER, it), posterUrl)
             Spacer(Modifier.height(16.dp))
             Hero(movie.name, maxSize = TITLE_MAX, maxLines = 2)
             Spacer(Modifier.height(8.dp))

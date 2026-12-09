@@ -110,7 +110,10 @@ fun WrappedStoryScreen(
     val swipeClosePx = with(LocalDensity.current) { SWIPE_CLOSE_DISTANCE.toPx() }
 
     var position by rememberSaveable(stateSaver = positionSaver) { mutableStateOf(StoryPosition()) }
-    var paused by remember { mutableStateOf(false) }
+    // Held (a press) and dragging are separate: a drag cancels the press, which would unpause.
+    var held by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    val paused = held || dragging
     var dragY by remember { mutableFloatStateOf(0f) }
     val index = position.index.coerceIn(0, lastIndex)
     val card = cards[index]
@@ -162,9 +165,9 @@ fun WrappedStoryScreen(
                     .pointerInput(lastIndex) {
                         detectTapGestures(
                             onPress = {
-                                paused = true
+                                held = true
                                 tryAwaitRelease()
-                                paused = false
+                                held = false
                             },
                             // A hold only pauses: without onLongPress its release would count as a tap.
                             onLongPress = { },
@@ -178,8 +181,15 @@ fun WrappedStoryScreen(
                         )
                     }.pointerInput(Unit) {
                         detectVerticalDragGestures(
-                            onDragEnd = { if (dragY > swipeClosePx) close() else dragY = 0f },
-                            onDragCancel = { dragY = 0f },
+                            onDragStart = { dragging = true },
+                            onDragEnd = {
+                                dragging = false
+                                if (dragY > swipeClosePx) close() else dragY = 0f
+                            },
+                            onDragCancel = {
+                                dragging = false
+                                dragY = 0f
+                            },
                         ) { change, amount ->
                             change.consume()
                             dragY = (dragY + amount).coerceAtLeast(0f)

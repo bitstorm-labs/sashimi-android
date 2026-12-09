@@ -8,18 +8,25 @@ class WrappedStoryTest {
     private val last = 7
 
     @Test
-    fun `tick advances progress by elapsed over six seconds`() {
-        assertEquals(0.5f, WrappedStory.tick(StoryPosition(0, 0f), 3_000, last).progress)
+    fun `a long gap advances one frame's worth, not a card`() {
+        // Back from the background, the first frame's delta is the whole time away.
+        assertEquals(StoryPosition(2, 0.5f + 100f / 6_000f), WrappedStory.tick(StoryPosition(2, 0.5f), 10_000, last))
+        assertEquals(StoryPosition(2, 0.5f), WrappedStory.tick(StoryPosition(2, 0.5f), -5, last))
+    }
+
+    @Test
+    fun `tick advances progress by the frame over six seconds`() {
+        assertEquals(0.51f, WrappedStory.tick(StoryPosition(0, 0.5f), 60, last).progress, 1e-6f)
     }
 
     @Test
     fun `tick past the end moves to the next card`() {
-        assertEquals(StoryPosition(3, 0f), WrappedStory.tick(StoryPosition(2, 0.9f), 1_000, last))
+        assertEquals(StoryPosition(3, 0f), WrappedStory.tick(StoryPosition(2, 0.99f), 100, last))
     }
 
     @Test
     fun `tick on the last card never closes`() {
-        assertEquals(StoryPosition(7, 1f), WrappedStory.tick(StoryPosition(7, 0f), 60_000, last))
+        assertEquals(StoryPosition(7, 1f), WrappedStory.tick(StoryPosition(7, 0.99f), 100, last))
     }
 
     @Test
