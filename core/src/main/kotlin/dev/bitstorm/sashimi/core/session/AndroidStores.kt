@@ -11,6 +11,7 @@ import dev.bitstorm.sashimi.core.home.HiddenSeriesStore
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
+import dev.bitstorm.sashimi.core.wrapped.WrappedBannerStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -255,5 +256,31 @@ class PrefsSeerrSettingsStore(
 
     companion object {
         private const val PREFS_NAME = "sashimi_seerr"
+    }
+}
+
+/** Device-local (not synced) memory of dismissed Wrapped banners, one boolean per year. */
+class PrefsWrappedBannerStore(
+    context: Context,
+) : WrappedBannerStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun dismissedYears(): Set<Int> =
+        prefs.all
+            .filter { (k, v) -> k.startsWith(KEY_PREFIX) && v == true }
+            .keys
+            .mapNotNull { it.removePrefix(KEY_PREFIX).toIntOrNull() }
+            .toSet()
+
+    override fun dismiss(year: Int) {
+        prefs.edit().putBoolean(key(year), true).apply()
+    }
+
+    private fun key(year: Int) = "$KEY_PREFIX$year"
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_wrapped"
+        private const val KEY_PREFIX = "banner.dismissed."
     }
 }

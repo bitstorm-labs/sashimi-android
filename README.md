@@ -6,7 +6,7 @@ tablets. The shared `:core` module has no UI code so a TV layout can reuse it,
 but **no Android TV layout ships yet**: the app does not declare Leanback, and
 the UI is touch-first.
 
-**Status:** version `0.12.0`. Release builds go to the Play internal-testing
+**Status:** Release builds go to the Play internal-testing
 track and to [GitHub Releases](https://github.com/bitstorm-labs/sashimi-android/releases)
 as a signed APK.
 
@@ -52,6 +52,9 @@ as a signed APK.
   Not on server or Requested, and opening their Requests page), takes Seerr
   titles from their Requests page, and can stay in step with the person's Plex
   watchlist (Connect Plex). Needs the Sashimi Lists plugin 0.2.0 or later.
+- **Wrapped:** a year in review from the Sashimi Lists plugin 0.4.0 or later
+  (Home banner and Settings › Wrapped), a full-screen story you can share as
+  an image. Hidden without the plugin.
 - **Admin server dashboard** (Jellyfin administrators only, under Settings):
   Now playing cards for every active stream, with Stop and Send a message
   (shown on the viewer's screen), an Activity log, and a Health screen with

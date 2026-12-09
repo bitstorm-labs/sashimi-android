@@ -1,0 +1,22 @@
+{
+  "year": 2026,
+  "window": {"opens": "2026-12-01", "closes": "2027-01-07", "open": true},
+  "preview": true,
+  "eligible": true,
+  "since": "2026-01-01",
+  "totalSeconds": 540000,
+  "episodes": 312,
+  "movies": 4,
+  "showOfYear": {"id": null, "name": "A Plex Only Show With a Rather Long Name", "seconds": 180000, "episodes": 120},
+  "topShows": [
+    {"id": null, "name": "A Plex Only Show With a Rather Long Name", "seconds": 180000},
+    {"id": null, "name": "Another Backfilled Show", "seconds": 90000},
+    {"id": null, "name": "Third", "seconds": 40000}
+  ],
+  "movieOfYear": {"id": null, "name": "An Unmatched Movie", "plays": 2},
+  "topGenre": null,
+  "viewerType": "prime_time",
+  "peakHour": 20,
+  "biggestDay": {"date": "2026-11-28", "seconds": 21600},
+  "longestStreakDays": 3
+}

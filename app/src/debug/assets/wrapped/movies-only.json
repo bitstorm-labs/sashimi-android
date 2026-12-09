@@ -1,0 +1,18 @@
+{
+  "year": 2026,
+  "window": {"opens": "2026-12-01", "closes": "2027-01-07", "open": true},
+  "preview": false,
+  "eligible": true,
+  "since": "2026-02-03",
+  "totalSeconds": 72000,
+  "episodes": 0,
+  "movies": 1,
+  "showOfYear": null,
+  "topShows": [],
+  "movieOfYear": {"id": "m1", "name": "The King's Speech", "plays": 1},
+  "topGenre": "Drama",
+  "viewerType": "early_bird",
+  "peakHour": 7,
+  "biggestDay": {"date": "2026-07-04", "seconds": 7200},
+  "longestStreakDays": 1
+}
