@@ -25,8 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -57,7 +59,8 @@ private val POSTER_CORNER = 8.dp
 private const val POSTER_ASPECT = 2f / 3f
 private const val TILE_ALPHA = 0.18f
 private const val TILE_MAX_LINES = 4
-private val SMALL_TILE = 80.dp // below this a tile's name uses small type
+private val SMALL_TILE = 80.dp // below this a tile shows a monogram instead of the name
+private val TILE_MIN_TEXT = 12.sp
 private val FEATURE_POSTER = 168.dp
 private val MOVIE_POSTER = 120.dp
 private val ROW_POSTER = 40.dp
@@ -164,7 +167,14 @@ private fun Secondary(
     style: TextStyle = MaterialTheme.typography.titleLarge,
     maxLines: Int = 3,
 ) {
-    Text(text, style = style, color = LocalWrappedColors.current.secondary, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+    Text(
+        text,
+        // Heading line breaking balances the lines instead of leaving one word alone on the last.
+        style = style.copy(lineBreak = LineBreak.Heading),
+        color = LocalWrappedColors.current.secondary,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -216,16 +226,38 @@ private fun NameTile(
     modifier: Modifier,
 ) {
     val colors = LocalWrappedColors.current
-    Box(modifier.background(colors.secondary.copy(alpha = TILE_ALPHA)).padding(6.dp), contentAlignment = Alignment.Center) {
-        Text(
-            name,
-            style = if (width < SMALL_TILE) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
-            color = colors.text,
-            textAlign = TextAlign.Center,
-            maxLines = TILE_MAX_LINES,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val titleMedium = MaterialTheme.typography.titleMedium
+    val tile = modifier.background(colors.secondary.copy(alpha = TILE_ALPHA)).padding(6.dp)
+    if (width < SMALL_TILE) {
+        // Too narrow for a name without breaking it mid-word: show a monogram. The full name is
+        // printed beside every small tile, so the tile is hidden from accessibility.
+        Box(tile.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            BasicText(
+                monogram(name),
+                style = titleMedium.copy(color = colors.text, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = TILE_MIN_TEXT, maxFontSize = titleMedium.fontSize),
+            )
+        }
+    } else {
+        Box(tile, contentAlignment = Alignment.Center) {
+            // Long words shrink to fit rather than breaking mid-word.
+            BasicText(
+                name,
+                style = titleMedium.copy(color = colors.text, textAlign = TextAlign.Center, lineBreak = LineBreak.Heading),
+                maxLines = TILE_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = TILE_MIN_TEXT, maxFontSize = titleMedium.fontSize),
+            )
+        }
     }
+}
+
+/** The first letter or digit of [name], uppercased; the first character when there is none. */
+internal fun monogram(name: String): String {
+    val trimmed = name.trim()
+    val first = trimmed.firstOrNull { it.isLetterOrDigit() } ?: trimmed.firstOrNull() ?: return ""
+    return first.uppercase()
 }
 
 /** A 2:3 poster at most [max] wide and at most [FEATURE_POSTER_HEIGHT_SHARE] of [availableHeight] tall. */
