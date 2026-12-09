@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private const val WRAPPED_FULL = """
+internal const val WRAPPED_FULL = """
 {
   "year": 2026,
   "window": {"opens": "2026-12-01", "closes": "2027-01-07", "open": true},
