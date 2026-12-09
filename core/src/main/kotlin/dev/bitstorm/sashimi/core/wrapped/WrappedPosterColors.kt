@@ -16,24 +16,16 @@ object WrappedPosterColors {
     private const val BG_LIGHTNESS = 0.2f
     private const val BG_SATURATION = 0.7f
     private const val FG_SATURATION = 0.6f
-    private const val STEP = 0.02f
-    private const val FLOOR = 0.04f
-    private const val TEXT_MIN = 4.5
-    private const val SECONDARY_MIN = 3.0
 
     fun fromSwatch(argb: Int): CardArgb {
         val (h, s, l) = toHsl(argb)
-        val text = fromHsl(h, min(s, FG_SATURATION), 0.95f)
-        val secondary = fromHsl(h, min(s, FG_SATURATION), 0.8f)
-        var bgL = min(l, BG_LIGHTNESS)
-        val bgS = min(s, BG_SATURATION)
-        var bg = fromHsl(h, bgS, bgL)
-        while (bgL > FLOOR && (contrast(text, bg) < TEXT_MIN || contrast(secondary, bg) < SECONDARY_MIN)) {
-            bgL = max(FLOOR, bgL - STEP)
-            bg = fromHsl(h, bgS, bgL)
-        }
-        return CardArgb(bg, text, secondary)
+        val background =
+            if (l <= BG_LIGHTNESS) argb or (0xFF shl 24) else fromHsl(h, min(s, BG_SATURATION), BG_LIGHTNESS)
+        val tint = min(s, FG_SATURATION)
+        return CardArgb(background, fromHsl(h, tint, 0.95f), fromHsl(h, tint, 0.8f))
     }
+
+    fun lightness(argb: Int): Float = toHsl(argb).third
 
     fun contrast(
         a: Int,
