@@ -1,0 +1,47 @@
+package dev.bitstorm.sashimi.ui.wrapped
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class WrappedShareTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+
+    private fun bitmap() = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+
+    @Test
+    fun `writes a png under cache wrapped`() {
+        val file = WrappedShare.writePng(bitmap(), app.cacheDir, 2026)
+        assertEquals(File(app.cacheDir, "wrapped/sashimi-wrapped-2026.png"), file)
+        assertTrue(file.exists())
+        val head = file.readBytes().take(4)
+        assertEquals(listOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte()), head)
+    }
+
+    @Test
+    fun `share starts a chooser for an image stream`() {
+        WrappedShare.share(app, bitmap().asImageBitmap(), 2026)
+        val chooser = shadowOf(app).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
+        assertEquals(Intent.ACTION_SEND, send.action)
+        assertEquals("image/png", send.type)
+        @Suppress("DEPRECATION")
+        val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
+        assertEquals("dev.bitstorm.sashimi.wrappedshare", uri.authority)
+    }
+}

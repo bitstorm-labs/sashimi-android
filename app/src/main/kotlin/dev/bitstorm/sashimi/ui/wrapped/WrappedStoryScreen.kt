@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -46,10 +47,13 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -68,6 +72,8 @@ import dev.bitstorm.sashimi.core.wrapped.posterSource
 import dev.bitstorm.sashimi.core.wrapped.wrappedCards
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 private const val ENTRANCE_MS = 450
 private val ENTRANCE_LIFT = 24.dp
@@ -145,6 +151,9 @@ fun WrappedStoryScreen(
         }
     }
 
+    // The card alone (no bars, X or Share) is recorded here for sharing.
+    val shareLayer = rememberGraphicsLayer()
+    val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
@@ -207,7 +216,14 @@ fun WrappedStoryScreen(
             ) {
                 Box(Modifier.fillMaxHeight().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth()) {
                     Entrance(key = index, still = reduceMotion) {
-                        WrappedCardContent(card, wrapped, posterUrl)
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .drawWithContent {
+                                    shareLayer.record { this@drawWithContent.drawContent() }
+                                    drawLayer(shareLayer)
+                                }.background(colors.background),
+                        ) { WrappedCardContent(card, wrapped, posterUrl) }
                     }
                     ProgressBars(
                         count = cards.size,
@@ -220,8 +236,7 @@ fun WrappedStoryScreen(
                     }
                     if (card == WrappedCard.SUMMARY && showShare) {
                         Button(
-                            // Recording the card into a bitmap for onShare arrives with sharing.
-                            onClick = { },
+                            onClick = { scope.launch { onShare(shareLayer.toImageBitmap()) } },
                             colors = ButtonDefaults.buttonColors(containerColor = colors.text, contentColor = colors.background),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
                         ) {
@@ -303,12 +318,13 @@ fun WrappedStoryRoute(onClose: () -> Unit) {
         return
     }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val showShare = remember(context) { !isTelevision(context) }
     WrappedStoryScreen(
         wrapped = w,
         posterUrl = { id, px -> posterRef(id)?.let { ImageUrls.url(it, px) } },
         showShare = showShare,
         onClose = close,
-        onShare = { },
+        onShare = { bmp -> scope.launch(Dispatchers.IO) { WrappedShare.share(context, bmp, w.year) } },
     )
 }

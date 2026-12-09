@@ -116,7 +116,7 @@ private fun Modifier.fitHeight(): Modifier =
         val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
         val bounded = constraints.hasBoundedHeight
         val height = if (bounded) constraints.maxHeight else placeable.height
-        val scale = fitScale(placeable.height, height)
+        val scale = if (height <= 0) 1f else fitScale(placeable.height, height)
         layout(placeable.width, height) {
             placeable.placeWithLayer(0, (height - placeable.height) / 2) {
                 scaleX = scale
@@ -129,7 +129,7 @@ private fun Modifier.fitHeight(): Modifier =
 internal fun fitScale(
     content: Int,
     available: Int,
-): Float = if (content <= available || content <= 0) 1f else available.toFloat() / content
+): Float = if (content <= available || content <= 0 || available <= 0) 1f else available.toFloat() / content
 
 @Composable
 private fun Eyebrow(text: String) {

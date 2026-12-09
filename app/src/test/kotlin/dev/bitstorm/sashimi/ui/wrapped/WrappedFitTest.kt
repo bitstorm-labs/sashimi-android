@@ -9,6 +9,8 @@ class WrappedFitTest {
         assertEquals(1f, fitScale(500, 600))
         assertEquals(1f, fitScale(600, 600))
         assertEquals(1f, fitScale(0, 0))
+        assertEquals(1f, fitScale(800, 0))
+        assertEquals(1f, fitScale(800, -5))
     }
 
     @Test
