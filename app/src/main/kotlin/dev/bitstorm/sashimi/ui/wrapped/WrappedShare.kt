@@ -58,13 +58,6 @@ object WrappedShare {
         context.startActivity(chooser)
     }
 
-    /** Prepare then launch, in one call (tests and simple callers). */
-    fun share(
-        context: Context,
-        image: ImageBitmap,
-        year: Int,
-    ) = launch(context, prepare(context, image, year))
-
     /** Logs (no titles or URLs) and tells the user; the caller has already let cancellation through. */
     fun failed(
         context: Context,

@@ -13,6 +13,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -42,8 +43,9 @@ class WrappedShareTest {
     }
 
     @Test
-    fun `share starts a chooser for an image stream`() {
-        WrappedShare.share(app, bitmap().asImageBitmap(), 2026)
+    fun `prepare and launch start a chooser for an image stream`() {
+        val prepared = WrappedShare.prepare(app, bitmap().asImageBitmap(), 2026)
+        WrappedShare.launch(app, prepared)
         val chooser = shadowOf(app).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
         @Suppress("DEPRECATION")
@@ -54,5 +56,12 @@ class WrappedShareTest {
         val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("dev.bitstorm.sashimi.wrappedshare", uri.authority)
         assertEquals(uri, send.clipData!!.getItemAt(0).uri)
+    }
+
+    @Test
+    fun `failed shows a toast and starts nothing`() {
+        WrappedShare.failed(app, java.io.IOException("disk full"))
+        assertEquals("Couldn't share your year", ShadowToast.getTextOfLatestToast())
+        assertEquals(null, shadowOf(app).nextStartedActivity)
     }
 }
