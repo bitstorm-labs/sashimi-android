@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.ui.wrapped
 
 import android.animation.ValueAnimator
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -32,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -55,7 +58,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -96,7 +99,8 @@ private val positionSaver =
  * The full-screen Wrapped story. Tap the right or left half for next or previous, hold to pause,
  * drag down or press the X to close; D-pad left/right/center/enter step through the cards, and
  * Back is left to the system. Cards advance every [WrappedStory.CARD_MILLIS] on the frame clock
- * (so also with animations off) and the summary stays up. All navigation lives in [WrappedStory].
+ * (so also with animations off) and the summary stays up; with TalkBack touch exploration on they
+ * never auto-advance. All navigation lives in [WrappedStory].
  */
 @Composable
 fun WrappedStoryScreen(
@@ -121,7 +125,9 @@ fun WrappedStoryScreen(
     // Held (a press) and dragging are separate: a drag cancels the press, which would unpause.
     var held by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
-    val paused = held || dragging
+    // TalkBack's touch exploration reads a card slower than the timer runs, so it steps manually.
+    val touchExploring = rememberTouchExplorationEnabled(context)
+    val paused = held || dragging || touchExploring
     var dragY by remember { mutableFloatStateOf(0f) }
     val index = position.index.coerceIn(0, lastIndex)
     val card = cards[index]
@@ -166,8 +172,10 @@ fun WrappedStoryScreen(
                 Modifier
                     .fillMaxSize()
                     .background(colors.background)
-                    .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    // onKeyEvent, not onPreviewKeyEvent: a focused X or Share button handles
+                    // Enter/Centre first, and only keys it leaves reach the story.
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                         val move = WrappedStory.onKey(event.nativeKeyEvent.keyCode, position, lastIndex)
                         apply(move)
                         move != StoryMove.Unhandled
@@ -354,4 +362,18 @@ fun WrappedStoryRoute(onClose: () -> Unit) {
             }
         },
     )
+}
+
+/** Whether TalkBack-style touch exploration is on, updated while it changes. */
+@Composable
+private fun rememberTouchExplorationEnabled(context: Context): Boolean {
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    var enabled by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        enabled = manager?.isTouchExplorationEnabled == true
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return enabled
 }
