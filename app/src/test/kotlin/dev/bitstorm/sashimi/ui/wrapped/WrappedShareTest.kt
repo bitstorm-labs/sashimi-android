@@ -32,6 +32,16 @@ class WrappedShareTest {
     }
 
     @Test
+    fun `writing removes other years' images`() {
+        val old = WrappedShare.writePng(bitmap(), app.cacheDir, 2025)
+        val other = File(old.parentFile, "keep.txt").apply { writeText("x") }
+        val now = WrappedShare.writePng(bitmap(), app.cacheDir, 2026)
+        assertTrue(!old.exists())
+        assertTrue(now.exists())
+        assertTrue(other.exists())
+    }
+
+    @Test
     fun `share starts a chooser for an image stream`() {
         WrappedShare.share(app, bitmap().asImageBitmap(), 2026)
         val chooser = shadowOf(app).nextStartedActivity
@@ -43,5 +53,6 @@ class WrappedShareTest {
         @Suppress("DEPRECATION")
         val uri = send.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!
         assertEquals("dev.bitstorm.sashimi.wrappedshare", uri.authority)
+        assertEquals(uri, send.clipData!!.getItemAt(0).uri)
     }
 }

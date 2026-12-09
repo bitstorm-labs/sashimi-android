@@ -72,8 +72,10 @@ import dev.bitstorm.sashimi.core.wrapped.posterSource
 import dev.bitstorm.sashimi.core.wrapped.wrappedCards
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val ENTRANCE_MS = 450
 private val ENTRANCE_LIFT = 24.dp
@@ -216,13 +218,17 @@ fun WrappedStoryScreen(
             ) {
                 Box(Modifier.fillMaxHeight().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth()) {
                     Entrance(key = index, still = reduceMotion) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .drawWithContent {
+                        val capture =
+                            if (card == WrappedCard.SUMMARY) {
+                                Modifier.drawWithContent {
                                     shareLayer.record { this@drawWithContent.drawContent() }
                                     drawLayer(shareLayer)
-                                }.background(colors.background),
+                                }
+                            } else {
+                                Modifier
+                            }
+                        Box(
+                            Modifier.fillMaxSize().then(capture).background(colors.background),
                         ) { WrappedCardContent(card, wrapped, posterUrl) }
                     }
                     ProgressBars(
@@ -236,7 +242,17 @@ fun WrappedStoryScreen(
                     }
                     if (card == WrappedCard.SUMMARY && showShare) {
                         Button(
-                            onClick = { scope.launch { onShare(shareLayer.toImageBitmap()) } },
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        onShare(shareLayer.toImageBitmap())
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        WrappedShare.failed(context, e)
+                                    }
+                                }
+                            },
                             colors = ButtonDefaults.buttonColors(containerColor = colors.text, contentColor = colors.background),
                             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
                         ) {
@@ -325,6 +341,17 @@ fun WrappedStoryRoute(onClose: () -> Unit) {
         posterUrl = { id, px -> posterRef(id)?.let { ImageUrls.url(it, px) } },
         showShare = showShare,
         onClose = close,
-        onShare = { bmp -> scope.launch(Dispatchers.IO) { WrappedShare.share(context, bmp, w.year) } },
+        onShare = { bmp ->
+            scope.launch {
+                try {
+                    val uri = withContext(Dispatchers.IO) { WrappedShare.prepare(context, bmp, w.year) }
+                    WrappedShare.launch(context, uri)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    WrappedShare.failed(context, e)
+                }
+            }
+        },
     )
 }
