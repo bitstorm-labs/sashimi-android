@@ -13,8 +13,13 @@ data class SummaryFavourite(
     val name: String,
 )
 
-/** Fixed Wrapped copy. Pure strings, US grouping, sentence case. */
+/**
+ * Fixed Wrapped copy. Pure strings, US grouping, sentence case. Short units (`h`, `am`, `pm`) are
+ * joined to their number with [NBSP] so a wrap never leaves the unit alone on a line.
+ */
 object WrappedFormat {
+    /** No-break space. */
+    const val NBSP = '\u00A0'
     private const val HOUR = 3_600L
     private const val DAY = 86_400L
     private val monthDayFormat = DateTimeFormatter.ofPattern("MMM d", Locale.US)
@@ -40,8 +45,8 @@ object WrappedFormat {
         return "That's ${grouped(d)} ${if (d == 1L) "day" else "days"} of watching"
     }
 
-    /** Hours rounded half up, at least 1: `70 h`. */
-    fun shortHours(seconds: Long): String = "${maxOf(1L, (seconds + HOUR / 2) / HOUR)} h"
+    /** Hours rounded half up, at least 1: `70 h` (no-break space). */
+    fun shortHours(seconds: Long): String = "${maxOf(1L, (seconds + HOUR / 2) / HOUR)}${NBSP}h"
 
     /** Hero and optional `plus N movies` secondary. */
     fun count(
@@ -71,7 +76,7 @@ object WrappedFormat {
     fun hourOfDay(hour: Int?): String? {
         if (hour == null || hour !in 0..23) return null
         val h12 = if (hour % 12 == 0) 12 else hour % 12
-        return "$h12 ${if (hour < 12) "am" else "pm"}"
+        return "$h12$NBSP${if (hour < 12) "am" else "pm"}"
     }
 
     /** Lead-in to label; null for an unknown type. */
@@ -95,7 +100,8 @@ object WrappedFormat {
 
     fun topShows(n: Int): String = "Your top $n shows"
 
-    fun peakHour(hour: Int?): String? = hourOfDay(hour)?.let { "Most of your watching was around $it" }
+    /** The hour stays on the line with "around" so the time never wraps alone. */
+    fun peakHour(hour: Int?): String? = hourOfDay(hour)?.let { "Most of your watching was around$NBSP$it" }
 
     /** `Mar 20 · 9 h`; null when absent or the date is malformed. */
     fun biggestDay(day: BiggestDay?): String? = day?.let { d -> monthDay(d.date)?.let { "$it · ${shortHours(d.seconds)}" } }

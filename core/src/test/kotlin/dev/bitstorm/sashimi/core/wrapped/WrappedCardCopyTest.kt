@@ -9,9 +9,9 @@ class WrappedCardCopyTest {
 
     @Test
     fun `show line joins hours and episodes, dropping zero episodes`() {
-        assertEquals("70 h · 214 episodes", WrappedFormat.showLine(252_000, 214))
-        assertEquals("1 h · 1 episode", WrappedFormat.showLine(600, 1))
-        assertEquals("70 h", WrappedFormat.showLine(252_000, 0))
+        assertEquals("70\u00A0h · 214 episodes", WrappedFormat.showLine(252_000, 214))
+        assertEquals("1\u00A0h · 1 episode", WrappedFormat.showLine(600, 1))
+        assertEquals("70\u00A0h", WrappedFormat.showLine(252_000, 0))
     }
 
     @Test
@@ -21,14 +21,14 @@ class WrappedCardCopyTest {
 
     @Test
     fun `biggest day reads date and short hours, null when the date is bad`() {
-        assertEquals("Mar 20 · 9 h", WrappedFormat.biggestDay(BiggestDay("2026-03-20", 32_400)))
+        assertEquals("Mar 20 · 9\u00A0h", WrappedFormat.biggestDay(BiggestDay("2026-03-20", 32_400)))
         assertNull(WrappedFormat.biggestDay(BiggestDay("soon", 32_400)))
         assertNull(WrappedFormat.biggestDay(null))
     }
 
     @Test
     fun `peak hour line`() {
-        assertEquals("Most of your watching was around 9 pm", WrappedFormat.peakHour(21))
+        assertEquals("Most of your watching was around\u00A09\u00A0pm", WrappedFormat.peakHour(21))
         assertNull(WrappedFormat.peakHour(null))
         assertNull(WrappedFormat.peakHour(24))
     }

@@ -21,8 +21,9 @@ class WrappedFormatTest {
 
     @Test
     fun `shortHours rounds with a floor of one`() {
-        assertEquals("70 h", WrappedFormat.shortHours(252_000))
-        assertEquals("1 h", WrappedFormat.shortHours(600))
+        // The unit is glued to its number with a no-break space so it never wraps alone.
+        assertEquals("70\u00A0h", WrappedFormat.shortHours(252_000))
+        assertEquals("1\u00A0h", WrappedFormat.shortHours(600))
     }
 
     @Test
@@ -52,10 +53,10 @@ class WrappedFormatTest {
 
     @Test
     fun `hourOfDay uses a 12 hour clock`() {
-        assertEquals("12 am", WrappedFormat.hourOfDay(0))
-        assertEquals("9 am", WrappedFormat.hourOfDay(9))
-        assertEquals("12 pm", WrappedFormat.hourOfDay(12))
-        assertEquals("9 pm", WrappedFormat.hourOfDay(21))
+        assertEquals("12\u00A0am", WrappedFormat.hourOfDay(0))
+        assertEquals("9\u00A0am", WrappedFormat.hourOfDay(9))
+        assertEquals("12\u00A0pm", WrappedFormat.hourOfDay(12))
+        assertEquals("9\u00A0pm", WrappedFormat.hourOfDay(21))
         assertNull(WrappedFormat.hourOfDay(24))
         assertNull(WrappedFormat.hourOfDay(null))
     }
