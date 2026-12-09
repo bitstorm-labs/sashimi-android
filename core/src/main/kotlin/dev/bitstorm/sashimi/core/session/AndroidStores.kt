@@ -257,3 +257,23 @@ class PrefsSeerrSettingsStore(
         private const val PREFS_NAME = "sashimi_seerr"
     }
 }
+
+/** Device-local (not synced) memory of dismissed Wrapped banners, one boolean per year. */
+class PrefsWrappedBannerStore(
+    context: Context,
+) : dev.bitstorm.sashimi.core.wrapped.WrappedBannerStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun isDismissed(year: Int): Boolean = prefs.getBoolean(key(year), false)
+
+    override fun dismiss(year: Int) {
+        prefs.edit().putBoolean(key(year), true).apply()
+    }
+
+    private fun key(year: Int) = "banner.dismissed.$year"
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_wrapped"
+    }
+}
