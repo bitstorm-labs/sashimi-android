@@ -3,7 +3,11 @@ package dev.bitstorm.sashimi.core.wrapped
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,5 +118,54 @@ class WrappedServiceTest {
             } catch (e: JellyfinError.DecodingError) {
                 // expected
             }
+        }
+
+    @Test
+    fun `the zone is percent-encoded on the wire`() =
+        runTest {
+            stub.routes[path] = 200 to WRAPPED_FULL
+            WrappedService(client, zoneId = { "Etc/GMT+7" }).fetch()
+            val raw = stub.calls(path).single().call
+            assertTrue(raw, "tz=Etc%2FGMT%2B7" in raw)
+        }
+
+    /** Starts a refresh whose answer is held on the wire; returns the job and a release switch. */
+    private suspend fun kotlinx.coroutines.CoroutineScope.heldRefresh(): Pair<kotlinx.coroutines.Deferred<Unit>, () -> Unit> {
+        stub.routes[path] = 200 to WRAPPED_FULL
+        val latch = java.util.concurrent.CountDownLatch(1)
+        stub.held[path] = latch
+        val job = async(kotlinx.coroutines.Dispatchers.Default) { service.refresh() }
+        withContext(kotlinx.coroutines.Dispatchers.Default) {
+            withTimeout(5_000) { while (stub.calls(path).isEmpty()) delay(10) }
+        }
+        return job to { latch.countDown() }
+    }
+
+    @Test
+    fun `an answer that lands after clear is discarded`() =
+        runTest {
+            val (job, release) = heldRefresh()
+            try {
+                service.clear()
+            } finally {
+                release()
+            }
+            job.await()
+            assertNull(service.current.value)
+            service.refresh()
+            assertEquals("the key was forgotten, so the next refresh fetches", 2, stub.calls(path).size)
+        }
+
+    @Test
+    fun `an answer for the old user is discarded after a session switch`() =
+        runTest {
+            val (job, release) = heldRefresh()
+            try {
+                client.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "other")
+            } finally {
+                release()
+            }
+            job.await()
+            assertNull(service.current.value)
         }
 }

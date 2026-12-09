@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The signed-in user's Wrapped, from the Sashimi Lists plugin (`GET /SashimiLists/Wrapped`).
@@ -19,6 +20,8 @@ class WrappedService(
     private val zoneId: () -> String = { ZoneId.systemDefault().id },
 ) {
     private val mutex = Mutex()
+    private val lock = Any()
+    private val generation = AtomicLong()
     private val state = MutableStateFlow<Wrapped?>(null)
 
     /** The session key [state] was last settled for; null before the first answer or after [clear]. */
@@ -46,27 +49,45 @@ class WrappedService(
 
     /**
      * Fetches once per session unless [force]. A 404 clears [current]; any other failure keeps it
-     * for the same session and drops it when the session changed.
+     * for the same session and drops it when the session changed. An answer that arrives after
+     * [clear] or a session switch is discarded, so one user's Wrapped never shows for another.
      */
     suspend fun refresh(force: Boolean = false) {
         mutex.withLock {
             val key = sessionKey()
-            if (!force && loadedKey == key) return
-            try {
-                state.value = fetch()
-                loadedKey = key
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (loadedKey != key) {
-                    state.value = null
-                    loadedKey = null
+            if (!force && synchronized(lock) { loadedKey == key }) return
+            val startGeneration = generation.get()
+            val result: Result<Wrapped?> =
+                try {
+                    Result.success(fetch())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Result.failure(e)
+                }
+            synchronized(lock) {
+                if (generation.get() != startGeneration) return // clear() already reset everything
+                if (sessionKey() != key) {
+                    reset() // the session moved on mid-fetch: the answer is for someone else
+                } else if (result.isSuccess) {
+                    state.value = result.getOrNull()
+                    loadedKey = key
+                } else if (loadedKey != key) {
+                    reset()
                 }
             }
         }
     }
 
+    /** Safe to call from any thread, including while a [refresh] is in flight. */
     fun clear() {
+        synchronized(lock) {
+            generation.incrementAndGet()
+            reset()
+        }
+    }
+
+    private fun reset() {
         state.value = null
         loadedKey = null
     }
