@@ -1,0 +1,366 @@
+package dev.bitstorm.sashimi.ui.wrapped
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import coil.compose.SubcomposeAsyncImage
+import dev.bitstorm.sashimi.core.wrapped.Wrapped
+import dev.bitstorm.sashimi.core.wrapped.WrappedCard
+import dev.bitstorm.sashimi.core.wrapped.WrappedFormat
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+
+/** The colours of the card being drawn; the story screen provides them. */
+internal val LocalWrappedColors = staticCompositionLocalOf { WrappedPurple }
+
+private val HERO_MAX = 60.sp
+private val TITLE_MAX = 44.sp
+private val HERO_MIN = 20.sp
+private val HERO_LINE_HEIGHT = 1.1.em
+private val HORIZONTAL_PADDING = 24.dp
+private val VERTICAL_PADDING = 56.dp
+private val BOTTOM_CLEARANCE = 96.dp // keeps the summary clear of the Share button
+private val POSTER_CORNER = 8.dp
+private const val POSTER_ASPECT = 2f / 3f
+private const val TILE_ALPHA = 0.18f
+private const val TILE_MAX_LINES = 4
+private val SMALL_TILE = 80.dp // below this a tile's name uses small type
+private val FEATURE_POSTER = 168.dp
+private val MOVIE_POSTER = 120.dp
+private val ROW_POSTER = 40.dp
+private val SUMMARY_POSTER = 64.dp
+private val RANK_WIDTH = 32.dp
+
+/**
+ * One story card, laid out from the fixed copy. [posterUrl] gives a poster URL for an item id
+ * at a pixel width, or null (unmatched title, no server) for a name tile.
+ */
+@Composable
+fun WrappedCardContent(
+    card: WrappedCard,
+    wrapped: Wrapped,
+    posterUrl: (itemId: String?, widthPx: Int) -> String?,
+) {
+    when (card) {
+        WrappedCard.INTRO -> IntroCard(wrapped)
+        WrappedCard.TIME -> TimeCard(wrapped)
+        WrappedCard.COUNT -> CountCard(wrapped)
+        WrappedCard.SHOW_OF_YEAR -> ShowOfYearCard(wrapped, posterUrl)
+        WrappedCard.TOP_SHOWS -> TopShowsCard(wrapped, posterUrl)
+        WrappedCard.MOVIES -> MoviesCard(wrapped, posterUrl)
+        WrappedCard.HABITS -> HabitsCard(wrapped)
+        WrappedCard.SUMMARY -> SummaryCard(wrapped, posterUrl)
+    }
+}
+
+// --- building blocks ---
+
+@Composable
+private fun CardColumn(
+    bottom: Dp = VERTICAL_PADDING,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(start = HORIZONTAL_PADDING, end = HORIZONTAL_PADDING, top = VERTICAL_PADDING, bottom = bottom),
+        verticalArrangement = Arrangement.Center,
+        content = content,
+    )
+}
+
+@Composable
+private fun Eyebrow(text: String) {
+    Text(text, style = MaterialTheme.typography.titleLarge, color = LocalWrappedColors.current.secondary)
+}
+
+/** Big bold type that shrinks (down to [HERO_MIN]) before it would clip. */
+@Composable
+private fun Hero(
+    text: String,
+    maxSize: TextUnit = HERO_MAX,
+    maxLines: Int = 3,
+) {
+    BasicText(
+        text,
+        style =
+            TextStyle(
+                color = LocalWrappedColors.current.text,
+                fontSize = maxSize,
+                fontWeight = FontWeight.Bold,
+                lineHeight = HERO_LINE_HEIGHT,
+            ),
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        autoSize = TextAutoSize.StepBased(minFontSize = HERO_MIN, maxFontSize = maxSize),
+    )
+}
+
+@Composable
+private fun Secondary(
+    text: String,
+    style: TextStyle = MaterialTheme.typography.titleLarge,
+    maxLines: Int = 3,
+) {
+    Text(text, style = style, color = LocalWrappedColors.current.secondary, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun LabeledValue(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        Secondary(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+        Text(
+            value,
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = LocalWrappedColors.current.text,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A 2:3 poster, or the title's name on a tile when there is no poster or it fails to load. */
+@Composable
+private fun Poster(
+    itemId: String?,
+    name: String,
+    width: Dp,
+    posterUrl: (String?, Int) -> String?,
+) {
+    val url = posterUrl(itemId, rememberImageWidth(width))
+    val modifier = Modifier.width(width).aspectRatio(POSTER_ASPECT).clip(RoundedCornerShape(POSTER_CORNER))
+    if (url == null) {
+        NameTile(name, width, modifier)
+    } else {
+        SubcomposeAsyncImage(
+            model = url,
+            contentDescription = name,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+            loading = { Box(Modifier.fillMaxSize().background(LocalWrappedColors.current.secondary.copy(alpha = TILE_ALPHA))) },
+            error = { NameTile(name, width, Modifier.fillMaxSize()) },
+        )
+    }
+}
+
+@Composable
+private fun NameTile(
+    name: String,
+    width: Dp,
+    modifier: Modifier,
+) {
+    val colors = LocalWrappedColors.current
+    Box(modifier.background(colors.secondary.copy(alpha = TILE_ALPHA)).padding(6.dp), contentAlignment = Alignment.Center) {
+        Text(
+            name,
+            style = if (width < SMALL_TILE) MaterialTheme.typography.labelSmall else MaterialTheme.typography.titleMedium,
+            color = colors.text,
+            textAlign = TextAlign.Center,
+            maxLines = TILE_MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// --- cards ---
+
+@Composable
+private fun IntroCard(w: Wrapped) {
+    CardColumn {
+        Eyebrow("Sashimi")
+        Spacer(Modifier.height(12.dp))
+        Hero("Your ${w.year},\nwrapped")
+        WrappedFormat.since(w.since)?.let {
+            Spacer(Modifier.height(16.dp))
+            Secondary(it)
+        }
+    }
+}
+
+@Composable
+private fun TimeCard(w: Wrapped) {
+    CardColumn {
+        Eyebrow("You watched for")
+        Spacer(Modifier.height(12.dp))
+        Hero(WrappedFormat.hours(w.totalSeconds))
+        WrappedFormat.days(w.totalSeconds)?.let {
+            Spacer(Modifier.height(16.dp))
+            Secondary(it)
+        }
+    }
+}
+
+@Composable
+private fun CountCard(w: Wrapped) {
+    val (hero, more) = WrappedFormat.count(w.episodes, w.movies)
+    CardColumn {
+        Eyebrow("You watched")
+        Spacer(Modifier.height(12.dp))
+        Hero(hero)
+        more?.let {
+            Spacer(Modifier.height(16.dp))
+            Secondary(it)
+        }
+    }
+}
+
+@Composable
+private fun ShowOfYearCard(
+    w: Wrapped,
+    posterUrl: (String?, Int) -> String?,
+) {
+    val show = w.showOfYear ?: return
+    CardColumn {
+        Eyebrow("Your show of the year")
+        Spacer(Modifier.height(20.dp))
+        Poster(show.id, show.name, FEATURE_POSTER, posterUrl)
+        Spacer(Modifier.height(20.dp))
+        Hero(show.name, maxSize = TITLE_MAX)
+        Spacer(Modifier.height(8.dp))
+        Secondary(WrappedFormat.showLine(show.seconds, show.episodes))
+    }
+}
+
+@Composable
+private fun TopShowsCard(
+    w: Wrapped,
+    posterUrl: (String?, Int) -> String?,
+) {
+    val colors = LocalWrappedColors.current
+    CardColumn {
+        Eyebrow(WrappedFormat.topShows(w.topShows.size))
+        Spacer(Modifier.height(16.dp))
+        w.topShows.forEachIndexed { i, show ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
+                Text(
+                    "${i + 1}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.secondary,
+                    modifier = Modifier.width(RANK_WIDTH),
+                )
+                Poster(show.id, show.name, ROW_POSTER, posterUrl)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        show.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.text,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Secondary(WrappedFormat.shortHours(show.seconds), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoviesCard(
+    w: Wrapped,
+    posterUrl: (String?, Int) -> String?,
+) {
+    val movie = w.movieOfYear
+    val genre = w.topGenre?.takeIf { it.isNotBlank() }
+    CardColumn {
+        if (movie != null) {
+            Eyebrow("Your movie of the year")
+            Spacer(Modifier.height(16.dp))
+            Poster(movie.id, movie.name, MOVIE_POSTER, posterUrl)
+            Spacer(Modifier.height(16.dp))
+            Hero(movie.name, maxSize = TITLE_MAX, maxLines = 2)
+            Spacer(Modifier.height(8.dp))
+            Secondary(WrappedFormat.plays(movie.plays))
+        }
+        if (movie != null && genre != null) Spacer(Modifier.height(32.dp))
+        if (genre != null) {
+            Eyebrow("Your top genre")
+            Spacer(Modifier.height(8.dp))
+            Hero(genre, maxSize = TITLE_MAX, maxLines = 2)
+        }
+    }
+}
+
+@Composable
+private fun HabitsCard(w: Wrapped) {
+    val type = WrappedFormat.viewerType(w.viewerType)
+    val day = WrappedFormat.biggestDay(w.biggestDay)
+    CardColumn {
+        if (type != null) {
+            Eyebrow(type.first)
+            Spacer(Modifier.height(12.dp))
+            Hero(type.second)
+            WrappedFormat.peakHour(w.peakHour)?.let {
+                Spacer(Modifier.height(8.dp))
+                Secondary(it)
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+        day?.let {
+            LabeledValue("Biggest day", it)
+            Spacer(Modifier.height(20.dp))
+        }
+        if (w.longestStreakDays >= 2) LabeledValue("Longest streak", WrappedFormat.dayCount(w.longestStreakDays))
+    }
+}
+
+@Composable
+private fun SummaryCard(
+    w: Wrapped,
+    posterUrl: (String?, Int) -> String?,
+) {
+    val favourite = WrappedFormat.summaryFavourite(w)
+    CardColumn(bottom = BOTTOM_CLEARANCE) {
+        Eyebrow("Sashimi")
+        Hero("Your ${w.year}", maxSize = TITLE_MAX, maxLines = 1)
+        Spacer(Modifier.height(20.dp))
+        if (favourite != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Poster(favourite.itemId, favourite.name, SUMMARY_POSTER, posterUrl)
+                Spacer(Modifier.width(16.dp))
+                LabeledValue(favourite.label, favourite.name, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+        WrappedFormat.summaryStats(w).chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                row.forEach { (label, value) -> LabeledValue(label, value, Modifier.weight(1f).padding(end = 8.dp)) }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}

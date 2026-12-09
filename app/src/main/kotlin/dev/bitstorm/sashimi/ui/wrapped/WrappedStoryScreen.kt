@@ -1,0 +1,304 @@
+package dev.bitstorm.sashimi.ui.wrapped
+
+import android.animation.ValueAnimator
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.core.wrapped.StoryMove
+import dev.bitstorm.sashimi.core.wrapped.StoryPosition
+import dev.bitstorm.sashimi.core.wrapped.Wrapped
+import dev.bitstorm.sashimi.core.wrapped.WrappedCard
+import dev.bitstorm.sashimi.core.wrapped.WrappedStory
+import dev.bitstorm.sashimi.core.wrapped.posterRef
+import dev.bitstorm.sashimi.core.wrapped.posterSource
+import dev.bitstorm.sashimi.core.wrapped.wrappedCards
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.ImageUrls
+
+private const val ENTRANCE_MS = 450
+private val ENTRANCE_LIFT = 24.dp
+private val SWIPE_CLOSE_DISTANCE = 120.dp
+private val PROGRESS_HEIGHT = 3.dp
+private const val PROGRESS_TRACK_ALPHA = 0.3f
+private const val DRAG_FADE = 0.5f
+private val MAX_CONTENT_WIDTH = 480.dp
+private const val PALETTE_POSTER_WIDTH = 300
+
+private val positionSaver =
+    listSaver<StoryPosition, Float>(
+        save = { listOf(it.index.toFloat(), it.progress) },
+        restore = { StoryPosition(it[0].toInt(), it[1]) },
+    )
+
+/**
+ * The full-screen Wrapped story. Tap the right or left half for next or previous, hold to pause,
+ * drag down or press the X to close; D-pad left/right/center/enter step through the cards, and
+ * Back is left to the system. Cards advance every [WrappedStory.CARD_MILLIS] on the frame clock
+ * (so also with animations off) and the summary stays up. All navigation lives in [WrappedStory].
+ */
+@Composable
+fun WrappedStoryScreen(
+    wrapped: Wrapped,
+    posterUrl: (String?, Int) -> String?,
+    showShare: Boolean,
+    onClose: () -> Unit,
+    onShare: (ImageBitmap) -> Unit,
+) {
+    val cards = remember(wrapped) { wrappedCards(wrapped) }
+    val close by rememberUpdatedState(onClose)
+    if (cards.isEmpty()) {
+        LaunchedEffect(Unit) { close() }
+        return
+    }
+    val lastIndex = cards.lastIndex
+    val context = LocalContext.current
+    val reduceMotion = remember { !ValueAnimator.areAnimatorsEnabled() }
+    val swipeClosePx = with(LocalDensity.current) { SWIPE_CLOSE_DISTANCE.toPx() }
+
+    var position by rememberSaveable(stateSaver = positionSaver) { mutableStateOf(StoryPosition()) }
+    var paused by remember { mutableStateOf(false) }
+    var dragY by remember { mutableFloatStateOf(0f) }
+    val index = position.index.coerceIn(0, lastIndex)
+    val card = cards[index]
+
+    fun apply(move: StoryMove) {
+        when (move) {
+            is StoryMove.To -> position = move.position
+            StoryMove.Close -> close()
+            StoryMove.Unhandled -> Unit
+        }
+    }
+
+    // One card's poster colours the story; the fixed palette until (or unless) it loads.
+    val source = remember(wrapped) { posterSource(wrapped) }
+    val posterColors by produceState<WrappedCardColors?>(null, source) {
+        value = source?.let { posterUrl(it.itemId, PALETTE_POSTER_WIDTH) }?.let { loadPosterColors(context, it) }
+    }
+
+    // Frame-clock auto-advance; stops once the summary's bar is full.
+    LaunchedEffect(index, paused, lastIndex) {
+        if (paused) return@LaunchedEffect
+        var last = withFrameMillis { it }
+        while (true) {
+            val now = withFrameMillis { it }
+            val next = WrappedStory.tick(position, now - last, lastIndex)
+            last = now
+            if (next == position) break
+            position = next
+        }
+    }
+
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    val colors = wrappedCardColors(card, posterColors, source?.card)
+    CompositionLocalProvider(LocalWrappedColors provides colors) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .background(colors.background)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        val move = WrappedStory.onKey(event.nativeKeyEvent.keyCode, position, lastIndex)
+                        apply(move)
+                        move != StoryMove.Unhandled
+                    }.focusRequester(focus)
+                    .focusable()
+                    .pointerInput(lastIndex) {
+                        detectTapGestures(
+                            onPress = {
+                                paused = true
+                                tryAwaitRelease()
+                                paused = false
+                            },
+                            // A hold only pauses: without onLongPress its release would count as a tap.
+                            onLongPress = { },
+                            onTap = { offset ->
+                                if (offset.x < size.width / 2f) {
+                                    apply(StoryMove.To(WrappedStory.previous(position)))
+                                } else {
+                                    apply(WrappedStory.next(position, lastIndex))
+                                }
+                            },
+                        )
+                    }.pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = { if (dragY > swipeClosePx) close() else dragY = 0f },
+                            onDragCancel = { dragY = 0f },
+                        ) { change, amount ->
+                            change.consume()
+                            dragY = (dragY + amount).coerceAtLeast(0f)
+                        }
+                    }.graphicsLayer {
+                        translationY = dragY
+                        alpha = 1f - (dragY / size.height).coerceIn(0f, 1f) * DRAG_FADE
+                    },
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(Modifier.fillMaxHeight().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth()) {
+                    Entrance(key = index, still = reduceMotion) {
+                        WrappedCardContent(card, wrapped, posterUrl)
+                    }
+                    ProgressBars(
+                        count = cards.size,
+                        current = index,
+                        progress = position.progress,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                    IconButton(onClick = close, modifier = Modifier.align(Alignment.TopEnd).padding(top = 16.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = colors.text)
+                    }
+                    if (card == WrappedCard.SUMMARY && showShare) {
+                        Button(
+                            // Recording the card into a bitmap for onShare arrives with sharing.
+                            onClick = { },
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.text, contentColor = colors.background),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
+                        ) {
+                            Icon(Icons.Filled.Share, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Share", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A 450 ms fade and lift per card; none when animations are off. */
+@Composable
+private fun Entrance(
+    key: Int,
+    still: Boolean,
+    content: @Composable () -> Unit,
+) {
+    val appear = remember(key) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(key) { if (!still) appear.animateTo(1f, tween(ENTRANCE_MS)) }
+    val liftPx = with(LocalDensity.current) { ENTRANCE_LIFT.toPx() }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = appear.value
+            translationY = (1f - appear.value) * liftPx
+        },
+    ) { content() }
+}
+
+@Composable
+private fun ProgressBars(
+    count: Int,
+    current: Int,
+    progress: Float,
+    modifier: Modifier,
+) {
+    val text = LocalWrappedColors.current.text
+    Row(modifier) {
+        repeat(count) { i ->
+            val fill =
+                when {
+                    i < current -> 1f
+                    i == current -> progress.coerceIn(0f, 1f)
+                    else -> 0f
+                }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(horizontal = 2.dp)
+                    .height(PROGRESS_HEIGHT)
+                    .clip(RoundedCornerShape(PROGRESS_HEIGHT))
+                    .background(text.copy(alpha = PROGRESS_TRACK_ALPHA)),
+            ) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(text))
+            }
+        }
+    }
+}
+
+/**
+ * The [WrappedStoryScreen] destination over the signed-in session's Wrapped. With none in memory
+ * (process death) it fetches once and closes if there is still none.
+ */
+@Composable
+fun WrappedStoryRoute(onClose: () -> Unit) {
+    val service = ServiceLocator.wrapped
+    val wrapped by service.current.collectAsStateWithLifecycle()
+    val close by rememberUpdatedState(onClose)
+    val w = wrapped
+    if (w == null) {
+        LaunchedEffect(Unit) {
+            service.refresh()
+            if (service.current.value == null) close()
+        }
+        Box(Modifier.fillMaxSize().background(WrappedPurple.background))
+        return
+    }
+    val context = LocalContext.current
+    val showShare = remember(context) { !isTelevision(context) }
+    WrappedStoryScreen(
+        wrapped = w,
+        posterUrl = { id, px -> posterRef(id)?.let { ImageUrls.url(it, px) } },
+        showShare = showShare,
+        onClose = close,
+        onShare = { },
+    )
+}

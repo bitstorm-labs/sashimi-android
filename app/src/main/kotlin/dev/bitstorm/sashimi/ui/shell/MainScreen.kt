@@ -117,6 +117,7 @@ import dev.bitstorm.sashimi.ui.requests.SeerrTitleScreen
 import dev.bitstorm.sashimi.ui.search.SearchScreen
 import dev.bitstorm.sashimi.ui.settings.SettingsScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryRoute
 
 /**
  * Root of the authenticated/unauthenticated app. Unauthenticated shows the
@@ -311,9 +312,10 @@ private fun AppShell(
                 )
             }
             composable<WrappedRoute> {
-                // The story screen lands in the next change; until then the route closes itself.
-                LaunchedEffect(Unit) { navController.popBackStack() }
-                Box(Modifier.fillMaxSize())
+                // X, a drag and Next on the summary can all close in one gesture: pop only once.
+                WrappedStoryRoute(onClose = {
+                    if (navController.currentDestination?.hasRoute(WrappedRoute::class) == true) navController.popBackStack()
+                })
             }
             composable<RequestsSettingsRoute> {
                 RequestsSettingsScreen(onBack = { navController.popBackStack() })

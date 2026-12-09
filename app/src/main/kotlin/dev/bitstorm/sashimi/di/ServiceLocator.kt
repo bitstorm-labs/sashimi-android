@@ -363,7 +363,8 @@ object ServiceLocator {
      */
     private fun startWrapped(app: Context) {
         wrappedBanner = WrappedBannerMemory(PrefsWrappedBannerStore(app))
-        appScope.launch {
+        // Main, like the Seerr collector above: the clear runs on the thread the UI reads and refreshes from.
+        appScope.launch(Dispatchers.Main) {
             combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
                 Triple(auth, server, user?.id)
             }.distinctUntilChanged().collectLatest { (auth, _, _) ->

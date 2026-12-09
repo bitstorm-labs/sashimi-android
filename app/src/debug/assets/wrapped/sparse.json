@@ -1,0 +1,20 @@
+{
+  "year": 2026,
+  "window": {"opens": "2026-12-01", "closes": "2027-01-07", "open": true},
+  "preview": false,
+  "eligible": true,
+  "since": null,
+  "totalSeconds": 3600,
+  "episodes": 2,
+  "movies": 0,
+  "showOfYear": {"id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "name": "Doctor Who", "seconds": 3600, "episodes": 2},
+  "topShows": [
+    {"id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "name": "Doctor Who", "seconds": 3600}
+  ],
+  "movieOfYear": null,
+  "topGenre": null,
+  "viewerType": null,
+  "peakHour": null,
+  "biggestDay": null,
+  "longestStreakDays": 1
+}

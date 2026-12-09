@@ -6,6 +6,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
+/** The summary card's headline title: the show of the year, else the movie of the year. */
+data class SummaryFavourite(
+    val label: String,
+    val itemId: String?,
+    val name: String,
+)
+
 /** Fixed Wrapped copy. Pure strings, US grouping, sentence case. */
 object WrappedFormat {
     private const val HOUR = 3_600L
@@ -75,5 +82,36 @@ object WrappedFormat {
             "prime_time" -> "You're a" to "Prime-time viewer"
             "night_owl" -> "You're a" to "Night owl"
             else -> null
+        }
+
+    /** `Since Jan 26`; null when [iso] is absent or malformed. */
+    fun since(iso: String?): String? = monthDay(iso)?.let { "Since $it" }
+
+    /** `70 h · 214 episodes`; the episode part is dropped at zero. */
+    fun showLine(
+        seconds: Long,
+        episodes: Int,
+    ): String = if (episodes > 0) "${shortHours(seconds)} · ${plural(episodes, "episode", "episodes")}" else shortHours(seconds)
+
+    fun topShows(n: Int): String = "Your top $n shows"
+
+    fun peakHour(hour: Int?): String? = hourOfDay(hour)?.let { "Most of your watching was around $it" }
+
+    /** `Mar 20 · 9 h`; null when absent or the date is malformed. */
+    fun biggestDay(day: BiggestDay?): String? = day?.let { d -> monthDay(d.date)?.let { "$it · ${shortHours(d.seconds)}" } }
+
+    fun summaryFavourite(w: Wrapped): SummaryFavourite? =
+        w.showOfYear?.let { SummaryFavourite("Show of the year", it.id, it.name) }
+            ?: w.movieOfYear?.let { SummaryFavourite("Movie of the year", it.id, it.name) }
+
+    /** The summary grid, label to value, leaving out empty pieces. */
+    fun summaryStats(w: Wrapped): List<Pair<String, String>> =
+        buildList {
+            add("Watched" to hours(w.totalSeconds))
+            if (w.episodes > 0) add("Episodes" to episodes(w.episodes))
+            if (w.movies > 0) add("Movies" to grouped(w.movies))
+            w.topGenre?.takeIf { it.isNotBlank() }?.let { add("Top genre" to it) }
+            viewerType(w.viewerType)?.let { add("Viewer" to it.second) }
+            if (w.longestStreakDays >= 2) add("Longest streak" to dayCount(w.longestStreakDays))
         }
 }
