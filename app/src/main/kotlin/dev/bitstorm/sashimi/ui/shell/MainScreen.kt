@@ -107,6 +107,7 @@ import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
+import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.person.PersonScreen
 import dev.bitstorm.sashimi.ui.player.PlayerScreen
 import dev.bitstorm.sashimi.ui.remote.RemoteMessageBanner
@@ -234,9 +235,10 @@ private fun AppShell(
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentDestination = currentEntry?.destination
 
-    // The player is a full-screen destination: hide the tab bar / nav rail while
-    // it is on top.
-    val isPlayerRoute = currentDestination?.hierarchy?.any { it.hasRoute(PlayerRoute::class) } == true
+    // The player and the Wrapped story are full-screen destinations: hide the tab
+    // bar / nav rail while one is on top.
+    val isFullScreenRoute =
+        currentDestination?.hierarchy?.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) } == true
 
     val navigateToTab: (Destination) -> Unit = { dest ->
         // This is a flat NavHost: the tab roots and the pushed destinations
@@ -278,6 +280,7 @@ private fun AppShell(
                         onSeeAll = { id, name, ct -> navController.navigate(RecentlyAddedRoute(id, name, ct)) },
                         onAddServer = { showAddServer = true },
                         onOpenSeerrTarget = openSeerrTarget,
+                        onOpenWrapped = { navController.navigate(WrappedRoute) },
                     )
                 } else {
                     OfflineHomeScreen(
@@ -306,6 +309,11 @@ private fun AppShell(
                     // A rail root on wide layouts; pushed from Libraries on phones.
                     onBack = if (isCompact) ({ navController.popBackStack() }) else null,
                 )
+            }
+            composable<WrappedRoute> {
+                // The story screen lands in the next change; until then the route closes itself.
+                LaunchedEffect(Unit) { navController.popBackStack() }
+                Box(Modifier.fillMaxSize())
             }
             composable<RequestsSettingsRoute> {
                 RequestsSettingsScreen(onBack = { navController.popBackStack() })
@@ -399,6 +407,7 @@ private fun AppShell(
                     onOpenRowOrder = { navController.navigate(HomeRowOrderRoute) },
                     onOpenServerDashboard = { navController.navigate(ServerDashboardRoute) },
                     onOpenRequestsSettings = { navController.navigate(RequestsSettingsRoute) },
+                    onOpenWrapped = { navController.navigate(WrappedRoute) },
                     isCompact = isCompact,
                 )
             }
@@ -506,7 +515,7 @@ private fun AppShell(
         }
     }
 
-    if (isPlayerRoute) {
+    if (isFullScreenRoute) {
         host(Modifier.fillMaxSize())
     } else if (expanded) {
         Row(modifier = Modifier.fillMaxSize()) {

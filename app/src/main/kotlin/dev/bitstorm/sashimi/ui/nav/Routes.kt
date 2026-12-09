@@ -174,3 +174,7 @@ data class SeerrTitleRoute(
     val title: String,
     val posterPath: String? = null,
 )
+
+/** The full-screen Wrapped story (Sashimi Lists plugin 0.4.0+). */
+@Serializable
+object WrappedRoute

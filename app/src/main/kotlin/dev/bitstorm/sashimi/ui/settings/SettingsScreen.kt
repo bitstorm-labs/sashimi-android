@@ -51,6 +51,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.downloads.formatBytes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -118,6 +119,8 @@ fun SettingsScreen(
     onOpenServerDashboard: () -> Unit,
     /** Settings › Requests: the Seerr server and sign-in. */
     onOpenRequestsSettings: () -> Unit,
+    /** Opens the Wrapped story; the row shows while the server offers this user a Wrapped. */
+    onOpenWrapped: () -> Unit,
     /** Compact width decides the hero-trailer default until the user picks one. */
     isCompact: Boolean,
     modifier: Modifier = Modifier,
@@ -133,6 +136,9 @@ fun SettingsScreen(
     LaunchedEffect(authenticated) {
         if (authenticated && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
+
+    // The Settings entry ignores the banner's dismissal.
+    val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
 
     var showSignOut by remember { mutableStateOf(false) }
     var showDeleteAll by remember { mutableStateOf(false) }
@@ -170,6 +176,12 @@ fun SettingsScreen(
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text("Add Server", modifier = Modifier.padding(start = 8.dp))
                 }
+            }
+
+            val w = wrapped
+            if (w != null && w.showsEntry) {
+                item(key = "wrapped-header") { SectionHeader("WRAPPED") }
+                item(key = "wrapped") { NavRow("Your ${w.year} Wrapped", onClick = onOpenWrapped) }
             }
 
             if (isAdmin) {

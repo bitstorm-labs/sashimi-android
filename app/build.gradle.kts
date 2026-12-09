@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.androidx.browser)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
+    // Wrapped: the show or movie of the year's poster colours its card.
+    implementation(libs.androidx.palette)
 
     // Room DB is constructed in ServiceLocator; entities/DAO live in :core.
     implementation(libs.room.runtime)

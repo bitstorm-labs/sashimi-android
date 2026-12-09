@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.core.session.PrefsKeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
+import dev.bitstorm.sashimi.core.session.PrefsWrappedBannerStore
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -50,6 +51,8 @@ import dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncService
 import dev.bitstorm.sashimi.core.settingssync.SyncingHomeRowStore
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import dev.bitstorm.sashimi.core.wrapped.WrappedBannerMemory
+import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.CoroutineScope
@@ -153,6 +156,16 @@ object ServiceLocator {
         dev.bitstorm.sashimi.core.lists
             .WatchlistService(client)
     }
+
+    /**
+     * The signed-in user's Wrapped (Sashimi Lists plugin 0.4.0+; a 404 hides it). Cleared on
+     * sign-out and on a server or user switch, then re-read for the new session.
+     */
+    val wrapped: WrappedService by lazy { WrappedService(client) }
+
+    /** Which Wrapped years this device dismissed from the Home banner. */
+    lateinit var wrappedBanner: WrappedBannerMemory
+        private set
 
     /** Plex PIN sign-in for the Watchlist's Connect Plex; the same client id Requests uses. */
     lateinit var plexSignIn: PlexPinSignIn
@@ -293,6 +306,7 @@ object ServiceLocator {
                 seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }
             }
         }
+        startWrapped(app)
         networkMonitor = NetworkMonitor(app)
         startRemoteControl()
         playbackEngine =
@@ -341,6 +355,22 @@ object ServiceLocator {
                 tierEncodes = PrefsTierEncodeLedger(app),
             )
         startKeepNextEpisodes(app)
+    }
+
+    /**
+     * Wrapped follows the session: dropped on sign-out, and on a server or user switch dropped
+     * before the new session's is read, so the old user's never shows for the new one.
+     */
+    private fun startWrapped(app: Context) {
+        wrappedBanner = WrappedBannerMemory(PrefsWrappedBannerStore(app))
+        appScope.launch {
+            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
+                Triple(auth, server, user?.id)
+            }.distinctUntilChanged().collectLatest { (auth, _, _) ->
+                wrapped.clear()
+                if (auth) wrapped.refresh(force = true)
+            }
+        }
     }
 
     /**

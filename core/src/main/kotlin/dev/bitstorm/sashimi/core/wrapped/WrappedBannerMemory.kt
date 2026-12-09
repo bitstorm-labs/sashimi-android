@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.wrapped
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Device-local record of which Wrapped years the user dismissed from the Home banner. */
 interface WrappedBannerStore {
@@ -32,11 +33,11 @@ class WrappedBannerMemory(
     val dismissedYears: StateFlow<Set<Int>> = _dismissedYears.asStateFlow()
 
     fun showsBanner(w: Wrapped?): Boolean {
-        if (!w.showsEntry) return false
-        val year = w!!.year
+        if (w == null || !w.showsEntry) return false
+        val year = w.year
         if (year in _dismissedYears.value) return false
         if (store.isDismissed(year)) {
-            _dismissedYears.value = _dismissedYears.value + year
+            _dismissedYears.update { it + year }
             return false
         }
         return true
@@ -44,6 +45,6 @@ class WrappedBannerMemory(
 
     fun dismiss(year: Int) {
         store.dismiss(year)
-        _dismissedYears.value = _dismissedYears.value + year
+        _dismissedYears.update { it + year }
     }
 }

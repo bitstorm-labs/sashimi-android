@@ -11,6 +11,7 @@ import dev.bitstorm.sashimi.core.home.HiddenSeriesStore
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
+import dev.bitstorm.sashimi.core.wrapped.WrappedBannerStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -261,7 +262,7 @@ class PrefsSeerrSettingsStore(
 /** Device-local (not synced) memory of dismissed Wrapped banners, one boolean per year. */
 class PrefsWrappedBannerStore(
     context: Context,
-) : dev.bitstorm.sashimi.core.wrapped.WrappedBannerStore {
+) : WrappedBannerStore {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

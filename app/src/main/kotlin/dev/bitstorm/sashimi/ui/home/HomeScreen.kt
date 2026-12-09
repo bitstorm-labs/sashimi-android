@@ -57,6 +57,7 @@ import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
 import dev.bitstorm.sashimi.ui.components.PosterCard
@@ -65,6 +66,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.wrapped.WrappedBanner
 import kotlinx.coroutines.launch
 
 /**
@@ -81,6 +83,7 @@ fun HomeScreen(
     onSeeAll: (libraryId: String, libraryName: String, collectionType: String?) -> Unit,
     onAddServer: () -> Unit,
     onOpenSeerrTarget: (dev.bitstorm.sashimi.core.seerr.SeerrTarget) -> Unit,
+    onOpenWrapped: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
@@ -103,6 +106,12 @@ fun HomeScreen(
 
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
+
+    val wrappedBanner = ServiceLocator.wrappedBanner
+    val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
+    // Collected so a dismissal recomposes; showsBanner reads the same set (and seeds it from prefs).
+    val dismissedWrappedYears by wrappedBanner.dismissedYears.collectAsStateWithLifecycle()
+    val bannerYear = wrapped?.takeIf { it.year !in dismissedWrappedYears && wrappedBanner.showsBanner(it) }?.year
 
     val snackbar = remember { SnackbarHostState() }
     androidx.compose.runtime.LaunchedEffect(vm) {
@@ -133,6 +142,7 @@ fun HomeScreen(
         onRefresh = {
             scope.launch {
                 isRefreshing = true
+                launch { ServiceLocator.wrapped.refresh(force = true) }
                 vm.refresh()
                 isRefreshing = false
             }
@@ -147,6 +157,17 @@ fun HomeScreen(
                     .PaddingValues(vertical = 12.dp),
         ) {
             item { HomeTopBar(session = session, onAddServer = onAddServer) }
+
+            if (bannerYear != null) {
+                item(key = "wrapped") {
+                    WrappedBanner(
+                        year = bannerYear,
+                        onOpen = onOpenWrapped,
+                        onDismiss = { wrappedBanner.dismiss(bannerYear) },
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
 
             if (state.isLoading && state.continueWatching.isEmpty()) {
                 item {
