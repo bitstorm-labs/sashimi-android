@@ -281,7 +281,7 @@ private fun AppShell(
                         onSeeAll = { id, name, ct -> navController.navigate(RecentlyAddedRoute(id, name, ct)) },
                         onAddServer = { showAddServer = true },
                         onOpenSeerrTarget = openSeerrTarget,
-                        onOpenWrapped = { navController.navigate(WrappedRoute) },
+                        onOpenWrapped = { year -> navController.navigate(WrappedRoute(year)) },
                     )
                 } else {
                     OfflineHomeScreen(
@@ -311,9 +311,9 @@ private fun AppShell(
                     onBack = if (isCompact) ({ navController.popBackStack() }) else null,
                 )
             }
-            composable<WrappedRoute> {
+            composable<WrappedRoute> { entry ->
                 // X, a drag and Next on the summary can all close in one gesture: pop only once.
-                WrappedStoryRoute(onClose = {
+                WrappedStoryRoute(year = entry.toRoute<WrappedRoute>().year, onClose = {
                     if (navController.currentDestination?.hasRoute(WrappedRoute::class) == true) navController.popBackStack()
                 })
             }
@@ -409,7 +409,7 @@ private fun AppShell(
                     onOpenRowOrder = { navController.navigate(HomeRowOrderRoute) },
                     onOpenServerDashboard = { navController.navigate(ServerDashboardRoute) },
                     onOpenRequestsSettings = { navController.navigate(RequestsSettingsRoute) },
-                    onOpenWrapped = { navController.navigate(WrappedRoute) },
+                    onOpenWrapped = { navController.navigate(WrappedRoute()) },
                     isCompact = isCompact,
                 )
             }

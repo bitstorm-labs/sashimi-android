@@ -325,18 +325,36 @@ private fun ProgressBars(
 
 /**
  * The [WrappedStoryScreen] destination over the signed-in session's Wrapped. With none in memory
- * (process death) it fetches once and closes if there is still none.
+ * (process death) it fetches once and closes if there is still none. A past [year] plays the copy
+ * the Home row loaded; with none in memory it fetches that year once and closes on any failure.
  */
 @Composable
-fun WrappedStoryRoute(onClose: () -> Unit) {
+fun WrappedStoryRoute(
+    year: Int?,
+    onClose: () -> Unit,
+) {
     val service = ServiceLocator.wrapped
     val wrapped by service.current.collectAsStateWithLifecycle()
     val close by rememberUpdatedState(onClose)
-    val w = wrapped
+    val past = year?.takeIf { it != wrapped?.year }
+    var pastWrapped by remember(past) { mutableStateOf(past?.let { service.cachedYear(it) }) }
+    val w = if (past == null) wrapped else pastWrapped
     if (w == null) {
-        LaunchedEffect(Unit) {
-            service.refresh()
-            if (service.current.value == null) close()
+        LaunchedEffect(past) {
+            if (past == null) {
+                service.refresh()
+                if (service.current.value == null) close()
+            } else {
+                pastWrapped =
+                    try {
+                        service.loadYear(past)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                if (pastWrapped == null) close()
+            }
         }
         Box(Modifier.fillMaxSize().background(WrappedPurple.background))
         return

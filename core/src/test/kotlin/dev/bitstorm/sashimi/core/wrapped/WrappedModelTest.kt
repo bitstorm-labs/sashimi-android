@@ -30,6 +30,7 @@ internal const val WRAPPED_FULL = """
   "peakHour": 21,
   "biggestDay": {"date": "2026-03-20", "seconds": 32400},
   "longestStreakDays": 12,
+  "pastYears": [2025, 2024],
   "future": 1
 }
 """
@@ -102,5 +103,30 @@ class WrappedModelTest {
         assertFalse(w.copy(eligible = false).showsEntry)
         assertFalse(w.copy(window = w.window.copy(open = false)).showsEntry)
         assertFalse((null as Wrapped?).showsEntry)
+    }
+
+    @Test
+    fun `pastYears decodes newest first`() {
+        assertEquals(listOf(2025, 2024), full().pastYears)
+    }
+
+    @Test
+    fun `an older server without pastYears decodes to none`() {
+        assertEquals(emptyList<Int>(), WrappedJson.decodeFromString<Wrapped>(WRAPPED_CLOSED).pastYears)
+    }
+
+    @Test
+    fun `row years put this year first, then the past years`() {
+        assertEquals(listOf(2026, 2025, 2024), full().rowYears)
+    }
+
+    @Test
+    fun `row years drop a repeat of this year and duplicates`() {
+        assertEquals(listOf(2026, 2025), full().copy(pastYears = listOf(2026, 2025, 2025)).rowYears)
+    }
+
+    @Test
+    fun `row years without past years is just this year`() {
+        assertEquals(listOf(2026), full().copy(pastYears = emptyList()).rowYears)
     }
 }

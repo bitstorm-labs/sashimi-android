@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedJson
+import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -41,21 +42,21 @@ import dev.bitstorm.sashimi.ui.wrapped.isTelevision
  * `adb shell am start -n dev.bitstorm.sashimi/.debug.WrappedFixtureActivity --es fixture sparse`
  *
  * `--ez homeRow true` instead shows the Home Wrapped row above stand-in Home rows, so the row can
- * be screenshotted without signing in.
+ * be screenshotted without signing in. Add `--es fixture past-years` for a second (2025) card.
  */
 class WrappedFixtureActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (intent.getBooleanExtra("homeRow", false)) {
-            setContent { SashimiTheme { HomeRowPreview(year = 2026) } }
-            return
-        }
         val name = intent.getStringExtra("fixture")?.takeIf { it in FIXTURES } ?: "full"
         val wrapped =
             assets.open("wrapped/$name.json").bufferedReader().use {
                 WrappedJson.decodeFromString<Wrapped>(it.readText())
             }
+        if (intent.getBooleanExtra("homeRow", false)) {
+            setContent { SashimiTheme { HomeRowPreview(years = wrapped.rowYears) } }
+            return
+        }
         val showShare = !isTelevision(this)
         setContent {
             SashimiTheme {
@@ -71,7 +72,7 @@ class WrappedFixtureActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun HomeRowPreview(year: Int) {
+    private fun HomeRowPreview(years: List<Int>) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -88,8 +89,8 @@ class WrappedFixtureActivity : ComponentActivity() {
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
             WrappedHomeRow(
-                year = year,
-                onOpen = { Toast.makeText(this@WrappedFixtureActivity, "Open", Toast.LENGTH_SHORT).show() },
+                years = years,
+                onOpen = { year -> Toast.makeText(this@WrappedFixtureActivity, "Open $year", Toast.LENGTH_SHORT).show() },
                 onHide = { Toast.makeText(this@WrappedFixtureActivity, "Hidden", Toast.LENGTH_SHORT).show() },
             )
             StandInRow("Continue Watching", width = 260, aspect = 16f / 9f)
@@ -128,6 +129,6 @@ class WrappedFixtureActivity : ComponentActivity() {
     }
 
     private companion object {
-        val FIXTURES = setOf("full", "movies-only", "sparse", "unmatched")
+        val FIXTURES = setOf("full", "movies-only", "sparse", "unmatched", "past-years")
     }
 }
