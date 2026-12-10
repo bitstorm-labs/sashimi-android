@@ -53,7 +53,7 @@ as a signed APK.
   titles from their Requests page, and can stay in step with the person's Plex
   watchlist (Connect Plex). Needs the Sashimi Lists plugin 0.2.0 or later.
 - **Wrapped:** a year in review from the Sashimi Lists plugin 0.4.0 or later
-  (Home banner and Settings › Wrapped), a full-screen story you can share as
+  (Home row and Settings › Wrapped), a full-screen story you can share as
   an image. Hidden without the plugin.
 - **Admin server dashboard** (Jellyfin administrators only, under Settings):
   Now playing cards for every active stream, with Stop and Send a message
