@@ -168,4 +168,97 @@ class WrappedServiceTest {
             job.await()
             assertNull(service.current.value)
         }
+
+    private val wrapped2025 = WRAPPED_FULL.replace("\"year\": 2026", "\"year\": 2025")
+
+    @Test
+    fun `a past year is fetched with its year and the zone`() =
+        runTest {
+            stub.routes[path] = 200 to wrapped2025
+            assertEquals(2025, service.loadYear(2025)?.year)
+            val call = URLDecoder.decode(stub.calls(path).single().call, "UTF-8")
+            assertTrue(call, "year=2025" in call)
+            assertTrue(call, "tz=America/Denver" in call)
+        }
+
+    @Test
+    fun `a past year is fetched once and then served from memory`() =
+        runTest {
+            stub.routes[path] = 200 to wrapped2025
+            service.loadYear(2025)
+            assertEquals(2025, service.loadYear(2025)?.year)
+            assertEquals(2025, service.cachedYear(2025)?.year)
+            assertEquals(1, stub.calls(path).size)
+        }
+
+    @Test
+    fun `this year opens from the current wrapped without a fetch`() =
+        runTest {
+            stub.routes[path] = 200 to WRAPPED_FULL
+            service.refresh()
+            assertEquals(2026, service.loadYear(2026)?.year)
+            assertEquals(1, stub.calls(path).size)
+        }
+
+    @Test
+    fun `a past year the server has no wrapped for is a failure`() =
+        runTest {
+            try {
+                service.loadYear(2025)
+                fail("expected a failure")
+            } catch (e: WrappedYearUnavailable) {
+                assertEquals(2025, e.year)
+            }
+            assertNull(service.cachedYear(2025))
+        }
+
+    @Test
+    fun `the past-year cache is dropped on clear and on a session switch`() =
+        runTest {
+            stub.routes[path] = 200 to wrapped2025
+            service.loadYear(2025)
+            client.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "other")
+            assertNull(service.cachedYear(2025))
+            service.loadYear(2025)
+            service.clear()
+            assertNull(service.cachedYear(2025))
+        }
+
+    @Test
+    fun `a past year answer for the old user is dropped after a session switch`() =
+        runTest {
+            stub.routes[path] = 200 to wrapped2025
+            val latch = java.util.concurrent.CountDownLatch(1)
+            stub.held[path] = latch
+            val job = async(kotlinx.coroutines.Dispatchers.Default) { service.loadYear(2025) }
+            withContext(kotlinx.coroutines.Dispatchers.Default) {
+                withTimeout(5_000) { while (stub.calls(path).isEmpty()) delay(10) }
+            }
+            try {
+                client.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "other")
+            } finally {
+                latch.countDown()
+            }
+            assertNull("the old user's answer is never handed out", job.await())
+            assertNull(service.cachedYear(2025))
+        }
+
+    @Test
+    fun `a past year answer that lands after clear is dropped`() =
+        runTest {
+            stub.routes[path] = 200 to wrapped2025
+            val latch = java.util.concurrent.CountDownLatch(1)
+            stub.held[path] = latch
+            val job = async(kotlinx.coroutines.Dispatchers.Default) { service.loadYear(2025) }
+            withContext(kotlinx.coroutines.Dispatchers.Default) {
+                withTimeout(5_000) { while (stub.calls(path).isEmpty()) delay(10) }
+            }
+            try {
+                service.clear()
+            } finally {
+                latch.countDown()
+            }
+            assertNull(job.await())
+            assertNull(service.cachedYear(2025))
+        }
 }

@@ -1,0 +1,25 @@
+{
+  "year": 2026,
+  "window": {"opens": "2026-12-01", "closes": "2027-01-07", "open": true},
+  "preview": false,
+  "eligible": true,
+  "since": "2026-01-26",
+  "totalSeconds": 2840400,
+  "episodes": 2237,
+  "movies": 20,
+  "showOfYear": {"id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "name": "Doctor Who", "seconds": 252000, "episodes": 214},
+  "topShows": [
+    {"id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "name": "Doctor Who", "seconds": 252000},
+    {"id": null, "name": "Plex Only Show", "seconds": 200000},
+    {"id": "s3", "name": "The Great British Bake Off: An Extra Slice of Something", "seconds": 150000},
+    {"id": "s4", "name": "Fourth Show", "seconds": 100000},
+    {"id": "s5", "name": "Fifth Show", "seconds": 1200}
+  ],
+  "movieOfYear": {"id": "m1", "name": "The King's Speech", "plays": 11},
+  "topGenre": "Drama",
+  "viewerType": "night_owl",
+  "peakHour": 21,
+  "biggestDay": {"date": "2026-03-20", "seconds": 32400},
+  "longestStreakDays": 12,
+  "pastYears": [2025]
+}

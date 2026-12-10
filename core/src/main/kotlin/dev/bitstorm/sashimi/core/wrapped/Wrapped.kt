@@ -23,6 +23,8 @@ data class Wrapped(
     val peakHour: Int? = null,
     val biggestDay: BiggestDay? = null,
     val longestStreakDays: Int = 0,
+    /** Earlier years with an eligible Wrapped, newest first (plugin 0.5.0+; older servers omit it). */
+    val pastYears: List<Int> = emptyList(),
 )
 
 @Serializable
@@ -64,6 +66,10 @@ data class BiggestDay(
 /** Entry rule for the Home row and the Settings row. The server already opens the window for admins. */
 val Wrapped?.showsEntry: Boolean
     get() = this != null && window.open && eligible
+
+/** The Home Wrapped row's cards: this year first, then [Wrapped.pastYears] (each once). */
+val Wrapped.rowYears: List<Int>
+    get() = (listOf(year) + pastYears).distinct()
 
 @OptIn(ExperimentalSerializationApi::class)
 val WrappedJson: Json =

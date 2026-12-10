@@ -175,6 +175,11 @@ data class SeerrTitleRoute(
     val posterPath: String? = null,
 )
 
-/** The full-screen Wrapped story (Sashimi Lists plugin 0.4.0+). */
+/**
+ * The full-screen Wrapped story (Sashimi Lists plugin 0.4.0+). [year] is a past year from the Home
+ * row, already loaded into WrappedService's memory; null is the current year.
+ */
 @Serializable
-object WrappedRoute
+data class WrappedRoute(
+    val year: Int? = null,
+)

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.home
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +59,7 @@ import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
@@ -67,6 +70,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -83,7 +87,8 @@ fun HomeScreen(
     onSeeAll: (libraryId: String, libraryName: String, collectionType: String?) -> Unit,
     onAddServer: () -> Unit,
     onOpenSeerrTarget: (dev.bitstorm.sashimi.core.seerr.SeerrTarget) -> Unit,
-    onOpenWrapped: () -> Unit,
+    /** Opens the Wrapped story: null for the current year, else a past year already in memory. */
+    onOpenWrapped: (year: Int?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
@@ -112,10 +117,27 @@ fun HomeScreen(
     // Collected so "Hide Wrapped" recomposes. showsHomeRow is a pure read (the stored years load once
     // when the memory is built), so calling it here never writes state during composition.
     val dismissedWrappedYears by wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
-    val wrappedYear =
+    val shownWrapped =
         remember(wrapped, dismissedWrappedYears) {
-            wrapped?.takeIf { wrappedHomeRow.showsHomeRow(it) }?.year
+            wrapped?.takeIf { wrappedHomeRow.showsHomeRow(it) }
         }
+    val context = LocalContext.current
+    // A past year's story is fetched before it opens, so a failure stays on Home as a toast.
+    val openWrappedYear: (Int) -> Unit = { year ->
+        if (year == shownWrapped?.year) {
+            onOpenWrapped(null)
+        } else {
+            scope.launch {
+                try {
+                    if (ServiceLocator.wrapped.loadYear(year) != null) onOpenWrapped(year)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Couldn't open your $year Wrapped. Try again.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 
     val snackbar = remember { SnackbarHostState() }
     androidx.compose.runtime.LaunchedEffect(vm) {
@@ -163,12 +185,13 @@ fun HomeScreen(
             item { HomeTopBar(session = session, onAddServer = onAddServer) }
 
             // Pinned above every configurable row, Continue Watching included.
-            if (wrappedYear != null) {
+            shownWrapped?.let { shown ->
                 item(key = "wrapped") {
                     WrappedHomeRow(
-                        year = wrappedYear,
-                        onOpen = onOpenWrapped,
-                        onHide = { wrappedHomeRow.dismiss(wrappedYear) },
+                        years = shown.rowYears,
+                        onOpen = openWrappedYear,
+                        // Keyed by the current year, as before: hides the whole row.
+                        onHide = { wrappedHomeRow.dismiss(shown.year) },
                     )
                 }
             }
