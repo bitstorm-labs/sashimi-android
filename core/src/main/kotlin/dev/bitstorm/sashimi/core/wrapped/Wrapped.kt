@@ -61,7 +61,7 @@ data class BiggestDay(
     val seconds: Long = 0,
 )
 
-/** Entry rule for the Home banner and the Settings row. The server already opens the window for admins. */
+/** Entry rule for the Home row and the Settings row. The server already opens the window for admins. */
 val Wrapped?.showsEntry: Boolean
     get() = this != null && window.open && eligible
 
