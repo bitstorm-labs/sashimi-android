@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
@@ -31,14 +33,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
-/** As wide as a Continue Watching card (about two posters and their gap), at the same 16:9. */
+/** As wide as a Continue Watching card, at the same 16:9. */
 private val WrappedHomeCardWidth = 260.dp
 
+/** The row's title, as on the Apple apps. */
+const val WRAPPED_ROW_TITLE = "Sashimi Wrapped"
+
 /**
- * The Wrapped row pinned first on Home: one wide purple card for [year]. A tap (or D-pad Center)
- * opens the story; a long-press opens a menu whose "Hide Wrapped" calls [onHide]. No header: the
- * card names itself, and a "Wrapped" title over "Your 2026, wrapped" only repeats it.
+ * The Wrapped row pinned first on Home: just another row, drawn like Continue Watching (a row
+ * title over one 16:9 card with its title and caption under it). A tap (or D-pad Center) opens
+ * the story; a long-press opens a menu whose "Hide Wrapped" calls [onHide].
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,54 +58,72 @@ fun WrappedHomeRow(
     var menuOpen by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val colors = WrappedPurple
-    // Same shape as ContextMenuBox (the media cards' long-press menu), minus the item actions.
-    Box(modifier.padding(horizontal = 16.dp)) {
-        Box(
-            Modifier
-                .width(WrappedHomeCardWidth)
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(colors.background)
-                // A ripple barely shows on the dark purple, so D-pad focus gets an outline.
-                .border(2.dp, if (focused) colors.text else Color.Transparent, RoundedCornerShape(12.dp))
-                .onFocusChanged { focused = it.isFocused }
-                .combinedClickable(
-                    onClickLabel = "Open your $year Wrapped",
-                    onLongClickLabel = "Wrapped options",
-                    onClick = onOpen,
-                    onLongClick = { menuOpen = true },
-                ),
-        ) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Same as Home's SectionHeader.
+        Text(
+            WRAPPED_ROW_TITLE,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = SashimiTextPrimary,
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        // Same shape as ContextMenuBox (the media cards' long-press menu), minus the item actions.
+        Box(Modifier.padding(horizontal = 16.dp)) {
             Column(
-                Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.Bottom,
+                Modifier
+                    .width(WrappedHomeCardWidth)
+                    .onFocusChanged { focused = it.isFocused }
+                    .combinedClickable(
+                        onClickLabel = "Open your $year Wrapped",
+                        onLongClickLabel = "Wrapped options",
+                        onClick = onOpen,
+                        onLongClick = { menuOpen = true },
+                    ),
             ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.background)
+                        // A ripple barely shows on the dark purple, so D-pad focus gets an outline.
+                        .border(2.dp, if (focused) colors.text else Color.Transparent, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = colors.secondary)
+                        Text("$year", color = colors.text, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                        Text("Wrapped", color = colors.secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                // Same as ContinueWatchingCard's title and caption.
                 Text(
                     wrappedHomeTitle(year),
-                    color = colors.text,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
+                    color = SashimiTextPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
                 Text(
                     "See your year on Sashimi",
-                    color = colors.secondary,
-                    fontSize = 13.sp,
+                    color = SashimiTextTertiary,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text("Hide Wrapped") },
-                leadingIcon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
-                onClick = {
-                    menuOpen = false
-                    onHide()
-                },
-            )
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(
+                    text = { Text("Hide Wrapped") },
+                    leadingIcon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onHide()
+                    },
+                )
+            }
         }
     }
 }
