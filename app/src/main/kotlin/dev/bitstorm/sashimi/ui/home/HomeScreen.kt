@@ -66,7 +66,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-import dev.bitstorm.sashimi.ui.wrapped.WrappedBanner
+import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import kotlinx.coroutines.launch
 
 /**
@@ -107,14 +107,14 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     var isRefreshing by remember { mutableStateOf(false) }
 
-    val wrappedBanner = ServiceLocator.wrappedBanner
+    val wrappedHomeRow = ServiceLocator.wrappedHomeRow
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
-    // Collected so a dismissal recomposes. showsBanner is a pure read (the stored years load once
+    // Collected so "Hide Wrapped" recomposes. showsHomeRow is a pure read (the stored years load once
     // when the memory is built), so calling it here never writes state during composition.
-    val dismissedWrappedYears by wrappedBanner.dismissedYears.collectAsStateWithLifecycle()
-    val bannerYear =
+    val dismissedWrappedYears by wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
+    val wrappedYear =
         remember(wrapped, dismissedWrappedYears) {
-            wrapped?.takeIf { wrappedBanner.showsBanner(it) }?.year
+            wrapped?.takeIf { wrappedHomeRow.showsHomeRow(it) }?.year
         }
 
     val snackbar = remember { SnackbarHostState() }
@@ -162,13 +162,13 @@ fun HomeScreen(
         ) {
             item { HomeTopBar(session = session, onAddServer = onAddServer) }
 
-            if (bannerYear != null) {
+            // Pinned above every configurable row, Continue Watching included.
+            if (wrappedYear != null) {
                 item(key = "wrapped") {
-                    WrappedBanner(
-                        year = bannerYear,
+                    WrappedHomeRow(
+                        year = wrappedYear,
                         onOpen = onOpenWrapped,
-                        onDismiss = { wrappedBanner.dismiss(bannerYear) },
-                        modifier = Modifier.padding(horizontal = 16.dp),
+                        onHide = { wrappedHomeRow.dismiss(wrappedYear) },
                     )
                 }
             }

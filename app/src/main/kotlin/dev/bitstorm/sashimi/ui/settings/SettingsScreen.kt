@@ -137,7 +137,7 @@ fun SettingsScreen(
         if (authenticated && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
 
-    // The Settings entry ignores the banner's dismissal.
+    // The Settings entry ignores the Home row's "Hide Wrapped".
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
 
     var showSignOut by remember { mutableStateOf(false) }
