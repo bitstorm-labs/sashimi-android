@@ -40,7 +40,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 private val WrappedHomeCardWidth = 260.dp
 
 /** The row's title, as on the Apple apps. */
-const val WRAPPED_ROW_TITLE = "Wrapped"
+const val WRAPPED_ROW_TITLE = "Sashimi Wrapped"
 
 /**
  * The Wrapped row pinned first on Home: just another row, drawn like Continue Watching (a row
