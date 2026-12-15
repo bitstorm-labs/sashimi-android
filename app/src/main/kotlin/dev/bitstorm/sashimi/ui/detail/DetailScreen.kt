@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,6 +112,7 @@ import dev.bitstorm.sashimi.core.detail.SeasonPage
 import dev.bitstorm.sashimi.core.detail.SeasonPageButton
 import dev.bitstorm.sashimi.core.detail.SeasonPlayTarget
 import dev.bitstorm.sashimi.core.detail.SeasonTabTap
+import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadPlanner
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
@@ -132,6 +135,8 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
 import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.components.ContextMenuBox
+import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.SpotlightBottomFade
 import dev.bitstorm.sashimi.ui.components.SpotlightTopScrim
 import dev.bitstorm.sashimi.ui.components.SpotlightWashes
@@ -694,6 +699,7 @@ private fun DetailContent(
         }
         if (state.isSeries || state.isEpisode) SeasonsSection(state, vm, onOpenDetail, libraryName)
         CastSection(item)
+        SimilarSection(state.similar, vm, onOpenDetail)
     }
 }
 
@@ -1815,6 +1821,45 @@ private fun CastCard(
         }
     }
 }
+
+/**
+ * "More Like This" (#253): the server's similar titles as poster cards, last
+ * on a movie or series page. Absent when there are none (or the call failed).
+ * A card opens that title's detail; long-press gives the usual card menu,
+ * except on a page pinned to another server, whose items that menu (bound to
+ * the active server's client) cannot act on.
+ */
+@Composable
+private fun SimilarSection(
+    similar: List<BaseItemDto>,
+    vm: DetailViewModel,
+    onOpenDetail: (String, String?) -> Unit,
+) {
+    if (similar.isEmpty()) return
+    val onActiveServer = LocalItemServer.current.client === ServiceLocator.client
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(SimilarTitles.TITLE, color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            items(similar, key = { it.id }) { title ->
+                // A similar title may sit in another library, so no libraryName.
+                val open = { onOpenDetail(title.id, null) }
+                if (onActiveServer) {
+                    ContextMenuBox(item = title, onClick = open, onAction = vm::refreshSimilar) {
+                        PosterCard(item = title, width = SimilarCardWidth)
+                    }
+                } else {
+                    PosterCard(
+                        item = title,
+                        width = SimilarCardWidth,
+                        modifier = Modifier.clickable(role = Role.Button, onClick = open),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val SimilarCardWidth = 110.dp
 
 /** The window width, for full-width pictures sized before layout. */
 @Composable
