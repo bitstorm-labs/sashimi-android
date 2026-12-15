@@ -21,7 +21,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Stash any launch deep link; AppShell resolves it once authenticated.
-        stashDeepLink(intent)
+        // Only on a fresh launch: a recreation (rotation, density, theme,
+        // language) or a relaunch from Recents carries the same old intent, and
+        // re-stashing it reopened the linked item every time.
+        if (isFreshLaunch(savedInstanceState != null, intent?.flags ?: 0)) stashDeepLink(intent)
         setContent {
             SashimiTheme {
                 val windowSizeClass = calculateWindowSizeClass(this)
@@ -101,3 +104,13 @@ class MainActivity : ComponentActivity() {
         if (data.scheme == "sashimi") ServiceLocator.setPendingDeepLink(data.toString())
     }
 }
+
+/**
+ * Whether onCreate should act on the launch intent's deep link: not when the
+ * activity is being recreated from saved state, and not when Android replays
+ * the original intent because the app was reopened from Recents.
+ */
+internal fun isFreshLaunch(
+    hasSavedState: Boolean,
+    intentFlags: Int,
+): Boolean = !hasSavedState && intentFlags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
