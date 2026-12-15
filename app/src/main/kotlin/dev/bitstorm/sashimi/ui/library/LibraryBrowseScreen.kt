@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FilterList
@@ -23,6 +24,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.SortDirection
@@ -40,6 +43,7 @@ import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
@@ -116,15 +120,42 @@ fun LibraryBrowseScreen(
                         },
                     )
                 else ->
-                    PosterGrid(
-                        items = displayed,
-                        isCompact = isCompact,
-                        libraryName = libraryName,
-                        headerText = countText(displayed.size, state.totalCount, state.searchText),
-                        onOpenDetail = onOpenDetail,
-                        onItemAction = vm::refreshAfterAction,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(Modifier.weight(1f)) {
+                        // Remembered here, not above: a reload shows the spinner and
+                        // brings the grid back at the top, as before.
+                        val gridState = rememberLazyGridState()
+                        PosterGrid(
+                            items = displayed,
+                            isCompact = isCompact,
+                            state = gridState,
+                            libraryName = libraryName,
+                            headerText = countText(displayed.size, state.totalCount, state.searchText),
+                            onOpenDetail = onOpenDetail,
+                            onItemAction = vm::refreshAfterAction,
+                        )
+                        val itemsPerScreen by remember {
+                            derivedStateOf { gridState.layoutInfo.visibleItemsInfo.size }
+                        }
+                        if (AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, itemsPerScreen)) {
+                            var jump by remember { mutableStateOf<Job?>(null) }
+                            AlphabetFastScroller(
+                                gridState = gridState,
+                                letters = AlphabetIndex.letters(state.direction),
+                                currentLetter = {
+                                    // Grid index 0 is the count line.
+                                    displayed.getOrNull(gridState.firstVisibleItemIndex - 1)?.let(AlphabetIndex::letterOf)
+                                },
+                                onLetter = { letter ->
+                                    jump?.cancel()
+                                    jump =
+                                        scope.launch {
+                                            vm.indexForLetter(letter)?.let { gridState.scrollToItem(it + 1) }
+                                        }
+                                },
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(vertical = 8.dp, horizontal = 2.dp),
+                            )
+                        }
+                    }
             }
         }
     }

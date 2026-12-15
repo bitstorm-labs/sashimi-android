@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -32,6 +34,8 @@ fun PosterGrid(
     isCompact: Boolean,
     onOpenDetail: (itemId: String, libraryName: String?) -> Unit,
     modifier: Modifier = Modifier,
+    /** Hoisted when the caller scrolls the grid itself (the library's alphabet index). */
+    state: LazyGridState = rememberLazyGridState(),
     libraryName: String? = null,
     headerText: String? = null,
     badgeCounts: Map<String, Int> = emptyMap(),
@@ -46,6 +50,7 @@ fun PosterGrid(
         val metrics = gridMetrics(maxWidth, isCompact)
         LazyVerticalGrid(
             columns = GridCells.Fixed(metrics.columns),
+            state = state,
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),

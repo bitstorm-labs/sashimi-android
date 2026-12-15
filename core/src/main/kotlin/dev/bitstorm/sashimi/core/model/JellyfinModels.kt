@@ -155,6 +155,8 @@ data class BaseItemDto(
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String = "",
     @SerialName("Type") val type: ItemType? = null,
+    // Only with Fields=SortName: the server's sort key ("matrix" for "The Matrix").
+    @SerialName("SortName") val sortName: String? = null,
     @SerialName("SeriesName") val seriesName: String? = null,
     @SerialName("SeriesId") val seriesId: String? = null,
     @SerialName("SeasonId") val seasonId: String? = null,
