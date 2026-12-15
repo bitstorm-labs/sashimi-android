@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.detail.DetailActions
+import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadSource
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
@@ -42,6 +43,8 @@ data class DetailUiState(
     val seriesStatus: String? = null,
     // The parent series' rating, for a season page's info row (seasons rarely carry one).
     val seriesOfficialRating: String? = null,
+    // "More Like This" (#253): movies and series only; empty hides the row.
+    val similar: List<BaseItemDto> = emptyList(),
     val deleted: Boolean = false,
     val error: String? = null,
 ) {
@@ -108,8 +111,31 @@ class DetailViewModel(
                     hasProgress = fresh.progressPercent > 0,
                 )
             }
+            // Its own coroutine: the row is extra and must never hold up the
+            // seasons, episodes or media badges below (nor wait for them).
+            viewModelScope.launch { loadSimilar(fresh, generation) }
             loadContent(fresh)
         }
+    }
+
+    private suspend fun loadSimilar(
+        item: BaseItemDto,
+        generation: Int,
+        keepOnEmpty: Boolean = false,
+    ) {
+        val similar = SimilarTitles.load(client, item)
+        if (generation != loadGeneration) return
+        // A refresh that comes back empty (most likely a failed call) must not
+        // pull the row out from under the card the user just long-pressed.
+        if (keepOnEmpty && similar.isEmpty()) return
+        _state.update { it.copy(similar = similar) }
+    }
+
+    /** After a long-press action on a "More Like This" card, so its watched check updates. */
+    fun refreshSimilar() {
+        val item = _state.value.item ?: return
+        val generation = loadGeneration
+        viewModelScope.launch { loadSimilar(item, generation, keepOnEmpty = true) }
     }
 
     private suspend fun loadContent(item: BaseItemDto) {

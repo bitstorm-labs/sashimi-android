@@ -553,6 +553,30 @@ class JellyfinClient(
         return decode<ItemsResponse>(data).items
     }
 
+    /**
+     * Titles the server considers similar to [itemId], for the detail page's
+     * "More Like This" row (#253). The endpoint takes no image-type filter;
+     * image tags come back by default. MediaStreams feeds the quality badge.
+     */
+    suspend fun getSimilarItems(
+        itemId: String,
+        limit: Int = 12,
+    ): List<BaseItemDto> {
+        val uid = requireUserId()
+        val data =
+            execute(
+                "GET",
+                "/Items/$itemId/Similar",
+                query =
+                    listOf(
+                        "userId" to uid,
+                        "limit" to "$limit",
+                        "fields" to "PrimaryImageAspectRatio,CommunityRating,OfficialRating,UserData,MediaStreams",
+                    ),
+            )
+        return decode<ItemsResponse>(data).items
+    }
+
     // MARK: - People
 
     /**
