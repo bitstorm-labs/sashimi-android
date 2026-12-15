@@ -1,0 +1,107 @@
+package dev.bitstorm.sashimi.core.detail
+
+import dev.bitstorm.sashimi.core.home.NextUpSelector
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+
+/** An entry in a poster's long-press menu (port of the Swift `ItemContextAction`, #261). */
+enum class ItemContextAction(
+    val group: Group,
+) {
+    PLAY(Group.PLAYBACK),
+    MARK_WATCHED(Group.STATE),
+    MARK_UNWATCHED(Group.STATE),
+    RESET_PROGRESS(Group.STATE),
+    ADD_FAVORITE(Group.STATE),
+    REMOVE_FAVORITE(Group.STATE),
+    DOWNLOAD(Group.DOWNLOAD),
+    REFRESH_METADATA(Group.ADMIN),
+    ;
+
+    /** Menu sections, in order; a divider goes between two of them. */
+    enum class Group { PLAYBACK, STATE, DOWNLOAD, ADMIN }
+}
+
+/**
+ * What a poster's long-press menu offers and the server calls behind it. Pure
+ * and Compose-free so the rules are unit-tested and a TV layout can reuse them.
+ */
+object ItemContextActions {
+    private val PLAYABLE = setOf(ItemType.MOVIE, ItemType.EPISODE, ItemType.VIDEO, ItemType.SERIES, ItemType.SEASON)
+
+    /** Same types the detail page's Download button covers. */
+    private val DOWNLOADABLE = setOf(ItemType.MOVIE, ItemType.EPISODE)
+
+    /**
+     * The menu, grouped: Play | watched, reset progress, favorite | Download |
+     * admin. Play needs the server or a download of the item; reset progress
+     * only shows with a resume position; Download only for a movie or episode
+     * not downloaded yet; Refresh Metadata only for an administrator. Watched
+     * and favorite are always offered, as before #261.
+     */
+    fun available(
+        item: BaseItemDto,
+        online: Boolean,
+        isAdmin: Boolean,
+        hasDownload: Boolean,
+    ): List<ItemContextAction> =
+        buildList {
+            if (item.type in PLAYABLE && (online || hasDownload)) add(ItemContextAction.PLAY)
+            add(if (item.userData?.played == true) ItemContextAction.MARK_UNWATCHED else ItemContextAction.MARK_WATCHED)
+            if (online && (item.userData?.playbackPositionTicks ?: 0) > 0) add(ItemContextAction.RESET_PROGRESS)
+            add(if (item.userData?.isFavorite == true) ItemContextAction.REMOVE_FAVORITE else ItemContextAction.ADD_FAVORITE)
+            if (online && !hasDownload && item.type in DOWNLOADABLE) add(ItemContextAction.DOWNLOAD)
+            if (online && isAdmin) add(ItemContextAction.REFRESH_METADATA)
+        }
+
+    /** The episode (or item) Play hands the player; [fromBeginning] skips the resume point. */
+    data class PlayTarget(
+        val itemId: String,
+        val fromBeginning: Boolean,
+    )
+
+    /**
+     * Resolves Play: a movie or episode plays itself (resuming as the detail
+     * page's Play does), a series its Next Up episode or else its first
+     * unwatched regular episode, a season [SeasonPage.playTarget]. A fully
+     * watched series or season starts its first episode over. Null when the
+     * server can't say.
+     */
+    suspend fun playTarget(
+        client: JellyfinClient,
+        item: BaseItemDto,
+    ): PlayTarget? =
+        when (item.type) {
+            ItemType.SERIES -> {
+                val nextUp =
+                    runCatchingCancellable { client.getNextUp(limit = 1, seriesId = item.id) }.getOrNull().orEmpty()
+                NextUpSelector.fromNextUp(nextUp, item.id)?.let { PlayTarget(it.id, fromBeginning = false) }
+                    ?: runCatchingCancellable { client.getEpisodes(item.id) }.getOrNull()?.let { episodes ->
+                        NextUpSelector.firstRegular(episodes)?.let { episode ->
+                            PlayTarget(episode.id, fromBeginning = episode.userData?.played == true)
+                        }
+                    }
+            }
+            ItemType.SEASON -> {
+                val seriesId = item.seriesId
+                val episodes =
+                    seriesId?.let { runCatchingCancellable { client.getEpisodes(it, seasonId = item.id) }.getOrNull() }
+                episodes?.let(SeasonPage::playTarget)?.let { PlayTarget(it.episode.id, it.fromBeginning) }
+            }
+            else -> PlayTarget(item.id, fromBeginning = false)
+        }
+
+    /** Clears the resume position only; played state and favorite stay as they are. */
+    suspend fun resetProgress(
+        client: JellyfinClient,
+        item: BaseItemDto,
+    ) = client.setPlaybackPosition(item.id, 0)
+
+    /** Admin: a full metadata and image refresh, keeping existing images (as Apple's default). */
+    suspend fun refreshMetadata(
+        client: JellyfinClient,
+        item: BaseItemDto,
+    ) = client.refreshMetadata(item.id)
+}

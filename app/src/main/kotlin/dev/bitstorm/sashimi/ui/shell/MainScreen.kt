@@ -69,6 +69,7 @@ import dev.bitstorm.sashimi.ui.admin.ServerDashboardScreen
 import dev.bitstorm.sashimi.ui.auth.AuthScreen
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
+import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -266,7 +267,20 @@ private fun AppShell(
         navController.navigate(SeerrTitleRoute(target.kind.wire, target.tmdbId, target.title, target.posterPath))
     }
 
-    val host: @Composable (Modifier) -> Unit = { hostModifier ->
+    // A poster's long-press Play (#261): the active server's item, and its
+    // download of it when online, exactly as the detail page's Play.
+    val playFromMenu: (String, Boolean) -> Unit =
+        remember(navController) {
+            { itemId, fromBeginning ->
+                DetailAmbience.stopForPlayback()
+                val downloadServerId = session.activeServerId.value.takeIf { ServiceLocator.networkMonitor.isOnline.value }
+                navController.navigate(
+                    PlayerRoute(itemId = itemId, startFromBeginning = fromBeginning, downloadServerId = downloadServerId),
+                )
+            }
+        }
+
+    val navHost: @Composable (Modifier) -> Unit = { hostModifier ->
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
@@ -515,6 +529,10 @@ private fun AppShell(
                 )
             }
         }
+    }
+
+    val host: @Composable (Modifier) -> Unit = { hostModifier ->
+        CompositionLocalProvider(LocalItemPlayer provides playFromMenu) { navHost(hostModifier) }
     }
 
     if (isFullScreenRoute) {
