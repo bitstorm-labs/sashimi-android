@@ -37,10 +37,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -58,7 +60,9 @@ import kotlinx.coroutines.launch
 /**
  * Settings › Sign In a TV (port of sashimi-apple #801): approve the Quick
  * Connect code a TV shows with this phone's session. The logic lives in
- * [QuickConnectApproval]; this only gives it a scope.
+ * [QuickConnectApproval]; this only gives it a scope. Scoped to the Settings
+ * back-stack entry, which outlives the nav host being rebuilt on rotation, so
+ * the open sheet and the typed code survive it.
  */
 class SignInTvViewModel(
     client: QuickConnectApprovalClient = ServiceLocator.client,
@@ -75,7 +79,9 @@ class SignInTvViewModel(
 
     fun setCode(code: String) = approval.setCode(code)
 
-    fun reset() = approval.reset()
+    fun open() = approval.open()
+
+    fun close() = approval.close()
 
     fun approve() {
         viewModelScope.launch { approval.approve() }
@@ -167,8 +173,11 @@ private fun CodeEntry(
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     BasicTextField(
-        value = code,
-        onValueChange = onCodeChange,
+        // The caret is pinned to the end: the boxes can't show one mid-code,
+        // and a field rebuilt on rotation would otherwise start it at 0, so
+        // typing "456" after "123" sent 456123.
+        value = TextFieldValue(code, TextRange(code.length)),
+        onValueChange = { onCodeChange(it.text) },
         enabled = enabled,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),

@@ -35,7 +35,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,7 +146,6 @@ fun SettingsScreen(
     val signInTv: SignInTvViewModel = viewModel()
     val signInTvState by signInTv.state.collectAsStateWithLifecycle()
     val currentUser by session.currentUser.collectAsStateWithLifecycle()
-    var showSignInTv by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(authenticated, activeId) {
         if (authenticated) signInTv.refresh(activeId)
     }
@@ -192,10 +190,7 @@ fun SettingsScreen(
 
             if (authenticated && signInTvState.showsRow) {
                 item(key = "sign-in-tv") {
-                    NavRow("Sign In a TV") {
-                        signInTv.reset()
-                        showSignInTv = true
-                    }
+                    NavRow("Sign In a TV", onClick = signInTv::open)
                 }
             }
 
@@ -321,14 +316,14 @@ fun SettingsScreen(
         }
     }
 
-    if (showSignInTv) {
+    if (signInTvState.isOpen) {
         SignInTvDialog(
             state = signInTvState,
             userName = currentUser?.name ?: "you",
             serverName = servers.firstOrNull { it.id == activeId }?.name ?: "this server",
             onCodeChange = signInTv::setCode,
             onApprove = signInTv::approve,
-            onDismiss = { showSignInTv = false },
+            onDismiss = signInTv::close,
         )
     }
     if (showSignOut) {

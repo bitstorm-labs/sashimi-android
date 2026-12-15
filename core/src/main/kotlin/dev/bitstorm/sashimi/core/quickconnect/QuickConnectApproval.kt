@@ -37,6 +37,13 @@ data class QuickConnectApprovalState(
     /** ASCII digits only, at most [QuickConnectApproval.CODE_LENGTH]. */
     val code: String = "",
     val phase: QuickConnectPhase = QuickConnectPhase.Entering,
+    /**
+     * Whether the Sign In a TV sheet is showing. Held here, not in the
+     * screen's `rememberSaveable`: on a phone, rotating swaps the bottom bar
+     * for the side rail and the nav host is rebuilt, which drops saveable
+     * state but keeps the destination's ViewModel.
+     */
+    val isOpen: Boolean = false,
 ) {
     val showsRow: Boolean get() = availability == QuickConnectAvailability.AVAILABLE
 
@@ -97,10 +104,16 @@ class QuickConnectApproval(
         }
     }
 
-    /** A clean sheet each time it opens. */
-    fun reset() {
+    /** Shows the sheet, clean each time it opens. */
+    fun open() {
         attempt++
-        _state.update { it.copy(code = "", phase = QuickConnectPhase.Entering) }
+        _state.update { it.copy(code = "", phase = QuickConnectPhase.Entering, isOpen = true) }
+    }
+
+    /** Hides the sheet; an approval still in flight is dropped when it answers. */
+    fun close() {
+        attempt++
+        _state.update { it.copy(isOpen = false) }
     }
 
     suspend fun approve() {

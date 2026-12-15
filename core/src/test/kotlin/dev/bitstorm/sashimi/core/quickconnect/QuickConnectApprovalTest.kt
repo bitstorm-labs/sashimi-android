@@ -185,24 +185,40 @@ class QuickConnectApprovalTest {
         }
 
     @Test
-    fun `reset gives a clean screen`() =
+    fun `the sheet is closed until opened, and each opening is a clean screen`() =
         runTest {
+            assertFalse(state.isOpen)
+            model.open()
             model.setCode("482917")
             model.approve()
-            model.reset()
+            model.close()
+            assertFalse(state.isOpen)
+            model.open()
+            assertTrue(state.isOpen)
             assertEquals("", state.code)
             assertEquals(QuickConnectPhase.Entering, state.phase)
         }
 
     @Test
-    fun `an answer that arrives after the sheet was reset is dropped`() =
+    fun `the open sheet and the typed code stay put until closed`() {
+        model.open()
+        model.setCode("123")
+        // Nothing but close() hides it: no availability check, no edit.
+        model.setCode("1234")
+        assertTrue(state.isOpen)
+        assertEquals("1234", state.code)
+    }
+
+    @Test
+    fun `an answer that arrives after the sheet was closed and reopened is dropped`() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             client.gate = gate
             model.setCode("482917")
             launch { model.approve() }
             runCurrent()
-            model.reset()
+            model.close()
+            model.open()
             gate.complete(Unit)
             runCurrent()
             assertEquals(QuickConnectPhase.Entering, state.phase)
