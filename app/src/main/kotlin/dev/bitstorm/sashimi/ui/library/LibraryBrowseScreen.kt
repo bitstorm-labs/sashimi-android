@@ -17,6 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -73,8 +74,20 @@ fun LibraryBrowseScreen(
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
                 }
-                SortMenu(sort = state.sort, direction = state.direction, onSort = vm::setSort, onToggleDirection = vm::toggleDirection)
-                FilterMenu(filter = state.filter, onFilter = vm::setFilter)
+                SortMenu(
+                    options = state.sortOptions,
+                    sort = state.sort,
+                    direction = state.direction,
+                    onSort = vm::setSort,
+                    onToggleDirection = vm::toggleDirection,
+                )
+                FilterMenu(
+                    filter = state.filter,
+                    onFilter = vm::setFilter,
+                    genres = state.genres,
+                    genre = state.genre,
+                    onGenre = vm::setGenre,
+                )
             }
         },
     ) { padding ->
@@ -96,7 +109,11 @@ fun LibraryBrowseScreen(
                     EmptyState(
                         searchText = state.searchText,
                         filter = state.filter,
-                        onClearFilter = { vm.setFilter(LibraryFilter.ALL) },
+                        genre = state.genre,
+                        onClearFilter = {
+                            vm.setFilter(LibraryFilter.ALL)
+                            vm.setGenre(null)
+                        },
                     )
                 else ->
                     PosterGrid(
@@ -126,6 +143,7 @@ private fun countText(
 
 @Composable
 private fun SortMenu(
+    options: List<LibrarySort>,
     sort: LibrarySort,
     direction: SortDirection,
     onSort: (LibrarySort) -> Unit,
@@ -136,7 +154,7 @@ private fun SortMenu(
         Icon(Icons.Filled.SwapVert, contentDescription = "Sort")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        LibrarySort.entries.forEach { option ->
+        options.forEach { option ->
             DropdownMenuItem(
                 text = { Text(option.label) },
                 leadingIcon = { if (option == sort) Icon(Icons.Filled.Check, contentDescription = null) },
@@ -146,14 +164,17 @@ private fun SortMenu(
                 },
             )
         }
-        HorizontalDivider()
-        DropdownMenuItem(
-            text = { Text(if (direction == SortDirection.ASCENDING) "Ascending" else "Descending") },
-            onClick = {
-                open = false
-                onToggleDirection()
-            },
-        )
+        // Random has no direction; picking Random again reshuffles instead.
+        if (sort.isDirectional) {
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(if (direction == SortDirection.ASCENDING) "Ascending" else "Descending") },
+                onClick = {
+                    open = false
+                    onToggleDirection()
+                },
+            )
+        }
     }
 }
 
@@ -161,6 +182,9 @@ private fun SortMenu(
 private fun FilterMenu(
     filter: LibraryFilter,
     onFilter: (LibraryFilter) -> Unit,
+    genres: List<String>,
+    genre: String?,
+    onGenre: (String?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
@@ -177,6 +201,25 @@ private fun FilterMenu(
                 },
             )
         }
+        if (genres.isNotEmpty()) {
+            HorizontalDivider()
+            Text(
+                "Genre",
+                style = MaterialTheme.typography.labelMedium,
+                color = SashimiTextSecondary,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            (listOf<String?>(null) + genres).forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option ?: "All Genres") },
+                    leadingIcon = { if (option == genre) Icon(Icons.Filled.Check, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onGenre(option)
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -184,6 +227,7 @@ private fun FilterMenu(
 private fun EmptyState(
     searchText: String,
     filter: LibraryFilter,
+    genre: String?,
     onClearFilter: () -> Unit,
 ) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -191,8 +235,9 @@ private fun EmptyState(
             when {
                 searchText.isNotBlank() ->
                     Text("No results for \"$searchText\"", color = SashimiTextSecondary)
-                filter != LibraryFilter.ALL -> {
-                    Text("Nothing matches the ${filter.label} filter.", color = SashimiTextSecondary)
+                filter != LibraryFilter.ALL || genre != null -> {
+                    val active = listOfNotNull(filter.takeIf { it != LibraryFilter.ALL }?.label, genre).joinToString(" + ")
+                    Text("Nothing matches the $active filter.", color = SashimiTextSecondary)
                     TextButton(onClick = onClearFilter) { Text("Clear Filter") }
                 }
                 else -> Text("This library is empty.", color = SashimiTextTertiary)

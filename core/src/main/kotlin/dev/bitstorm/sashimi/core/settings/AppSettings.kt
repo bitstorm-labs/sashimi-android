@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.settings
 
 import android.content.Context
+import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
+import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
@@ -116,6 +118,24 @@ class AppSettings(
             },
         )
 
+    /**
+     * Each library's last sort (sashimi-android#258). Its own prefs file: it is
+     * device-only, never settings-synced, and grows with the libraries browsed.
+     */
+    val librarySorts: LibrarySortStore =
+        context.applicationContext.getSharedPreferences(LIBRARY_SORT_PREFS, Context.MODE_PRIVATE).let { sortPrefs ->
+            LibrarySortStore(
+                object : LibrarySortPersistence {
+                    override fun load(libraryId: String): String? = sortPrefs.getString(libraryId, null)
+
+                    override fun save(
+                        libraryId: String,
+                        value: String,
+                    ) = sortPrefs.edit().putString(libraryId, value).apply()
+                },
+            )
+        }
+
     fun setShowQualityBadges(value: Boolean) = putBoolean(_showQualityBadges, KEY_QUALITY_BADGES, value)
 
     fun setShowReviewRatings(value: Boolean) = putBoolean(_showReviewRatings, KEY_REVIEW_RATINGS, value)
@@ -197,6 +217,7 @@ class AppSettings(
 
     companion object {
         const val PREFS = "sashimi_settings"
+        private const val LIBRARY_SORT_PREFS = "sashimi_library_sort"
         private const val KEY_QUALITY_BADGES = "showQualityBadges"
         private const val KEY_REVIEW_RATINGS = "showReviewRatings"
         private const val KEY_USE_EPISODE_RATINGS = "useEpisodeRatings"

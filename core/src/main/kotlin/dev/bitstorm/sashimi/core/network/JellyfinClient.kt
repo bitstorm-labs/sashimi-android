@@ -501,6 +501,8 @@ class JellyfinClient(
         isFavorite: Boolean? = null,
         isResumable: Boolean? = null,
         personIds: String? = null,
+        genres: List<String>? = null,
+        ids: List<String>? = null,
     ): ItemsResponse {
         val uid = requireUserId()
         val query =
@@ -523,9 +525,69 @@ class JellyfinClient(
         if (isFavorite == true) query.add("IsFavorite" to "true")
         if (isResumable == true) query.add("Filters" to "IsResumable")
         personIds?.let { query.add("PersonIds" to it) }
+        genres?.takeIf { it.isNotEmpty() }?.let { query.add("Genres" to it.joinToString("|")) }
+        ids?.let { query.add("Ids" to it.joinToString(",")) }
 
         val data = execute("GET", "/Users/$uid/Items", query)
         return decode(data)
+    }
+
+    /**
+     * Just the ids of a library's items, in one request and the server's order:
+     * no paging, images or user data. Used to draw a Random order once
+     * ([dev.bitstorm.sashimi.core.browse.LibraryItemPager]).
+     */
+    suspend fun getItemIds(
+        parentId: String?,
+        includeTypes: List<ItemType>?,
+        sortBy: String,
+        sortOrder: String = "Ascending",
+        isPlayed: Boolean? = null,
+        isFavorite: Boolean? = null,
+        genres: List<String>? = null,
+    ): List<String> {
+        val uid = requireUserId()
+        val query =
+            mutableListOf(
+                "SortBy" to sortBy,
+                "SortOrder" to sortOrder,
+                "Recursive" to "true",
+                "EnableImages" to "false",
+                "EnableUserData" to "false",
+            )
+        parentId?.let { query.add("ParentId" to it) }
+        includeTypes?.let { types ->
+            query.add("IncludeItemTypes" to types.joinToString(",") { it.wireName })
+        }
+        isPlayed?.let { query.add("IsPlayed" to if (it) "true" else "false") }
+        if (isFavorite == true) query.add("IsFavorite" to "true")
+        genres?.takeIf { it.isNotEmpty() }?.let { query.add("Genres" to it.joinToString("|")) }
+
+        val data = execute("GET", "/Users/$uid/Items", query)
+        return decode<ItemsResponse>(data).items.map { it.id }
+    }
+
+    /** Genre names used in a library, by name (GET /Genres). */
+    suspend fun getGenres(
+        parentId: String,
+        includeTypes: List<ItemType>?,
+    ): List<String> {
+        val uid = requireUserId()
+        val query =
+            mutableListOf(
+                "ParentId" to parentId,
+                "UserId" to uid,
+                "SortBy" to "SortName",
+                "SortOrder" to "Ascending",
+                "Recursive" to "true",
+                "EnableImages" to "false",
+                "EnableUserData" to "false",
+            )
+        includeTypes?.let { types ->
+            query.add("IncludeItemTypes" to types.joinToString(",") { it.wireName })
+        }
+        val data = execute("GET", "/Genres", query)
+        return decode<ItemsResponse>(data).items.map { it.name }.filter { it.isNotBlank() }
     }
 
     suspend fun search(

@@ -4,7 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryItemPager
+import dev.bitstorm.sashimi.core.browse.LibraryQuery
 import dev.bitstorm.sashimi.core.browse.LibrarySort
+import dev.bitstorm.sashimi.core.browse.LibrarySortChoice
+import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -14,6 +18,7 @@ import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +32,11 @@ data class LibraryBrowseUiState(
     val sort: LibrarySort = LibrarySort.NAME,
     val direction: SortDirection = SortDirection.ASCENDING,
     val filter: LibraryFilter = LibraryFilter.ALL,
+    val sortOptions: List<LibrarySort> = LibrarySort.entries,
+    /** The library's genres for the Filter menu; empty hides the section. */
+    val genres: List<String> = emptyList(),
+    /** The genre filter, or null for any genre. */
+    val genre: String? = null,
     val searchText: String = "",
 ) {
     /** Client-side search over the eagerly-loaded items (Swift displayedItems). */
@@ -40,20 +50,24 @@ data class LibraryBrowseUiState(
 }
 
 /**
- * Library browse state: sort/filter/search + background paging (100/page). Port
- * of MobileLibraryBrowseView. A generation counter invalidates an in-flight
- * page loop when sort/filter changes mid-fetch.
+ * Library browse state: sort/filter/genre/search + background paging
+ * ([LibraryItemPager], 100/page). Port of MobileLibraryBrowseView. The sort is
+ * remembered per library ([LibrarySortStore]). A reload cancels the previous
+ * page loop, and a generation counter drops anything it emits late.
  */
 class LibraryBrowseViewModel(
     private val client: JellyfinClient,
     private val libraryId: String,
     private val collectionType: String?,
+    private val sortStore: LibrarySortStore,
     private val tvShuffleMode: () -> TvShuffleMode,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(LibraryBrowseUiState())
+    private val _state = MutableStateFlow(initialState())
     val state: StateFlow<LibraryBrowseUiState> = _state.asStateFlow()
 
+    private val pager = LibraryItemPager(client, PAGE_SIZE)
     private var loadGeneration = 0
+    private var loadJob: Job? = null
 
     private val includeTypes: List<ItemType>?
         get() =
@@ -65,22 +79,41 @@ class LibraryBrowseViewModel(
 
     init {
         reload()
+        loadGenres()
     }
 
+    private fun initialState(): LibraryBrowseUiState {
+        val options = LibrarySort.optionsFor(collectionType)
+        val saved = sortStore.load(libraryId)
+        // A sort this library does not offer (e.g. saved before its type changed) reads as Name.
+        val sort = saved.sort.takeIf { it in options } ?: LibrarySort.NAME
+        return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options)
+    }
+
+    /** Picks a sort. Picking Random again draws a new order. */
     fun setSort(sort: LibrarySort) {
-        if (sort == _state.value.sort) return
+        if (sort == _state.value.sort && sort != LibrarySort.RANDOM) return
         _state.update { it.copy(sort = sort) }
+        saveSort()
         reload()
     }
 
     fun toggleDirection() {
+        if (!_state.value.sort.isDirectional) return
         _state.update { it.copy(direction = it.direction.toggled()) }
+        saveSort()
         reload()
     }
 
     fun setFilter(filter: LibraryFilter) {
         if (filter == _state.value.filter) return
         _state.update { it.copy(filter = filter) }
+        reload()
+    }
+
+    fun setGenre(genre: String?) {
+        if (genre == _state.value.genre) return
+        _state.update { it.copy(genre = genre) }
         reload()
     }
 
@@ -99,48 +132,42 @@ class LibraryBrowseViewModel(
 
     fun refreshAfterAction() = reload()
 
+    private fun saveSort() {
+        val s = _state.value
+        sortStore.save(libraryId, LibrarySortChoice(s.sort, s.direction))
+    }
+
+    private fun loadGenres() {
+        viewModelScope.launch {
+            // No genres (or no answer) just hides the Genre section of the Filter menu.
+            val genres = runCatchingCancellable { client.getGenres(libraryId, includeTypes) }.getOrDefault(emptyList())
+            _state.update { it.copy(genres = genres) }
+        }
+    }
+
     private fun reload() {
         loadGeneration += 1
         val generation = loadGeneration
+        loadJob?.cancel()
         _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0) }
-        viewModelScope.launch { loadItems(generation) }
+        loadJob = viewModelScope.launch { loadItems(generation) }
     }
 
     private suspend fun loadItems(generation: Int) {
         val s = _state.value
-        runCatching {
-            val first =
-                client.getItems(
-                    parentId = libraryId,
-                    includeTypes = includeTypes,
-                    sortBy = s.sort.wire,
-                    sortOrder = s.direction.wire,
-                    limit = PAGE_SIZE,
-                    startIndex = 0,
-                    isPlayed = s.filter.isPlayed,
-                    isFavorite = s.filter.isFavorite,
-                )
-            if (generation != loadGeneration) return
-            var accumulated = first.items
-            _state.update { it.copy(items = accumulated, totalCount = first.totalRecordCount) }
-
-            // Load remaining pages in the background so client-side search sees all.
-            while (accumulated.size < first.totalRecordCount) {
-                val more =
-                    client.getItems(
-                        parentId = libraryId,
-                        includeTypes = includeTypes,
-                        sortBy = s.sort.wire,
-                        sortOrder = s.direction.wire,
-                        limit = PAGE_SIZE,
-                        startIndex = accumulated.size,
-                        isPlayed = s.filter.isPlayed,
-                        isFavorite = s.filter.isFavorite,
-                    )
-                if (generation != loadGeneration) return
-                if (more.items.isEmpty()) break
-                accumulated = accumulated + more.items
-                _state.update { it.copy(items = accumulated) }
+        val query =
+            LibraryQuery(
+                parentId = libraryId,
+                includeTypes = includeTypes,
+                sort = s.sort,
+                direction = s.direction,
+                filter = s.filter,
+                genre = s.genre,
+            )
+        runCatchingCancellable {
+            pager.load(query).collect { page ->
+                if (generation != loadGeneration) return@collect
+                _state.update { it.copy(items = page.items, totalCount = page.totalCount) }
             }
         }
         if (generation == loadGeneration) {
@@ -158,6 +185,7 @@ class LibraryBrowseViewModel(
                 ServiceLocator.client,
                 libraryId,
                 collectionType,
+                sortStore = ServiceLocator.appSettings.librarySorts,
                 tvShuffleMode = { ServiceLocator.appSettings.tvShuffleMode.value },
             ) as T
     }
