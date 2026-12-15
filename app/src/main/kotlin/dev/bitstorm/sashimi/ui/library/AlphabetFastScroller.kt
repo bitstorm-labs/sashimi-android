@@ -7,14 +7,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -34,16 +31,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.bitstorm.sashimi.core.browse.AlphabetIndex
+import dev.bitstorm.sashimi.core.browse.AlphabetStripLayout
 import dev.bitstorm.sashimi.core.browse.FastScrollDetector
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -52,9 +52,13 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-private val STRIP_WIDTH = 28.dp
+private val STRIP_WIDTH = 14.dp
+private val TOUCH_WIDTH = 28.dp
 private val BUBBLE_SIZE = 64.dp
-private val MIN_LETTER_HEIGHT = 14.dp
+
+/** Below this per-letter height the strip draws every other letter (dots between). */
+private val MIN_LABEL_SLOT = 14.dp
+private const val MAX_LETTER_SP = 11f
 private const val HIDE_AFTER_MS = 1_500L
 
 /**
@@ -83,6 +87,9 @@ fun AlphabetFastScroller(
     var touchY by remember { mutableFloatStateOf(0f) }
     var stripHeight by remember { mutableFloatStateOf(1f) }
     val detector = remember { FastScrollDetector() }
+    val minSlotPx = with(LocalDensity.current) { MIN_LABEL_SLOT.toPx() }
+    val layout = remember(stripHeight, letters, minSlotPx) { AlphabetStripLayout.of(stripHeight, letters, minSlotPx) }
+    val latestLayout by rememberUpdatedState(layout)
 
     LaunchedEffect(gridState) {
         snapshotFlow { gridState.firstVisibleItemIndex }.collect { index ->
@@ -125,18 +132,20 @@ fun AlphabetFastScroller(
                     }
                 }
             }
-            BoxWithConstraints(
+            // The touch area is a little wider than the drawn strip, which sits
+            // inside the grid's 16dp edge padding so it never covers a poster's badges.
+            Box(
                 modifier =
                     Modifier
                         .fillMaxHeight()
-                        .width(STRIP_WIDTH)
-                        .background(SashimiCard.copy(alpha = 0.85f), RoundedCornerShape(STRIP_WIDTH / 2))
+                        .width(TOUCH_WIDTH)
                         .onSizeChanged { stripHeight = it.height.toFloat().coerceAtLeast(1f) }
                         .clearAndSetSemantics { contentDescription = "Alphabet index" }
-                        .pointerInput(letters) {
+                        .pointerInput(Unit) {
                             fun select(y: Float) {
                                 touchY = y
-                                val letter = AlphabetIndex.letterAt(y / size.height, letters)
+                                // The same layout the letters are drawn from.
+                                val letter = latestLayout.letterAt(y)
                                 if (letter != touchedLetter) {
                                     touchedLetter = letter
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -163,27 +172,54 @@ fun AlphabetFastScroller(
                             }
                         },
             ) {
-                // A short strip (landscape phone) shows every other letter; the
-                // touch still maps onto all of them.
-                val step = if (maxHeight / letters.size < MIN_LETTER_HEIGHT) 2 else 1
                 val highlighted = if (dragging) touchedLetter else currentLetter()
-                Column(
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxHeight().padding(vertical = 4.dp).align(Alignment.Center),
+                Box(
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(STRIP_WIDTH)
+                        .background(SashimiCard.copy(alpha = 0.85f), RoundedCornerShape(STRIP_WIDTH / 2)),
                 ) {
-                    letters.forEachIndexed { i, letter ->
-                        if (i % step == 0) {
-                            val on = letter == highlighted
-                            Text(
-                                letter.toString(),
-                                color = if (on) SashimiAccent else SashimiTextSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            )
-                        }
-                    }
+                    StripLetters(layout, highlighted)
                 }
+            }
+        }
+    }
+}
+
+/** Places each letter (or dot) centred on its [AlphabetStripLayout] slot. */
+@Composable
+private fun StripLetters(
+    layout: AlphabetStripLayout,
+    highlighted: Char?,
+) {
+    val density = LocalDensity.current
+    val fontSize = with(density) { (layout.labelRoom * 0.7f).toSp() }.value.coerceAtMost(MAX_LETTER_SP).sp
+    val style = TextStyle(fontSize = fontSize, lineHeight = fontSize, platformStyle = PlatformTextStyle(includeFontPadding = false))
+    Layout(
+        content = {
+            layout.entries.forEach { entry ->
+                val on = entry.letter == highlighted
+                if (entry.isLabel) {
+                    Text(
+                        entry.letter.toString(),
+                        style = style,
+                        color = if (on) SashimiAccent else SashimiTextSecondary,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                    )
+                } else {
+                    Box(Modifier.size(3.dp).background(if (on) SashimiAccent else SashimiTextSecondary, CircleShape))
+                }
+            }
+        },
+        modifier = Modifier.fillMaxSize(),
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeables.forEachIndexed { i, p ->
+                val centre = layout.entries[i].centerY
+                p.place((constraints.maxWidth - p.width) / 2, (centre - p.height / 2f).roundToInt())
             }
         }
     }

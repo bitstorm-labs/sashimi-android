@@ -152,7 +152,7 @@ fun LibraryBrowseScreen(
                                             vm.indexForLetter(letter)?.let { gridState.scrollToItem(it + 1) }
                                         }
                                 },
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(vertical = 8.dp, horizontal = 2.dp),
+                                modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
                             )
                         }
                     }

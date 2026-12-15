@@ -131,14 +131,4 @@ class AlphabetIndexTest {
         assertEquals(2, AlphabetIndex.localIndex(letters, 'M', asc, fullyLoaded = true))
         assertNull(AlphabetIndex.localIndex(emptyList(), 'M', asc, fullyLoaded = true))
     }
-
-    @Test
-    fun `letterAt maps a touch position along the strip to a letter`() {
-        val letters = AlphabetIndex.letters(asc)
-        assertEquals('#', AlphabetIndex.letterAt(0f, letters))
-        assertEquals('#', AlphabetIndex.letterAt(-0.2f, letters))
-        assertEquals('Z', AlphabetIndex.letterAt(1f, letters))
-        assertEquals('Z', AlphabetIndex.letterAt(1.5f, letters))
-        assertEquals('M', AlphabetIndex.letterAt(13.5f / 27f, letters))
-    }
 }

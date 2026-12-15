@@ -63,12 +63,6 @@ object AlphabetIndex {
             searchText.isBlank() &&
             totalCount >= maxOf(MIN_ITEMS, itemsPerScreen * 2)
 
-    /** The letter under a touch at [fraction] (0 = top, 1 = bottom) of the strip. */
-    fun letterAt(
-        fraction: Float,
-        letters: List<Char>,
-    ): Char = letters[(fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)]
-
     /**
      * The `NameLessThan` bound whose count positions [letter], or null when the
      * answer is the top of the grid with no query (# ascending, Z descending).
