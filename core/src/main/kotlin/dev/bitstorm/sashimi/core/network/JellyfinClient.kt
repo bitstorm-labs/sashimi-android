@@ -536,6 +536,7 @@ class JellyfinClient(
         personIds: String? = null,
         genres: List<String>? = null,
         ids: List<String>? = null,
+        nameLessThan: String? = null,
     ): ItemsResponse {
         val uid = requireUserId()
         val query =
@@ -545,7 +546,7 @@ class JellyfinClient(
                 "Recursive" to "true",
                 "Fields" to
                     "Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating," +
-                    "Genres,Taglines,MediaStreams",
+                    "Genres,Taglines,MediaStreams,SortName",
                 "EnableImageTypes" to "Primary,Backdrop,Thumb",
                 "Limit" to "$limit",
                 "StartIndex" to "$startIndex",
@@ -560,6 +561,8 @@ class JellyfinClient(
         personIds?.let { query.add("PersonIds" to it) }
         genres?.takeIf { it.isNotEmpty() }?.let { query.add("Genres" to it.joinToString("|")) }
         ids?.let { query.add("Ids" to it.joinToString(",")) }
+        // Compared with each item's SortName (the server lowercases both sides).
+        nameLessThan?.let { query.add("NameLessThan" to it) }
 
         val data = execute("GET", "/Users/$uid/Items", query)
         return decode(data)

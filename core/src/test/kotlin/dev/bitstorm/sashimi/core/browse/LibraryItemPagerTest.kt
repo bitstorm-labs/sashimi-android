@@ -170,4 +170,45 @@ class LibraryItemPagerTest {
             assertEquals(user, url.queryParameter("UserId"))
             assertEquals("Movie", url.queryParameter("IncludeItemTypes"))
         }
+
+    @Test
+    fun `a reach past the loaded pages stretches the next request to cover it`() =
+        runTest {
+            val server = reshufflingServer()
+            var reach = 0
+            val pages =
+                LibraryItemPager(client(server), pageSize = 100)
+                    .load(query(LibrarySort.NAME)) { reach }
+                    .toList()
+            // Without a reach: pages of 100, every item once, in order.
+            assertEquals(library, pages.last().items.map { it.id })
+            assertEquals(listOf("100", "100", "100"), server.requested.map { it.queryParameter("Limit") })
+
+            val jumped = reshufflingServer()
+            val emitted =
+                LibraryItemPager(client(jumped), pageSize = 100)
+                    .load(query(LibrarySort.NAME)) { reach }
+                    .toList { if (it.items.size == 100) reach = 180 }
+            // The second request covers item 180 plus a page; nothing repeated or skipped.
+            assertEquals(listOf(0, 100), jumped.requested.map { it.queryParameter("StartIndex")!!.toInt() })
+            assertEquals(listOf(100, 180), jumped.requested.map { it.queryParameter("Limit")!!.toInt() })
+            assertEquals(library, emitted.last().items.map { it.id })
+        }
+
+    @Test
+    fun `page limit is a page, or the gap to the reach plus a page`() {
+        assertEquals(100, LibraryItemPager.pageLimit(loaded = 300, reach = 120, pageSize = 100))
+        assertEquals(100, LibraryItemPager.pageLimit(loaded = 300, reach = 0, pageSize = 100))
+        assertEquals(1300, LibraryItemPager.pageLimit(loaded = 300, reach = 1500, pageSize = 100))
+        assertEquals(100, LibraryItemPager.pageLimit(loaded = 300, reach = 300, pageSize = 100))
+    }
+}
+
+private suspend fun <T> kotlinx.coroutines.flow.Flow<T>.toList(onEach: (T) -> Unit): List<T> {
+    val out = mutableListOf<T>()
+    collect {
+        out += it
+        onEach(it)
+    }
+    return out
 }

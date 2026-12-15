@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryItemPager
 import dev.bitstorm.sashimi.core.browse.LibraryQuery
@@ -22,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -68,6 +70,9 @@ class LibraryBrowseViewModel(
     private val pager = LibraryItemPager(client, PAGE_SIZE)
     private var loadGeneration = 0
     private var loadJob: Job? = null
+
+    /** The furthest index an alphabet jump wants loaded; the pager reads it before each request. */
+    @Volatile private var reach = 0
 
     private val includeTypes: List<ItemType>?
         get() =
@@ -132,6 +137,35 @@ class LibraryBrowseViewModel(
 
     fun refreshAfterAction() = reload()
 
+    /**
+     * The alphabet index's jump: the absolute index of the first item at
+     * [letter] (or the next letter that has items), loaded and ready to scroll
+     * to. Answered from the loaded items when they cover it; otherwise a
+     * server count gives the index and the pager is asked to reach it, which
+     * it does in its next request. Null when the library changed meanwhile,
+     * the server could not be asked, or loading stopped short; the grid then
+     * stays where it is.
+     */
+    suspend fun indexForLetter(letter: Char): Int? {
+        val s = _state.value
+        val generation = loadGeneration
+        AlphabetIndex
+            .localIndex(
+                itemLetters = s.items.map(AlphabetIndex::letterOf),
+                letter = letter,
+                direction = s.direction,
+                fullyLoaded = !s.isLoading && s.items.size >= s.totalCount,
+            )?.let { return it }
+        val index =
+            runCatchingCancellable { AlphabetIndex.resolve(client, letter, queryFor(s), s.totalCount) }
+                .getOrNull() ?: return null
+        if (generation != loadGeneration) return null
+        reach = maxOf(reach, index)
+        val settled =
+            _state.first { generation != loadGeneration || it.items.size > index || !it.isLoading }
+        return index.takeIf { generation == loadGeneration && settled.items.size > index }
+    }
+
     private fun saveSort() {
         val s = _state.value
         sortStore.save(libraryId, LibrarySortChoice(s.sort, s.direction))
@@ -149,23 +183,15 @@ class LibraryBrowseViewModel(
         loadGeneration += 1
         val generation = loadGeneration
         loadJob?.cancel()
+        reach = 0
         _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0) }
         loadJob = viewModelScope.launch { loadItems(generation) }
     }
 
     private suspend fun loadItems(generation: Int) {
-        val s = _state.value
-        val query =
-            LibraryQuery(
-                parentId = libraryId,
-                includeTypes = includeTypes,
-                sort = s.sort,
-                direction = s.direction,
-                filter = s.filter,
-                genre = s.genre,
-            )
+        val query = queryFor(_state.value)
         runCatchingCancellable {
-            pager.load(query).collect { page ->
+            pager.load(query, reach = { reach }).collect { page ->
                 if (generation != loadGeneration) return@collect
                 _state.update { it.copy(items = page.items, totalCount = page.totalCount) }
             }
@@ -174,6 +200,16 @@ class LibraryBrowseViewModel(
             _state.update { it.copy(isLoading = false) }
         }
     }
+
+    private fun queryFor(s: LibraryBrowseUiState) =
+        LibraryQuery(
+            parentId = libraryId,
+            includeTypes = includeTypes,
+            sort = s.sort,
+            direction = s.direction,
+            filter = s.filter,
+            genre = s.genre,
+        )
 
     class Factory(
         private val libraryId: String,

@@ -32,17 +32,30 @@ data class LibraryPage(
  * some items and never shows others. Instead the order is drawn once, as ids
  * only, in a single request; then the full items are fetched by id a page at a
  * time and put back in that order. A new draw only happens on a new [load].
+ *
+ * A sorted load can be pulled ahead: before each request it reads [load]'s
+ * `reach`, the index someone wants loaded (the alphabet index jumping into a
+ * part of the library not fetched yet), and stretches that one request to
+ * cover it plus a page. The jump and the background fill are the same loop,
+ * so nothing is fetched twice or skipped. Random ignores it: the alphabet
+ * index is only offered for a Name sort.
  */
 class LibraryItemPager(
     private val client: JellyfinClient,
     private val pageSize: Int = 100,
 ) {
-    fun load(query: LibraryQuery): Flow<LibraryPage> = if (query.sort == LibrarySort.RANDOM) loadRandom(query) else loadSorted(query)
+    fun load(
+        query: LibraryQuery,
+        reach: () -> Int = { 0 },
+    ): Flow<LibraryPage> = if (query.sort == LibrarySort.RANDOM) loadRandom(query) else loadSorted(query, reach)
 
     private val LibraryQuery.genres: List<String>?
         get() = genre?.let { listOf(it) }
 
-    private fun loadSorted(query: LibraryQuery): Flow<LibraryPage> =
+    private fun loadSorted(
+        query: LibraryQuery,
+        reach: () -> Int,
+    ): Flow<LibraryPage> =
         flow {
             var accumulated = emptyList<BaseItemDto>()
             var total: Int
@@ -53,7 +66,7 @@ class LibraryItemPager(
                         includeTypes = query.includeTypes,
                         sortBy = query.sort.wire,
                         sortOrder = query.direction.wire,
-                        limit = pageSize,
+                        limit = pageLimit(loaded = accumulated.size, reach = reach(), pageSize = pageSize),
                         startIndex = accumulated.size,
                         isPlayed = query.filter.isPlayed,
                         isFavorite = query.filter.isFavorite,
@@ -96,4 +109,17 @@ class LibraryItemPager(
                 emit(LibraryPage(accumulated, order.size - missing))
             }
         }
+
+    companion object {
+        /**
+         * The next request's size: a page, or when [reach] is at or past what is
+         * [loaded], everything up to it plus a page so the target is not the
+         * last item fetched.
+         */
+        fun pageLimit(
+            loaded: Int,
+            reach: Int,
+            pageSize: Int,
+        ): Int = if (reach < loaded) pageSize else reach - loaded + pageSize
+    }
 }
