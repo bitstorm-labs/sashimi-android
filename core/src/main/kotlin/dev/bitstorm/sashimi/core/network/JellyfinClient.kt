@@ -30,6 +30,7 @@ import dev.bitstorm.sashimi.core.playback.BandwidthProbeMath
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.NegotiationFlags
 import dev.bitstorm.sashimi.core.playback.PlaybackInfoRequest
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalClient
 import dev.bitstorm.sashimi.core.remote.ClientCapabilitiesDto
 import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
@@ -70,7 +71,8 @@ class JellyfinClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val signInTimeoutMillis: Long = TimeUnit.SECONDS.toMillis(SIGN_IN_TIMEOUT_SECONDS),
 ) : JellyfinAuthGateway,
-    PersonFilmographyClient {
+    PersonFilmographyClient,
+    QuickConnectApprovalClient {
     private val json =
         Json {
             ignoreUnknownKeys = true
@@ -322,6 +324,37 @@ class JellyfinClient(
         val data = execute("GET", "/System/Info/Public", isSignInStep = true)
         return decode(data)
     }
+
+    // MARK: - Quick Connect (Settings › Sign In a TV)
+
+    // Both are auth requests, so a 401 from a server with Quick Connect turned
+    // off reads as InvalidCredentials instead of expiring the phone's session.
+
+    /**
+     * Whether the server accepts Quick Connect. Any failure reads as "no": the
+     * Settings row is an extra and stays hidden rather than showing an error.
+     */
+    override suspend fun isQuickConnectEnabled(): Boolean =
+        try {
+            execute("GET", "/QuickConnect/Enabled", isAuthRequest = true, isSignInStep = true).trim() == "true"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+
+    /**
+     * Approves the request another device (a TV) is showing [code] for,
+     * signing that device in as this client's user. Sent with this client's
+     * own token, never retried (a POST). An unknown or expired code is a 404.
+     */
+    override suspend fun authorizeQuickConnect(code: String): Boolean =
+        execute(
+            "POST",
+            "/QuickConnect/Authorize",
+            query = listOf("code" to code),
+            isAuthRequest = true,
+        ).trim() == "true"
 
     // MARK: - Libraries / home rows
 

@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
@@ -140,6 +141,15 @@ fun SettingsScreen(
     // The Settings entry ignores the Home row's "Hide Wrapped".
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
 
+    // Settings › Sign In a TV: approve a TV's Quick Connect code. The row shows
+    // only once the active server says Quick Connect is on.
+    val signInTv: SignInTvViewModel = viewModel()
+    val signInTvState by signInTv.state.collectAsStateWithLifecycle()
+    val currentUser by session.currentUser.collectAsStateWithLifecycle()
+    LaunchedEffect(authenticated, activeId) {
+        if (authenticated) signInTv.refresh(activeId)
+    }
+
     var showSignOut by remember { mutableStateOf(false) }
     var showDeleteAll by remember { mutableStateOf(false) }
 
@@ -175,6 +185,12 @@ fun SettingsScreen(
                 OutlinedButton(onClick = onAddServer, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Text("Add Server", modifier = Modifier.padding(start = 8.dp))
+                }
+            }
+
+            if (authenticated && signInTvState.showsRow) {
+                item(key = "sign-in-tv") {
+                    NavRow("Sign In a TV", onClick = signInTv::open)
                 }
             }
 
@@ -300,6 +316,16 @@ fun SettingsScreen(
         }
     }
 
+    if (signInTvState.isOpen) {
+        SignInTvDialog(
+            state = signInTvState,
+            userName = currentUser?.name ?: "you",
+            serverName = servers.firstOrNull { it.id == activeId }?.name ?: "this server",
+            onCodeChange = signInTv::setCode,
+            onApprove = signInTv::approve,
+            onDismiss = signInTv::close,
+        )
+    }
     if (showSignOut) {
         AlertDialog(
             onDismissRequest = { showSignOut = false },
