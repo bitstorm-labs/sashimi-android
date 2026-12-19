@@ -78,4 +78,17 @@ class AudioOutputProfileTest {
             AudioOutput.from(listOf(AudioOutputDevice(true, setOf(AudioFormat.ENCODING_AC3), emptySet()))),
         )
     }
+
+    @Test
+    fun `the routed output decides, and Media3's default (bluetooth, speaker) is stereo`() {
+        // Media3 falls back to its default whenever Bluetooth is connected, even with HDMI attached.
+        assertEquals(AudioOutput(emptySet(), 2), AudioOutput.fromRouted(isDefault = true, supportsEncoding = { true }, maxChannelCount = 8))
+        val hdmi =
+            AudioOutput.fromRouted(
+                isDefault = false,
+                supportsEncoding = { it == AudioFormat.ENCODING_AC3 || it == AudioFormat.ENCODING_E_AC3 },
+                maxChannelCount = 6,
+            )
+        assertEquals(AudioOutput(setOf("ac3", "eac3"), 6), hdmi)
+    }
 }

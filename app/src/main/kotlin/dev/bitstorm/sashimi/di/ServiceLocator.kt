@@ -312,7 +312,12 @@ object ServiceLocator {
         playbackEngine =
             PlaybackEngine(
                 client,
-                DeviceProfileBuilder(AndroidCodecCapabilities(app)),
+                DeviceProfileBuilder(
+                    AndroidCodecCapabilities(app) {
+                        dev.bitstorm.sashimi.playback.RoutedAudioOutput
+                            .read(app)
+                    },
+                ),
                 throughput = SustainedThroughputStore(PrefsThroughputPersistence(app)),
                 linkKind = networkMonitor::linkKind,
             )

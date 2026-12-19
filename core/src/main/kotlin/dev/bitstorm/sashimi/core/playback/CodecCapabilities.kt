@@ -2,9 +2,7 @@ package dev.bitstorm.sashimi.core.playback
 
 import android.content.Context
 import android.hardware.display.DisplayManager
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
-import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
@@ -199,6 +197,28 @@ data class AudioOutput(
             return AudioOutput(codecs, channels)
         }
 
+        /**
+         * From the routed output, as Media3's AudioCapabilities describes it.
+         * [isDefault]: Media3 found no bitstream-capable route and fell back to
+         * its default (stereo PCM; also what it reports whenever Bluetooth is
+         * connected, even with HDMI attached). [supportsEncoding] and
+         * [maxChannelCount] are that route's answers.
+         */
+        fun fromRouted(
+            isDefault: Boolean,
+            supportsEncoding: (Int) -> Boolean,
+            maxChannelCount: Int,
+        ): AudioOutput =
+            from(
+                listOf(
+                    AudioOutputDevice(
+                        digitalSink = !isDefault,
+                        encodings = PASSTHROUGH_ENCODINGS.keys.filter(supportsEncoding).toSet(),
+                        channelCounts = setOf(maxChannelCount),
+                    ),
+                ),
+            )
+
         /** `AudioFormat` encodings to the Jellyfin codec they carry. */
         private val PASSTHROUGH_ENCODINGS =
             mapOf(
@@ -238,6 +258,13 @@ class FixedCodecCapabilities(
  */
 class AndroidCodecCapabilities(
     private val context: Context? = null,
+    /**
+     * The routed output's capabilities. Supplied by the app, which reads them
+     * through Media3's AudioCapabilities: the output audio actually goes to
+     * (not every attached device) and the system's surround setting. The
+     * default knows nothing, which keeps the decoder-only rules.
+     */
+    private val readAudioOutput: () -> AudioOutput = { AudioOutput.UNKNOWN },
 ) : CodecCapabilities {
     private val decoders: List<MediaCodecInfo> by lazy {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { !it.isEncoder }
@@ -253,20 +280,7 @@ class AndroidCodecCapabilities(
 
     override fun canDecode(mimeType: String): Boolean = mimeType.lowercase() in decodableMimeTypes
 
-    override fun audioOutput(): AudioOutput {
-        val manager = context?.getSystemService(AudioManager::class.java) ?: return AudioOutput.UNKNOWN
-        return runCatching {
-            AudioOutput.from(
-                manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { device ->
-                    AudioOutputDevice(
-                        digitalSink = device.type in DIGITAL_SINKS,
-                        encodings = device.encodings.toSet(),
-                        channelCounts = device.channelCounts.toSet(),
-                    )
-                },
-            )
-        }.getOrDefault(AudioOutput.UNKNOWN)
-    }
+    override fun audioOutput(): AudioOutput = runCatching(readAudioOutput).getOrDefault(AudioOutput.UNKNOWN)
 
     @Synchronized
     override fun videoSupport(mimeType: String): VideoDecodeSupport? = videoCache.getOrPut(mimeType) { computeVideoSupport(mimeType) }
@@ -360,13 +374,3 @@ class AndroidCodecCapabilities(
             )
     }
 }
-
-/** Outputs that feed a receiver or TV: HDMI (incl. ARC/eARC) and S/PDIF. */
-private val DIGITAL_SINKS =
-    setOf(
-        AudioDeviceInfo.TYPE_HDMI,
-        AudioDeviceInfo.TYPE_HDMI_ARC,
-        // TYPE_HDMI_EARC (API 31); the value is fixed, so it's safe to compare on older releases.
-        29,
-        AudioDeviceInfo.TYPE_LINE_DIGITAL,
-    )
