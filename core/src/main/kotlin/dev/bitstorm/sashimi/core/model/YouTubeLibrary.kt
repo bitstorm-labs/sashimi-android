@@ -15,4 +15,14 @@ object YouTubeLibrary {
     ): Boolean =
         libraryName?.contains("youtube", ignoreCase = true) == true ||
             path?.contains("youtube", ignoreCase = true) == true
+
+    /**
+     * A grid card's round poster. The path test needs a library around it:
+     * Search and other library-less grids mix every library, so a movie
+     * that merely sits under a folder named "youtube" must stay square there.
+     */
+    fun gridCardMatches(
+        libraryName: String?,
+        path: String?,
+    ): Boolean = libraryName != null && matches(libraryName, path)
 }

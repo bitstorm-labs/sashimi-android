@@ -38,6 +38,9 @@ class LibraryActionRefreshTest {
 
     @Volatile private var playedNow = emptySet<String>()
 
+    /** Delay per item page, so a test can act while paging is still going. */
+    @Volatile private var pageDelayMs = 0L
+
     private inner class FakeServer : Interceptor {
         override fun intercept(chain: Interceptor.Chain): Response {
             val url = chain.request().url
@@ -49,6 +52,7 @@ class LibraryActionRefreshTest {
                     url.encodedPath == "/Genres" -> """{"Items":[],"TotalRecordCount":0}"""
                     url.encodedPath == "/Users/u1/Items" -> {
                         pageRequests.incrementAndGet()
+                        if (url.queryParameter("StartIndex") != "0") Thread.sleep(pageDelayMs)
                         val start = url.queryParameter("StartIndex")!!.toInt()
                         val limit = url.queryParameter("Limit")!!.toInt()
                         names.drop(start).take(limit).joinToString(
@@ -130,5 +134,30 @@ class LibraryActionRefreshTest {
             assertEquals(pagesBefore, pageRequests.get())
             // Kept from the list item: the alphabet index reads it.
             assertEquals(target.sortName, after.items[200].sortName)
+        }
+
+    @Test
+    fun `a card marked watched while later pages load stays marked`() =
+        runBlocking {
+            pageDelayMs = 400
+            val vm = viewModel()
+            // The first page is in; the rest are still coming.
+            val first = withTimeout(10_000) { vm.state.first { it.items.isNotEmpty() } }
+            val target = first.items[0]
+
+            playedNow = setOf(target.id)
+            vm.refreshAfterAction(target)
+            withTimeout(10_000) {
+                vm.state.first {
+                    it.items
+                        .firstOrNull()
+                        ?.userData
+                        ?.played == true
+                }
+            }
+
+            // Every later page re-emits the whole list, page one as first fetched.
+            val done = withTimeout(20_000) { vm.state.first { !it.isLoading && it.items.size == names.size } }
+            assertEquals(true, done.items[0].userData?.played)
         }
 }

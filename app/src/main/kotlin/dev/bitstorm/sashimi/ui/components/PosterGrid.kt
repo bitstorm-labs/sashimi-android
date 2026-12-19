@@ -72,8 +72,9 @@ fun PosterGrid(
                             item = item,
                             width = metrics.cardWidth,
                             libraryName = libraryName,
-                            // Per card, so a media path can say YouTube too, as on the detail page.
-                            isCircular = YouTubeLibrary.matches(libraryName, item.path),
+                            // Per card, so a media path can say YouTube too, as on the detail
+                            // page; only inside a library (not Search), see gridCardMatches.
+                            isCircular = YouTubeLibrary.gridCardMatches(libraryName, item.path),
                             badgeCount = badgeCounts[item.seriesId ?: item.id],
                         )
                     }

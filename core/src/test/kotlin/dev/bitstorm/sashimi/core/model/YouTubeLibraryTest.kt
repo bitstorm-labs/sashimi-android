@@ -22,4 +22,12 @@ class YouTubeLibraryTest {
         assertFalse(YouTubeLibrary.matches(null))
         assertFalse(YouTubeLibrary.matches(null, null))
     }
+
+    @Test
+    fun `a grid with no library does not round a poster by its path alone`() {
+        // Search: a movie stored under a "youtube" folder stays square.
+        assertFalse(YouTubeLibrary.gridCardMatches(null, "/media/youtube-rips/Movie (2001).mkv"))
+        assertTrue(YouTubeLibrary.gridCardMatches("Creators", "/media/YouTube/Channel/video.mkv"))
+        assertTrue(YouTubeLibrary.gridCardMatches("YouTube", null))
+    }
 }

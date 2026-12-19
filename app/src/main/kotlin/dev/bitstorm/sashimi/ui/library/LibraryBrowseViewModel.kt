@@ -71,6 +71,9 @@ class LibraryBrowseViewModel(
     private var loadGeneration = 0
     private var loadJob: Job? = null
 
+    /** Cards refetched after a long-press action during this load, by id; see [refreshAfterAction]. */
+    private val patched = mutableMapOf<String, BaseItemDto>()
+
     /** The furthest index an alphabet jump wants loaded; the pager reads it before each request. */
     @Volatile private var reach = 0
 
@@ -150,9 +153,12 @@ class LibraryBrowseViewModel(
             // A reload since then owns the list; its pages already carry the change.
             if (generation != loadGeneration) return@launch
             // getItem does not ask for SortName, which the alphabet index reads.
-            _state.update { s ->
-                s.copy(items = s.items.map { if (it.id == fresh.id) fresh.copy(sortName = fresh.sortName ?: it.sortName) else it })
-            }
+            val patch = fresh.copy(sortName = fresh.sortName ?: item.sortName)
+            // Kept for the rest of this load: the pager emits its own
+            // accumulated list after every page, and that list still holds
+            // the card as it was fetched, so the next page undid the change.
+            patched[patch.id] = patch
+            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }) }
         }
     }
 
@@ -199,6 +205,8 @@ class LibraryBrowseViewModel(
     }
 
     private fun reload() {
+        // A new load fetches every card afresh, so the patches are spent.
+        patched.clear()
         loadGeneration += 1
         val generation = loadGeneration
         loadJob?.cancel()
@@ -212,7 +220,7 @@ class LibraryBrowseViewModel(
         runCatchingCancellable {
             pager.load(query, reach = { reach }).collect { page ->
                 if (generation != loadGeneration) return@collect
-                _state.update { it.copy(items = page.items, totalCount = page.totalCount) }
+                _state.update { it.copy(items = page.items.map { item -> patched[item.id] ?: item }, totalCount = page.totalCount) }
             }
         }
         if (generation == loadGeneration) {
