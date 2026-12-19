@@ -161,7 +161,7 @@ jobs:
       # Sideload distribution: attach the APK to a GitHub Release for the tag
       # (pattern from sappho-android's build-release workflow).
       - name: Create GitHub Release with APK
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true
