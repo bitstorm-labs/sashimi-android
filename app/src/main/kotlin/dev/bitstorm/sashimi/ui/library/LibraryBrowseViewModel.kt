@@ -191,7 +191,7 @@ class LibraryBrowseViewModel(
         val generation = loadGeneration
         AlphabetIndex
             .localIndex(
-                itemLetters = s.items.map(AlphabetIndex::letterOf),
+                itemLetters = s.items.map(AlphabetIndex::sortLetterOf),
                 letter = letter,
                 direction = s.direction,
                 fullyLoaded = !s.isLoading && s.items.size >= s.totalCount,

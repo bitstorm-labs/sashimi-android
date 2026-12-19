@@ -17,6 +17,14 @@ import java.text.Normalizer
 object AlphabetIndex {
     const val OTHER = '#'
 
+    /**
+     * Not on the strip: what [sortLetterOf] gives a name the server sorts after "z"
+     * (Cyrillic, CJK, ...). The strip files those under #, but the server puts them
+     * after Z, so [localIndex] must rank them there or a descending grid, which
+     * starts with them, sends every letter to the top.
+     */
+    const val AFTER_Z = '\uE000'
+
     /** Below this many items the grid is short enough to scroll by hand. */
     const val MIN_ITEMS = 50
 
@@ -27,8 +35,13 @@ object AlphabetIndex {
     fun letters(direction: SortDirection): List<Char> =
         if (direction == SortDirection.ASCENDING) ASCENDING_LETTERS else ASCENDING_LETTERS.reversed()
 
-    /** 0 for #, 1..26 for A..Z: the order the server sorts them in. */
-    private fun rank(letter: Char): Int = if (letter == OTHER) 0 else letter - 'A' + 1
+    /** 0 for #, 1..26 for A..Z, 27 for [AFTER_Z]: the order the server sorts them in. */
+    private fun rank(letter: Char): Int =
+        when (letter) {
+            OTHER -> 0
+            AFTER_Z -> 27
+            else -> letter - 'A' + 1
+        }
 
     /** The index letter a sort key files under; digits, punctuation and blanks are #. */
     fun letterOf(sortKey: String): Char {
@@ -41,11 +54,22 @@ object AlphabetIndex {
      * An item's letter, from its SortName when the server sent one. Without it,
      * the name minus a leading article, which is Jellyfin's default sort rule.
      */
-    fun letterOf(item: BaseItemDto): Char {
-        item.sortName?.let { return letterOf(it) }
+    fun letterOf(item: BaseItemDto): Char = letterOf(sortKey(item))
+
+    /** [letterOf], except a name the server sorts after "z" is [AFTER_Z]: where it sits in the grid. */
+    fun sortLetterOf(item: BaseItemDto): Char {
+        val key = sortKey(item)
+        val letter = letterOf(key)
+        if (letter != OTHER) return letter
+        val first = key.trimStart().firstOrNull() ?: return OTHER
+        return if (first.lowercaseChar() > 'z') AFTER_Z else OTHER
+    }
+
+    private fun sortKey(item: BaseItemDto): String {
+        item.sortName?.let { return it }
         val name = item.name.trimStart()
         val article = LEADING_ARTICLES.firstOrNull { name.startsWith(it, ignoreCase = true) && name.length > it.length }
-        return letterOf(if (article != null) name.substring(article.length) else name)
+        return if (article != null) name.substring(article.length) else name
     }
 
     /**
@@ -65,9 +89,11 @@ object AlphabetIndex {
 
     /**
      * The `NameLessThan` bound whose count positions [letter], or null when the
-     * answer is the top of the grid with no query (# ascending, Z descending).
+     * answer is the top of the grid with no query (# ascending).
      * Ascending counts what sorts before the letter; descending counts what
-     * sorts before the next letter, and the index is everything else.
+     * sorts before the next letter, and the index is everything else. Z
+     * descending is not the top: names the server sorts after "z" (Cyrillic,
+     * CJK) come first, so it counts up to "{", the character after "z".
      */
     fun nameLessThan(
         letter: Char,
@@ -78,7 +104,7 @@ object AlphabetIndex {
             SortDirection.DESCENDING ->
                 when (letter) {
                     OTHER -> "a"
-                    'Z' -> null
+                    'Z' -> "{"
                     else -> (letter + 1).lowercase()
                 }
         }

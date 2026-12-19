@@ -308,6 +308,7 @@ class PlaybackEngine(
             deliveredBitrate = deliveredBitrate(method, source, url)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             negotiatedCap = negotiatedCap,
             sourceBitrate = sourceBitrate(source)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
+            sourceSize = source.size,
         )
     }
 

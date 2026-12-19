@@ -6,14 +6,18 @@ import dev.bitstorm.sashimi.core.model.ItemsResponse
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -102,6 +106,7 @@ class SharedListsService(
     val missing: Set<String> get() = synchronized(missingIds) { missingIds.toSet() }
 
     @Volatile private var userNames: Pair<String, Map<String, String>>? = null
+    private val userNamesLock = Mutex()
 
     private fun me(): String = client.listsUserId()
 
@@ -256,10 +261,11 @@ class SharedListsService(
         val gone = missing
         val current = SharedLists.decodeSubscriptions(customPrefs(prefs)[SUBSCRIPTIONS_KEY])
         val updated = SharedLists.prune(change(current), gone.toList())
+        // The raw elements go back untouched: another client's number, boolean or object
+        // must not come back as null.
         val newCustom =
             JsonObject(
-                customPrefs(prefs).mapValues { (_, v) -> v.toJson() } +
-                    (SUBSCRIPTIONS_KEY to JsonPrimitive(SharedLists.encodeSubscriptions(updated))),
+                rawCustomPrefs(prefs) + (SUBSCRIPTIONS_KEY to JsonPrimitive(SharedLists.encodeSubscriptions(updated))),
             )
         val body = JsonObject(prefs + (CUSTOM_PREFS to newCustom))
         client.listsRequest("POST", "/DisplayPreferences/$PREFS_ID", prefsQuery(), json.encodeToString(body))
@@ -282,7 +288,7 @@ class SharedListsService(
     private fun customPrefs(prefs: JsonObject): Map<String, String?> =
         (prefs[CUSTOM_PREFS] as? JsonObject)?.mapValues { (_, v) -> (v as? JsonPrimitive)?.takeIf { it.isString }?.content } ?: emptyMap()
 
-    private fun String?.toJson() = if (this == null) kotlinx.serialization.json.JsonNull else JsonPrimitive(this)
+    private fun rawCustomPrefs(prefs: JsonObject): Map<String, JsonElement> = (prefs[CUSTOM_PREFS] as? JsonObject) ?: emptyMap()
 
     // MARK: - Changing lists (the owner's)
 
@@ -337,14 +343,29 @@ class SharedListsService(
         client.listsRequest("DELETE", "/Playlists/$listId/Items", listOf("entryIds" to card.entryIds.joinToString(",")))
     }
 
-    /** Moves [card]'s first entry to playlist position [toEntryIndex]. */
+    /**
+     * Moves [card]'s first entry to where [target]'s first entry is. `Move/{index}` counts
+     * every entry on the playlist, but the cards come from the viewer-filtered items, so
+     * with a parental limit hiding entries [ListItem.firstEntryIndex] is off. The playlist's
+     * own ItemIds are unfiltered and in order: the index is looked up there, and the
+     * filtered one is used only when the server doesn't list it.
+     */
     suspend fun move(
         listId: String,
         card: ListItem,
-        toEntryIndex: Int,
+        target: ListItem,
     ) {
         val entry = card.entryIds.firstOrNull() ?: return
-        client.listsRequest("POST", "/Playlists/$listId/Items/$entry/Move/$toEntryIndex")
+        val all =
+            runCatchingCancellable {
+                json.decodeFromString<PlaylistDto>(client.listsRequest("GET", "/Playlists/$listId")).itemIds
+            }.getOrNull()
+        val index =
+            target.itemIds
+                .firstOrNull()
+                ?.let { id -> all?.indexOfFirst { SharedLists.sameId(it, id) } }
+                ?.takeIf { it >= 0 } ?: target.firstEntryIndex
+        client.listsRequest("POST", "/Playlists/$listId/Items/$entry/Move/$index")
     }
 
     suspend fun rename(
@@ -392,13 +413,25 @@ class SharedListsService(
 
     private suspend fun userName(id: String): String? {
         val key = "${client.currentServerUrl}|${me()}"
-        val cached = userNames?.takeIf { it.first == key }?.second
+        // One ask at a time: the lists of a page are built in parallel and would all miss the cache.
         val names =
-            cached ?: runCatching {
-                json
-                    .decodeFromString<List<UserName>>(client.listsRequest("GET", "/Users"))
-                    .associate { it.id to it.name }
-            }.getOrNull()?.also { userNames = key to it }
+            userNamesLock.withLock {
+                userNames?.takeIf { it.first == key }?.second ?: try {
+                    json
+                        .decodeFromString<List<UserName>>(client.listsRequest("GET", "/Users"))
+                        .associate { it.id to it.name }
+                        .also { userNames = key to it }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: JellyfinError.Forbidden) {
+                    // GET /Users needs an administrator. A non-admin's answer won't change this
+                    // session, so it is kept: no names, and no failing request per list.
+                    emptyMap<String, String>().also { userNames = key to it }
+                } catch (_: Exception) {
+                    // Offline or a server error: no name this time; the next load asks again.
+                    null
+                }
+            }
         return names?.get(id)
     }
 
@@ -468,6 +501,8 @@ class NoEpisodesException : Exception("This show has no episodes to add yet.")
 private data class PlaylistDto(
     @SerialName("OpenAccess") val openAccess: Boolean = false,
     @SerialName("Shares") val shares: List<PlaylistShare> = emptyList(),
+    /** Every entry's item id, in playlist order, whatever this viewer may see. */
+    @SerialName("ItemIds") val itemIds: List<String>? = null,
 )
 
 @Serializable

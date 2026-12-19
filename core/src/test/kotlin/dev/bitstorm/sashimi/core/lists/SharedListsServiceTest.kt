@@ -159,6 +159,51 @@ class SharedListsServiceTest {
         }
 
     @Test
+    fun `saving keeps another client's non-string preferences as they were`() =
+        runTest {
+            stub.routes["GET /DisplayPreferences/sashimi-lists"] =
+                200 to """{"Id":"x","CustomPrefs":{"count":3,"on":true,"nested":{"a":"b"},"list":[1,2]}}"""
+            stub.routes["POST /DisplayPreferences/sashimi-lists"] = 204 to ""
+
+            service.updateSubscriptions { SharedLists.subscribe(it, "l1", listOf("m1")) }
+
+            val custom =
+                Json
+                    .parseToJsonElement(stub.calls("POST /DisplayPreferences").single().body!!)
+                    .jsonObject["CustomPrefs"]!!
+                    .jsonObject
+            assertEquals(Json.parseToJsonElement("3"), custom["count"])
+            assertEquals(Json.parseToJsonElement("true"), custom["on"])
+            assertEquals(Json.parseToJsonElement("""{"a":"b"}"""), custom["nested"])
+            assertEquals(Json.parseToJsonElement("[1,2]"), custom["list"])
+        }
+
+    @Test
+    fun `a move counts the entries a parental limit hides from this viewer`() =
+        runTest {
+            // m1, a hidden title, then m2: the viewer sees two cards.
+            serveList("l1", "Mine", """{"OpenAccess":false,"ItemIds":["m1","hidden","m2"]}""", items(movie("m1"), movie("m2")))
+            stub.routes["POST /Playlists/l1/Items/pe-m1/Move/2"] = 204 to ""
+
+            val (first, second) = service.items("l1")
+            service.move("l1", first, second)
+
+            assertEquals(1, stub.calls("POST /Playlists/l1/Items/pe-m1/Move/2").size)
+        }
+
+    @Test
+    fun `a move without the playlist's ItemIds uses the viewer's index`() =
+        runTest {
+            serveList("l1", "Mine", """{"OpenAccess":false}""", items(movie("m1"), movie("m2")))
+            stub.routes["POST /Playlists/l1/Items/pe-m1/Move/1"] = 204 to ""
+
+            val (first, second) = service.items("l1")
+            service.move("l1", first, second)
+
+            assertEquals(1, stub.calls("POST /Playlists/l1/Items/pe-m1/Move/1").size)
+        }
+
+    @Test
     fun `a new list is shared with its creator`() =
         runTest {
             stub.routes["POST /Playlists"] = 200 to """{"Id":"new"}"""
@@ -380,6 +425,23 @@ class SharedListsServiceTest {
             assertTrue(batch, "ids=l1,l2" in batch)
             assertTrue(stub.calls("GET /SashimiLists/Playlists").isEmpty())
             assertTrue(stub.calls("GET /Playlists/l1/Users").isEmpty())
+        }
+
+    @Test
+    fun `a viewer who may not list users is asked once, not once per list`() =
+        runTest {
+            stub.routes["GET /Items"] =
+                200 to items("""{"Id":"l1","Name":"A","Type":"Playlist"}""", """{"Id":"l2","Name":"B","Type":"Playlist"}""")
+            serveList("l1", "A", """{"OpenAccess":true,"Shares":[{"UserId":"marge","CanEdit":true}]}""", items())
+            serveList("l2", "B", """{"OpenAccess":true,"Shares":[{"UserId":"bart","CanEdit":true}]}""", items())
+            // GET /Users needs an administrator.
+            stub.routes["GET /Users"] = 403 to ""
+
+            service.allLists()
+            service.allLists()
+
+            assertEquals(1, stub.calls("GET /Users").count { it.call == "GET /Users" || it.call.startsWith("GET /Users?") })
+            assertFalse(expired)
         }
 
     @Test

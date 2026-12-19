@@ -39,6 +39,24 @@ class WrappedServiceTest {
         }
 
     @Test
+    fun `a null name or date drops only that entry, not the whole wrapped`() =
+        runTest {
+            stub.routes[path] =
+                200 to
+                WRAPPED_FULL
+                    .replace(""""name": "Doctor Who", "seconds": 252000, "episodes"""", """"name": null, "seconds": 252000, "episodes"""")
+                    .replace(""""name": "Third Show"""", """"name": null""")
+                    .replace(""""name": "The King's Speech"""", """"name": null""")
+                    .replace(""""date": "2026-03-20"""", """"date": null""")
+            val w = service.fetch()!!
+            assertEquals(2026, w.year)
+            assertNull(w.showOfYear)
+            assertNull(w.movieOfYear)
+            assertNull(w.biggestDay)
+            assertEquals(listOf("Doctor Who", "Plex Only Show", "Fourth Show", "Fifth Show"), w.topShows.map { it.name })
+        }
+
+    @Test
     fun `a 404 means no wrapped`() =
         runTest {
             assertNull(service.fetch())

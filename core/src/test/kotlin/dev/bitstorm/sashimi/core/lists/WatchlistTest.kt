@@ -101,6 +101,15 @@ class WatchlistTest {
     }
 
     @Test
+    fun `a tmdb or tvdb number shared by a movie and a series is not a match`() {
+        assertFalse(Watchlist.matches(entry(tmdb = "1396", type = "Series"), NewWatchlistEntry("Movie", "x", tmdbId = "1396")))
+        assertFalse(Watchlist.matches(entry(tvdb = "81189", type = "Movie"), NewWatchlistEntry("Series", "x", tvdbId = "81189")))
+        assertTrue(Watchlist.matches(entry(tmdb = "1396", type = "Series"), NewWatchlistEntry("Series", "x", tmdbId = "1396")))
+        // IMDb ids are one global space.
+        assertTrue(Watchlist.matches(entry(imdb = "tt1", type = "Series"), NewWatchlistEntry("Movie", "x", imdbId = "tt1")))
+    }
+
+    @Test
     fun `on-server entry has no tag`() {
         assertNull(Watchlist.tag(entry(itemId = "a"), SeerrBadge.PENDING))
         assertNull(Watchlist.tag(entry(itemId = "a"), null))

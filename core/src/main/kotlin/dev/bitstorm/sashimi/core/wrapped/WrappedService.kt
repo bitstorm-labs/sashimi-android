@@ -49,7 +49,7 @@ class WrappedService(
                 throw e
             }
         return try {
-            WrappedJson.decodeFromString<Wrapped>(body)
+            decodeWrapped(body)
         } catch (e: Exception) {
             throw JellyfinError.DecodingError
         }

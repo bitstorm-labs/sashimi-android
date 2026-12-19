@@ -16,8 +16,10 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -121,25 +123,30 @@ class WatchlistViewModel(
         if (!_canAdd.value) viewModelScope.launch { _canAdd.value = service.v2Available() }
     }
 
+    /** The load in flight. Loads start from init, Plex link changes, resume and the card, so a newer one cancels it. */
+    private var loadJob: Job? = null
+
     fun load() {
-        viewModelScope.launch {
-            val view =
-                runCatchingCancellable { service.view() }.getOrElse { e ->
-                    // A failure is not absence: keep what's shown, or say it couldn't load.
-                    _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+        loadJob?.cancel()
+        loadJob =
+            viewModelScope.launch {
+                val view =
+                    runCatchingCancellable { service.view() }.getOrElse { e ->
+                        // A failure is not absence: keep what's shown, or say it couldn't load.
+                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+                        return@launch
+                    }
+                if (view == null) {
+                    _state.update { WatchlistUiState(isLoading = false, gone = true) }
                     return@launch
                 }
-            if (view == null) {
-                _state.update { WatchlistUiState(isLoading = false, gone = true) }
-                return@launch
+                _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
+                syncSpotlight(view)
+                val ids = view.entries.mapNotNull { it.itemId }
+                val items = runCatchingCancellable { service.libraryItems(ids) }.getOrNull()
+                if (items != null) _state.update { it.copy(items = items) }
+                _state.update { it.copy(badges = badges(view.entries)) }
             }
-            _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
-            syncSpotlight(view)
-            val ids = view.entries.mapNotNull { it.itemId }
-            val items = runCatchingCancellable { service.libraryItems(ids) }.getOrNull()
-            if (items != null) _state.update { it.copy(items = items) }
-            _state.update { it.copy(badges = badges(view.entries)) }
-        }
     }
 
     /** Requested or not, from the person's own Seerr session; at most four at once. */
@@ -148,21 +155,24 @@ class WatchlistViewModel(
         if (!seerr.isActive) return emptyMap()
         val userId = seerr.user?.id
         val gate = Semaphore(4)
-        return entries
-            .filter { it.itemId == null }
-            .mapNotNull { e -> e.tmdbId?.toIntOrNull()?.let { e to it } }
-            .map { (entry, tmdb) ->
-                viewModelScope.async {
-                    gate.withPermit {
-                        runCatchingCancellable {
-                            val kind = if (entry.isSeries) SeerrMediaKind.TV else SeerrMediaKind.MOVIE
-                            entry.id to SeerrBadge.of(client.details(kind, tmdb).mediaInfo, userId)
-                        }.getOrNull()
+        // Children of the load, not of viewModelScope: a cancelled load cancels its lookups.
+        return coroutineScope {
+            entries
+                .filter { it.itemId == null }
+                .mapNotNull { e -> e.tmdbId?.toIntOrNull()?.let { e to it } }
+                .map { (entry, tmdb) ->
+                    async {
+                        gate.withPermit {
+                            runCatchingCancellable {
+                                val kind = if (entry.isSeries) SeerrMediaKind.TV else SeerrMediaKind.MOVIE
+                                entry.id to SeerrBadge.of(client.details(kind, tmdb).mediaInfo, userId)
+                            }.getOrNull()
+                        }
                     }
-                }
-            }.awaitAll()
-            .filterNotNull()
-            .toMap()
+                }.awaitAll()
+                .filterNotNull()
+                .toMap()
+        }
     }
 
     fun remove(entry: WatchlistEntry) {
