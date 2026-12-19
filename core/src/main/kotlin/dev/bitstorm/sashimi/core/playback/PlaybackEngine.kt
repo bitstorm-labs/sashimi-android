@@ -158,16 +158,18 @@ class PlaybackEngine(
 
     /**
      * The Auto cap for this engine's server: the measured link with headroom,
-     * else 4 Mbps for a remote server and 100 Mbps on the LAN. A remote server
+     * else 100 Mbps on the LAN, 20 Mbps for a remote server, 4 Mbps on a
+     * metered link (the Apple client's starting points). A remote server
      * with no measurement waits briefly for the probe ([BandwidthMonitor.PROBE_WAIT_MS])
      * before settling for the conservative default.
      */
     suspend fun autoCap(): Int {
-        val server = client.currentServerUrl ?: return AutoBitrate.UNMEASURED_REMOTE_CAP
+        val metered = linkKind() == LinkKind.METERED
+        val server = client.currentServerUrl ?: return AutoBitrate.UNMEASURED_METERED_CAP
         val local = ServerLocality.isLocal(server)
         val measured =
             bandwidth.measureOrWait(server, if (local) 0 else BandwidthMonitor.PROBE_WAIT_MS) { client.measureBandwidth() }
-        return AutoBitrate.cap(measured, local)
+        return AutoBitrate.cap(measured, local, metered)
     }
 
     /**
@@ -184,7 +186,7 @@ class PlaybackEngine(
     fun autoStatus(): AutoStatus {
         val server = client.currentServerUrl
         val kind = linkKind()
-        val cap = AutoBitrate.cap(server?.let(bandwidth::measured), ServerLocality.isLocal(server))
+        val cap = AutoBitrate.cap(server?.let(bandwidth::measured), ServerLocality.isLocal(server), kind == LinkKind.METERED)
         return AutoStatus(cap = cap, linkKind = kind, sustainedBitrate = throughput?.sustainedBitrate(server, kind))
     }
 
@@ -201,6 +203,25 @@ class PlaybackEngine(
     fun prewarmBandwidth() {
         val server = client.currentServerUrl ?: return
         bandwidth.refresh(server) { client.measureBandwidth() }
+    }
+
+    /**
+     * [prewarmBandwidth] ahead of the first Play: when signed in to a server
+     * (launch, sign-in, a server switch) and when the network comes back, so
+     * the probe has landed by the time a remote title starts. Only for Auto
+     * ([autoSelected]) and never on a metered link: the probe downloads up to
+     * 16 MB, which isn't worth a viewer's data before they've pressed Play.
+     */
+    suspend fun prewarmOn(
+        identity: kotlinx.coroutines.flow.Flow<String?>,
+        online: kotlinx.coroutines.flow.Flow<Boolean>,
+        autoSelected: () -> Boolean,
+    ) {
+        kotlinx.coroutines.flow
+            .combine(identity, online) { server, isOnline -> server.takeIf { isOnline } }
+            .collect { server ->
+                if (server != null && autoSelected() && linkKind() != LinkKind.METERED) prewarmBandwidth()
+            }
     }
 
     /**

@@ -258,8 +258,8 @@ class AppSettings(
 
         /**
          * Sentinel for "send no meaningful ceiling". Distinct from 0, which
-         * means Auto: a measured cap, or a conservative 4 Mbps for a remote
-         * server whose link has not been measured yet. Unlimited never guesses.
+         * means Auto: a measured cap, or a default for a server whose link has
+         * not been measured yet (AutoBitrate.cap). Unlimited never guesses.
          */
         const val UNLIMITED_BITRATE = -1
 

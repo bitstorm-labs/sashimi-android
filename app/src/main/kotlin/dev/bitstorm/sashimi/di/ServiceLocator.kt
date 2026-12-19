@@ -312,10 +312,21 @@ object ServiceLocator {
         playbackEngine =
             PlaybackEngine(
                 client,
-                DeviceProfileBuilder(AndroidCodecCapabilities(app)),
+                DeviceProfileBuilder(
+                    AndroidCodecCapabilities(app) {
+                        dev.bitstorm.sashimi.playback.RoutedAudioOutput
+                            .read(app)
+                    },
+                ),
                 throughput = SustainedThroughputStore(PrefsThroughputPersistence(app)),
                 linkKind = networkMonitor::linkKind,
             )
+        // Measure the active server's link at sign-in, on a server switch and when
+        // the network returns, not only when the player opens: otherwise the first
+        // remote title started on the unmeasured default.
+        appScope.launch {
+            playbackEngine.prewarmOn(session.serverUrl, networkMonitor.isOnline) { appSettings.maxBitrate.value == 0 }
+        }
         themeSongs = ThemeSongService(app, serverClients::clientFor, appSettings, appScope)
 
         heroTrailers =

@@ -85,10 +85,22 @@ class NegotiationBodyTest {
         }
 
     @Test
-    fun `unmeasured remote Auto asks for 4 Mbps, and a video re-encode is asked again at the width 4 Mbps carries`() =
+    fun `unmeasured remote Auto asks for 20 Mbps on an unmetered link`() =
+        runBlocking {
+            engine { r ->
+                when {
+                    r.url.encodedPath.endsWith("/BitrateTest") -> ""
+                    else -> TRANSCODE_1080
+                }
+            }.negotiate(itemId = "item-1")
+            assertEquals(20_000_000, postedBitrates().first())
+        }
+
+    @Test
+    fun `unmeasured metered Auto asks for 4 Mbps, and a video re-encode is asked again at the width 4 Mbps carries`() =
         runBlocking {
             val engine =
-                engine { r ->
+                engine(linkKind = LinkKind.METERED) { r ->
                     when {
                         r.url.encodedPath.endsWith("/BitrateTest") -> ""
                         else -> TRANSCODE_1080

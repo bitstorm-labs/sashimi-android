@@ -136,10 +136,16 @@ object AutoBitrate {
     const val UNMEASURED_LOCAL_CAP = 100_000_000
 
     /**
-     * Unmeasured, server reached over the internet, where guessing high really
-     * does stall playback. 4 Mbps (480p); the measurement raises it once it lands.
+     * Unmeasured, server reached over the internet on an unmetered link: 20
+     * Mbps (1080p), the same starting point as the Apple client. 4 Mbps here
+     * left the first remote title of a session at 480p until a probe and a
+     * 16 MB throughput reading landed; a link that can't hold 20 stalls and
+     * Auto steps down on the player's failure signal.
      */
-    const val UNMEASURED_REMOTE_CAP = 4_000_000
+    const val UNMEASURED_REMOTE_CAP = 20_000_000
+
+    /** Unmeasured on mobile data or a metered hotspot: 4 Mbps (480p). Spending data is not the player's call. */
+    const val UNMEASURED_METERED_CAP = 4_000_000
 
     /** Fraction of the measured bandwidth to request: headroom for overhead and other traffic. */
     const val MEASURED_HEADROOM = 0.85
@@ -152,9 +158,14 @@ object AutoBitrate {
     fun cap(
         measuredBitrate: Int?,
         isLocalServer: Boolean,
+        metered: Boolean = false,
     ): Int {
         if (measuredBitrate == null || measuredBitrate <= 0) {
-            return if (isLocalServer) UNMEASURED_LOCAL_CAP else UNMEASURED_REMOTE_CAP
+            return when {
+                isLocalServer -> UNMEASURED_LOCAL_CAP
+                metered -> UNMEASURED_METERED_CAP
+                else -> UNMEASURED_REMOTE_CAP
+            }
         }
         val withHeadroom = (measuredBitrate * MEASURED_HEADROOM).toInt()
         return withHeadroom.coerceIn(MINIMUM_MEASURED_CAP, MAXIMUM_MEASURED_CAP)
