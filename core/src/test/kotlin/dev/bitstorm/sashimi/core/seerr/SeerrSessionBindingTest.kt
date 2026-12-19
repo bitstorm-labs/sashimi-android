@@ -252,3 +252,44 @@ class SeerrTrailerKeyTest {
         }
     }
 }
+
+class SeerrRestoreReadOnlyStoreTest {
+    @Test
+    fun `a launch check signs in with the stored cookie even if the store won't take writes`() =
+        runTest {
+            val stub = SeerrStub()
+            val settings = MemorySeerrSettings()
+            val readOnly =
+                object : TokenStore {
+                    override fun get(key: String): String? =
+                        if (key ==
+                            SeerrSession.cookieKey(SeerrFixtures.SERVER)
+                        ) {
+                            SeerrFixtures.SESSION_COOKIE
+                        } else {
+                            null
+                        }
+
+                    override fun save(
+                        value: String,
+                        key: String,
+                    ) = false
+
+                    override fun delete(key: String) {}
+                }
+            val session =
+                SeerrSession(
+                    settings = settings,
+                    cookies = readOnly,
+                    pollIntervalMillis = 0,
+                    clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
+                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+            stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(id = 5))
+
+            session.restore()
+
+            assertEquals(5, session.user?.id)
+            assertTrue(session.isActive)
+            assertNull(session.errorMessage.value)
+        }
+}

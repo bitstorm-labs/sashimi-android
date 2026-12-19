@@ -259,7 +259,8 @@ class SeerrSession(
         try {
             // Inside the try: a malformed saved address must not throw out of the launch coroutine.
             client = clientFactory(server, cookie)
-            signedIn(server, client.currentUser(), cookie, client)
+            // The cookie came from the store: nothing to save, and a failed re-save must not sign out an accepted session.
+            signedIn(server, client.currentUser(), cookie, client, persist = false)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
@@ -475,15 +476,17 @@ class SeerrSession(
      * False when the account isn't signed in here: the address in use changed
      * meanwhile (the cookie is still kept under [server], whose session it is),
      * or the cookie couldn't be stored, which would lose the sign-in at the
-     * next launch, so it fails now with a message instead.
+     * next launch, so it fails now with a message instead. [persist] false:
+     * the cookie was read from the store (a launch check), so it isn't saved again.
      */
     private fun signedIn(
         server: String,
         user: SeerrUser,
         cookie: String,
         client: SeerrClient,
+        persist: Boolean = true,
     ): Boolean {
-        if (!cookies.save(cookie, cookieKey(server))) {
+        if (persist && !cookies.save(cookie, cookieKey(server))) {
             if (server == _serverUrl.value) _errorMessage.value = COULD_NOT_SAVE
             return false
         }
