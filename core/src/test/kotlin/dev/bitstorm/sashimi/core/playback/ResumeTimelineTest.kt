@@ -90,4 +90,22 @@ class ResumeTimelineTest {
         val offset = ResumeTimeline.timelineOffsetMs(isTranscoding = true, resumeTicks = NINETY_MIN_TICKS)
         assertEquals(0L, ResumeTimeline.timelineMs(offset, absoluteMs = 0))
     }
+
+    @Test
+    fun `Rewind right after resuming a transcode goes back a full 10 s, before the stream start`() {
+        val offset = ResumeTimeline.timelineOffsetMs(isTranscoding = true, resumeTicks = NINETY_MIN_TICKS)
+        // 3 s into the resumed stream. player.seekBack() could only reach the
+        // stream start, 3 s back.
+        val now = ResumeTimeline.absoluteMs(offset, playerPositionMs = 3_000)
+        val target = ResumeTimeline.skipTargetMs(now, deltaMs = -10_000, durationMs = 120L * 60 * 1000)
+        assertEquals(now - 10_000, target)
+        assertTrue(ResumeTimeline.requiresRenegotiation(offset, target))
+    }
+
+    @Test
+    fun `a skip stays inside the item`() {
+        assertEquals(0L, ResumeTimeline.skipTargetMs(4_000, deltaMs = -10_000, durationMs = 60_000))
+        assertEquals(60_000L, ResumeTimeline.skipTargetMs(55_000, deltaMs = 10_000, durationMs = 60_000))
+        assertEquals(65_000L, ResumeTimeline.skipTargetMs(55_000, deltaMs = 10_000, durationMs = 0))
+    }
 }

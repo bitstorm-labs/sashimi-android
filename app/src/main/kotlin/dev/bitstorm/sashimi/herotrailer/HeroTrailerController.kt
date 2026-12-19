@@ -76,8 +76,12 @@ class HeroTrailerController(
 
     private val owners = HeroTrailerOwners()
 
-    /** One resolver per server, so a trailer id is never looked up on the wrong one. */
-    private val resolvers = mutableMapOf<String?, HeroTrailerResolver>()
+    /**
+     * One resolver per server AND signed-in user, so a trailer id is never
+     * looked up on the wrong server, and a trailer (or a miss) resolved in one
+     * user's library is not reused for another user of the same server.
+     */
+    private val resolvers = mutableMapOf<Pair<String?, String?>, HeroTrailerResolver>()
 
     private val _activeOwner = MutableStateFlow<String?>(null)
 
@@ -228,7 +232,7 @@ class HeroTrailerController(
                 delay(START_DELAY_MS)
                 val serverId = activeServerId()
                 val resolver =
-                    resolvers.getOrPut(serverId) {
+                    resolvers.getOrPut(serverId to client().currentUserId) {
                         HeroTrailerResolver { id -> HeroTrailerSource.from(client().getLocalTrailers(id)) }
                     }
                 val trailer = resolver.resolve(sourceId) ?: return@launch

@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -44,6 +45,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PlaybackFailure
 import dev.bitstorm.sashimi.core.playback.PlaybackFailureMapping
 import dev.bitstorm.sashimi.core.playback.PlaybackRecoveryPlan
+import dev.bitstorm.sashimi.core.playback.PlaybackReports
 import dev.bitstorm.sashimi.core.playback.PlaybackSource
 import dev.bitstorm.sashimi.core.playback.ProgressReporter
 import dev.bitstorm.sashimi.core.playback.QualityOption
@@ -212,8 +214,18 @@ class PlayerViewModel(
      */
     private val mediaSession: MediaSession =
         MediaSession
-            .Builder(app, player)
-            .setId("sashimi-player-${sessionCounter.incrementAndGet()}")
+            // Media buttons and the API 33+ PiP window's seek controls call
+            // seekBack()/seekForward() on the session's player. Routed through
+            // skipBy like the chrome's, or a Rewind right after resuming a
+            // transcode is clamped at the stream start.
+            .Builder(
+                app,
+                object : ForwardingPlayer(player) {
+                    override fun seekBack() = skipBy(-SEEK_INCREMENT_MS)
+
+                    override fun seekForward() = skipBy(SEEK_INCREMENT_MS)
+                },
+            ).setId("sashimi-player-${sessionCounter.incrementAndGet()}")
             .build()
 
     /** Lets go of each stream before the next is negotiated; see [StreamHandoff]. */
@@ -233,7 +245,13 @@ class PlayerViewModel(
         }
 
     private var currentSource: PlaybackSource? = null
-    private var reporter: ProgressReporter? = null
+
+    /**
+     * The /Sessions reports, serialised, and the current stream's reporter. On
+     * the detached teardown scope so the stopped report sent from onCleared
+     * still goes out after viewModelScope is cancelled.
+     */
+    private val reports = PlaybackReports(teardownScope)
     private var segmentTracker: SegmentSkipTracker? = null
 
     private var progressJob: Job? = null
@@ -515,21 +533,22 @@ class PlayerViewModel(
         // stream does, so other clients' Continue Watching keeps up. Only
         // when the server answered just now; offline the stash-and-sync path
         // below is all there is.
-        reporter =
-            if (serverItem != null && trailerItemId == null) {
+        if (serverItem != null && trailerItemId == null) {
+            reports.start(
                 ProgressReporter(
                     client = client,
                     itemId = item.id,
                     playSessionId = null,
                     reportedPlayMethod = PlayMethod.DIRECT_PLAY.reportedPlayMethod,
                     resumePositionTicks = startTicks,
-                )
-            } else {
-                null
-            }
-        runCatching { reporter?.reportStart(startTicks) }
-        // Watching a series here brings it back if it was removed from Continue Watching.
-        if (reporter != null) runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
+                ),
+                startTicks,
+            )
+            // Watching a series here brings it back if it was removed from Continue Watching.
+            runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
+        } else {
+            reports.retire(startTicks)
+        }
 
         _state.update {
             it.copy(
@@ -578,6 +597,11 @@ class PlayerViewModel(
     ) {
         _state.update { it.copy(isLoading = true, error = null, errorRetryable = false, playbackEnded = false) }
         stopProgressLoop()
+        // The stream being replaced is reported stopped now, and no reporter
+        // exists until the new one plays: otherwise a play/pause during the
+        // negotiation still posted progress under the old PlaySessionId, and
+        // the dashboard showed two sessions until the server timed one out.
+        reports.retire(startTicks)
         stallDetector.reset()
         // Where a recovery restarts if this stream fails before it plays a
         // frame: the position asked for, not zero.
@@ -622,6 +646,9 @@ class PlayerViewModel(
                     // track to be burned in. A null let the server apply its
                     // own default and burn in a track the app showed as "Off".
                     subtitleStreamIndex = SubtitleDecisions.serverIndex(desiredSubtitleTrack(), transcoding = transcodeForced),
+                    // Without an explicit pick, the server is told the preferred
+                    // language: on a transcode it, not ExoPlayer, picks the track.
+                    preferredAudioLanguage = desiredAudioLanguage,
                 )
             }.getOrElse { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -630,7 +657,9 @@ class PlayerViewModel(
                         isLoading = false,
                         switchingTo = null,
                         errorRetryable = true,
-                        error = "Couldn't reach the server to start playback. ${e.message ?: ""}".trim(),
+                        // A fixed message: the exception text is a resolved
+                        // host name or an OkHttp internal, not for the screen.
+                        error = NEGOTIATION_FAILED_MESSAGE,
                     )
                 }
                 return
@@ -657,17 +686,18 @@ class PlayerViewModel(
         applyTrackSelections()
         player.playWhenReady = true
 
-        reporter =
+        reports.start(
             ProgressReporter(
                 client = client,
                 itemId = item.id,
                 playSessionId = source.playSessionId,
                 reportedPlayMethod = source.playMethod.reportedPlayMethod,
                 resumePositionTicks = startTicks,
-            )
-        runCatching { reporter?.reportStart(startTicks) }
+            ),
+            startTicks,
+        )
         // Watching a series here brings it back if it was removed from Continue Watching.
-        if (reporter != null) runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
+        runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
 
         loadSegments(item)
         startProgressLoop()
@@ -949,6 +979,16 @@ class PlayerViewModel(
             return
         }
         player.seekTo(toTimelineMs(target))
+    }
+
+    /**
+     * Rewind / Forward by [deltaMs] from the player chrome or PiP. Through the
+     * absolute position, not player.seekBack(): a resumed transcode's timeline
+     * starts at the resume point, so Rewind in its first 10 s was clamped at
+     * the stream start and did less than 10 s.
+     */
+    fun skipBy(deltaMs: Long) {
+        seekToAbsolute(ResumeTimeline.skipTargetMs(absolutePositionMs, deltaMs, absoluteDurationMs))
     }
 
     // MARK: - Public actions (from the player chrome)
@@ -1314,8 +1354,9 @@ class PlayerViewModel(
             // Fall through: a download watched online also reports live (the
             // reporter only exists when the server answered at start).
         }
-        val r = reporter ?: return
-        viewModelScope.launch { runCatching { r.reportProgress(posTicks, isPaused = !player.isPlaying) } }
+        // Queued behind any report already in flight, so a pause report and the
+        // next periodic one cannot reach the server in the wrong order.
+        reports.progress(posTicks, isPaused = !player.isPlaying)
     }
 
     private suspend fun loadSegments(item: BaseItemDto) {
@@ -1361,7 +1402,7 @@ class PlayerViewModel(
                 // as watched.
                 downloads.savePlaybackPosition(local, durationTicks)
             }
-            runCatching { reporter?.reportEndOfPlayback(durationTicks) }
+            reports.ended(durationTicks)
 
             // Looked up whatever the auto-play setting: with it off the Up Next
             // screen still offers the episode, just without a countdown.
@@ -1369,13 +1410,18 @@ class PlayerViewModel(
             val next = if (trailerItemId == null && item != null) resolveNextEpisode(item) else null
             when (UpNext.onEnded(hasNext = next != null, autoPlay = autoPlay, inPip = inPip)) {
                 EndOfItemAction.EXIT -> _state.update { it.copy(playbackEnded = true) }
-                EndOfItemAction.AUTO_ADVANCE -> advanceTo(next!!)
+                EndOfItemAction.AUTO_ADVANCE -> renegotiate { advanceTo(next!!) }
                 EndOfItemAction.SHOW_UP_NEXT -> showUpNext(next!!, autoPlay)
             }
         }
     }
 
-    /** Plays [next] in place of the item that just ended. */
+    /**
+     * Plays [next] in place of the item that just ended. Always run through
+     * [renegotiate]: a bare launch left prepareJob unset, so a quality pick or
+     * a stall recovery during the next episode's negotiation started a second
+     * prepare() alongside it and orphaned one transcode on the server.
+     */
     private suspend fun advanceTo(next: BaseItemDto) {
         clearUpNext()
         isHandlingEnd = false
@@ -1464,7 +1510,7 @@ class PlayerViewModel(
             val episode = step.state.episode
             // Stop ticking now: the advance suspends while it negotiates.
             upNextTicker?.cancel()
-            viewModelScope.launch { advanceTo(episode) }
+            renegotiate { advanceTo(episode) }
             return
         }
         if (step.state == current.state) return
@@ -1489,7 +1535,7 @@ class PlayerViewModel(
                 ?.state
                 ?.episode ?: return
         upNextTicker?.cancel()
-        viewModelScope.launch { advanceTo(episode) }
+        renegotiate { advanceTo(episode) }
     }
 
     /** Skip: show the episode after the shown one. It is not marked watched. */
@@ -1535,8 +1581,10 @@ class PlayerViewModel(
     private suspend fun resolveNextEpisode(current: BaseItemDto): BaseItemDto? =
         AutoPlayNextResolver.resolve(
             current,
-            episodesOf = { series, season -> runCatching { client.getEpisodes(series, season) }.getOrDefault(emptyList()) },
-            seasonsOf = { series -> runCatching { client.getSeasons(series) }.getOrDefault(emptyList()) },
+            // Null on failure, not empty: an empty list reads as "last episode
+            // of the season" and rolled over to the next season's first.
+            episodesOf = { series, season -> runCatchingCancellable { client.getEpisodes(series, season) }.getOrNull() },
+            seasonsOf = { series -> runCatchingCancellable { client.getSeasons(series) }.getOrNull() },
             fallback = { series -> nextDownloadedEpisode(current, series) },
         )
 
@@ -1604,16 +1652,17 @@ class PlayerViewModel(
             // (one report, not two), and no longer waits for the next foreground.
             downloads.savePlaybackPositionAndSync(local, posTicks)
         }
-        // Fire the stopped report + transcode teardown on a detached scope so it
-        // survives the ViewModel being cleared, then release the player.
-        val r = reporter.takeIf { local == null }
+        // The stopped report + transcode teardown go through the report queue,
+        // which runs on a detached scope so it survives the ViewModel being
+        // cleared, after any report still queued; then release the player.
+        // A download's stop goes through the pending-sync path above instead.
+        // After the end there is nothing current: the end report was the stop.
         val source = currentSource
-        if (r != null) {
-            teardownScope.launch {
-                runCatching { r.reportStopped(posTicks) }
-                if (source?.isTranscoding == true) source.playSessionId?.let { runCatching { engine.stopTranscode(it) } }
-            }
+        if (local == null) reports.retire(posTicks) else reports.drop()
+        if (local == null && source?.isTranscoding == true) {
+            source.playSessionId?.let { session -> reports.send { engine.stopTranscode(session) } }
         }
+        reports.close()
         player.removeListener(playerListener)
         mediaSession.release()
         player.release()
@@ -1649,7 +1698,9 @@ class PlayerViewModel(
         private const val TICKS_PER_SECOND = 10_000_000L
         private const val SEGMENT_POLL_MS = 500L
         private const val CONNECT_WATCHDOG_MS = 5_000L
-        private const val SEEK_INCREMENT_MS = 10_000L
+        const val SEEK_INCREMENT_MS = 10_000L
+
+        const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 
         // Media-session artwork (notification / lock screen); the system scales it.
         private const val MEDIA_SESSION_ARTWORK_WIDTH = 600

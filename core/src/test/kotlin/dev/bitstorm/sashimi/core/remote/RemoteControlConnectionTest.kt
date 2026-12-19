@@ -80,6 +80,7 @@ class RemoteControlConnectionTest {
                 if (registrationFails) error("capabilities POST failed")
             },
             backoff = ReconnectBackoff(jitter = { 0.0 }),
+            clock = { connector.clock() },
         )
 
     private fun TestScope.started(): RemoteControlConnection =
@@ -192,14 +193,34 @@ class RemoteControlConnectionTest {
             runCurrent()
             connector.sockets.last().open()
             runCurrent()
-            connector.refuse = true
-            connector.sockets.last().drop() // healthy session ends at t=15 s
+            advanceTimeBy(RemoteControlConnection.HEALTHY_SESSION_MS) // stays open 30 s
             runCurrent()
-            advanceTimeBy(1_000) // t=16 s: refused, first failure since the healthy one
+            connector.refuse = true
+            connector.sockets.last().drop() // healthy session ends at t=45 s
+            runCurrent()
+            advanceTimeBy(1_000) // t=46 s: refused, first failure since the healthy one
             runCurrent()
             advanceTimeBy(1_000) // so the retry is 1 s later, not 16 s
             runCurrent()
-            assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 15_000L, 16_000L, 17_000L), connector.connectTimes)
+            assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L, 15_000L, 46_000L, 47_000L), connector.connectTimes)
+        }
+
+    @Test
+    fun `a server that registers and then drops at once still backs off`() =
+        runTest {
+            started()
+            // Every session opens and registers, then the far end closes it at once.
+            for (wait in listOf(1_000L, 2_000L, 4_000L)) {
+                connector.sockets.last().open()
+                runCurrent()
+                connector.sockets.last().drop()
+                runCurrent()
+                advanceTimeBy(wait)
+                runCurrent()
+            }
+            // 0, then 1 s, 2 s, 4 s apart: not a socket plus a capabilities POST every second.
+            assertEquals(listOf(0L, 1_000L, 3_000L, 7_000L), connector.connectTimes)
+            assertEquals(3, registrations)
         }
 
     @Test

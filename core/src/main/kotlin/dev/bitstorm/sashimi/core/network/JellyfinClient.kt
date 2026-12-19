@@ -1527,7 +1527,14 @@ class JellyfinClient(
     ): String? {
         val base = serverUrl ?: return null
         val token = accessToken ?: return null
-        val ext = container ?: "mp4"
+        // MediaSourceInfo.Container is ffprobe's format name, a comma list for
+        // the ISO family ("mov,mp4,m4a,3gp,3g2,mj2"). Spliced in whole it made
+        // "stream.mov,mp4,m4a,..." and a Container= the server cannot parse.
+        val ext =
+            container
+                ?.substringBefore(',')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() } ?: "mp4"
         return base
             .newBuilder()
             .addPathSegments("Videos/$itemId/stream.$ext")

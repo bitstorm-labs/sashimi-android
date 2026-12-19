@@ -215,12 +215,43 @@ class UpNextTest {
         current: BaseItemDto,
         online: Boolean = true,
         fallback: suspend (String) -> BaseItemDto? = { null },
+        /** Seasons whose episode request fails while everything else answers. */
+        failing: Set<String> = emptySet(),
+        /** Seasons the server answers with an empty list. */
+        empty: Set<String> = emptySet(),
     ) = AutoPlayNextResolver.resolve(
         current,
-        episodesOf = { _, season -> if (online) episodes[season].orEmpty() else emptyList() },
-        seasonsOf = { if (online) seasons else emptyList() },
+        episodesOf = { _, season ->
+            when {
+                !online || season in failing -> null
+                season in empty -> emptyList()
+                else -> episodes[season].orEmpty()
+            }
+        },
+        seasonsOf = { if (online) seasons else null },
         fallback = fallback,
     )
+
+    @Test
+    fun `a failed fetch of the current season does not roll over and skip the rest of it`() =
+        runTest {
+            // A blip on the first call, then the seasons and next-season calls
+            // answer: this used to auto-play s2's first episode after e1.
+            assertNull(resolve(ep("e1"), failing = setOf("s1")))
+            assertEquals("e2", resolve(ep("e1"), failing = setOf("s1"), fallback = { ep("e2") })?.id)
+        }
+
+    @Test
+    fun `a season list without the current episode does not roll over`() =
+        runTest {
+            assertNull(resolve(ep("e1"), empty = setOf("s1")))
+        }
+
+    @Test
+    fun `a failed fetch of the next season goes to the downloads, not to nothing`() =
+        runTest {
+            assertEquals("f1", resolve(ep("e2"), failing = setOf("s2"), fallback = { ep("f1", "s2") })?.id)
+        }
 
     @Test
     fun `resolve moves within a season`() =
@@ -243,7 +274,7 @@ class UpNextTest {
     @Test
     fun `resolve falls back to the downloads when the server cannot answer`() =
         runTest {
-            // Offline every fetch comes back empty. The downloads fallback used
+            // Offline every fetch fails. The downloads fallback used
             // to be reachable only when the seasons call SUCCEEDED, so it never
             // ran offline, which is the one time it is for.
             assertEquals("f1", resolve(ep("e2"), online = false, fallback = { ep("f1", "s2") })?.id)

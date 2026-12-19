@@ -56,4 +56,19 @@ object ResumeTimeline {
         offsetMs: Long,
         absoluteTargetMs: Long,
     ): Boolean = offsetMs > 0 && absoluteTargetMs < offsetMs
+
+    /**
+     * The absolute target of a relative skip (Rewind / Forward), kept inside
+     * the item. [durationMs] 0 means unknown: no upper bound. Feed the result
+     * to the absolute seek, which re-negotiates when it lies before the
+     * current stream's start ([requiresRenegotiation]).
+     */
+    fun skipTargetMs(
+        absoluteMs: Long,
+        deltaMs: Long,
+        durationMs: Long,
+    ): Long {
+        val target = (absoluteMs + deltaMs).coerceAtLeast(0)
+        return if (durationMs > 0) target.coerceAtMost(durationMs) else target
+    }
 }
