@@ -149,11 +149,11 @@ fun SeerrTitleScreen(
                             Text("Open in Library")
                         }
                     }
-                    details?.trailerKey?.let { key ->
+                    details?.trailerUrl?.let { url ->
                         OutlinedButton(onClick = {
                             runCatching {
                                 context.startActivity(
-                                    Intent(Intent.ACTION_VIEW, "https://www.youtube.com/watch?v=$key".toUri()),
+                                    Intent(Intent.ACTION_VIEW, url.toUri()),
                                 )
                             }
                         }) { Text("Trailer") }

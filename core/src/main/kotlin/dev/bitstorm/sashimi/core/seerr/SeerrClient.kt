@@ -7,7 +7,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -67,6 +69,16 @@ class SeerrClient(
 ) {
     @Volatile
     private var cookie: String? = cookie
+
+    /**
+     * [http] with [SameServerOnly]: a redirect may move to https on the same
+     * host, never to another host or down to http. OkHttp keeps a hand-set
+     * Cookie header (and, for 307/308, a sign-in body) on every hop.
+     */
+    private val guardedHttp: OkHttpClient by lazy {
+        val base = baseUrl.trimEnd('/').toHttpUrlOrNull()
+        if (base == null) http else http.newBuilder().addNetworkInterceptor(SameServerOnly(base)).build()
+    }
 
     // MARK: Auth
 
@@ -206,9 +218,11 @@ class SeerrClient(
         builder.method(method, body?.toRequestBody(JSON))
         val it =
             try {
-                http.newCall(builder.build()).awaitReply()
+                guardedHttp.newCall(builder.build()).awaitReply()
             } catch (e: CancellationException) {
                 throw e
+            } catch (_: SameServerOnly.LeftServer) {
+                throw SeerrError.Network(REDIRECTED_AWAY)
             } catch (_: IOException) {
                 throw SeerrError.Network("Couldn't reach the request server.")
             }
@@ -243,8 +257,26 @@ class SeerrClient(
             throw SeerrError.Decoding
         }
 
+    /**
+     * Network interceptor: every hop, redirects included, must stay on [base]'s
+     * host, and an https address never drops to http. Anything else fails the
+     * call before a byte (cookie, password, Plex token) is sent there.
+     */
+    internal class SameServerOnly(
+        private val base: HttpUrl,
+    ) : Interceptor {
+        class LeftServer : IOException("The request server redirected to another address.")
+
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val url = chain.request().url
+            if (!url.host.equals(base.host, ignoreCase = true) || (base.isHttps && !url.isHttps)) throw LeftServer()
+            return chain.proceed(chain.request())
+        }
+    }
+
     companion object {
         const val SESSION_COOKIE_NAME = "connect.sid"
+        internal const val REDIRECTED_AWAY = "The request server sent this app to a different address. Check the server address."
         private val JSON = "application/json".toMediaType()
 
         /** Ephemeral: no cookie jar, no cache, short timeouts. */

@@ -259,12 +259,14 @@ class SeerrSession(
         try {
             // Inside the try: a malformed saved address must not throw out of the launch coroutine.
             client = clientFactory(server, cookie)
-            signedIn(client.currentUser(), cookie, client)
+            signedIn(server, client.currentUser(), cookie, client)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
-            expire()
+            expire(server)
         } catch (_: Exception) {
+            // The address changed while the server was being asked: this account isn't the one in use.
+            if (server != _serverUrl.value) return
             val id = settings.getInt(KEY_USER_ID) ?: return
             this.client = client ?: return
             _state.value =
@@ -309,7 +311,12 @@ class SeerrSession(
             // Inside the try: an address OkHttp can't use (a port above 65535, an IPv6 zone id) is an error to show.
             val client = clientFactory(server, null)
             val result = client.signInLocal(email.trim(), password)
-            signedIn(result.user, result.cookie, client)
+            if (!signedIn(server, result.user, result.cookie, client)) {
+                if (server == _serverUrl.value) {
+                    _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
+                }
+                return
+            }
             refreshPublicSettings()
         } catch (e: CancellationException) {
             _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
@@ -398,7 +405,10 @@ class SeerrSession(
         try {
             val client = clientFactory(server, null)
             val result = client.signInWithPlex(token)
-            signedIn(result.user, result.cookie, client)
+            if (!signedIn(server, result.user, result.cookie, client)) {
+                if (server == _serverUrl.value) _state.value = SeerrAuthState.NotConfigured
+                return
+            }
             refreshPublicSettings()
         } catch (e: CancellationException) {
             _state.value = SeerrAuthState.NotConfigured
@@ -424,10 +434,16 @@ class SeerrSession(
 
     // MARK: Sign out and expiry
 
+    /**
+     * Signs out on this device first, then tells the server. The local part
+     * can't be skipped: a cancelled or failed logout call used to leave the
+     * cookie stored and the account signed in.
+     */
     suspend fun signOut() {
-        client?.logout()
-        forget()
+        val client = client
+        forget(client?.baseUrl ?: _serverUrl.value)
         _state.value = SeerrAuthState.NotConfigured
+        client?.logout()
     }
 
     /**
@@ -443,7 +459,8 @@ class SeerrSession(
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
-            expire()
+            // Only if this is still the session in use: the address may have changed meanwhile.
+            if (this.client === client) expire(client.baseUrl)
         } catch (_: Exception) {
             // Unreachable: not evidence of a sign-out.
         }
@@ -453,27 +470,49 @@ class SeerrSession(
         _requestsRevision.update { it + 1 }
     }
 
+    /**
+     * Keeps [cookie] as [server]'s session, the server the sign-in went to.
+     * False when the account isn't signed in here: the address in use changed
+     * meanwhile (the cookie is still kept under [server], whose session it is),
+     * or the cookie couldn't be stored, which would lose the sign-in at the
+     * next launch, so it fails now with a message instead.
+     */
     private fun signedIn(
+        server: String,
         user: SeerrUser,
         cookie: String,
         client: SeerrClient,
-    ) {
-        _serverUrl.value?.let { cookies.save(cookie, cookieKey(it)) }
+    ): Boolean {
+        if (!cookies.save(cookie, cookieKey(server))) {
+            if (server == _serverUrl.value) _errorMessage.value = COULD_NOT_SAVE
+            return false
+        }
+        if (server != _serverUrl.value) {
+            _errorMessage.value = ADDRESS_CHANGED
+            return false
+        }
         settings.putInt(KEY_USER_ID, user.id)
         settings.putString(KEY_USER_NAME, user.name)
         settings.putInt(KEY_PERMISSIONS, user.permissions)
         this.client = client
         _errorMessage.value = null
         _state.value = SeerrAuthState.SignedIn(user)
+        return true
     }
 
-    private fun expire() {
-        forget()
+    /** [server]'s session ended. Only its cookie goes when the address in use has moved on to another server. */
+    private fun expire(server: String) {
+        if (server != _serverUrl.value) {
+            cookies.delete(cookieKey(server))
+            return
+        }
+        forget(server)
         _state.value = SeerrAuthState.Expired
     }
 
-    private fun forget() {
-        _serverUrl.value?.let { cookies.delete(cookieKey(it)) }
+    /** Drops [server]'s session: the one being signed out, which may no longer be the address in use. */
+    private fun forget(server: String?) {
+        server?.let { cookies.delete(cookieKey(it)) }
         settings.putInt(KEY_USER_ID, null)
         settings.putString(KEY_USER_NAME, null)
         settings.putInt(KEY_PERMISSIONS, null)
@@ -493,6 +532,7 @@ class SeerrSession(
 
         private const val CONFIRM_FIRST = "Confirm the Requests server before signing in."
         private const val ADDRESS_CHANGED = "The Requests server changed. Check it and sign in again."
+        private const val COULD_NOT_SAVE = "Couldn't save the sign-in on this device. Try again."
 
         /**
          * Whether the Jellyfin server may set [raw] as the Requests address. No
@@ -581,6 +621,12 @@ class SeerrSession(
             val path = uri.rawPath.orEmpty().trimEnd('/')
             return "$scheme://$host$port$path"
         }
+
+        /** Shown under a typed http:// Requests address, as the Jellyfin sign-in does for its own. */
+        const val UNENCRYPTED_WARNING = "This server uses http://, so your password, Plex sign-in and requests are sent unencrypted."
+
+        /** True when [text] would be used as a plain-http address. A bare host becomes https, so it isn't. */
+        fun isUnencrypted(text: String): Boolean = normalizedServerUrl(text)?.lowercase()?.startsWith("http://") == true
 
         /** Just the host of a normalized address: all the confirmation question shows. */
         fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatching { URI(it).host }.getOrNull() }

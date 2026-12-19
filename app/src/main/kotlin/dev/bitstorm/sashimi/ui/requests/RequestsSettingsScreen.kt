@@ -173,7 +173,10 @@ fun RequestsSettingsScreen(
                                 placeholder = { Text("https://requests.example.com") },
                                 singleLine = true,
                                 isError = addressError != null,
-                                supportingText = addressError?.let { { Text(it) } },
+                                // Same warning as the Jellyfin sign-in: a typed http:// address works, but in the clear.
+                                supportingText =
+                                    (addressError ?: SeerrSession.UNENCRYPTED_WARNING.takeIf { SeerrSession.isUnencrypted(address) })
+                                        ?.let { { Text(it) } },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                 modifier = Modifier.fillMaxWidth(),
                             )
