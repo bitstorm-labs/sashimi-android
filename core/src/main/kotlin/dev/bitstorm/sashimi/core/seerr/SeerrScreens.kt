@@ -419,6 +419,21 @@ class SeerrSearch(
     private val _items = MutableStateFlow<List<SeerrSearchItem>>(emptyList())
     val items: StateFlow<List<SeerrSearchItem>> = _items.asStateFlow()
 
+    /** Which query the last finished search answered, and whether it failed. */
+    data class Answer(
+        val query: String,
+        val failed: Boolean,
+    )
+
+    private val _answer = MutableStateFlow<Answer?>(null)
+
+    /**
+     * Null before any search (and after [clear]). Lets a page tell "no
+     * results" and "Seerr did not answer" apart from "still searching": the
+     * items alone are an empty list in all three.
+     */
+    val answer: StateFlow<Answer?> = _answer.asStateFlow()
+
     val isVisible: Boolean get() = session.isActive && _items.value.isNotEmpty()
 
     val sectionTitle: String get() = "Not in your library · from ${session.applicationTitle.value}"
@@ -432,6 +447,7 @@ class SeerrSearch(
         val client = session.client
         if (!session.isActive || client == null || trimmed.isEmpty()) {
             _items.value = emptyList()
+            _answer.value = null
             return
         }
         try {
@@ -446,16 +462,19 @@ class SeerrSearch(
                     SeerrSearchMerge.requestable(page.results, library)
                 }
             _items.value = results.map { SeerrSearchItem(it, SeerrBadge.of(it.mediaInfo, userId)) }
+            _answer.value = Answer(trimmed, failed = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _items.value = emptyList()
+            _answer.value = Answer(trimmed, failed = true)
             session.handle(e)
         }
     }
 
     fun clear() {
         _items.value = emptyList()
+        _answer.value = null
     }
 }
 

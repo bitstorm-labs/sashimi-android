@@ -93,6 +93,43 @@ object ItemContextActions {
             else -> PlayTarget(item.id, fromBeginning = false)
         }
 
+    /**
+     * Runs one of the menu's server entries (watched, unwatched, reset,
+     * favorite, refresh) and returns null on success, or the sentence to show
+     * when the server refused or could not be reached. The menu used to drop
+     * the failure, and the item looked changed until the next reload.
+     */
+    suspend fun perform(
+        client: JellyfinClient,
+        action: ItemContextAction,
+        item: BaseItemDto,
+    ): String? {
+        val result =
+            runCatchingCancellable {
+                when (action) {
+                    ItemContextAction.MARK_WATCHED -> client.markPlayed(item.id)
+                    ItemContextAction.MARK_UNWATCHED -> client.markUnplayed(item.id)
+                    ItemContextAction.RESET_PROGRESS -> resetProgress(client, item)
+                    ItemContextAction.ADD_FAVORITE -> client.markFavorite(item.id)
+                    ItemContextAction.REMOVE_FAVORITE -> client.removeFavorite(item.id)
+                    ItemContextAction.REFRESH_METADATA -> refreshMetadata(client, item)
+                    ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> Unit
+                }
+            }
+        if (result.isSuccess) return null
+        val what =
+            when (action) {
+                ItemContextAction.MARK_WATCHED -> "mark ${item.name} as watched"
+                ItemContextAction.MARK_UNWATCHED -> "mark ${item.name} as unwatched"
+                ItemContextAction.RESET_PROGRESS -> "reset progress on ${item.name}"
+                ItemContextAction.ADD_FAVORITE -> "add ${item.name} to Favorites"
+                ItemContextAction.REMOVE_FAVORITE -> "remove ${item.name} from Favorites"
+                ItemContextAction.REFRESH_METADATA -> "refresh ${item.name}"
+                ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> "do that"
+            }
+        return "Couldn't $what. Try again."
+    }
+
     /** Clears the resume position only; played state and favorite stay as they are. */
     suspend fun resetProgress(
         client: JellyfinClient,

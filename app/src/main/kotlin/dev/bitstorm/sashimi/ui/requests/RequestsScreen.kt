@@ -106,6 +106,16 @@ fun RequestsScreen(
             return
         }
         var query by rememberSaveable { mutableStateOf("") }
+        // The field's text survives process death; the ViewModel's results do
+        // not. Ask again for a restored query the search has not answered.
+        LaunchedEffect(Unit) {
+            if (query.isNotBlank() &&
+                vm.search.answer.value
+                    ?.query != query.trim()
+            ) {
+                vm.search(query)
+            }
+        }
         OutlinedTextField(
             value = query,
             onValueChange = {
@@ -118,7 +128,7 @@ fun RequestsScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         if (query.isNotBlank()) {
-            SearchResults(vm, onOpenTarget)
+            SearchResults(vm, query, appTitle, onOpenTarget)
             return
         }
         var tab by rememberSaveable { mutableStateOf(0) }
@@ -153,9 +163,28 @@ private fun SignedOutNotice(
 @Composable
 private fun SearchResults(
     vm: RequestsViewModel,
+    query: String,
+    appTitle: String,
     onOpenTarget: (SeerrTarget) -> Unit,
 ) {
     val items by vm.search.items.collectAsStateWithLifecycle()
+    val answer by vm.search.answer.collectAsStateWithLifecycle()
+    // An answer for an earlier query (the debounce has not run yet) is not this one's.
+    val current = answer?.takeIf { it.query == query.trim() }
+    when {
+        current?.failed == true -> {
+            Message("Couldn't reach $appTitle.", onRetry = { vm.search(query) })
+            return
+        }
+        current != null && items.isEmpty() -> {
+            Message("No results for \"${query.trim()}\".", onRetry = null)
+            return
+        }
+        current == null && items.isEmpty() -> {
+            Loading()
+            return
+        }
+    }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -452,6 +452,24 @@ class SeerrRequestManagementTest {
             assertEquals(SeerrAuthState.Expired, session.state.value)
         }
 
+    @Test
+    fun `a search Seerr does not answer is a failed answer, not an empty one`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/search", status = 500, body = "{}")
+            val model = SeerrSearch(session, includesAvailable = true)
+            model.search(" dune ", emptyList())
+            assertEquals(SeerrSearch.Answer("dune", failed = true), model.answer.value)
+
+            stub.reset()
+            stub.on("GET", "/api/v1/search", body = """{"page":1,"totalPages":1,"results":[]}""")
+            model.search("dune", emptyList())
+            assertEquals(SeerrSearch.Answer("dune", failed = false), model.answer.value)
+
+            model.clear()
+            assertEquals(null, model.answer.value)
+        }
+
     // MARK: Quota and the title page
 
     @Test

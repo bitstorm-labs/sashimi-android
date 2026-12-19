@@ -79,4 +79,39 @@ class ContinueWatchingSourceTest {
             assertTrue("the plugin is asked first", "/ContinueWatching" in stub.requested)
             assertEquals(listOf("gcn-vo2", "older-e2"), row.map { it.id })
         }
+
+    @Test
+    fun `a failing plugin route still falls back to the merge`() =
+        runTest {
+            stub.routes["/ContinueWatching"] = 500 to ""
+            stub.routes["/Users/$user/Items/Resume"] = 200 to items(Triple("gcn-vo2", "gcn", "2026-10-12T01:12:39Z"))
+            stub.routes["/Shows/NextUp"] = 200 to items()
+            stub.routes["/Users/$user/Items"] = 200 to items()
+
+            assertEquals(listOf("gcn-vo2"), ContinueWatchingSource.load(client()).map { it.id })
+        }
+
+    @Test
+    fun `when no source answers the load fails instead of returning an empty row`() =
+        runTest {
+            // Every route 500s: an outage, not an account with nothing to continue.
+            stub.routes["/ContinueWatching"] = 500 to ""
+            stub.routes["/Users/$user/Items/Resume"] = 500 to ""
+            stub.routes["/Shows/NextUp"] = 500 to ""
+            stub.routes["/Users/$user/Items"] = 500 to ""
+
+            val result = runCatching { ContinueWatchingSource.load(client()) }
+
+            assertTrue("load failed: $result", result.isFailure)
+        }
+
+    @Test
+    fun `one failing list still gives the row from the other`() =
+        runTest {
+            stub.routes["/Users/$user/Items/Resume"] = 500 to ""
+            stub.routes["/Shows/NextUp"] = 200 to items(Triple("older-e2", "older", "2026-10-01T00:00:00Z"))
+            stub.routes["/Users/$user/Items"] = 200 to items()
+
+            assertEquals(listOf("older-e2"), ContinueWatchingSource.load(client()).map { it.id })
+        }
 }

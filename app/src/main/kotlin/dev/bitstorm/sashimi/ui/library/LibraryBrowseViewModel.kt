@@ -40,6 +40,11 @@ data class LibraryBrowseUiState(
     /** The genre filter, or null for any genre. */
     val genre: String? = null,
     val searchText: String = "",
+    /**
+     * Set when the server did not answer the item pages. Without it a failed
+     * load ended as a finished load with no items: the library looked empty.
+     */
+    val error: String? = null,
 ) {
     /** Client-side search over the eagerly-loaded items (Swift displayedItems). */
     val displayedItems: List<BaseItemDto>
@@ -162,6 +167,9 @@ class LibraryBrowseViewModel(
         }
     }
 
+    /** The error state's Try Again. */
+    fun retry() = reload()
+
     /**
      * The alphabet index's jump: the absolute index of the first item at
      * [letter] (or the next letter that has items), loaded and ready to scroll
@@ -211,20 +219,22 @@ class LibraryBrowseViewModel(
         val generation = loadGeneration
         loadJob?.cancel()
         reach = 0
-        _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0) }
+        _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0, error = null) }
         loadJob = viewModelScope.launch { loadItems(generation) }
     }
 
     private suspend fun loadItems(generation: Int) {
         val query = queryFor(_state.value)
-        runCatchingCancellable {
-            pager.load(query, reach = { reach }).collect { page ->
-                if (generation != loadGeneration) return@collect
-                _state.update { it.copy(items = page.items.map { item -> patched[item.id] ?: item }, totalCount = page.totalCount) }
+        val result =
+            runCatchingCancellable {
+                pager.load(query, reach = { reach }).collect { page ->
+                    if (generation != loadGeneration) return@collect
+                    _state.update { it.copy(items = page.items.map { item -> patched[item.id] ?: item }, totalCount = page.totalCount) }
+                }
             }
-        }
         if (generation == loadGeneration) {
-            _state.update { it.copy(isLoading = false) }
+            val error = if (result.isFailure) "Couldn't reach your server." else null
+            _state.update { it.copy(isLoading = false, error = error) }
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -42,6 +44,7 @@ import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.PosterGrid
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import kotlinx.coroutines.Job
@@ -110,6 +113,15 @@ fun LibraryBrowseScreen(
             when {
                 state.isLoading && state.items.isEmpty() ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                state.error != null && state.items.isEmpty() ->
+                    Column(
+                        Modifier.fillMaxSize().padding(32.dp),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(state.error ?: "", color = SashimiTextTertiary, textAlign = TextAlign.Center)
+                        TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
+                    }
                 displayed.isEmpty() ->
                     EmptyState(
                         searchText = state.searchText,

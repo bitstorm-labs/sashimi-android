@@ -247,4 +247,23 @@ class ItemContextActionsTest {
         runTest {
             assertNull(ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1")))
         }
+
+    @Test
+    fun `a server action that fails says what did not happen`() =
+        runTest {
+            server.routes["POST /Users/$user/PlayedItems/i1"] = 500 to ""
+
+            val message = ItemContextActions.perform(client(), MARK_WATCHED, item(ItemType.MOVIE))
+
+            assertEquals("Couldn't mark i1 as watched. Try again.", message)
+        }
+
+    @Test
+    fun `a server action that succeeds has nothing to say`() =
+        runTest {
+            server.routes["POST /Users/$user/FavoriteItems/i1"] = 200 to "{}"
+
+            assertNull(ItemContextActions.perform(client(), ADD_FAVORITE, item(ItemType.MOVIE)))
+            assertTrue("POST /Users/$user/FavoriteItems/i1" in server.calls)
+        }
 }

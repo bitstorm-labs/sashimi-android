@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.library
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,21 +14,25 @@ import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
 /** Libraries tab: the list of media libraries. Port of PhoneLibrariesTab. */
 @Composable
@@ -38,9 +43,8 @@ fun LibrariesScreen(
     modifier: Modifier = Modifier,
 ) {
     val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
-    val libraries by produceState(initialValue = emptyList<JellyfinLibrary>()) {
-        value = runCatching { ServiceLocator.client.getUserViews() }.getOrDefault(emptyList())
-    }
+    val vm: LibrariesViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
         Text(
@@ -56,9 +60,26 @@ fun LibrariesScreen(
                     HorizontalDivider()
                 }
             }
-            items(libraries, key = { it.id }) { library ->
+            items(state.libraries, key = { it.id }) { library ->
                 LibraryRow(library = library, onClick = { onOpenLibrary(library.id, library.name, library.collectionType) })
                 HorizontalDivider()
+            }
+            val error = state.error
+            when {
+                error != null ->
+                    item(key = "error") {
+                        Column(
+                            Modifier.fillMaxWidth().padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(error, color = SashimiTextTertiary, textAlign = TextAlign.Center)
+                            TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
+                        }
+                    }
+                state.isLoading && state.libraries.isEmpty() ->
+                    item(key = "loading") {
+                        Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
+                    }
             }
         }
     }
