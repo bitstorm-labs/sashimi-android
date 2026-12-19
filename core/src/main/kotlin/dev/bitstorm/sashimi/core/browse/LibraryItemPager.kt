@@ -58,6 +58,9 @@ class LibraryItemPager(
     ): Flow<LibraryPage> =
         flow {
             var accumulated = emptyList<BaseItemDto>()
+            val seen = HashSet<String>()
+            // The server's offset: items received, duplicates included.
+            var received = 0
             var total: Int
             do {
                 val page =
@@ -66,16 +69,20 @@ class LibraryItemPager(
                         includeTypes = query.includeTypes,
                         sortBy = query.sort.wire,
                         sortOrder = query.direction.wire,
-                        limit = pageLimit(loaded = accumulated.size, reach = reach(), pageSize = pageSize),
-                        startIndex = accumulated.size,
+                        limit = pageLimit(loaded = received, reach = reach(), pageSize = pageSize),
+                        startIndex = received,
                         isPlayed = query.filter.isPlayed,
                         isFavorite = query.filter.isFavorite,
                         genres = query.genres,
                     )
                 total = page.totalRecordCount
-                accumulated = accumulated + page.items
+                received += page.items.size
+                // A title added or removed between two page requests shifts the
+                // offsets, so one item can end a page and start the next. The
+                // grid keys by id, and a repeated key crashes it.
+                accumulated = accumulated + page.items.filter { seen.add(it.id) }
                 emit(LibraryPage(accumulated, total))
-            } while (page.items.isNotEmpty() && accumulated.size < total)
+            } while (page.items.isNotEmpty() && received < total)
         }
 
     private fun loadRandom(query: LibraryQuery): Flow<LibraryPage> =

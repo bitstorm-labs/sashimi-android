@@ -275,4 +275,96 @@ class SessionManagerTest {
             assertTrue(sm.isAuthenticated.value)
             assertEquals(1, sm.servers.value.size)
         }
+
+    private fun twoServers(
+        tokens: Map<String, String>,
+        active: String? = "a",
+    ): Triple<SessionManager, FakeGateway, Pair<FakeServerStore, FakeTokenStore>> {
+        val serverStore = FakeServerStore()
+        serverStore.servers =
+            mutableListOf(
+                ServerConfig("a", "A", "https://a.example.com", "Alice", "user-a"),
+                ServerConfig("b", "B", "https://b.example.com", "Bob", "user-b"),
+            )
+        serverStore.activeId = active
+        val tokenStore = FakeTokenStore()
+        tokens.forEach { (id, token) -> tokenStore.tokens["accessToken.$id"] = token }
+        return manager(serverStore = serverStore, tokenStore = tokenStore)
+    }
+
+    @Test
+    fun `signing out of one of two servers keeps the other signed in`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
+            sm.logout()
+
+            // "Sign out of this server?" promises only this server is affected.
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("b", sm.activeServerId.value)
+            assertEquals("https://b.example.com", gateway.currentServerUrl)
+            assertEquals("https://b.example.com", sm.serverUrl.value)
+            assertEquals("user-b", sm.currentUser.value?.id)
+            assertEquals(listOf("b"), sm.servers.value.map { it.id })
+            assertNull(stores.second.get("accessToken.a"))
+            assertEquals("b", stores.first.activeId)
+        }
+
+    @Test
+    fun `signing out of the last signed-in server signs out fully`() =
+        runTest {
+            val (sm, _, stores) = twoServers(mapOf("a" to "tok-a"))
+            sm.restoreSession()
+            sm.logout()
+
+            assertFalse(sm.isAuthenticated.value)
+            assertNull("no active id left pointing at a server", sm.activeServerId.value)
+            assertNull(stores.first.activeId)
+            assertEquals(LogoutReason.USER_INITIATED, sm.logoutReason.value)
+        }
+
+    @Test
+    fun `removing the active server switches to one that is still signed in`() =
+        runTest {
+            val serverStore = FakeServerStore()
+            serverStore.servers =
+                mutableListOf(
+                    ServerConfig("a", "A", "https://a.example.com", "Alice", "user-a"),
+                    ServerConfig("b", "B", "https://b.example.com", "Bob", "user-b"),
+                    ServerConfig("c", "C", "https://c.example.com", "Cy", "user-c"),
+                )
+            serverStore.activeId = "a"
+            val tokenStore = FakeTokenStore()
+            tokenStore.tokens["accessToken.a"] = "tok-a"
+            tokenStore.tokens["accessToken.c"] = "tok-c" // b expired earlier
+            val (sm, _, _) = manager(serverStore = serverStore, tokenStore = tokenStore)
+            sm.restoreSession()
+            sm.removeServer("a")
+
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("c", sm.activeServerId.value)
+        }
+
+    @Test
+    fun `restore falls back to another signed-in server when the active one expired`() =
+        runTest {
+            // A expired (token dropped, still active); B is still signed in.
+            val (sm, gateway, stores) = twoServers(mapOf("b" to "tok-b"))
+            sm.restoreSession()
+
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("b", sm.activeServerId.value)
+            assertEquals("https://b.example.com", gateway.currentServerUrl)
+            assertEquals("b", stores.first.activeId)
+        }
+
+    @Test
+    fun `restore with a removed active id uses a signed-in server`() =
+        runTest {
+            val (sm, _, _) = twoServers(mapOf("b" to "tok-b"), active = "gone")
+            sm.restoreSession()
+
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("b", sm.activeServerId.value)
+        }
 }

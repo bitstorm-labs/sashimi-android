@@ -141,6 +141,27 @@ class DownloadFileManager(
         }.getOrElse { appContext.filesDir.usableSpace }
 
     companion object {
+        /**
+         * Moves a finished [partial] into place at [target]. False when it
+         * couldn't be (disk full, a name clash, a directory in the way); the
+         * partial is then deleted, since a retry starts over. Never leaves a
+         * half-written [target] behind.
+         */
+        fun promote(
+            partial: File,
+            target: File,
+        ): Boolean {
+            if (target.exists() && !target.delete()) {
+                partial.delete()
+                return false
+            }
+            if (partial.renameTo(target)) return true
+            val copied = runCatching { partial.copyTo(target, overwrite = true) }.isSuccess && target.length() == partial.length()
+            if (!copied) target.delete()
+            partial.delete()
+            return copied
+        }
+
         const val PARTIAL_NAME = "video.part"
         const val POSTER_NAME = "poster.jpg"
         const val BACKDROP_NAME = "backdrop.jpg"

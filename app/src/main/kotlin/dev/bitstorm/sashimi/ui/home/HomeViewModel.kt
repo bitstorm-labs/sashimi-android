@@ -12,12 +12,14 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -77,6 +79,8 @@ class HomeViewModel(
     private val hides: ContinueWatchingHides,
     /** Outlives this ViewModel: a removal the user committed to must finish. */
     private val appScope: CoroutineScope,
+    /** Server or account switches ([SessionIdentity.changes]). */
+    sessionChanges: Flow<SessionIdentity>,
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
@@ -125,6 +129,17 @@ class HomeViewModel(
     private var listsJob: Job? = null
 
     init {
+        // A server switch (logo menu) keeps Home composed, so nothing else
+        // reloads it: the old server's rows stayed, and their cards opened ids
+        // that mean nothing on the new server. Drop them and load afresh.
+        viewModelScope.launch {
+            sessionChanges.collect {
+                pendingRemovals.value = emptySet()
+                _listRows.value = emptyMap()
+                _state.value = HomeUiState(isLoading = true)
+                load(refreshRows = true)
+            }
+        }
         // Reload when connectivity returns: content that loaded (or failed)
         // while offline is stale, and the offline->online composable swap
         // alone doesn't refetch reliably.
@@ -336,6 +351,7 @@ class HomeViewModel(
                 ServiceLocator.homeRowSettings,
                 ServiceLocator.continueWatchingHides,
                 ServiceLocator.appScope,
+                SessionIdentity.changes(ServiceLocator.session.activeServerId, ServiceLocator.session.currentUser),
             ) as T
     }
 }

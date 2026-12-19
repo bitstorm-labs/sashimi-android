@@ -537,8 +537,13 @@ class DownloadManager(
         // for mp4/m4v/mov sources (DeviceMediaCompatibility), never mkv.
         val videoName = "video.mp4"
         val target = fileManager.videoFile(key, videoName)
-        target.delete()
-        partial.renameTo(target)
+        // A failed move used to be ignored and the row marked finished with no
+        // playable file behind it.
+        if (!DownloadFileManager.promote(partial, target)) {
+            // Not fail(): the caller still runs onWorkFinished once for this attempt.
+            repository.updateStatus(key, DownloadStatus.FAILED, "Couldn't save the download. Check free space and try again.")
+            return
+        }
 
         downloadImages(key, client)
         val subtitles = downloadSubtitles(key, client)
