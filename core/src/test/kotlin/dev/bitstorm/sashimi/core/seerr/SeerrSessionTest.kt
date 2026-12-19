@@ -208,6 +208,53 @@ class SeerrSessionTest {
         }
 
     @Test
+    fun `restore offline shows the account of the server being restored, not the last one signed in`() =
+        runTest {
+            // Server A: an admin who can manage requests.
+            signInReply("""{"id":1,"displayName":"owner","permissions":2}""")
+            session().signInLocal("a@example.com", "pw")
+            // Server B (another Jellyfin server sets another address): a plain user.
+            val other = "https://other-seerr.test"
+            settings.putString(SeerrSession.KEY_SERVER, other)
+            signInReply("""{"id":9,"displayName":"guest","permissions":0}""")
+            SeerrSession(settings, cookies, clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) })
+                .signInLocal("b@example.com", "pw")
+            assertNotNull(cookies.get(SeerrSession.cookieKey(other)))
+
+            // Back on A while it is unreachable: A's cookie is still stored.
+            stub.reset()
+            stub.on("GET", "/api/v1/auth/me", status = 502, body = "Bad gateway")
+            val relaunched = session()
+            relaunched.restore()
+
+            assertEquals(
+                1,
+                relaunched.state.value.user
+                    ?.id,
+            )
+            assertTrue(relaunched.permissions.canManageRequests)
+        }
+
+    @Test
+    fun `restore offline still finds an account saved before the per-server keys`() =
+        runTest {
+            cookies.save(SeerrFixtures.SESSION_COOKIE, cookieKey)
+            settings.putInt(SeerrSession.KEY_USER_ID, 1)
+            settings.putString(SeerrSession.KEY_USER_NAME, "owner")
+            settings.putInt(SeerrSession.KEY_PERMISSIONS, 2)
+            stub.on("GET", "/api/v1/auth/me", status = 502, body = "Bad gateway")
+
+            val relaunched = session()
+            relaunched.restore()
+
+            assertEquals(
+                1,
+                relaunched.state.value.user
+                    ?.id,
+            )
+        }
+
+    @Test
     fun `restore offline keeps the last known account and its permissions`() =
         runTest {
             signInReply("""{"id":1,"displayName":"owner","permissions":2}""")

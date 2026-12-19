@@ -239,6 +239,17 @@ object ServiceLocator {
         _pendingDeepLink.value = null
     }
 
+    /**
+     * The signed-in server + user ("serverId/userId"), or null when signed out:
+     * the key for device-local memory that belongs to one account (#318).
+     */
+    private fun accountKey(): String? {
+        if (!session.isAuthenticated.value) return null
+        val server = session.activeServerId.value ?: return null
+        val user = session.currentUser.value?.id ?: return null
+        return "$server/$user"
+    }
+
     fun init(context: Context) {
         if (::client.isInitialized) return
         val app = context.applicationContext
@@ -373,13 +384,14 @@ object ServiceLocator {
      * before the new session's is read, so the old user's never shows for the new one.
      */
     private fun startWrapped(app: Context) {
-        wrappedHomeRow = WrappedHomeRowMemory(PrefsWrappedHomeRowStore(app))
+        wrappedHomeRow = WrappedHomeRowMemory(PrefsWrappedHomeRowStore(app), ::accountKey)
         // Main, like the Seerr collector above: the clear runs on the thread the UI reads and refreshes from.
         appScope.launch(Dispatchers.Main) {
             combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
                 Triple(auth, server, user?.id)
             }.distinctUntilChanged().collectLatest { (auth, _, _) ->
                 wrapped.clear()
+                wrappedHomeRow.accountChanged()
                 if (auth) wrapped.refresh(force = true)
             }
         }
@@ -397,7 +409,7 @@ object ServiceLocator {
             SettingsSyncService(
                 transport = JellyfinSettingsSyncTransport(client),
                 local = AppSyncedSettings(appSettings, homeRowSettings, homeRowStore::load),
-                state = PrefsSettingsSyncState(app),
+                state = PrefsSettingsSyncState(app, ::accountKey),
                 scope = appScope,
             )
         appSettings.onSyncedSettingChanged = { key -> settingsSync.localChanged(key) }

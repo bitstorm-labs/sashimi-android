@@ -293,6 +293,43 @@ class AppSyncedSettingsTest {
         assertEquals(mapOf("autoSkipIntro" to 5L), reread.stamps())
     }
 
+    @Test
+    fun `a newly signed-in account's server values win over the previous account's stamps`() =
+        runTest {
+            var account = "server-1/user-1"
+            val state = PrefsSettingsSyncState(context) { account }
+            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            val pushes = mutableListOf<kotlinx.coroutines.Job?>()
+            settings.onSyncedSettingChanged = { pushes += service.localChanged(it) }
+            stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{}}"""
+            stub.routes[post] = 204 to ""
+            // The first user turns auto-skip intro off at t=7000.
+            settings.setAutoSkipIntro(false)
+            pushes.single()!!.join()
+            val firstAccountPosts = stub.calls(post).size
+
+            // Another user, whose server entry set it on at t=5000 (older than the first user's change).
+            account = "server-2/user-9"
+            stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{"autoSkipIntro":${entry("true", 5_000)}}}"""
+            service.reconcile()
+
+            assertTrue("the new account's own setting is applied", settings.autoSkipIntro.value)
+            assertTrue("and the previous user's is not written into it", stub.calls(post).size == firstAccountPosts)
+            assertEquals(5_000L, state.stamps()!!["autoSkipIntro"])
+
+            account = "server-1/user-1"
+            assertEquals("the first account's stamps are its own", 7_000L, state.stamps()!!["autoSkipIntro"])
+        }
+
+    @Test
+    fun `stamps from before per-account keys belong to the first account that reads them`() {
+        PrefsSettingsSyncState(context).updateStamps { mapOf("autoSkipIntro" to 5L) }
+
+        assertEquals(mapOf("autoSkipIntro" to 5L), PrefsSettingsSyncState(context) { "server-1/user-1" }.stamps())
+        assertNull(PrefsSettingsSyncState(context) { "server-2/user-9" }.stamps())
+        assertEquals(mapOf("autoSkipIntro" to 5L), PrefsSettingsSyncState(context) { "server-1/user-1" }.stamps())
+    }
+
     private fun lib(
         id: String,
         name: String,

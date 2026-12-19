@@ -29,11 +29,20 @@ class PrefsServerStore(
 
     override fun loadServers(): List<ServerConfig> {
         val raw = prefs.getString(KEY_SERVERS, null) ?: return emptyList()
-        return runCatching { json.decodeFromString<List<ServerConfig>>(raw) }.getOrDefault(emptyList())
+        return runCatching { json.decodeFromString<List<ServerConfig>>(raw) }.getOrElse {
+            // Unreadable: the app starts signed out, but the next save must not
+            // overwrite the only copy of the list the tokens are keyed by (#318).
+            // Keep it aside so it can still be recovered.
+            prefs.edit().putString(KEY_SERVERS_UNREADABLE, raw).commit()
+            emptyList()
+        }
     }
 
     override fun saveServers(servers: List<ServerConfig>) {
-        prefs.edit().putString(KEY_SERVERS, json.encodeToString(servers)).apply()
+        // commit, not apply: the token for a newly added server is already
+        // committed, so a kill before an async write landed left a token with
+        // no server entry and the server silently gone at the next launch (#318).
+        prefs.edit().putString(KEY_SERVERS, json.encodeToString(servers)).commit()
     }
 
     override fun getActiveServerId(): String? = prefs.getString(KEY_ACTIVE, null)
@@ -50,6 +59,9 @@ class PrefsServerStore(
         private const val PREFS_NAME = "sashimi_servers"
         private const val KEY_SERVERS = "servers"
         private const val KEY_ACTIVE = "activeServerId"
+
+        /** The last server list that failed to decode, kept for recovery. */
+        const val KEY_SERVERS_UNREADABLE = "servers.unreadable"
     }
 }
 
@@ -295,8 +307,9 @@ class PrefsSeerrSettingsStore(
 }
 
 /**
- * Device-local (not synced) memory of Wrapped years hidden from Home, one boolean per year. The
- * key still says "banner" (the 0.25.0 entry point) so a year hidden then stays hidden.
+ * Device-local (not synced) memory of Wrapped years hidden from Home, one boolean per account and
+ * year. Before #318 the key was per year only ("banner.dismissed.<year>", from the 0.25.0 banner);
+ * those years move to the first account that reads them, the one signed in at the upgrade.
  */
 class PrefsWrappedHomeRowStore(
     context: Context,
@@ -304,21 +317,47 @@ class PrefsWrappedHomeRowStore(
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    override fun dismissedYears(): Set<Int> =
-        prefs.all
-            .filter { (k, v) -> k.startsWith(KEY_PREFIX) && v == true }
+    override fun dismissedYears(account: String?): Set<Int> {
+        account ?: return emptySet()
+        migrateLegacy(account)
+        val prefix = accountPrefix(account)
+        return prefs.all
+            .filter { (k, v) -> k.startsWith(prefix) && v == true }
             .keys
-            .mapNotNull { it.removePrefix(KEY_PREFIX).toIntOrNull() }
+            .mapNotNull { it.removePrefix(prefix).toIntOrNull() }
             .toSet()
-
-    override fun dismiss(year: Int) {
-        prefs.edit().putBoolean(key(year), true).apply()
     }
 
-    private fun key(year: Int) = "$KEY_PREFIX$year"
+    override fun dismiss(
+        account: String?,
+        year: Int,
+    ) {
+        account ?: return
+        prefs.edit().putBoolean("${accountPrefix(account)}$year", true).apply()
+    }
+
+    private fun migrateLegacy(account: String) {
+        val legacy =
+            prefs.all.keys.filter { k ->
+                k.startsWith(LEGACY_PREFIX) &&
+                    k.removePrefix(LEGACY_PREFIX).toIntOrNull() != null
+            }
+        if (legacy.isEmpty()) return
+        prefs
+            .edit()
+            .apply {
+                for (key in legacy) {
+                    if (prefs.getBoolean(key, false)) putBoolean("${accountPrefix(account)}${key.removePrefix(LEGACY_PREFIX)}", true)
+                    remove(key)
+                }
+            }.commit()
+    }
+
+    private fun accountPrefix(account: String) = "$ACCOUNT_PREFIX$account."
 
     companion object {
         private const val PREFS_NAME = "sashimi_wrapped"
-        private const val KEY_PREFIX = "banner.dismissed."
+        private const val LEGACY_PREFIX = "banner.dismissed."
+        private const val ACCOUNT_PREFIX = "home.dismissed."
     }
 }

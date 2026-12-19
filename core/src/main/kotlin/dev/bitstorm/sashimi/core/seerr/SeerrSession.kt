@@ -268,12 +268,9 @@ class SeerrSession(
         } catch (_: Exception) {
             // The address changed while the server was being asked: this account isn't the one in use.
             if (server != _serverUrl.value) return
-            val id = settings.getInt(KEY_USER_ID) ?: return
+            val user = lastKnownUser(server) ?: return
             this.client = client ?: return
-            _state.value =
-                SeerrAuthState.SignedIn(
-                    SeerrUser(id = id, displayName = settings.getString(KEY_USER_NAME), permissions = settings.getInt(KEY_PERMISSIONS)),
-                )
+            _state.value = SeerrAuthState.SignedIn(user)
         }
     }
 
@@ -494,9 +491,7 @@ class SeerrSession(
             _errorMessage.value = ADDRESS_CHANGED
             return false
         }
-        settings.putInt(KEY_USER_ID, user.id)
-        settings.putString(KEY_USER_NAME, user.name)
-        settings.putInt(KEY_PERMISSIONS, user.permissions)
+        rememberUser(server, user)
         this.client = client
         _errorMessage.value = null
         _state.value = SeerrAuthState.SignedIn(user)
@@ -515,11 +510,51 @@ class SeerrSession(
 
     /** Drops [server]'s session: the one being signed out, which may no longer be the address in use. */
     private fun forget(server: String?) {
-        server?.let { cookies.delete(cookieKey(it)) }
+        server?.let {
+            cookies.delete(cookieKey(it))
+            settings.putInt(userKey(KEY_USER_ID, it), null)
+            settings.putString(userKey(KEY_USER_NAME, it), null)
+            settings.putInt(userKey(KEY_PERMISSIONS, it), null)
+        }
+        clearLegacyUser()
+        client = null
+    }
+
+    /**
+     * The account last signed in on [server], for an offline restore. Kept per
+     * server like the cookie: one global slot showed the last-used server's user
+     * and permission bits on another server whose cookie survived (#318).
+     */
+    private fun rememberUser(
+        server: String,
+        user: SeerrUser,
+    ) {
+        settings.putInt(userKey(KEY_USER_ID, server), user.id)
+        settings.putString(userKey(KEY_USER_NAME, server), user.name)
+        settings.putInt(userKey(KEY_PERMISSIONS, server), user.permissions)
+        clearLegacyUser()
+    }
+
+    /**
+     * [server]'s account; before the first sign-in or launch check since the
+     * per-server keys, the old global slot, as earlier versions read it.
+     */
+    private fun lastKnownUser(server: String): SeerrUser? {
+        settings.getInt(userKey(KEY_USER_ID, server))?.let { id ->
+            return SeerrUser(
+                id = id,
+                displayName = settings.getString(userKey(KEY_USER_NAME, server)),
+                permissions = settings.getInt(userKey(KEY_PERMISSIONS, server)),
+            )
+        }
+        val id = settings.getInt(KEY_USER_ID) ?: return null
+        return SeerrUser(id = id, displayName = settings.getString(KEY_USER_NAME), permissions = settings.getInt(KEY_PERMISSIONS))
+    }
+
+    private fun clearLegacyUser() {
         settings.putInt(KEY_USER_ID, null)
         settings.putString(KEY_USER_NAME, null)
         settings.putInt(KEY_PERMISSIONS, null)
-        client = null
     }
 
     companion object {
@@ -647,5 +682,11 @@ class SeerrSession(
 
         /** The secure-store key for one server's cookie, so a second server never receives this one's session. */
         fun cookieKey(url: String): String = "seerr.session.${url.lowercase()}"
+
+        /** A last-known-user setting ([KEY_USER_ID] and friends) for one server. */
+        fun userKey(
+            key: String,
+            url: String,
+        ): String = "$key.${url.lowercase()}"
     }
 }
