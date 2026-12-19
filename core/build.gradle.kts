@@ -69,7 +69,7 @@ kotlin {
 // with the tests' @Config(sdk = [34]).
 val robolectricJars: Configuration by configurations.creating
 dependencies {
-    robolectricJars("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
+    robolectricJars("org.robolectric:android-all-instrumented:17-robolectric-16653203-i7")
 }
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val robolectricDeps =
