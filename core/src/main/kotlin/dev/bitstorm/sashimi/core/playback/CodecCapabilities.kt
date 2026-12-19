@@ -2,6 +2,9 @@ package dev.bitstorm.sashimi.core.playback
 
 import android.content.Context
 import android.hardware.display.DisplayManager
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.MediaCodecInfo
 import android.media.MediaCodecInfo.CodecProfileLevel
 import android.media.MediaCodecList
@@ -28,6 +31,13 @@ interface CodecCapabilities {
      * only, with the conservative answers: no size limit known, 8-bit SDR.
      */
     fun videoSupport(mimeType: String): VideoDecodeSupport? = if (canDecode(mimeType)) VideoDecodeSupport.BASELINE else null
+
+    /**
+     * What the audio output in use right now can take. Read on every profile
+     * build, since the route changes (a soundbar switched on, headphones
+     * plugged in). [AudioOutput.UNKNOWN] keeps the decoder-only behaviour.
+     */
+    fun audioOutput(): AudioOutput = AudioOutput.UNKNOWN
 
     object MimeTypes {
         const val H264 = MediaFormat.MIMETYPE_VIDEO_AVC
@@ -146,12 +156,71 @@ object VideoRanges {
         }
 }
 
+/**
+ * One audio output device, reduced to what the profile needs.
+ *
+ * @param digitalSink HDMI, HDMI ARC/eARC or S/PDIF: a receiver or TV that
+ *   takes a compressed bitstream (passthrough) and can have more than two channels.
+ * @param encodings the device's `AudioFormat.ENCODING_*` values.
+ * @param channelCounts channel counts it reports; empty when it doesn't say.
+ */
+data class AudioOutputDevice(
+    val digitalSink: Boolean,
+    val encodings: Set<Int>,
+    val channelCounts: Set<Int>,
+)
+
+/**
+ * What the current audio output takes.
+ *
+ * @param passthrough Jellyfin audio codecs the output accepts as a bitstream,
+ *   so Media3 can pass them through with no decoder on the device.
+ * @param maxChannels the most channels it plays; null when unknown.
+ */
+data class AudioOutput(
+    val passthrough: Set<String>,
+    val maxChannels: Int?,
+) {
+    companion object {
+        /** Couldn't be read: decide from decoders alone, as before. */
+        val UNKNOWN = AudioOutput(emptySet(), null)
+
+        /**
+         * From the output devices. With no digital sink the sound comes out of
+         * a speaker, headphones or Bluetooth: two channels and no passthrough
+         * (a 5.1 stream would only be downmixed on the device). With one, its
+         * encodings and channel counts are what the receiver or TV takes.
+         */
+        fun from(devices: List<AudioOutputDevice>): AudioOutput {
+            val sinks = devices.filter { it.digitalSink }
+            if (sinks.isEmpty()) return AudioOutput(emptySet(), 2)
+            val codecs = sinks.flatMap { it.encodings }.mapNotNull(PASSTHROUGH_ENCODINGS::get).toSet()
+            val channels = sinks.flatMap { it.channelCounts }.maxOrNull()
+            return AudioOutput(codecs, channels)
+        }
+
+        /** `AudioFormat` encodings to the Jellyfin codec they carry. */
+        private val PASSTHROUGH_ENCODINGS =
+            mapOf(
+                AudioFormat.ENCODING_AC3 to "ac3",
+                AudioFormat.ENCODING_E_AC3 to "eac3",
+                AudioFormat.ENCODING_E_AC3_JOC to "eac3",
+                AudioFormat.ENCODING_DTS to "dts",
+                AudioFormat.ENCODING_DTS_HD to "dts",
+                AudioFormat.ENCODING_DOLBY_TRUEHD to "truehd",
+            )
+    }
+}
+
 /** Fixed capability set: used by tests and as a conservative fallback. */
 class FixedCodecCapabilities(
     private val supported: Set<String>,
     private val video: Map<String, VideoDecodeSupport> = emptyMap(),
+    private val output: AudioOutput = AudioOutput.UNKNOWN,
 ) : CodecCapabilities {
     override fun canDecode(mimeType: String): Boolean = mimeType in supported || mimeType in video
+
+    override fun audioOutput(): AudioOutput = output
 
     override fun videoSupport(mimeType: String): VideoDecodeSupport? = video[mimeType] ?: super.videoSupport(mimeType)
 }
@@ -183,6 +252,21 @@ class AndroidCodecCapabilities(
     private val videoCache = HashMap<String, VideoDecodeSupport?>()
 
     override fun canDecode(mimeType: String): Boolean = mimeType.lowercase() in decodableMimeTypes
+
+    override fun audioOutput(): AudioOutput {
+        val manager = context?.getSystemService(AudioManager::class.java) ?: return AudioOutput.UNKNOWN
+        return runCatching {
+            AudioOutput.from(
+                manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { device ->
+                    AudioOutputDevice(
+                        digitalSink = device.type in DIGITAL_SINKS,
+                        encodings = device.encodings.toSet(),
+                        channelCounts = device.channelCounts.toSet(),
+                    )
+                },
+            )
+        }.getOrDefault(AudioOutput.UNKNOWN)
+    }
 
     @Synchronized
     override fun videoSupport(mimeType: String): VideoDecodeSupport? = videoCache.getOrPut(mimeType) { computeVideoSupport(mimeType) }
@@ -276,3 +360,13 @@ class AndroidCodecCapabilities(
             )
     }
 }
+
+/** Outputs that feed a receiver or TV: HDMI (incl. ARC/eARC) and S/PDIF. */
+private val DIGITAL_SINKS =
+    setOf(
+        AudioDeviceInfo.TYPE_HDMI,
+        AudioDeviceInfo.TYPE_HDMI_ARC,
+        // TYPE_HDMI_EARC (API 31); the value is fixed, so it's safe to compare on older releases.
+        29,
+        AudioDeviceInfo.TYPE_LINE_DIGITAL,
+    )

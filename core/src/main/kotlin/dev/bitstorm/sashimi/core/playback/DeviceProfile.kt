@@ -124,9 +124,11 @@ data class PlaybackInfoRequest(
  *   a CodecProfile with what its decoders really support (max frame size, 8 or
  *   10 bit, the HDR/DV range types the decoder AND display can show), so a
  *   source beyond that is transcoded instead of failing at the decoder.
- * - Audio: only codecs with a decoder. ExoPlayer has no software AC-3, E-AC-3,
- *   DTS or TrueHD decoder, so advertising them statically made a device without
- *   one direct-play audio it could not decode.
+ * - Audio: codecs with a decoder, plus those the current output takes as a
+ *   bitstream (HDMI/ARC passthrough, [AudioOutput]). ExoPlayer has no software
+ *   AC-3, E-AC-3, DTS or TrueHD decoder, so advertising them statically made a
+ *   device with neither direct-play audio it could not play. Transcode
+ *   channels follow the output too ([transcodeChannels]).
  * - Transcode: HLS h264 + aac, which every device decodes, plus HEVC when the
  *   device decodes it so the server can COPY an HEVC stream into the HLS
  *   output (see [transcodeVideoCodecs]). Audio is not copied
@@ -150,7 +152,8 @@ class DeviceProfileBuilder(
     ): DeviceProfile {
         val video = videoCodecs()
         val videoCodecs = video.keys.joinToString(",")
-        val audio = directAudioCodecs()
+        val output = codecs.audioOutput()
+        val audio = directAudioCodecs(output)
 
         val codecProfiles =
             buildList {
@@ -204,9 +207,7 @@ class DeviceProfileBuilder(
                         videoCodec = transcodeVideoCodecs(video.keys),
                         audioCodec = "aac",
                         protocol = "hls",
-                        // Stereo on the low tiers: a 5.1 AAC track costs
-                        // bandwidth a weak link does not have.
-                        maxAudioChannels = if (maxStreamingBitrate <= STEREO_AT_OR_BELOW) "2" else "6",
+                        maxAudioChannels = transcodeChannels(maxStreamingBitrate, output).toString(),
                     ),
                 ),
             subtitleProfiles =
@@ -243,12 +244,14 @@ class DeviceProfileBuilder(
      * decodes it), the rest only with a decoder in MediaCodecList. The same
      * check the Original download gate uses (DeviceMediaCompatibility).
      */
-    fun directAudioCodecs(): List<String> =
+    fun directAudioCodecs(output: AudioOutput = codecs.audioOutput()): List<String> =
         buildList {
             add("aac")
             GATED_AUDIO.forEach { codec ->
                 val mime = CodecCapabilities.audioMimeFor(codec) ?: return@forEach
-                if (codecs.canDecode(mime)) add(codec)
+                // A receiver that takes the bitstream needs no decoder here:
+                // Media3 passes AC-3/E-AC-3/DTS/TrueHD through to it.
+                if (codecs.canDecode(mime) || codec in output.passthrough) add(codec)
             }
         }
 
@@ -276,6 +279,21 @@ class DeviceProfileBuilder(
     companion object {
         /** At or below this cap the transcode is downmixed to stereo. */
         const val STEREO_AT_OR_BELOW = 4_000_000
+
+        /**
+         * Channels for a transcode's AAC. Stereo on the low tiers: a 5.1 track
+         * costs bandwidth a weak link does not have. Above them, no more than
+         * the output plays: a phone speaker, headphones or Bluetooth get
+         * stereo rather than a 5.1 track the device folds down itself.
+         */
+        fun transcodeChannels(
+            maxStreamingBitrate: Int,
+            output: AudioOutput,
+        ): Int {
+            val byTier = if (maxStreamingBitrate <= STEREO_AT_OR_BELOW) 2 else 6
+            val playable = output.maxChannels ?: return byTier
+            return minOf(byTier, playable.coerceAtLeast(2))
+        }
 
         /** The AAC bitrate ceiling for a low tier, or null above them (Jellyfin's own choice stands). */
         fun lowTierAudioBitrate(maxStreamingBitrate: Int): Int? =

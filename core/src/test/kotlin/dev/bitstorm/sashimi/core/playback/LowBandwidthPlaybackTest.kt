@@ -55,10 +55,13 @@ class LowBandwidthPlaybackTest {
     }
 
     @Test
-    fun `auto cap unmeasured is 4 Mbps remote and 100 Mbps local`() {
-        assertEquals(4_000_000, AutoBitrate.cap(null, isLocalServer = false))
+    fun `auto cap unmeasured is 100 Mbps local, 20 Mbps remote, 4 Mbps metered (as on Apple)`() {
+        assertEquals(20_000_000, AutoBitrate.cap(null, isLocalServer = false))
         assertEquals(100_000_000, AutoBitrate.cap(null, isLocalServer = true))
-        assertEquals(4_000_000, AutoBitrate.cap(0, isLocalServer = false))
+        assertEquals(20_000_000, AutoBitrate.cap(0, isLocalServer = false))
+        assertEquals(4_000_000, AutoBitrate.cap(null, isLocalServer = false, metered = true))
+        assertEquals("the LAN is fast on any link", 100_000_000, AutoBitrate.cap(null, isLocalServer = true, metered = true))
+        assertEquals("a measurement wins", 8_500_000, AutoBitrate.cap(10_000_000, isLocalServer = false, metered = true))
     }
 
     @Test
