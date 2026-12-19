@@ -62,6 +62,10 @@ private class FakeGateway : JellyfinAuthGateway {
     var authUserName = "Alice"
     var authToken = "token-abc"
     var clearCredentialsCalls = 0
+    var currentToken: String? = null
+
+    /** Thrown by [authenticate] when set: a wrong password or an unreachable server. */
+    var authFailure: Exception? = null
 
     override fun configure(
         serverUrl: String,
@@ -69,22 +73,26 @@ private class FakeGateway : JellyfinAuthGateway {
         userId: String?,
     ) {
         currentServerUrl = serverUrl
+        currentToken = accessToken
     }
 
     override fun clearCredentials() {
         clearCredentialsCalls++
         currentServerUrl = null
+        currentToken = null
     }
 
     override suspend fun authenticate(
         username: String,
         password: String,
-    ): AuthenticationResult =
-        AuthenticationResult(
+    ): AuthenticationResult {
+        authFailure?.let { throw it }
+        return AuthenticationResult(
             user = UserDto(id = authUserId, name = authUserName),
             accessToken = authToken,
             serverId = "srv-1",
         )
+    }
 
     override suspend fun getPublicSystemInfo(): PublicSystemInfo = PublicSystemInfo(serverName = "Test Server")
 }
@@ -366,5 +374,37 @@ class SessionManagerTest {
 
             assertTrue(sm.isAuthenticated.value)
             assertEquals("b", sm.activeServerId.value)
+        }
+
+    @Test
+    fun `a failed sign-in to another server hands the shared client back to the active session`() =
+        runTest {
+            val (sm, gateway, _) = twoServers(mapOf("a" to "tok-a"))
+            sm.restoreSession()
+            gateway.authFailure = IllegalStateException("401")
+
+            val ex = runCatching { sm.login("https://candidate.example.com", "carol", "wrong") }.exceptionOrNull()
+
+            assertTrue(ex is IllegalStateException)
+            // Without the restore in login() itself, the live session stayed
+            // pointed at the candidate with no token until a caller remembered.
+            assertEquals("https://a.example.com", gateway.currentServerUrl)
+            assertEquals("tok-a", gateway.currentToken)
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("a", sm.activeServerId.value)
+        }
+
+    @Test
+    fun `a token store failure while adding a server keeps the active session working`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a"))
+            sm.restoreSession()
+            stores.second.saveSucceeds = false
+
+            val ex = runCatching { sm.login("https://candidate.example.com", "carol", "pw") }.exceptionOrNull()
+
+            assertTrue(ex is SessionError.CredentialStorageFailed)
+            assertEquals("https://a.example.com", gateway.currentServerUrl)
+            assertEquals("tok-a", gateway.currentToken)
         }
 }

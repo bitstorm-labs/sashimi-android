@@ -150,6 +150,24 @@ class SessionManager(
         username: String,
         password: String,
     ) {
+        try {
+            loginInternal(serverUrl, username, password)
+        } catch (e: Throwable) {
+            // The shared client was repointed at the candidate server (and
+            // possibly cleared). Any failure, a cancelled attempt included,
+            // hands it back to the active session here rather than relying on
+            // every caller to call restoreActiveClient() (#318). A no-op when
+            // nothing is signed in.
+            restoreActiveClient()
+            throw e
+        }
+    }
+
+    private suspend fun loginInternal(
+        serverUrl: String,
+        username: String,
+        password: String,
+    ) {
         gateway.configure(serverUrl = serverUrl)
 
         val result = gateway.authenticate(username, password)
@@ -161,11 +179,8 @@ class SessionManager(
                     _activeServerId.value == existing.id &&
                     tokenStore.get(tokenKey(existing.id)) != null
             if (hasLiveSession) {
-                // Genuine duplicate: restore the active client (authenticate()
-                // repointed it) and report it.
-                activeServer?.let { current ->
-                    tokenStore.get(tokenKey(current.id))?.let { token -> activate(current, token) }
-                }
+                // Genuine duplicate: login() restores the active client
+                // (authenticate() repointed it) on the way out.
                 throw SessionError.DuplicateServer
             }
             if (!tokenStore.save(result.accessToken, tokenKey(existing.id))) {

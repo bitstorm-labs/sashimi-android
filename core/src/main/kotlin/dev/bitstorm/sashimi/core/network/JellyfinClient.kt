@@ -741,7 +741,17 @@ class JellyfinClient(
         serverUrl: String,
         accessToken: String,
         userId: String,
-    ): JellyfinClient =
+    ): JellyfinClient = sibling().also { it.configure(serverUrl = serverUrl, accessToken = accessToken, userId = userId) }
+
+    /**
+     * A credential-less client for probing a server the user is about to add.
+     * The Add Server sheet used to repoint the shared client at the candidate,
+     * which left the live session's progress reports, socket and Home refreshes
+     * talking to the probe URL with no token (#318).
+     */
+    fun forProbe(serverUrl: String): JellyfinClient = sibling().also { it.configure(serverUrl = serverUrl) }
+
+    private fun sibling(): JellyfinClient =
         JellyfinClient(
             deviceId = deviceId,
             clientName = clientName,
@@ -749,7 +759,7 @@ class JellyfinClient(
             clientVersion = clientVersion,
             httpClient = httpClient,
             signInTimeoutMillis = signInTimeoutMillis,
-        ).also { it.configure(serverUrl = serverUrl, accessToken = accessToken, userId = userId) }
+        )
 
     /**
      * One random item for the Shuffle button. `parentId` is the library or
