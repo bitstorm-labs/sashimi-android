@@ -378,4 +378,71 @@ class SeerrSessionTest {
             assertFalse(session.isServerSet)
             assertEquals(SeerrFixtures.SERVER, session.serverUrl.value)
         }
+
+    // MARK: - A server-set address must not silently receive credentials
+
+    @Test
+    fun `a plain http server-set address on the internet is refused`() =
+        runTest {
+            val session = session()
+            session.useServerSetAddress("http://requests.example.com")
+            assertFalse(session.isServerSet)
+            assertTrue(session.serverSetRefused.value)
+            assertEquals("the device's own address stays in use", SeerrFixtures.SERVER, session.serverUrl.value)
+            session.useServerSetAddress(serverSet)
+            assertFalse("an https address clears the notice", session.serverSetRefused.value)
+        }
+
+    @Test
+    fun `a plain http server-set address on the local network is used`() =
+        runTest {
+            val session = session()
+            session.useServerSetAddress("http://192.168.1.20:5055")
+            assertTrue(session.isServerSet)
+            assertFalse(session.serverSetRefused.value)
+            assertEquals("http://192.168.1.20:5055", session.serverUrl.value)
+        }
+
+    @Test
+    fun `sign-in to a server-set address waits for the viewer's yes`() =
+        runTest {
+            signInReply()
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(serverSet)
+            assertEquals(serverSet, session.addressNeedingConfirmation())
+            session.signInLocal("mom@example.com", "pw")
+            assertFalse(session.isActive)
+            assertNotNull("the person is told why", session.errorMessage.value)
+            assertNull("Plex sign-in is gated too", session.beginPlexSignIn())
+            assertTrue("nothing was sent before the yes", stub.requests.isEmpty())
+
+            session.confirmServerSetAddress(serverSet)
+            assertNull(session.addressNeedingConfirmation())
+            session.signInLocal("mom@example.com", "pw")
+            assertTrue(session.isActive)
+        }
+
+    @Test
+    fun `the yes is remembered per address`() =
+        runTest {
+            val first = sessionWithoutServer()
+            first.useServerSetAddress(serverSet)
+            first.confirmServerSetAddress(serverSet)
+            val relaunched = sessionWithoutServer()
+            relaunched.useServerSetAddress(serverSet)
+            assertNull("asked once per address", relaunched.addressNeedingConfirmation())
+            relaunched.useServerSetAddress("https://requests.elsewhere.test")
+            assertEquals("https://requests.elsewhere.test", relaunched.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `an address the viewer typed needs no confirmation`() =
+        runTest {
+            val session = session()
+            assertNull(session.addressNeedingConfirmation())
+            session.useServerSetAddress(SeerrFixtures.SERVER)
+            assertTrue(session.isServerSet)
+            assertNull("the server suggests what they typed themselves", session.addressNeedingConfirmation())
+        }
 }

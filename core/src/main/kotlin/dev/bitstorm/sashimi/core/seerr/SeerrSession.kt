@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
+import dev.bitstorm.sashimi.core.playback.ServerLocality
 import dev.bitstorm.sashimi.core.session.TokenStore
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -89,6 +91,22 @@ class SeerrSession(
     private val _serverUrl = MutableStateFlow(storedUrl)
     val serverUrl: StateFlow<String?> = _serverUrl.asStateFlow()
 
+    /**
+     * The Jellyfin server suggested a plain-http address off the local network,
+     * and it was not used: a sign-in sent there would cross the internet in the clear.
+     */
+    private val _serverSetRefused = MutableStateFlow(false)
+    val serverSetRefused: StateFlow<Boolean> = _serverSetRefused.asStateFlow()
+
+    /** Server-set addresses the viewer has said yes to; sign-ins go there without asking again. */
+    private val confirmedServerSet: MutableSet<String> =
+        settings
+            .getString(KEY_CONFIRMED_SERVER_SET)
+            ?.split('\n')
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+            .toMutableSet()
+
     /** The server sets the address: Requests settings show it locked, with only the sign-in buttons. */
     val isServerSet: Boolean get() = _serverSetUrl.value != null
 
@@ -163,8 +181,42 @@ class SeerrSession(
         applyServerSetAddress(runCatchingCancellable { fetch() }.getOrNull())
     }
 
+    /**
+     * The address a sign-in would go to, when the Jellyfin server chose it and
+     * the viewer hasn't yet agreed to send a Plex token or password there. A
+     * Jellyfin server (a friend's, or a compromised one) must not be able to
+     * collect credentials by naming an address. Null: no question to ask.
+     */
+    fun addressNeedingConfirmation(): String? {
+        val set = _serverSetUrl.value ?: return null
+        if (set != _serverUrl.value) return null
+        // The viewer typed this address themselves on this device.
+        if (set == storedUrl) return null
+        return set.takeUnless { it in confirmedServerSet }
+    }
+
+    /** The viewer said yes to [url]: remembered per address, so they're asked once. */
+    fun confirmServerSetAddress(url: String) {
+        val normalized = normalizedServerUrl(url) ?: return
+        if (confirmedServerSet.add(normalized)) {
+            settings.putString(KEY_CONFIRMED_SERVER_SET, confirmedServerSet.joinToString("\n"))
+        }
+        if (_errorMessage.value == CONFIRM_FIRST) _errorMessage.value = null
+    }
+
+    /** True (with a message) when a sign-in must wait for [confirmServerSetAddress]. */
+    private fun awaitingConfirmation(): Boolean {
+        if (addressNeedingConfirmation() == null) return false
+        _errorMessage.value = CONFIRM_FIRST
+        return true
+    }
+
     private suspend fun applyServerSetAddress(url: String?) {
-        val set = url?.let(::normalizedServerUrl)
+        val normalized = url?.let(::normalizedServerUrl)
+        // Plain http is only acceptable on the local network, where a LAN-only Seerr is common.
+        val refused = normalized != null && isUnencryptedServerUrl(normalized) && !ServerLocality.isLocal(normalized)
+        _serverSetRefused.value = refused
+        val set = normalized.takeUnless { refused }
         if (set == _serverSetUrl.value) return
         _serverSetUrl.value = set
         val effective = set ?: storedUrl
@@ -227,6 +279,7 @@ class SeerrSession(
     ) {
         _errorMessage.value = null
         val server = _serverUrl.value ?: return noServer()
+        if (awaitingConfirmation()) return
         val previous = _state.value
         _state.value = SeerrAuthState.SigningIn
         val client = clientFactory(server, null)
@@ -250,6 +303,8 @@ class SeerrSession(
             noServer()
             return null
         }
+        // Asked before Plex's page opens: the token it yields goes to this address.
+        if (awaitingConfirmation()) return null
         return try {
             plexSignIn.begin(strong).also { _state.value = SeerrAuthState.AwaitingPlex(it.code) }
         } catch (e: CancellationException) {
@@ -289,6 +344,11 @@ class SeerrSession(
                 _state.value = SeerrAuthState.NotConfigured
                 return noServer()
             }
+        // The address may have changed while Plex's page was open.
+        if (awaitingConfirmation()) {
+            _state.value = SeerrAuthState.NotConfigured
+            return
+        }
         _state.value = SeerrAuthState.SigningIn
         val client = clientFactory(server, null)
         try {
@@ -384,6 +444,9 @@ class SeerrSession(
         const val KEY_PERMISSIONS = "seerr.user.permissions"
         const val KEY_TITLE = "seerr.applicationTitle"
         const val KEY_PLEX_CLIENT_ID = "seerr.plexClientIdentifier"
+        const val KEY_CONFIRMED_SERVER_SET = "seerr.confirmedServerSetAddresses"
+
+        private const val CONFIRM_FIRST = "Confirm the Requests server before signing in."
 
         /** "requests.example.com" to https://requests.example.com; trailing slashes dropped. Only http and https. */
         fun normalizedServerUrl(text: String): String? {

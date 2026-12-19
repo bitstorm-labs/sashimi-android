@@ -292,7 +292,7 @@ object ServiceLocator {
                 settings = seerrSettings,
                 cookies = tokenStore,
                 plexFactory = plexFactory,
-                // Requests sign-in also links the Watchlist to the same Plex account.
+                // Requests sign-in offers to link the Watchlist to the same Plex account (asked first: the server keeps the token).
                 onPlexToken = { token -> watchlistLinker.autoLinkInBackground(token) },
             )
         // Checks a stored cookie with the server; stays off the network without one.

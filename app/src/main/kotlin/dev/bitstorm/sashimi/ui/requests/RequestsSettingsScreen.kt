@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +64,7 @@ fun RequestsSettingsScreen(
     val server by session.serverUrl.collectAsStateWithLifecycle()
     // Set by the Jellyfin server (Sashimi Lists 0.3.0): shown locked, and the address box goes.
     val serverSet by session.serverSetUrl.collectAsStateWithLifecycle()
+    val serverSetRefused by session.serverSetRefused.collectAsStateWithLifecycle()
     val appTitle by session.applicationTitle.collectAsStateWithLifecycle()
     val error by session.errorMessage.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -83,6 +85,36 @@ fun RequestsSettingsScreen(
         val ok = session.setServerAddress(address)
         addressError = if (ok) null else "That doesn't look like a server address."
         return ok
+    }
+
+    // A server-set address gets the viewer's yes before any Plex token or password goes to it.
+    var confirming by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    fun signIn(action: () -> Unit) {
+        if (!applyAddress()) return
+        val unconfirmed = session.addressNeedingConfirmation()
+        if (unconfirmed == null) action() else confirming = unconfirmed to action
+    }
+
+    confirming?.let { (url, action) ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            title = { Text("Sign in to this server?") },
+            text = {
+                Text(
+                    "Your Jellyfin server set the Requests server to $url. Your sign-in will be sent there. " +
+                        "Only continue if you trust it.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = null
+                    session.confirmServerSetAddress(url)
+                    action()
+                }) { Text("Continue") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
+        )
     }
 
     Column(modifier.fillMaxSize()) {
@@ -116,6 +148,12 @@ fun RequestsSettingsScreen(
                         if (s == SeerrAuthState.Expired) {
                             Text("Your $appTitle sign-in has expired. Sign in again.", color = SeerrBadge.PENDING.color())
                         }
+                        if (serverSetRefused) {
+                            Text(
+                                "Your server suggested a Requests address that isn't secure (http), so it wasn't used.",
+                                color = SashimiTextTertiary,
+                            )
+                        }
                         if (serverSet != null) {
                             ServerSetRow()
                         } else {
@@ -136,14 +174,15 @@ fun RequestsSettingsScreen(
                         }
                         Button(
                             onClick = {
-                                if (!applyAddress()) return@Button
-                                // App scope: the poll outlives this screen while the Custom Tab covers it.
-                                ServiceLocator.appScope.launch(Dispatchers.Main) {
-                                    val pin = session.beginPlexSignIn(strong = true) ?: return@launch
-                                    openPlexSignIn(context, session.plexWebSignInUrl(pin))
-                                    session.completePlexSignIn(pin)
-                                    // Plex's page has no way back to the app, so close it from here.
-                                    if (session.state.value is SeerrAuthState.SignedIn) returnToApp(context)
+                                signIn {
+                                    // App scope: the poll outlives this screen while the Custom Tab covers it.
+                                    ServiceLocator.appScope.launch(Dispatchers.Main) {
+                                        val pin = session.beginPlexSignIn(strong = true) ?: return@launch
+                                        openPlexSignIn(context, session.plexWebSignInUrl(pin))
+                                        session.completePlexSignIn(pin)
+                                        // Plex's page has no way back to the app, so close it from here.
+                                        if (session.state.value is SeerrAuthState.SignedIn) returnToApp(context)
+                                    }
                                 }
                             },
                             enabled = addressValid,
@@ -170,10 +209,11 @@ fun RequestsSettingsScreen(
                         )
                         OutlinedButton(
                             onClick = {
-                                if (!applyAddress()) return@OutlinedButton
-                                scope.launch {
-                                    session.signInLocal(email, password)
-                                    if (session.isActive) password = ""
+                                signIn {
+                                    scope.launch {
+                                        session.signInLocal(email, password)
+                                        if (session.isActive) password = ""
+                                    }
                                 }
                             },
                             enabled = addressValid && email.isNotBlank() && password.isNotEmpty(),
@@ -187,7 +227,10 @@ fun RequestsSettingsScreen(
     }
 }
 
-/** "Requests server · Set by your server", locked: the address itself is never shown (it's the admin's). */
+/**
+ * "Requests server · Set by your server", locked. The address itself is shown
+ * only in the one-time question before a sign-in is sent to it.
+ */
 @Composable
 private fun ServerSetRow() {
     Row(

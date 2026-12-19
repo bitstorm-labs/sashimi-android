@@ -13,6 +13,12 @@ import kotlinx.coroutines.launch
 
 /** A question the app asks about the Watchlist's Plex link. Carries only what it shows. */
 sealed interface LinkPrompt {
+    /**
+     * Requests sign-in got a Plex token: also sync the Watchlist with it? The
+     * Jellyfin server keeps the token, so it's only sent after a yes.
+     */
+    data object Offer : LinkPrompt
+
     /** The Watchlist syncs with another Plex account; switch to [username]? */
     data class Replace(
         val username: String,
@@ -20,9 +26,9 @@ sealed interface LinkPrompt {
 }
 
 /**
- * Links the Watchlist to Plex: from the Watchlist's own Connect Plex, and
- * automatically when Requests sign-in gets a Plex token. The token is held in
- * memory only while the person answers a [LinkPrompt.Replace], then dropped.
+ * Links the Watchlist to Plex: from the Watchlist's own Connect Plex, and,
+ * after the person agrees ([LinkPrompt.Offer]), when Requests sign-in gets a
+ * Plex token. The token is held in memory only while the person answers, then dropped.
  */
 class WatchlistPlexLinker(
     private val service: WatchlistService,
@@ -47,6 +53,9 @@ class WatchlistPlexLinker(
     /** The Jellyfin server and user the held token was offered for. */
     @Volatile private var heldFor: String? = null
 
+    /** Whether the Watchlist had no Plex link when [LinkPrompt.Offer] was asked (a first link is announced). */
+    @Volatile private var offeredUnlinked = false
+
     /** Connect / Reconnect Plex from the Watchlist. Errors reach the caller, which shows them. */
     suspend fun connect(token: String): PlexLinkResult {
         val result = service.linkPlex(token, replace = false)
@@ -68,24 +77,21 @@ class WatchlistPlexLinker(
     fun autoLinkInBackground(token: String): Job = scope.launch { autoLink(token) }
 
     /**
-     * Requests sign-in just got [token]. Never fails and never speaks unless
-     * something changed: no plugin, an error, or a rejected token are all silent.
-     * Someone who disconnected Plex ([WatchlistView.plexOptedOut]) is left alone.
+     * Requests sign-in just got [token]. Asks first ([LinkPrompt.Offer]): the
+     * token is a full plex.tv sign-in and the Jellyfin server would keep it, so
+     * it's never handed over without a yes. Only reads the Watchlist before
+     * asking; no plugin, an error, or someone who disconnected Plex
+     * ([WatchlistView.plexOptedOut]) are all silent and drop the token.
      */
     internal suspend fun autoLink(token: String) {
         try {
             val view = service.view() ?: return
             // They disconnected Plex: only their own Connect links it again.
             if (view.plexOptedOut) return
-            when (val result = service.linkPlex(token, replace = false)) {
-                is PlexLinkResult.Linked -> {
-                    if (view.plex == null) _notices.tryEmit(LINKED_NOTICE)
-                    // Even a quiet relink of the same account can clear "Plex stopped syncing".
-                    _changes.tryEmit(Unit)
-                }
-                is PlexLinkResult.ConflictsWith -> ask(token, result)
-                PlexLinkResult.Rejected, PlexLinkResult.PlexUnreachable -> Unit
-            }
+            heldToken = token
+            heldFor = service.sessionKey()
+            offeredUnlinked = view.plex == null
+            _prompt.value = LinkPrompt.Offer
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -93,16 +99,28 @@ class WatchlistPlexLinker(
         }
     }
 
-    /** The answer to [LinkPrompt.Replace]. Either way the held token is gone afterwards. Returns the relink, if any. */
-    fun answer(replace: Boolean): Job? {
+    /**
+     * The answer to the open [LinkPrompt]. No: the held token is dropped. Yes to
+     * [LinkPrompt.Offer] links (and may then ask [LinkPrompt.Replace]); yes to
+     * Replace relinks over the other account. Returns the link, if any.
+     */
+    fun answer(yes: Boolean): Job? {
         val token = heldToken.takeIf { heldFor == service.sessionKey() }
+        val asked = _prompt.value
+        val wasUnlinked = offeredUnlinked
         drop()
-        if (!replace || token == null) return null
+        if (!yes || token == null || asked == null) return null
+        val replace = asked is LinkPrompt.Replace
         return scope.launch {
             try {
-                if (service.linkPlex(token, replace = true) is PlexLinkResult.Linked) {
-                    _notices.tryEmit(LINKED_NOTICE)
-                    _changes.tryEmit(Unit)
+                when (val result = service.linkPlex(token, replace = replace)) {
+                    is PlexLinkResult.Linked -> {
+                        if (replace || wasUnlinked) _notices.tryEmit(LINKED_NOTICE)
+                        // Even a quiet relink of the same account can clear "Plex stopped syncing".
+                        _changes.tryEmit(Unit)
+                    }
+                    is PlexLinkResult.ConflictsWith -> if (!replace) ask(token, result)
+                    PlexLinkResult.Rejected, PlexLinkResult.PlexUnreachable -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -127,6 +145,7 @@ class WatchlistPlexLinker(
     private fun drop() {
         heldToken = null
         heldFor = null
+        offeredUnlinked = false
         _prompt.value = null
     }
 

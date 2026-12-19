@@ -632,7 +632,7 @@ class DownloadManager(
             if (!isTextSubtitle(stream.codec)) continue
             val language = stream.language ?: stream.displayTitle ?: "und"
             val url = DownloadUrlBuilder.subtitleUrl(server, itemId, index) ?: continue
-            val fileName = "${index}_$language.vtt"
+            val fileName = DownloadLayout.subtitleFileName(index, language)
             val target = fileManager.subtitleFile(key, fileName)
             val ok = fetchImage(url, token, target)
             if (ok && target.length() > 0) {
@@ -750,7 +750,11 @@ class DownloadManager(
     suspend fun localSubtitleFile(
         key: DownloadKey,
         fileName: String,
-    ): File? = fileManager.localFile(key, "${DownloadFileManager.SUBTITLES_DIR}/$fileName")
+    ): File? =
+        // Names stored before they were sanitised may still hold a separator: never read through one.
+        fileName.takeIf(DownloadLayout::isSingleFileName)?.let {
+            fileManager.localFile(key, "${DownloadFileManager.SUBTITLES_DIR}/$it")
+        }
 
     companion object {
         private const val PROGRESS_PERSIST_MS = 1_500L

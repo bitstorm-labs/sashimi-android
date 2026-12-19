@@ -57,12 +57,41 @@ class WatchlistPlexLinkerTest {
             .jsonPrimitive.boolean
 
     @Test
-    fun `first auto-link links and says so once`() =
+    fun `auto-link asks before the token leaves the device`() =
         runTest {
             stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val linker = linker()
             linker.autoLink("T")
+            runCurrent()
+            assertEquals(LinkPrompt.Offer, linker.prompt.value)
+            assertTrue("the Jellyfin server has not seen the token", linkCalls().isEmpty())
+            assertTrue(notices.isEmpty())
+        }
+
+    @Test
+    fun `declining the offer never sends the token`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            val linker = linker()
+            linker.autoLink("T")
+            assertNull(linker.answer(false))
+            advanceUntilIdle()
+            assertTrue(linkCalls().isEmpty())
+            assertNull(linker.prompt.value)
+            assertNull("the token is gone", linker.answer(true))
+            assertTrue(linkCalls().isEmpty())
+        }
+
+    @Test
+    fun `first auto-link links after a yes and says so once`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            val linker = linker()
+            linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertEquals(listOf("Your Watchlist now syncs with Plex"), notices)
             assertEquals(1, linkCalls().size)
@@ -77,6 +106,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertEquals(1, linkCalls().size)
             assertTrue(notices.isEmpty())
@@ -90,6 +120,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertEquals(LinkPrompt.Replace("mondo"), linker.prompt.value)
             assertTrue(notices.isEmpty())
         }
@@ -102,6 +133,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             linker.answer(true)!!.join()
             advanceUntilIdle()
             assertEquals(2, linkCalls().size)
@@ -119,6 +151,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             linker.answer(false)
             advanceUntilIdle()
             assertEquals(1, linkCalls().size)
@@ -206,6 +239,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 422 to ""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertTrue(notices.isEmpty())
             assertNull(linker.prompt.value)
@@ -241,6 +275,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertTrue(linker.promptStillValid())
             client.configure(serverUrl = "http://stub.local", accessToken = "token-b", userId = "someone-else")
             assertFalse(linker.promptStillValid())
@@ -258,7 +293,7 @@ class WatchlistPlexLinkerTest {
             linker.autoLink("T")
             client.configure(serverUrl = "http://other.local", accessToken = "token-b", userId = "me")
             assertNull(linker.answer(true))
-            assertEquals(1, linkCalls().size)
+            assertTrue(linkCalls().isEmpty())
         }
 
     @Test
@@ -304,6 +339,7 @@ class WatchlistPlexLinkerTest {
             val linker = linker()
             watchChanges(linker)
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertTrue("a question is no change", changes.isEmpty())
             linker.answer(true)!!.join()
             runCurrent()
@@ -330,6 +366,7 @@ class WatchlistPlexLinkerTest {
             val linker = linker()
             watchChanges(linker)
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertTrue(notices.isEmpty())
             assertEquals(1, changes.size)

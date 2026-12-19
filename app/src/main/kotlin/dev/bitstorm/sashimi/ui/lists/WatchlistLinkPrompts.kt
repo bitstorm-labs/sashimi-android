@@ -17,7 +17,8 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 /**
  * The Watchlist's Plex questions and notices, hosted once over the whole app:
  * Requests sign-in can link the Watchlist from Settings, so they can't live on
- * the Watchlist screen. "Sync your Watchlist with Plex account X instead?"
+ * the Watchlist screen. "Also sync your Watchlist with this Plex account?"
+ * after a Plex sign-in to Requests; "Sync your Watchlist with Plex account X instead?"
  * when another account is linked; "Your Watchlist now syncs with Plex" after a
  * first automatic link.
  */
@@ -32,6 +33,18 @@ fun WatchlistLinkPrompts(modifier: Modifier = Modifier) {
 
     // A question asked for another person (signed out or switched since) is dropped, never shown.
     when (val p = prompt?.takeIf { linker.promptStillValid() }) {
+        // The Jellyfin server keeps the token, so this is asked, never assumed. "Not now" is the safe default.
+        LinkPrompt.Offer ->
+            AlertDialog(
+                onDismissRequest = { linker.answer(false) },
+                text = {
+                    Text(
+                        "Also sync your Watchlist with this Plex account? Your Jellyfin server will keep a Plex sign-in to do it.",
+                    )
+                },
+                confirmButton = { TextButton(onClick = { linker.answer(true) }) { Text("Sync") } },
+                dismissButton = { TextButton(onClick = { linker.answer(false) }) { Text("Not now") } },
+            )
         is LinkPrompt.Replace ->
             AlertDialog(
                 onDismissRequest = { linker.answer(false) },
