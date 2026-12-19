@@ -154,6 +154,7 @@ fun SettingsScreen(
     }
 
     var showSignOut by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<ServerConfig?>(null) }
     var showDeleteAll by remember { mutableStateOf(false) }
 
     // Tablet pass: keep the settings content at a comfortable reading width rather
@@ -180,7 +181,8 @@ fun SettingsScreen(
                     server = server,
                     isActive = server.id == activeId,
                     onSwitch = { session.switchServer(server.id) },
-                    onRemove = { session.removeServer(server.id) },
+                    // Asks first: the trash icon sits on the tap-to-switch card (#318).
+                    onRemove = { removing = server },
                 )
             }
 
@@ -347,6 +349,25 @@ fun SettingsScreen(
                 }) { Text("Sign Out", color = Color.Red) }
             },
             dismissButton = { TextButton(onClick = { showSignOut = false }) { Text("Cancel") } },
+        )
+    }
+    removing?.let { server ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${server.name}?") },
+            text = {
+                Text(
+                    "You'll be signed out of ${server.name} as ${server.username} on this device. " +
+                        "Downloads from it stay on your device.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    removing = null
+                    session.removeServer(server.id)
+                }) { Text("Remove", color = Color.Red) }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
         )
     }
     if (showDeleteAll) {

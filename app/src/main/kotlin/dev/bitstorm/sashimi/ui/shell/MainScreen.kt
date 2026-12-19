@@ -58,7 +58,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
@@ -217,15 +216,17 @@ private fun AppShell(
     // (AppShell only renders when signed in) — the port of iOS pendingDeepLink.
     val pendingDeepLink by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDeepLink) {
-        val target = DeepLinkResolver.resolve(pendingDeepLink) ?: return@LaunchedEffect
-        when (target) {
+        if (pendingDeepLink == null) return@LaunchedEffect
+        // Taken first, resolvable or not: an unresolvable one used to stay
+        // stashed and could open later for another account (#318).
+        when (val target = ServiceLocator.takePendingDeepLink()) {
             is DeepLinkTarget.Play -> {
                 DetailAmbience.stopForPlayback()
                 navController.navigate(PlayerRoute(itemId = target.itemId))
             }
             is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(itemId = target.itemId))
+            null -> Unit
         }
-        ServiceLocator.consumePendingDeepLink()
     }
 
     // Offline mode: hide Libraries + Search (iPhone PhoneTabView parity) and swap

@@ -8,6 +8,8 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.room.Room
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
+import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
@@ -58,9 +60,7 @@ import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -228,16 +228,13 @@ object ServiceLocator {
      * into the NavHost) so a cold start while signed-out defers the link until
      * after authentication — the port of the iOS ContentView `pendingDeepLink`.
      */
-    private val _pendingDeepLink = MutableStateFlow<String?>(null)
-    val pendingDeepLink: StateFlow<String?> = _pendingDeepLink.asStateFlow()
+    private val pendingLink = PendingDeepLink()
+    val pendingDeepLink: StateFlow<String?> = pendingLink.link
 
-    fun setPendingDeepLink(uri: String?) {
-        _pendingDeepLink.value = uri
-    }
+    fun setPendingDeepLink(uri: String?) = pendingLink.set(uri)
 
-    fun consumePendingDeepLink() {
-        _pendingDeepLink.value = null
-    }
+    /** Takes the stashed link whether or not it resolves, so a bad one never lingers. */
+    fun takePendingDeepLink(): DeepLinkTarget? = pendingLink.take()
 
     /**
      * The signed-in server + user ("serverId/userId"), or null when signed out:
@@ -293,11 +290,15 @@ object ServiceLocator {
                 ::accountKey,
             )
         // Each account keeps its own Home order (#318): show it as soon as the
-        // session changes, not only at the next library reconcile.
+        // session changes, not only at the next library reconcile. A stashed
+        // deep link is dropped on sign-out or an account switch.
         appScope.launch(Dispatchers.Main) {
             combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
                 Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collect { homeRowSettings.accountChanged() }
+            }.distinctUntilChanged().collect {
+                homeRowSettings.accountChanged()
+                pendingLink.accountChanged(accountKey())
+            }
         }
         continueWatchingHides = ContinueWatchingHides(PrefsHiddenSeriesStore(app))
         recentSearchStore = RecentSearchStore(PrefsRecentSearchStore(app))
