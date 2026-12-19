@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.ui.components
 
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
@@ -33,13 +36,13 @@ import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.downloads.QualityDialog
 import dev.bitstorm.sashimi.ui.downloads.rememberNotificationPermissionGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Opens the player for an item id on the active server, as the detail page's
@@ -52,7 +55,8 @@ val LocalItemPlayer = staticCompositionLocalOf<((itemId: String, fromBeginning: 
  * Wraps [content] with a tap (navigate) + long-press (context menu) affordance.
  * The entries come from [ItemContextActions.available] (port of the Swift
  * `ItemContextMenu`, #261): Play | watched, reset progress, favorite |
- * Download | admin Refresh Metadata. Server calls are fire-and-forget; [onAction]
+ * Download | admin Refresh Metadata. A server call that fails says so in a
+ * toast (the menu's host may be gone by then, so not a snackbar); [onAction]
  * lets the host refresh so the change becomes visible (Swift relied on the next
  * natural reload). [onRemoveFromContinueWatching] adds "Remove from Continue
  * Watching" at the top (only Continue Watching cards pass it).
@@ -78,6 +82,7 @@ fun ContextMenuBox(
     val scope = ServiceLocator.appScope
     val client = ServiceLocator.client
     val player = LocalItemPlayer.current
+    val appContext = LocalContext.current.applicationContext
 
     Box(
         modifier =
@@ -125,7 +130,7 @@ fun ContextMenuBox(
                                     ItemContextActions.playTarget(client, item)?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
-                            else -> scope.launch { runServerAction(action, item, onAction) }
+                            else -> scope.launch { runServerAction(action, item, onAction, appContext) }
                         }
                     },
                 )
@@ -149,28 +154,20 @@ private fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
         ItemContextAction.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
     }
 
-/** The fire-and-forget server entries; [onAction] runs afterwards either way. */
+/** The server entries; a failure is shown, and [onAction] runs afterwards either way. */
 private suspend fun runServerAction(
     action: ItemContextAction,
     item: BaseItemDto,
     onAction: () -> Unit,
+    context: Context,
 ) {
-    val client = ServiceLocator.client
-    runCatchingCancellable {
-        when (action) {
-            ItemContextAction.MARK_WATCHED -> client.markPlayed(item.id)
-            ItemContextAction.MARK_UNWATCHED -> client.markUnplayed(item.id)
-            ItemContextAction.RESET_PROGRESS -> ItemContextActions.resetProgress(client, item)
-            ItemContextAction.ADD_FAVORITE -> client.markFavorite(item.id)
-            ItemContextAction.REMOVE_FAVORITE -> client.removeFavorite(item.id)
-            ItemContextAction.REFRESH_METADATA -> {
-                ItemContextActions.refreshMetadata(client, item)
-                // The server refreshes in the background; give it a moment
-                // before the host reloads, as the detail page does.
-                delay(2000)
-            }
-            ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> Unit
-        }
+    val failure = ItemContextActions.perform(ServiceLocator.client, action, item)
+    if (failure != null) {
+        withContext(Dispatchers.Main) { Toast.makeText(context, failure, Toast.LENGTH_SHORT).show() }
+    } else if (action == ItemContextAction.REFRESH_METADATA) {
+        // The server refreshes in the background; give it a moment
+        // before the host reloads, as the detail page does.
+        delay(2000)
     }
     onAction()
 }

@@ -189,6 +189,40 @@ class HomeReloadTest {
         }
 
     @Test
+    fun `a failed refresh on return keeps the Recently Added row on screen`() =
+        runBlocking {
+            val latestFails =
+                java.util.concurrent.atomic
+                    .AtomicBoolean(false)
+            answer = { path, _ ->
+                when (path) {
+                    "/Users/u1/Views" -> views("movies" to "movies")
+                    "/ContinueWatching" -> items()
+                    // null: a 404, the server failing this one call.
+                    "/Users/u1/Items" -> if (latestFails.get()) null else items("""{"Id":"m1","Name":"m1","Type":"Movie"}""")
+                    else -> null
+                }
+            }
+            val vm = viewModel()
+            withContext(main) { vm.loadContent() }
+            withTimeout(5_000) { vm.recentlyAdded.first { it["movies"]?.items?.size == 1 } }
+            val asked = { calls["/Users/u1/Items"]?.get() ?: 0 }
+            val before = asked()
+
+            latestFails.set(true)
+            withContext(main) {
+                vm.onScreenResumed() // the first resume is the initial load's
+                vm.onScreenResumed() // back from playback
+            }
+            withTimeout(5_000) { while (asked() == before) kotlinx.coroutines.delay(10) }
+            Thread.sleep(300)
+
+            val row = withContext(main) { vm.recentlyAdded.value["movies"] }
+            assertEquals(listOf("m1"), row?.items?.map { it.id })
+            assertEquals(false, row?.failed)
+        }
+
+    @Test
     fun `badge counts and library names are looked up a few at a time, not one by one`() =
         runBlocking {
             val series = List(4) { "s$it" }

@@ -12,6 +12,9 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
  * by series, cap at 20, and — for TV libraries — resolve per-series unplayed
  * counts for the "X new" badge. Port of MobileRecentlyAddedRow.loadItems, shared
  * by the Home row and its See All grid.
+ *
+ * Throws when the server does not answer for the latest items: an empty
+ * answer hides the row, and a failure must not look like one.
  */
 object RecentlyAddedLoader {
     suspend fun load(
@@ -22,15 +25,13 @@ object RecentlyAddedLoader {
     ): RecentlyAddedData {
         val isYouTube = YouTubeLibrary.matches(libraryName)
         val latest =
-            runCatching {
-                client.getLatestMedia(
-                    parentId = libraryId,
-                    limit = 30,
-                    includeWatched = true,
-                    collectionType = collectionType,
-                    isYouTubeLibrary = isYouTube,
-                )
-            }.getOrDefault(emptyList())
+            client.getLatestMedia(
+                parentId = libraryId,
+                limit = 30,
+                includeWatched = true,
+                collectionType = collectionType,
+                isYouTubeLibrary = isYouTube,
+            )
 
         val deduped = deduplicateBySeries(latest)
         val badgeCounts =

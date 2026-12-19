@@ -200,7 +200,7 @@ fun DetailScreen(
     val vm: DetailViewModel =
         viewModel(
             key = "detail-${serverId ?: "active"}-$itemId",
-            factory = DetailViewModel.Factory(itemId, pinnedClient ?: ServiceLocator.client),
+            factory = DetailViewModel.Factory(itemId, pinnedClient ?: ServiceLocator.client, serverId ?: activeServerId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
@@ -1310,8 +1310,11 @@ private fun SeasonsSection(
                 }
             }
         }
+        val contentError = state.contentError
         if (state.isLoadingEpisodes) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
+        } else if (contentError != null && state.episodes.isEmpty()) {
+            ContentError(contentError, vm::retryContent)
         } else if (state.episodes.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1336,6 +1339,18 @@ private fun SeasonsSection(
                 }
             }
         }
+    }
+}
+
+/** The seasons or episodes did not load: say so where they would be, with a retry. */
+@Composable
+private fun ContentError(
+    message: String,
+    onRetry: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(message, color = SashimiTextSecondary)
+        TextButton(onClick = onRetry) { Text("Try Again", color = SashimiAccent) }
     }
 }
 
@@ -1598,6 +1613,7 @@ private fun SeasonContent(
                 actions,
                 onOpenDetail,
                 libraryName,
+                vm::retryContent,
                 Modifier.offset(y = -CompactHeroOverlap).padding(horizontal = 16.dp).padding(bottom = 16.dp),
             )
         }
@@ -1611,6 +1627,7 @@ private fun SeasonContent(
             actions,
             onOpenDetail,
             libraryName,
+            vm::retryContent,
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
@@ -1629,6 +1646,7 @@ private fun SeasonBody(
     actions: @Composable () -> Unit,
     onOpenDetail: (String, String?) -> Unit,
     libraryName: String?,
+    onRetry: () -> Unit,
     modifier: Modifier,
 ) {
     Column(
@@ -1656,8 +1674,11 @@ private fun SeasonBody(
             actions()
         }
         Text("Episodes", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        val contentError = state.contentError
         if (state.isLoadingEpisodes && episodes.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
+        } else if (contentError != null && episodes.isEmpty()) {
+            ContentError(contentError, onRetry)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 episodes.forEach { episode ->

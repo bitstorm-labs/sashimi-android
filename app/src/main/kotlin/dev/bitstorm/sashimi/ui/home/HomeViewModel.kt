@@ -69,7 +69,16 @@ data class ListRowData(
 data class RecentlyAddedData(
     val items: List<BaseItemDto> = emptyList(),
     val badgeCounts: Map<String, Int> = emptyMap(),
-)
+    /**
+     * The load failed. The row hides as if empty, but unlike an empty answer
+     * this is not kept: the next Home load (resume, reconnect, Try Again) asks
+     * again. Cached as empty, one blip hid the row until an app restart.
+     */
+    val failed: Boolean = false,
+) {
+    /** Whether a row holding this needs no new load. */
+    val isSettled: Boolean get() = !failed
+}
 
 /**
  * Home tab state. Port of Shared/ViewModels/HomeViewModel.swift (continue-
@@ -216,7 +225,8 @@ class HomeViewModel(
             // not blank the others -- but the RESULTS are kept so a total
             // failure can be told apart from a genuinely empty account.
             val librariesDeferred = viewModelScope.async { runCatchingCancellable { client.getUserViews() } }
-            val continueWatchingDeferred = viewModelScope.async { ContinueWatchingSource.load(client, hides) }
+            val continueWatchingDeferred =
+                viewModelScope.async { runCatchingCancellable { ContinueWatchingSource.load(client, hides) } }
             val librariesResult = librariesDeferred.await()
 
             // Libraries are the load-bearing call: a user with an account always
@@ -232,12 +242,17 @@ class HomeViewModel(
 
             val libs = librariesResult.getOrDefault(emptyList())
             val removedNow = pendingRemovals.value
-            val cw = continueWatchingDeferred.await().filterNot { it.id in removedNow }
+            val cwResult = continueWatchingDeferred.await()
+            val cw = cwResult.getOrNull()?.filterNot { it.id in removedNow }
             val mediaLibraries = libs.filter { SideMenu.isMediaLibrary(it.collectionType) }
             if (!isCurrent()) return@runCatchingCancellable
             homeRowSettings.updateLibraries(mediaLibraries)
+            // The libraries answered but Continue Watching did not: the rows
+            // still show, with a retry, rather than an empty row that reads as
+            // "nothing to continue". A row already on screen is kept.
+            val cwError = if (cw == null) "Couldn't load Continue Watching." else null
             _state.update {
-                it.copy(isLoading = false, error = null, continueWatching = cw, libraries = mediaLibraries)
+                it.copy(isLoading = false, error = cwError, continueWatching = cw ?: it.continueWatching, libraries = mediaLibraries)
             }
             if (rows != RowRefresh.NONE) {
                 // Cancel, don't just forget. RecentlyAddedLoader issues a
@@ -253,7 +268,7 @@ class HomeViewModel(
             }
             prefetchRecentlyAdded(mediaLibraries, force = rows == RowRefresh.IN_PLACE)
             loadListRows()
-            loadContinueWatchingLibraryNames(cw, ::isCurrent)
+            loadContinueWatchingLibraryNames(cw ?: _state.value.continueWatching, ::isCurrent)
         }.onFailure {
             if (!isCurrent()) return@onFailure
             _state.update {
@@ -281,7 +296,7 @@ class HomeViewModel(
 
     /**
      * Load a row's Recently Added once and cache it by libraryId. Idempotent: a row
-     * already cached or in flight is skipped, so scrolling it back into view never
+     * already cached (a failed load does not count) or in flight is skipped, so scrolling it back into view never
      * refetches. Safe to call from row composition as a fallback for rows not
      * covered by the up-front prefetch.
      */
@@ -298,7 +313,7 @@ class HomeViewModel(
         collectionType: String?,
         force: Boolean,
     ) {
-        if (!force && _recentlyAdded.value.containsKey(libraryId)) return
+        if (!force && _recentlyAdded.value[libraryId]?.isSettled == true) return
         if (loadingRows.containsKey(libraryId)) return
         val generation = rowGeneration
         loadingRows[libraryId] =
@@ -306,10 +321,16 @@ class HomeViewModel(
                 val result =
                     runCatchingCancellable {
                         RecentlyAddedLoader.load(client, libraryId, libraryName, collectionType)
-                    }.getOrDefault(RecentlyAddedData())
+                    }.getOrElse { RecentlyAddedData(failed = true) }
                 // A refresh that started after this load owns the row now.
                 if (generation != rowGeneration) return@launch
-                _recentlyAdded.update { it + (libraryId to result) }
+                _recentlyAdded.update { rows ->
+                    // A failed refresh keeps a good row already on screen; the
+                    // failed marker is only for a row that has nothing yet.
+                    // Resume refreshes every row, so overwriting made rows
+                    // vanish on any blip.
+                    if (result.failed && rows[libraryId]?.isSettled == true) rows else rows + (libraryId to result)
+                }
                 // Only clear the entry if it is still OURS -- removing blindly
                 // deleted a newer job's registration.
                 if (loadingRows[libraryId] === coroutineContext[Job]) loadingRows.remove(libraryId)

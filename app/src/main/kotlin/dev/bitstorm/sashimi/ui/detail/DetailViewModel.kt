@@ -7,7 +7,8 @@ import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadSource
-import dev.bitstorm.sashimi.core.downloads.DownloadManager
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
 import dev.bitstorm.sashimi.core.downloads.downloadItemType
 import dev.bitstorm.sashimi.core.home.EpisodeListState
@@ -17,6 +18,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -48,6 +50,12 @@ data class DetailUiState(
     val similar: List<BaseItemDto> = emptyList(),
     val deleted: Boolean = false,
     val error: String? = null,
+    /**
+     * The seasons or the selected season's episodes did not load. Shown in the
+     * episode list's place with a retry; a series page with no seasons and no
+     * message read as a show with nothing in it.
+     */
+    val contentError: String? = null,
 ) {
     val isSeries get() = item?.type == ItemType.SERIES
     val isEpisode get() = item?.type == ItemType.EPISODE
@@ -66,8 +74,14 @@ data class DetailUiState(
  */
 class DetailViewModel(
     private val client: JellyfinClient,
-    private val downloads: DownloadManager,
+    private val downloads: StateFlow<List<DownloadedItemEntity>>,
     private val itemId: String,
+    /**
+     * The server this page is for. The offline fallback only uses that
+     * server's downloads: item ids are per server, so another server's
+     * download of the same id is a different title.
+     */
+    private val serverId: String?,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DetailUiState())
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
@@ -92,15 +106,29 @@ class DetailViewModel(
     /** The in-flight season fetch, so a slower earlier tap cannot win. */
     private var episodesJob: Job? = null
 
+    /** The season [DetailUiState.episodes] belongs to, so a failed refresh of it keeps the list. */
+    private var episodesSeasonId: String? = null
+
     private fun load() {
         loadGeneration += 1
         val generation = loadGeneration
         episodesJob?.cancel()
+        // A refresh (the page is already showing) and a first load fail
+        // differently: see below.
+        val isRefresh = _state.value.item != null
         viewModelScope.launch {
-            val fresh = runCatching { client.getItem(itemId) }.getOrNull()
+            val result = runCatchingCancellable { client.getItem(itemId) }
+            val fresh = result.getOrNull()
             if (fresh == null) {
-                // Offline (or unreachable server): rebuild from the download store.
-                if (loadOffline()) return@launch
+                // A refresh that fails keeps the page as it is: it is still
+                // right as far as anyone knows, and a snackbar over it, or a
+                // swap to the download's stripped-down page, says otherwise.
+                if (isRefresh) return@launch
+                // Rebuild from the download store only when the server could
+                // not be reached. A server that answered with an error (a 5xx,
+                // a removed item) is not "offline": the download's page would
+                // hide the error behind no cast and a stale watched state.
+                if (isUnreachable(result.exceptionOrNull()) && loadOffline()) return@launch
                 _state.update { it.copy(isLoading = false, error = "Could not load item.") }
                 return@launch
             }
@@ -155,9 +183,17 @@ class DetailViewModel(
 
     private suspend fun loadSeriesContent(item: BaseItemDto) {
         val generation = loadGeneration
-        val seasons = runCatching { client.getSeasons(item.id) }.getOrDefault(emptyList())
+        val fetched = runCatchingCancellable { client.getSeasons(item.id) }.getOrNull()
         if (generation != loadGeneration) return
-        _state.update { it.copy(seasons = seasons) }
+        // A failure keeps the seasons already shown; with none, it says so.
+        val seasons = fetched ?: _state.value.seasons
+        _state.update {
+            it.copy(
+                seasons = seasons,
+                contentError = if (fetched == null && seasons.isEmpty()) "Couldn't load the seasons." else null,
+            )
+        }
+        if (fetched == null && seasons.isEmpty()) return
 
         // Slower than the seasons: up to two more requests. The chips above
         // are already tappable, so the user can act during this.
@@ -196,10 +232,10 @@ class DetailViewModel(
     private suspend fun loadEpisodeContent(item: BaseItemDto) {
         val seriesId = item.seriesId ?: return
         val series = runCatching { client.getItem(seriesId) }.getOrNull()
-        val seasons = runCatching { client.getSeasons(seriesId) }.getOrDefault(emptyList())
+        val seasons = runCatchingCancellable { client.getSeasons(seriesId) }.getOrNull()
         _state.update {
             it.copy(
-                seasons = seasons,
+                seasons = seasons ?: it.seasons,
                 seriesCommunityRating = series?.communityRating,
                 seriesCriticRating = series?.criticRating,
                 seriesStatus = series?.status,
@@ -215,7 +251,7 @@ class DetailViewModel(
      * downloaded for this id, letting the caller surface the load error.
      */
     private suspend fun loadOffline(): Boolean {
-        val all = downloads.downloads.value
+        val all = ownDownloads()
         val entity = all.firstOrNull { it.itemId == itemId }
 
         if (entity != null && entity.downloadItemType == ItemType.EPISODE) {
@@ -245,7 +281,7 @@ class DetailViewModel(
         seriesName: String?,
         selectedSeasonNumber: Int?,
     ) {
-        val all = downloads.downloads.value
+        val all = ownDownloads()
         val episodes = OfflineReconstruction.episodesForSeries(all, seriesId, seriesName)
         val seasons = OfflineReconstruction.syntheticSeasons(episodes, seriesId)
         val seasonNumber = selectedSeasonNumber ?: seasons.firstOrNull()?.indexNumber
@@ -267,6 +303,35 @@ class DetailViewModel(
         }
     }
 
+    /**
+     * The server could not be reached: no connection, or a reverse proxy
+     * answering 502/503/504 for a Jellyfin that is down. Only then does a
+     * download stand in for the page.
+     */
+    private fun isUnreachable(error: Throwable?): Boolean =
+        error is JellyfinError.NetworkError ||
+            (error is JellyfinError.HttpError && error.statusCode in UNREACHABLE_STATUSES)
+
+    /**
+     * This page's server's downloads (and unstamped ones, which predate
+     * server keys). With no server known, all of them.
+     */
+    private fun ownDownloads(): List<DownloadedItemEntity> {
+        val all = downloads.value
+        val server = serverId ?: return all
+        return all.filter { it.serverId == server || it.serverId == DownloadKey.UNKNOWN_SERVER }
+    }
+
+    /** The content error's Try Again: the seasons if there are none, else the selected season. */
+    fun retryContent() {
+        val selected = _state.value.selectedSeasonId
+        if (_state.value.seasons.isEmpty() || selected == null) {
+            reload()
+        } else {
+            selectSeason(selected)
+        }
+    }
+
     fun selectSeason(seasonId: String) {
         val item = _state.value.item ?: return
         _state.update { it.copy(selectedSeasonId = seasonId) }
@@ -275,7 +340,7 @@ class DetailViewModel(
             val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return
             val eps =
                 OfflineReconstruction
-                    .episodesForSeries(downloads.downloads.value, seriesId, item.seriesName ?: item.name)
+                    .episodesForSeries(ownDownloads(), seriesId, item.seriesName ?: item.name)
                     .filter { it.seasonNumber == num }
                     .map { OfflineReconstruction.asBaseItemDto(it) }
             _state.update { it.copy(episodes = eps) }
@@ -299,10 +364,25 @@ class DetailViewModel(
         val episodes =
             runCatchingCancellable {
                 client.getEpisodes(seriesId = seriesId, seasonId = seasonId)
-            }.getOrDefault(emptyList())
+            }.getOrNull()
         // A full reload while this was in flight owns the state now.
         if (generation != loadGeneration) return
-        _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false) }
+        if (episodes == null) {
+            // Not an empty season. A failed refresh of the season on screen
+            // keeps its list; another season's list must not stay under this
+            // season's tab, so that one empties.
+            val keep = episodesSeasonId == seasonId
+            _state.update {
+                it.copy(
+                    episodes = if (keep) it.episodes else emptyList(),
+                    isLoadingEpisodes = false,
+                    contentError = if (keep && it.episodes.isNotEmpty()) it.contentError else "Couldn't load the episodes.",
+                )
+            }
+            return
+        }
+        episodesSeasonId = seasonId
+        _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false, contentError = null) }
     }
 
     /** Optimistic watched toggle. Port of toggleWatched. */
@@ -386,10 +466,17 @@ class DetailViewModel(
         val item = _state.value.item ?: return
         val makeFavorite = item.userData?.isFavorite != true
         viewModelScope.launch {
-            runCatching {
-                if (makeFavorite) client.markFavorite(item.id) else client.removeFavorite(item.id)
+            val ok =
+                runCatchingCancellable {
+                    if (makeFavorite) client.markFavorite(item.id) else client.removeFavorite(item.id)
+                }.isSuccess
+            if (!ok) {
+                // The heart did not change; say why, or the tap looks ignored.
+                val verb = if (makeFavorite) "add to" else "remove from"
+                _state.update { it.copy(error = "Couldn't $verb Favorites.") }
+                return@launch
             }
-            runCatching { client.getItem(item.id) }.getOrNull()?.let { fresh ->
+            runCatchingCancellable { client.getItem(item.id) }.getOrNull()?.let { fresh ->
                 _state.update { it.copy(item = fresh) }
             }
         }
@@ -468,11 +555,19 @@ class DetailViewModel(
      * [client] is the shared active-server client unless the route is pinned to
      * another saved server, in which case it is that server's own client.
      */
+    private companion object {
+        /** Gateway answers: the proxy is up, the server behind it is not. */
+        val UNREACHABLE_STATUSES = setOf(502, 503, 504)
+    }
+
     class Factory(
         private val itemId: String,
         private val client: JellyfinClient = ServiceLocator.client,
+        /** The pinned server, else the active one: whose downloads the offline fallback may use. */
+        private val serverId: String? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = DetailViewModel(client, ServiceLocator.downloadManager, itemId) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            DetailViewModel(client, ServiceLocator.downloadManager.downloads, itemId, serverId) as T
     }
 }
