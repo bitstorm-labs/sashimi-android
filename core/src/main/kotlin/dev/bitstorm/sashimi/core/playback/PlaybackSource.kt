@@ -175,8 +175,11 @@ object TranscodeReasons {
         source.transcodeReasons?.takeIf { it.isNotEmpty() }?.let { return it }
         val url = source.transcodingUrl ?: return null
         val raw = Regex("[?&]TranscodeReasons=([^&]*)").find(url)?.groupValues?.get(1) ?: return null
-        return java.net.URLDecoder
-            .decode(raw, "UTF-8")
+        // URLDecoder throws on a malformed escape ("%E", "%zz"). This runs inside
+        // negotiate with nothing around it, so one odd TranscodingUrl failed the
+        // whole playback start over a label; drop the reasons instead.
+        val decoded = runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrNull() ?: return null
+        return decoded
             .split(',')
             .map { it.trim() }
             .filter { it.isNotEmpty() }

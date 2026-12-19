@@ -253,6 +253,77 @@ class NegotiationBodyTest {
         assertEquals(null, TranscodeReasons.of(MediaSourceInfo(id = "x")))
     }
 
+    @Test
+    fun `a malformed escape in the TranscodingUrl drops the reasons instead of failing playback`() =
+        runBlocking {
+            val source = MediaSourceInfo(id = "abc", transcodingUrl = "/videos/abc/master.m3u8?TranscodeReasons=Audio%E%zzCodec")
+            assertEquals(null, TranscodeReasons.of(source))
+            // And inside negotiate, where it used to throw out of the whole start.
+            val played = engine { MALFORMED_REASONS }.negotiate(itemId = "item-1", maxBitrate = 8_000_000)
+            assertEquals(PlayMethod.TRANSCODE, played.playMethod)
+            assertTrue(played.transcodeReasons.isEmpty())
+        }
+
+    @Test
+    fun `a comma-list container becomes one extension on the direct play URL`() =
+        runBlocking {
+            val url = engine { DIRECT_PLAY_ISO }.negotiate(itemId = "item-1", maxBitrate = 8_000_000).streamUrl
+            assertTrue(url, url.contains("/Videos/item-1/stream.mov?"))
+            assertTrue(url, url.contains("Container=mov&"))
+        }
+
+    @Test
+    fun `the preferred audio language is asked for when the server chose another track`() =
+        runBlocking {
+            val played =
+                engine { TRANSCODE_TWO_AUDIO }
+                    .negotiate(itemId = "item-1", maxBitrate = 8_000_000, preferredAudioLanguage = "ja")
+            assertEquals(2, bodies.size)
+            assertEquals(false, Json.parseToJsonElement(bodies[0]).jsonObject.containsKey("AudioStreamIndex"))
+            assertEquals(
+                2,
+                Json
+                    .parseToJsonElement(bodies[1])
+                    .jsonObject
+                    .getValue("AudioStreamIndex")
+                    .jsonPrimitive.int,
+            )
+            assertEquals(PlayMethod.TRANSCODE, played.playMethod)
+        }
+
+    @Test
+    fun `no second ask when the server already chose the preferred track, on direct play, or with an explicit pick`() =
+        runBlocking {
+            engine { TRANSCODE_TWO_AUDIO }.negotiate(itemId = "item-1", maxBitrate = 8_000_000, preferredAudioLanguage = "eng")
+            assertEquals(1, bodies.size)
+            bodies.clear()
+            engine { DIRECT_PLAY_TWO_AUDIO }.negotiate(itemId = "item-1", maxBitrate = 8_000_000, preferredAudioLanguage = "ja")
+            assertEquals(1, bodies.size)
+            bodies.clear()
+            engine { TRANSCODE_TWO_AUDIO }
+                .negotiate(itemId = "item-1", maxBitrate = 8_000_000, audioStreamIndex = 1, preferredAudioLanguage = "ja")
+            assertEquals(1, bodies.size)
+        }
+
+    @Test
+    fun `a bandwidth reading is kept per link kind, so Wi-Fi's does not start a title on mobile data`() =
+        runBlocking {
+            var kind = LinkKind.WIRELESS
+            val http = OkHttpClient.Builder().build()
+            val client = JellyfinClient("dev", httpClient = http).apply { configure("https://remote.example", "t", "u") }
+            val shared = BandwidthMonitor()
+            val engine =
+                PlaybackEngine(client, DeviceProfileBuilder(FixedCodecCapabilities(emptySet())), bandwidth = shared, linkKind = { kind })
+            // A 6 Mbps tier stalled on Wi-Fi: Wi-Fi's memory is capped there.
+            engine.noteLinkLimit(6_000_000)
+            val wifiCap = engine.autoStatus().cap
+            assertEquals(6_000_000, wifiCap)
+            kind = LinkKind.METERED
+            assertEquals(AutoBitrate.UNMEASURED_METERED_CAP, engine.autoStatus().cap)
+            kind = LinkKind.WIRELESS
+            assertEquals(wifiCap, engine.autoStatus().cap)
+        }
+
     private companion object {
         const val FALLBACK_MASTER =
             "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=46449896,VIDEO-RANGE=PQ\nmain.m3u8?VideoCodec=h264,hevc\n" +
@@ -261,6 +332,20 @@ class NegotiationBodyTest {
             """{"MediaSources":[{"Id":"item-1","Container":"mkv","Bitrate":44268472,"MediaStreams":[]}],""" +
                 """"PlaySessionId":"ps"}"""
         const val DIRECT_PLAY = """{"MediaSources":[{"Id":"item-1","Container":"mp4","MediaStreams":[]}],"PlaySessionId":"ps"}"""
+        const val DIRECT_PLAY_ISO =
+            """{"MediaSources":[{"Id":"item-1","Container":"mov,mp4,m4a,3gp,3g2,mj2","MediaStreams":[]}],"PlaySessionId":"ps"}"""
+        const val MALFORMED_REASONS =
+            """{"MediaSources":[{"Id":"item-1","Container":"mkv",
+            "TranscodingUrl":"/videos/item-1/main.m3u8?VideoBitrate=3616000&TranscodeReasons=Audio%E%zzCodec",
+            "MediaStreams":[]}],"PlaySessionId":"ps"}"""
+        const val TWO_AUDIO =
+            """[{"Type":"Audio","Index":1,"Language":"eng","IsDefault":true},{"Type":"Audio","Index":2,"Language":"jpn"}]"""
+        const val TRANSCODE_TWO_AUDIO =
+            """{"MediaSources":[{"Id":"item-1","Container":"mkv",
+            "TranscodingUrl":"/videos/item-1/main.m3u8?AudioStreamIndex=1&VideoBitrate=3616000",
+            "MediaStreams":$TWO_AUDIO}],"PlaySessionId":"ps"}"""
+        const val DIRECT_PLAY_TWO_AUDIO =
+            """{"MediaSources":[{"Id":"item-1","Container":"mkv","MediaStreams":$TWO_AUDIO}],"PlaySessionId":"ps"}"""
         const val TRANSCODE_1080 =
             """{"MediaSources":[{"Id":"item-1","Container":"mkv",
             "TranscodingUrl":"/videos/item-1/master.m3u8?VideoBitrate=3616000&AudioBitrate=384000&TranscodeReasons=AudioCodecNotSupported,ContainerBitrateExceedsLimit",

@@ -20,7 +20,7 @@ import kotlin.math.roundToLong
 class PlaybackEngine(
     private val client: JellyfinClient,
     private val profileBuilder: DeviceProfileBuilder,
-    /** Shared across every engine (and so every server's client); keyed by server URL. */
+    /** Shared across every engine (and so every server's client); keyed by server URL and link kind ([bandwidthKey]). */
     private val bandwidth: BandwidthMonitor = BandwidthMonitor(),
     /**
      * What playback itself has downloaded at, per server and link kind. Null
@@ -42,6 +42,8 @@ class PlaybackEngine(
      *   [SubtitleDecisions.NO_SERVER_SUBTITLE]. Never null on the wire: a null
      *   lets the server apply its own default and burn in a track the app
      *   shows as "Off".
+     * @param preferredAudioLanguage the viewer's audio language, used when
+     *   [audioStreamIndex] is null (see [PreferredAudioTrack]).
      */
     suspend fun negotiate(
         itemId: String,
@@ -53,8 +55,10 @@ class PlaybackEngine(
         audioStreamIndex: Int? = null,
         subtitleStreamIndex: Int = SubtitleDecisions.NO_SERVER_SUBTITLE,
         mediaSourceId: String = itemId,
+        preferredAudioLanguage: String? = null,
     ): PlaybackSource {
         val streamingBitrate = maxBitrate ?: autoCeiling()
+        var audioIndex = audioStreamIndex
 
         suspend fun post(width: Int?) =
             post(
@@ -65,10 +69,20 @@ class PlaybackEngine(
                 resumeTicks,
                 forceDirectPlay,
                 forceTranscode,
-                audioStreamIndex,
+                audioIndex,
                 subtitleStreamIndex,
             )
-        val first = post(maxWidth)
+        var first = post(maxWidth)
+        // The server picks the one audio track a transcode or remux carries.
+        // When that is not the preferred language, ask again naming the
+        // matching track; like the width retry below, a PlaybackInfo answer
+        // starts nothing on the server, so the first one costs nothing to drop.
+        if (audioIndex == null) {
+            PreferredAudioTrack.indexToRequest(first.second, preferredAudioLanguage)?.let { wanted ->
+                audioIndex = wanted
+                first = post(maxWidth)
+            }
+        }
         // Auto's first request carries no width: Jellyfin applies a Width
         // condition to direct play too, and would push a 4K source that fits
         // under the cap down to 1080p. When the answer is a video re-encode,
@@ -168,7 +182,7 @@ class PlaybackEngine(
         val server = client.currentServerUrl ?: return AutoBitrate.UNMEASURED_METERED_CAP
         val local = ServerLocality.isLocal(server)
         val measured =
-            bandwidth.measureOrWait(server, if (local) 0 else BandwidthMonitor.PROBE_WAIT_MS) { client.measureBandwidth() }
+            bandwidth.measureOrWait(bandwidthKey(server), if (local) 0 else BandwidthMonitor.PROBE_WAIT_MS) { client.measureBandwidth() }
         return AutoBitrate.cap(measured, local, metered)
     }
 
@@ -186,7 +200,12 @@ class PlaybackEngine(
     fun autoStatus(): AutoStatus {
         val server = client.currentServerUrl
         val kind = linkKind()
-        val cap = AutoBitrate.cap(server?.let(bandwidth::measured), ServerLocality.isLocal(server), kind == LinkKind.METERED)
+        val cap =
+            AutoBitrate.cap(
+                server?.let { bandwidth.measured(bandwidthKey(it)) },
+                ServerLocality.isLocal(server),
+                kind == LinkKind.METERED,
+            )
         return AutoStatus(cap = cap, linkKind = kind, sustainedBitrate = throughput?.sustainedBitrate(server, kind))
     }
 
@@ -202,7 +221,7 @@ class PlaybackEngine(
     /** Start measuring this server's link in the background, if nothing fresh is known. */
     fun prewarmBandwidth() {
         val server = client.currentServerUrl ?: return
-        bandwidth.refresh(server) { client.measureBandwidth() }
+        bandwidth.refresh(bandwidthKey(server)) { client.measureBandwidth() }
     }
 
     /**
@@ -225,12 +244,21 @@ class PlaybackEngine(
     }
 
     /**
+     * The bandwidth memory's key: the server AND the link kind. A probe is a
+     * fact about one path to the server. Keyed by server alone, an hour-old
+     * home Wi-Fi reading (up to 24 Mbps on a wireless link) started the first
+     * title after switching to mobile data with no cellular evidence at all;
+     * a stall learned on mobile data likewise capped Wi-Fi.
+     */
+    private fun bandwidthKey(server: String): String = "$server#${linkKind().key}"
+
+    /**
      * A stream at [bitsPerSecond] could not be sustained on this server's link:
      * Auto must not climb back above it on the next title.
      */
     fun noteLinkLimit(bitsPerSecond: Int) {
         val server = client.currentServerUrl ?: return
-        bandwidth.limitTo(server, bitsPerSecond)
+        bandwidth.limitTo(bandwidthKey(server), bitsPerSecond)
     }
 
     private suspend fun buildSource(

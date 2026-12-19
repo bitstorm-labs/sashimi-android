@@ -247,8 +247,10 @@ class FixedCodecCapabilities(
 
 /**
  * Real device capabilities via [MediaCodecList.REGULAR_CODECS] and, when a
- * [context] is given, the default display's HDR capabilities. Enumerated once
- * and cached.
+ * [context] is given, the default display's HDR capabilities. The decoders
+ * are enumerated once and cached; the display is read on every query, since
+ * it can change under a running process (a foldable's other panel, an
+ * external display).
  *
  * Where the capability API is known to be unreliable, this errs towards
  * "transcode": a size limit is taken from hardware decoders when any exist
@@ -274,18 +276,46 @@ class AndroidCodecCapabilities(
         decoders.flatMap { info -> info.supportedTypes.map { it.lowercase() } }.toSet()
     }
 
-    private val displayHdrTypes: Set<Int> by lazy { readDisplayHdrTypes() }
+    /** What the decoders alone can do for one MIME type: no display in it, so it is safe to cache. */
+    private data class DecoderSupport(
+        val maxWidth: Int?,
+        val maxHeight: Int?,
+        val tenBit: Boolean,
+        val hdr10: Boolean,
+        val hdr10Plus: Boolean,
+    )
 
-    private val videoCache = HashMap<String, VideoDecodeSupport?>()
+    private val decoderCache = HashMap<String, DecoderSupport?>()
 
     override fun canDecode(mimeType: String): Boolean = mimeType.lowercase() in decodableMimeTypes
 
     override fun audioOutput(): AudioOutput = runCatching(readAudioOutput).getOrDefault(AudioOutput.UNKNOWN)
 
-    @Synchronized
-    override fun videoSupport(mimeType: String): VideoDecodeSupport? = videoCache.getOrPut(mimeType) { computeVideoSupport(mimeType) }
+    /**
+     * The display's HDR types are read per call, not once per process: cached,
+     * a profile built after a foldable moved to its other panel (or onto an
+     * external display) kept the first display's answer, so HDR went to a
+     * panel that shows it washed out, or was needlessly tone-mapped.
+     */
+    override fun videoSupport(mimeType: String): VideoDecodeSupport? {
+        val decoder = decoderSupport(mimeType) ?: return null
+        val displayHdrTypes = readDisplayHdrTypes()
+        // HLG is carried in a 10-bit stream with no special profile; the
+        // decoder needs only 10-bit, the display needs to show HLG.
+        val ranges =
+            VideoRanges.playable(
+                hdr10 = decoder.hdr10 && HDR_TYPE_HDR10 in displayHdrTypes,
+                hdr10Plus = decoder.hdr10Plus && HDR_TYPE_HDR10_PLUS in displayHdrTypes,
+                hlg = decoder.tenBit && HDR_TYPE_HLG in displayHdrTypes,
+                dolbyVision = canDecode(CodecCapabilities.MimeTypes.DOLBY_VISION) && HDR_TYPE_DOLBY_VISION in displayHdrTypes,
+            )
+        return VideoDecodeSupport(maxWidth = decoder.maxWidth, maxHeight = decoder.maxHeight, tenBit = decoder.tenBit, rangeTypes = ranges)
+    }
 
-    private fun computeVideoSupport(mimeType: String): VideoDecodeSupport? {
+    @Synchronized
+    private fun decoderSupport(mimeType: String): DecoderSupport? = decoderCache.getOrPut(mimeType) { computeDecoderSupport(mimeType) }
+
+    private fun computeDecoderSupport(mimeType: String): DecoderSupport? {
         val candidates = decoders.filter { info -> info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) } }
         if (candidates.isEmpty()) return null
         val hardware =
@@ -302,16 +332,7 @@ class AndroidCodecCapabilities(
         val tenBit = profiles.any { it in tenBitProfiles }
         val decoderHdr10 = profiles.any { it in hdr10Profiles }
         val decoderHdr10Plus = profiles.any { it in hdr10PlusProfiles }
-        // HLG is carried in a 10-bit stream with no special profile; the
-        // decoder needs only 10-bit, the display needs to show HLG.
-        val ranges =
-            VideoRanges.playable(
-                hdr10 = decoderHdr10 && HDR_TYPE_HDR10 in displayHdrTypes,
-                hdr10Plus = decoderHdr10Plus && HDR_TYPE_HDR10_PLUS in displayHdrTypes,
-                hlg = tenBit && HDR_TYPE_HLG in displayHdrTypes,
-                dolbyVision = canDecode(CodecCapabilities.MimeTypes.DOLBY_VISION) && HDR_TYPE_DOLBY_VISION in displayHdrTypes,
-            )
-        return VideoDecodeSupport(maxWidth = maxWidth, maxHeight = maxHeight, tenBit = tenBit, rangeTypes = ranges)
+        return DecoderSupport(maxWidth, maxHeight, tenBit, decoderHdr10, decoderHdr10Plus)
     }
 
     @Suppress("DEPRECATION")

@@ -194,7 +194,7 @@ fun PlayerScreen(
     val inPip by (playerActivity as? MainActivity)?.isInPip?.collectAsStateWithLifecycle()
         ?: remember { mutableStateOf(false) }
 
-    PipEffects(activity = playerActivity, player = vm.player, state = state)
+    PipEffects(activity = playerActivity, player = vm.player, state = state, onSkip = vm::skipBy)
 
     // View mode: this session's player pick, else the saved default. Both are
     // observed so a pick (or a default change) resizes the picture at once.
@@ -417,7 +417,7 @@ private fun PlayerOverlay(
                 horizontalArrangement = Arrangement.spacedBy(28.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { vm.player.seekBack() }) {
+                IconButton(onClick = { vm.skipBy(-PlayerViewModel.SEEK_INCREMENT_MS) }) {
                     Icon(
                         Icons.Filled.Replay10,
                         contentDescription = "Rewind 10 seconds",
@@ -426,7 +426,7 @@ private fun PlayerOverlay(
                     )
                 }
                 PlayPauseButton(vm)
-                IconButton(onClick = { vm.player.seekForward() }) {
+                IconButton(onClick = { vm.skipBy(PlayerViewModel.SEEK_INCREMENT_MS) }) {
                     Icon(
                         Icons.Filled.Forward10,
                         contentDescription = "Forward 10 seconds",
