@@ -453,6 +453,16 @@ private fun SwitchRow(
     }
 }
 
+/**
+ * The label for [selected]. A stored value the list doesn't offer (a language code another
+ * platform synced, say) shows as itself: showing the first option would claim a setting
+ * that isn't the stored one.
+ */
+internal fun <T> dropdownLabel(
+    options: Map<String, T>,
+    selected: T,
+): String = options.entries.firstOrNull { it.value == selected }?.key ?: selected.toString()
+
 @Composable
 private fun <T> DropdownRow(
     label: String,
@@ -461,7 +471,7 @@ private fun <T> DropdownRow(
     onSelect: (T) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = options.entries.firstOrNull { it.value == selected }?.key ?: options.keys.first()
+    val selectedLabel = dropdownLabel(options, selected)
     Box {
         Row(
             modifier = Modifier.fillMaxWidth().clickable { expanded = true }.padding(vertical = 8.dp),

@@ -278,7 +278,7 @@ class ListDetailViewModel(
     ) {
         val items = _state.value.list?.items ?: return
         val target = items.getOrNull(items.indexOf(card) + by) ?: return
-        mutate { service.move(it.id, card, target.firstEntryIndex) }
+        mutate { service.move(it.id, card, target) }
     }
 
     fun delete() {

@@ -162,8 +162,13 @@ object Watchlist {
         entry: WatchlistEntry,
         candidate: NewWatchlistEntry,
     ): Boolean =
-        same(entry.tmdbId, candidate.tmdbId) ||
-            same(entry.tvdbId, candidate.tvdbId) ||
+        // TMDB (and TVDB) number movies and series in separate id spaces, so a shared
+        // number only means the same title when the kinds agree. IMDb ids are global.
+        // The plugin's WatchlistService.SameTitle requires the same type too.
+        (
+            entry.type.equals(candidate.type, ignoreCase = true) &&
+                (same(entry.tmdbId, candidate.tmdbId) || same(entry.tvdbId, candidate.tvdbId))
+        ) ||
             (entry.imdbId != null && candidate.imdbId != null && entry.imdbId.equals(candidate.imdbId, ignoreCase = true))
 
     private fun same(

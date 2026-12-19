@@ -33,7 +33,8 @@ object Formatting {
         totalTicks: Long,
         playedTicks: Long,
     ): String {
-        val seconds = (totalTicks - playedTicks) / TICKS_PER_SECOND
+        // Played past the runtime (a longer cut, or a server runtime that is short): nothing left, never negative.
+        val seconds = ((totalTicks - playedTicks) / TICKS_PER_SECOND).coerceAtLeast(0)
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
         return if (hours > 0) "${hours}h ${minutes}m left" else "${minutes}m left"

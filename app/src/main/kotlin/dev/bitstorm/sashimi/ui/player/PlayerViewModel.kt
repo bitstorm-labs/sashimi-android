@@ -38,6 +38,7 @@ import dev.bitstorm.sashimi.core.playback.AutoBitrate
 import dev.bitstorm.sashimi.core.playback.AutoPlayNextResolver
 import dev.bitstorm.sashimi.core.playback.BitrateLabel
 import dev.bitstorm.sashimi.core.playback.BitrateResolver
+import dev.bitstorm.sashimi.core.playback.EmbeddedSubtitleCache
 import dev.bitstorm.sashimi.core.playback.EndOfItemAction
 import dev.bitstorm.sashimi.core.playback.LanguageMatcher
 import dev.bitstorm.sashimi.core.playback.PlayMethod
@@ -753,11 +754,22 @@ class PlayerViewModel(
     private fun desiredSubtitleTrack(): SubtitleTrack? =
         _state.value.subtitleTracks.firstOrNull { !it.isOff && it.index == desiredSubtitleIndex }
 
+    /** The cache file for an extracted embedded track, keyed by server and file version (see [EmbeddedSubtitleCache]). */
+    private fun embeddedSubtitleTarget(
+        itemId: String,
+        source: PlaybackSource,
+        index: Int,
+    ): java.io.File =
+        java.io.File(
+            getApplication<Application>().cacheDir,
+            EmbeddedSubtitleCache.path(activeServerId(), itemId, source.mediaSourceId, index, source.sourceSize),
+        )
+
     private fun embeddedSubtitleFile(
         itemId: String,
+        source: PlaybackSource,
         index: Int,
-    ): java.io.File? =
-        java.io.File(getApplication<Application>().cacheDir, "subtitles/$itemId-$index.vtt").takeIf { it.isFile && it.length() > 0 }
+    ): java.io.File? = embeddedSubtitleTarget(itemId, source, index).takeIf { it.isFile && it.length() > 0 }
 
     private var subtitleFetchJob: Job? = null
     private var subtitleFetchIndex: Int? = null
@@ -782,7 +794,7 @@ class PlayerViewModel(
         subtitleFetchJob =
             viewModelScope.launch {
                 val bytes = engine.fetchSubtitleVtt(item.id, index, source.mediaSourceId)
-                val target = java.io.File(getApplication<Application>().cacheDir, "subtitles/${item.id}-$index.vtt")
+                val target = embeddedSubtitleTarget(item.id, source, index)
                 val saved =
                     bytes != null &&
                         runCatching {
@@ -822,7 +834,7 @@ class PlayerViewModel(
                     val uri =
                         if (track.delivery == SubtitleDelivery.EMBEDDED_TEXT) {
                             // Only from a local copy; see fetchEmbeddedSubtitle.
-                            embeddedSubtitleFile(item.id, track.index)?.let(android.net.Uri::fromFile) ?: run {
+                            embeddedSubtitleFile(item.id, source, track.index)?.let(android.net.Uri::fromFile) ?: run {
                                 fetchEmbeddedSubtitle(item, source, track.index)
                                 return@mapNotNull null
                             }
@@ -1262,7 +1274,7 @@ class PlayerViewModel(
                 // the server's VTT extraction. Same stream URL, so the server
                 // transcode carries on; only the player's sources change.
                 if (source != null && item != null) {
-                    if (embeddedSubtitleFile(item.id, index) != null) {
+                    if (embeddedSubtitleFile(item.id, source, index) != null) {
                         val position = player.currentPosition
                         player.setMediaItem(buildMediaItem(item, source), position)
                         player.prepare()

@@ -31,10 +31,11 @@ data class PosterSource(
 )
 
 fun posterSource(w: Wrapped): PosterSource? {
-    val show = w.showOfYear
-    if (show != null) {
-        return show.id?.takeIf { it.isNotBlank() }?.let { PosterSource(WrappedCard.SHOW_OF_YEAR, it) }
-    }
+    // An unmatched show of the year has no poster; the movie's still colours the story.
+    w.showOfYear
+        ?.id
+        ?.takeIf { it.isNotBlank() }
+        ?.let { return PosterSource(WrappedCard.SHOW_OF_YEAR, it) }
     return w.movieOfYear
         ?.id
         ?.takeIf { it.isNotBlank() }

@@ -16,4 +16,11 @@ class SyncedOptionListsTest {
     fun `languages are device default plus the 18 shared ones in order`() {
         assertEquals(listOf("") + SettingsSyncSchema.LANGUAGES, LanguageOptions.values.toList())
     }
+
+    @Test
+    fun `a stored value the list does not offer shows as itself, not as the first option`() {
+        assertEquals("English", dropdownLabel(LanguageOptions, "en"))
+        assertEquals("Device default", dropdownLabel(LanguageOptions, ""))
+        assertEquals("pt-BR", dropdownLabel(LanguageOptions, "pt-BR"))
+    }
 }

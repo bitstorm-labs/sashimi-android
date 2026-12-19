@@ -56,7 +56,17 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import kotlin.math.roundToInt
 
-private val RowHeight = 56.dp
+internal val RowHeight = 56.dp
+
+/** The gap the column puts between rows. */
+internal val RowGap = 8.dp
+
+/**
+ * One row's step when dragging: its height plus the gap below it. Using the height
+ * alone made the dragged row jump by the gap on every swap and flip back and forth
+ * near the threshold.
+ */
+internal val RowPitch = RowHeight + RowGap
 
 /**
  * Home & Side Menu (#187): long-press-drag to reorder (the order drives both
@@ -89,14 +99,14 @@ fun HomeRowOrderScreen(
             }
         }
     val rowsState = rememberUpdatedState(rows)
-    val rowHeightPx = with(LocalDensity.current) { RowHeight.toPx() }
+    val rowPitchPx = with(LocalDensity.current) { RowPitch.toPx() }
 
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
 
     Column(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(RowGap),
     ) {
         Text("Home & Side Menu", style = MaterialTheme.typography.headlineMedium)
         Text(
@@ -203,12 +213,12 @@ fun HomeRowOrderScreen(
                                         dragOffset += delta.y
                                         val current = rowsState.value.indexOfFirst { it.id == draggingId }
                                         if (current < 0) return@detectDragGesturesAfterLongPress
-                                        val shift = (dragOffset / rowHeightPx).roundToInt()
+                                        val shift = (dragOffset / rowPitchPx).roundToInt()
                                         val target = current + shift
                                         if (shift != 0 && target in rowsState.value.indices) {
                                             // By id: rows that don't apply now are not on screen.
                                             settings.moveRow(fromId = rowsState.value[current].id, toId = rowsState.value[target].id)
-                                            dragOffset -= shift * rowHeightPx
+                                            dragOffset -= shift * rowPitchPx
                                         }
                                     },
                                 )

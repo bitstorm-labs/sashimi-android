@@ -38,7 +38,7 @@ data class WrappedWindow(
 @Serializable
 data class ShowOfYear(
     val id: String? = null,
-    val name: String,
+    val name: String = "",
     val seconds: Long = 0,
     val episodes: Int = 0,
 )
@@ -46,20 +46,20 @@ data class ShowOfYear(
 @Serializable
 data class TopShow(
     val id: String? = null,
-    val name: String,
+    val name: String = "",
     val seconds: Long = 0,
 )
 
 @Serializable
 data class MovieOfYear(
     val id: String? = null,
-    val name: String,
+    val name: String = "",
     val plays: Int = 0,
 )
 
 @Serializable
 data class BiggestDay(
-    val date: String,
+    val date: String = "",
     val seconds: Long = 0,
 )
 
@@ -76,4 +76,22 @@ val WrappedJson: Json =
     Json {
         ignoreUnknownKeys = true
         explicitNulls = false
+        // A null where a default exists (a title with no name, say) takes the default
+        // instead of failing the whole body.
+        coerceInputValues = true
+    }
+
+/**
+ * Decodes a Wrapped body. A show, movie or biggest day the server sent without its name or
+ * date is dropped on its own: one bad entry must not take the whole year (Home row and
+ * Settings entry) with it.
+ */
+fun decodeWrapped(body: String): Wrapped =
+    WrappedJson.decodeFromString<Wrapped>(body).let { w ->
+        w.copy(
+            showOfYear = w.showOfYear?.takeIf { it.name.isNotBlank() },
+            topShows = w.topShows.filter { it.name.isNotBlank() },
+            movieOfYear = w.movieOfYear?.takeIf { it.name.isNotBlank() },
+            biggestDay = w.biggestDay?.takeIf { it.date.isNotBlank() },
+        )
     }

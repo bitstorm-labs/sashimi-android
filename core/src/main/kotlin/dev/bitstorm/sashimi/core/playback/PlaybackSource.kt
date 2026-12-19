@@ -120,6 +120,8 @@ data class PlaybackSource(
     val negotiatedCap: Int = 0,
     /** The source file's own bitrate: what adaptive Auto would copy untouched if the link carries it. */
     val sourceBitrate: Int? = null,
+    /** The source file's size in bytes, when the server sent it: part of the subtitle cache key. */
+    val sourceSize: Long? = null,
 )
 
 sealed class PlaybackError(

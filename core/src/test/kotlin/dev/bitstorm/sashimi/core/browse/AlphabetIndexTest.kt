@@ -79,7 +79,8 @@ class AlphabetIndexTest {
         assertEquals("a", AlphabetIndex.nameLessThan('#', desc))
         assertEquals("b", AlphabetIndex.nameLessThan('A', desc))
         assertEquals("n", AlphabetIndex.nameLessThan('M', desc))
-        assertNull(AlphabetIndex.nameLessThan('Z', desc))
+        // Not the top: names sorting after "z" (Cyrillic, CJK) come first.
+        assertEquals("{", AlphabetIndex.nameLessThan('Z', desc))
     }
 
     @Test
@@ -94,7 +95,8 @@ class AlphabetIndexTest {
         assertEquals(170, AlphabetIndex.indexFromCount('M', desc, countBefore = 130, total = 300))
         // 12 items under # (before "a") sit at the bottom.
         assertEquals(288, AlphabetIndex.indexFromCount('#', desc, countBefore = 12, total = 300))
-        assertEquals(0, AlphabetIndex.indexFromCount('Z', desc, countBefore = 0, total = 300))
+        // Everything sorts before "{": Z is the top.
+        assertEquals(0, AlphabetIndex.indexFromCount('Z', desc, countBefore = 300, total = 300))
     }
 
     @Test
@@ -122,6 +124,32 @@ class AlphabetIndexTest {
         // No Q: lands on M, the next one in this order.
         assertEquals(1, AlphabetIndex.localIndex(letters, 'Q', desc, fullyLoaded = true))
         assertEquals(5, AlphabetIndex.localIndex(letters, '#', desc, fullyLoaded = true))
+    }
+
+    @Test
+    fun `non-Latin names sort after Z, so descending letters skip past them`() {
+        val items =
+            listOf("東京物語", "Москва", "zodiac", "matrix", "alien", "2001").map {
+                BaseItemDto(id = it, name = it, sortName = it)
+            }
+        // The strip still files them under #.
+        assertEquals('#', AlphabetIndex.letterOf(items[0]))
+        val letters = items.map(AlphabetIndex::sortLetterOf)
+        assertEquals(listOf(AlphabetIndex.AFTER_Z, AlphabetIndex.AFTER_Z, 'Z', 'M', 'A', '#'), letters)
+        assertEquals(2, AlphabetIndex.localIndex(letters, 'Z', desc, fullyLoaded = true))
+        assertEquals(3, AlphabetIndex.localIndex(letters, 'M', desc, fullyLoaded = true))
+        assertEquals(4, AlphabetIndex.localIndex(letters, 'B', desc, fullyLoaded = true))
+        assertEquals(5, AlphabetIndex.localIndex(letters, '#', desc, fullyLoaded = true))
+        // Ascending they come last: # is still the top, and Z still finds zodiac.
+        val ascending = letters.reversed()
+        assertEquals(0, AlphabetIndex.localIndex(ascending, '#', asc, fullyLoaded = true))
+        assertEquals(3, AlphabetIndex.localIndex(ascending, 'Z', asc, fullyLoaded = true))
+    }
+
+    @Test
+    fun `Z descending counts past the non-Latin names at the top`() {
+        // 300 items, 20 of them sort after "z": 280 sort before "{".
+        assertEquals(20, AlphabetIndex.indexFromCount('Z', desc, countBefore = 280, total = 300))
     }
 
     @Test

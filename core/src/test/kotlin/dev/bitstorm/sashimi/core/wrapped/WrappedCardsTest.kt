@@ -70,8 +70,16 @@ class WrappedCardsTest {
     }
 
     @Test
-    fun `posterSource is null when the show of the year is unmatched`() {
+    fun `an unmatched show of the year falls through to the movie's poster`() {
         val w = full().copy(showOfYear = full().showOfYear!!.copy(id = null))
+        assertEquals(PosterSource(MOVIES, w.movieOfYear!!.id!!), posterSource(w))
+        val blank = full().copy(showOfYear = full().showOfYear!!.copy(id = " "))
+        assertEquals(PosterSource(MOVIES, w.movieOfYear!!.id!!), posterSource(blank))
+    }
+
+    @Test
+    fun `posterSource is null when the show is unmatched and there is no movie`() {
+        val w = full().copy(showOfYear = full().showOfYear!!.copy(id = null), movieOfYear = null)
         assertNull(posterSource(w))
     }
 
