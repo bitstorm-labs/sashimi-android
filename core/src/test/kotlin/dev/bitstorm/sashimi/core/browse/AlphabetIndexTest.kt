@@ -75,7 +75,7 @@ class AlphabetIndexTest {
     }
 
     @Test
-    fun `descending asks for items before the next letter, Z needs no query`() {
+    fun `descending asks for items before the next letter`() {
         assertEquals("a", AlphabetIndex.nameLessThan('#', desc))
         assertEquals("b", AlphabetIndex.nameLessThan('A', desc))
         assertEquals("n", AlphabetIndex.nameLessThan('M', desc))
