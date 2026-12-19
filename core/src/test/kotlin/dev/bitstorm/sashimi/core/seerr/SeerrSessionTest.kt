@@ -445,4 +445,118 @@ class SeerrSessionTest {
             assertTrue(session.isServerSet)
             assertNull("the server suggests what they typed themselves", session.addressNeedingConfirmation())
         }
+
+    @Test
+    fun `an address with a newline or control character is rejected and never confirmed`() =
+        runTest {
+            val injected = "https://requests.example.com\nhttps://evil.example.com"
+            assertNull(SeerrSession.normalizedServerUrl(injected))
+            assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com/\u0000x"))
+            assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com /x"))
+
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(injected)
+            assertFalse("counts as none", session.isServerSet)
+            session.confirmServerSetAddress(injected)
+            val relaunched = sessionWithoutServer()
+            relaunched.useServerSetAddress("https://evil.example.com")
+            assertEquals("nothing was confirmed", "https://evil.example.com", relaunched.addressNeedingConfirmation())
+            relaunched.useServerSetAddress("https://requests.example.com")
+            assertEquals("https://requests.example.com", relaunched.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `the confirmed set is stored as a list that can't be split`() {
+        val stored = SeerrSession.writeConfirmed(setOf("https://a.example.com", "https://b.example.com/seerr"))
+        assertEquals(setOf("https://a.example.com", "https://b.example.com/seerr"), SeerrSession.readConfirmed(stored))
+        // A tampered or old-format value: entries that aren't canonical addresses are dropped.
+        assertTrue(SeerrSession.readConfirmed("https://a.example.com\nhttps://evil.example.com").isEmpty())
+        assertEquals(emptySet<String>(), SeerrSession.readConfirmed("[\"https://a.example.com\\nhttps://evil.example.com\"]"))
+    }
+
+    @Test
+    fun `addresses are rebuilt canonically`() {
+        assertEquals("https://requests.example.com", SeerrSession.normalizedServerUrl("Requests.Example.com/"))
+        assertEquals("http://10.0.0.5:5055/seerr", SeerrSession.normalizedServerUrl("HTTP://user@10.0.0.5:5055/seerr/?q=1#f"))
+        assertEquals("requests.example.com", SeerrSession.displayHost("https://requests.example.com:443/x"))
+    }
+
+    @Test
+    fun `plain http is set by the server only for private literals and local names`() {
+        val allowed =
+            listOf(
+                "http://10.1.2.3:5055",
+                "http://172.20.0.4",
+                "http://192.168.1.20:5055/seerr",
+                "http://127.0.0.1:5055",
+                "http://[::1]:5055",
+                "http://[fe80::1]",
+                "http://[fd12:3456::1]",
+                "http://seerr.local:5055",
+                "https://requests.example.com",
+                "requests.example.com",
+            )
+        val refused =
+            listOf(
+                "http://requests.example.com",
+                "http://2130706433",
+                "http://0x7f000001",
+                "http://seerr",
+                "http://user@evil.example",
+                "https://user@requests.example.com",
+                "http://user@192.168.1.5",
+                "http://192.168.1.5.evil.example",
+                "http://172.32.0.1",
+                "http://169.254.1.1",
+                "http://8.8.8.8",
+                "http://[2001:db8::1]",
+            )
+        allowed.forEach { assertTrue(it, SeerrSession.isAcceptableServerSet(it)) }
+        refused.forEach { assertFalse(it, SeerrSession.isAcceptableServerSet(it)) }
+    }
+
+    @Test
+    fun `a yes for an address the server has since changed confirms nothing`() =
+        runTest {
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(serverSet)
+            val shown = session.addressNeedingConfirmation()!!
+            session.useServerSetAddress("https://requests.elsewhere.test")
+            assertFalse(session.confirmServerSetAddress(shown))
+            assertEquals("https://requests.elsewhere.test", session.addressNeedingConfirmation())
+            session.useServerSetAddress(serverSet)
+            assertEquals("the old yes was not recorded either", serverSet, session.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `a sign-in is refused when the address changed between the question and the tap`() =
+        runTest {
+            signInReply()
+            val session = session()
+            val shown = session.serverUrl.value
+            // The server sets an address the person already confirmed once, between showing and tapping.
+            settings.putString(SeerrSession.KEY_CONFIRMED_SERVER_SET, SeerrSession.writeConfirmed(setOf(serverSet)))
+            val relaunched = session()
+            relaunched.useServerSetAddress(serverSet)
+            relaunched.signInLocal("mom@example.com", "pw", expectedServer = shown)
+            assertFalse(relaunched.isActive)
+            assertNotNull(relaunched.errorMessage.value)
+            assertNull(relaunched.beginPlexSignIn(expectedServer = shown))
+            assertTrue("nothing was sent", stub.requests.isEmpty())
+        }
+
+    @Test
+    fun `a plex token only goes to the address sign-in began with`() =
+        runTest {
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            stub.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"ABCD","authToken":"plex-token"}""")
+            stub.on("POST", "/api/v1/auth/plex", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            val session = session()
+            val pin = session.beginPlexSignIn()!!
+            // While Plex's page is open the person retypes the address.
+            assertTrue(session.setServerAddress("https://other.example.com"))
+            session.completePlexSignIn(pin)
+            assertFalse(session.isActive)
+            assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
+        }
 }

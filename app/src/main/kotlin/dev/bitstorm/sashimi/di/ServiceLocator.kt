@@ -173,7 +173,7 @@ object ServiceLocator {
 
     val watchlistLinker: dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker by lazy {
         dev.bitstorm.sashimi.core.lists
-            .WatchlistPlexLinker(watchlist, appScope)
+            .WatchlistPlexLinker(watchlist, appScope, isAdmin = { adminGate.isAdmin.value })
     }
 
     val watchlistConnectPlex: dev.bitstorm.sashimi.core.lists.WatchlistConnectPlex by lazy {

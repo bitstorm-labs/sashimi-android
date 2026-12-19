@@ -33,6 +33,13 @@ sealed interface LinkPrompt {
 class WatchlistPlexLinker(
     private val service: WatchlistService,
     private val scope: CoroutineScope,
+    /**
+     * Whether the signed-in Jellyfin user is an administrator. Only an admin is
+     * offered the link from a Requests sign-in: the Jellyfin server keeps the
+     * token, and on someone else's server that's a full plex.tv sign-in handed
+     * to its owner. The Watchlist's own Connect Plex is unaffected.
+     */
+    private val isAdmin: () -> Boolean,
 ) {
     private val _prompt = MutableStateFlow<LinkPrompt?>(null)
     val prompt: StateFlow<LinkPrompt?> = _prompt.asStateFlow()
@@ -84,6 +91,7 @@ class WatchlistPlexLinker(
      * ([WatchlistView.plexOptedOut]) are all silent and drop the token.
      */
     internal suspend fun autoLink(token: String) {
+        if (!isAdmin()) return
         try {
             val view = service.view() ?: return
             // They disconnected Plex: only their own Connect links it again.

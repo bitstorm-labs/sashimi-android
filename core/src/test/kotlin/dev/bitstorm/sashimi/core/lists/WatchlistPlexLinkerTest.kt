@@ -29,6 +29,7 @@ import org.junit.Test
 class WatchlistPlexLinkerTest {
     private val stub = StubServer()
     private var expired = false
+    private var admin = true
 
     private val client =
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(stub).build()).also {
@@ -40,7 +41,7 @@ class WatchlistPlexLinkerTest {
     private val notices = mutableListOf<String>()
 
     private fun TestScope.linker(scope: CoroutineScope = this): WatchlistPlexLinker =
-        WatchlistPlexLinker(service, scope).also { l ->
+        WatchlistPlexLinker(service, scope, isAdmin = { admin }).also { l ->
             backgroundScope.launch { l.notices.collect { notices += it } }
             runCurrent()
         }
@@ -67,6 +68,21 @@ class WatchlistPlexLinkerTest {
             assertEquals(LinkPrompt.Offer, linker.prompt.value)
             assertTrue("the Jellyfin server has not seen the token", linkCalls().isEmpty())
             assertTrue(notices.isEmpty())
+        }
+
+    @Test
+    fun `only an administrator is offered the link`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            admin = false
+            val linker = linker()
+            linker.autoLink("T")
+            runCurrent()
+            assertNull(linker.prompt.value)
+            assertNull(linker.answer(true))
+            assertTrue(linkCalls().isEmpty())
+            assertTrue("not even read", stub.calls("GET /SashimiLists/Watchlist").isEmpty())
         }
 
     @Test
@@ -302,7 +318,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val idle = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
-            val linker = WatchlistPlexLinker(service, idle)
+            val linker = WatchlistPlexLinker(service, idle, isAdmin = { true })
             val seerr = SeerrStub()
             seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
             seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")
@@ -417,7 +433,7 @@ class WatchlistPlexLinkerTest {
         }.start()
         // A real background scope: the link really runs, and really hangs on the held Watchlist.
         val linkScope = CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
-        val linker = WatchlistPlexLinker(service, linkScope)
+        val linker = WatchlistPlexLinker(service, linkScope, isAdmin = { true })
         val seerr = SeerrStub()
         seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
         seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")

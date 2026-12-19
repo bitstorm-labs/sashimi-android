@@ -47,7 +47,7 @@ class WatchlistPlexStatusTest {
     }
 
     private fun TestScope.status(): Pair<WatchlistPlexStatus, WatchlistPlexLinker> {
-        val linker = WatchlistPlexLinker(service, backgroundScope)
+        val linker = WatchlistPlexLinker(service, backgroundScope, isAdmin = { true })
         return WatchlistPlexStatus(service, linker, backgroundScope) to linker
     }
 

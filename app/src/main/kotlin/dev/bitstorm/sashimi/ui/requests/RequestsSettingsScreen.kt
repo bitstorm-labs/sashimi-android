@@ -88,12 +88,17 @@ fun RequestsSettingsScreen(
     }
 
     // A server-set address gets the viewer's yes before any Plex token or password goes to it.
-    var confirming by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    // The address is captured when the person taps (or is asked) and handed to the
+    // sign-in, which refuses if the address in use has changed since.
+    var confirming by remember { mutableStateOf<Pair<String, (String) -> Unit>?>(null) }
 
-    fun signIn(action: () -> Unit) {
+    fun signIn(action: (expectedServer: String) -> Unit) {
         if (!applyAddress()) return
         val unconfirmed = session.addressNeedingConfirmation()
-        if (unconfirmed == null) action() else confirming = unconfirmed to action
+        when {
+            unconfirmed != null -> confirming = unconfirmed to action
+            else -> session.serverUrl.value?.let(action)
+        }
     }
 
     confirming?.let { (url, action) ->
@@ -102,15 +107,16 @@ fun RequestsSettingsScreen(
             title = { Text("Sign in to this server?") },
             text = {
                 Text(
-                    "Your Jellyfin server set the Requests server to $url. Your sign-in will be sent there. " +
+                    "Your Jellyfin server set the Requests server to ${SeerrSession.displayHost(url) ?: url}. " +
+                        "Your sign-in will be sent there. " +
                         "Only continue if you trust it.",
                 )
             },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = null
-                    session.confirmServerSetAddress(url)
-                    action()
+                    // False when the server changed the address while the question was open: nothing is sent.
+                    if (session.confirmServerSetAddress(url)) action(url)
                 }) { Text("Continue") }
             },
             dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
@@ -174,10 +180,10 @@ fun RequestsSettingsScreen(
                         }
                         Button(
                             onClick = {
-                                signIn {
+                                signIn { expected ->
                                     // App scope: the poll outlives this screen while the Custom Tab covers it.
                                     ServiceLocator.appScope.launch(Dispatchers.Main) {
-                                        val pin = session.beginPlexSignIn(strong = true) ?: return@launch
+                                        val pin = session.beginPlexSignIn(strong = true, expectedServer = expected) ?: return@launch
                                         openPlexSignIn(context, session.plexWebSignInUrl(pin))
                                         session.completePlexSignIn(pin)
                                         // Plex's page has no way back to the app, so close it from here.
@@ -209,9 +215,9 @@ fun RequestsSettingsScreen(
                         )
                         OutlinedButton(
                             onClick = {
-                                signIn {
+                                signIn { expected ->
                                     scope.launch {
-                                        session.signInLocal(email, password)
+                                        session.signInLocal(email, password, expectedServer = expected)
                                         if (session.isActive) password = ""
                                     }
                                 }
