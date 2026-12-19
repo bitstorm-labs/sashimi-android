@@ -35,6 +35,46 @@ object DownloadRequests {
             .build()
 }
 
+/** What a non-2xx answer to a download request means. Pure, so each case is testable. */
+object DownloadResponses {
+    enum class Failure {
+        /** 416 for a partial that already holds the whole file: finish it. */
+        ALREADY_COMPLETE,
+
+        /** 416 for a partial that does not match the file: drop it and start over. */
+        BAD_RANGE,
+
+        /** 401: the session was revoked; the user must reconnect the server. */
+        SIGNED_OUT,
+
+        /** 403: signed in, but this user may not download (a server permission). */
+        FORBIDDEN,
+        OTHER,
+    }
+
+    /**
+     * [contentRange] is the 416's `Content-Range`, which ends in the file's
+     * length after a slash, and
+     * [resumedFrom] the partial's size the request asked to resume from.
+     * Without a length to compare, a non-empty partial is taken as whole: a
+     * static file only answers 416 when the range starts at or past its end.
+     */
+    fun failure(
+        code: Int,
+        contentRange: String?,
+        resumedFrom: Long,
+    ): Failure =
+        when {
+            code == 401 -> Failure.SIGNED_OUT
+            code == 403 -> Failure.FORBIDDEN
+            code == 416 && resumedFrom > 0 -> {
+                val length = contentRange?.substringAfterLast('/', "")?.trim()?.toLongOrNull()
+                if (length == null || length == resumedFrom) Failure.ALREADY_COMPLETE else Failure.BAD_RANGE
+            }
+            else -> Failure.OTHER
+        }
+}
+
 /**
  * Builds the download stream URL for a given quality, ported from the Swift
  * `DownloadURLBuilder`. Pure (server base + ids in, URL out) so the

@@ -59,12 +59,15 @@ fun DownloadButton(
 
     var showQualityDialog by remember { mutableStateOf(false) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
+    var showCancelConfirm by remember { mutableStateOf(false) }
     val notificationGate = rememberNotificationPermissionGate()
 
     FilledTonalIconButton(onClick = {
         when (row?.downloadStatus) {
             null -> showQualityDialog = true
-            DownloadStatus.QUEUED, DownloadStatus.PREPARING, DownloadStatus.DOWNLOADING -> manager.cancel(key)
+            // Asks first: the progress icon reads as a status, and one tap on it
+            // used to throw away everything downloaded so far.
+            DownloadStatus.QUEUED, DownloadStatus.PREPARING, DownloadStatus.DOWNLOADING -> showCancelConfirm = true
             DownloadStatus.COMPLETED -> showRemoveConfirm = true
             DownloadStatus.FAILED -> notificationGate { manager.retry(key) }
         }
@@ -81,6 +84,21 @@ fun DownloadButton(
                 showQualityDialog = false
                 notificationGate { manager.enqueueDownload(item, quality, serverId) }
             },
+        )
+    }
+
+    if (showCancelConfirm) {
+        AlertDialog(
+            onDismissRequest = { showCancelConfirm = false },
+            title = { Text("Cancel Download?") },
+            text = { Text("What has downloaded so far will be deleted.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showCancelConfirm = false
+                    manager.cancel(key)
+                }) { Text("Cancel Download", color = Color.Red) }
+            },
+            dismissButton = { TextButton(onClick = { showCancelConfirm = false }) { Text("Keep Downloading") } },
         )
     }
 

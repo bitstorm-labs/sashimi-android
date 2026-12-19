@@ -162,6 +162,25 @@ class DownloadFileManager(
             return copied
         }
 
+        /**
+         * Writes [target] through a sibling temp file renamed into place, so
+         * [target] is either the whole new content or untouched: a write that
+         * throws or returns false leaves no half file behind. Returns [write]'s
+         * result, false when it threw or the rename failed.
+         */
+        fun writeAtomically(
+            target: File,
+            write: (java.io.OutputStream) -> Unit,
+        ): Boolean {
+            val temp = File(target.parentFile, "${target.name}.tmp")
+            val ok =
+                runCatching { temp.outputStream().use(write) }.isSuccess &&
+                    (!target.exists() || target.delete()) &&
+                    temp.renameTo(target)
+            if (!ok) temp.delete()
+            return ok
+        }
+
         const val PARTIAL_NAME = "video.part"
         const val POSTER_NAME = "poster.jpg"
         const val BACKDROP_NAME = "backdrop.jpg"

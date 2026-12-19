@@ -1,0 +1,301 @@
+package dev.bitstorm.sashimi.core.downloads
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.ListenableWorker
+import androidx.work.WorkManager
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs [DownloadManager.performDownload] against a local server, with a real
+ * Room table and real files, for the transfer edge cases a pure test cannot
+ * reach: resume, auth failure, truncated artwork and a cancel mid-transfer.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class DownloadTransferTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val server = MockWebServer()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var db: DownloadDatabase
+    private lateinit var repository: DownloadRepository
+    private lateinit var files: DownloadFileManager
+    private lateinit var manager: DownloadManager
+    private val ledger = InMemoryTierEncodeLedger()
+    private val key = DownloadKey("server-a", "item-1")
+
+    /** Path to response, for everything the download touches. */
+    private val routes = mutableMapOf<String, () -> MockResponse>()
+
+    @Before
+    fun setUp() {
+        runCatching {
+            WorkManager.initialize(context, Configuration.Builder().setExecutor(Executors.newSingleThreadExecutor()).build())
+        }
+        server.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse =
+                    routes[request.requestUrl!!.encodedPath]?.invoke() ?: MockResponse().setResponseCode(404)
+            }
+        server.start()
+        val client = JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") }
+        db =
+            Room
+                .inMemoryDatabaseBuilder(context, DownloadDatabase::class.java)
+                .allowMainThreadQueries()
+                .build()
+        repository = DownloadRepository(db.downloadDao())
+        files = DownloadFileManager(context)
+        files.deleteAll()
+        manager =
+            DownloadManager(
+                context = context,
+                repository = repository,
+                fileManager = files,
+                clientFor = { client },
+                networkMonitor = NetworkMonitor(context),
+                authenticated = MutableStateFlow(false),
+                scope = scope,
+                tierEncodes = ledger,
+            )
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        server.shutdown()
+        db.close()
+        files.deleteAll()
+    }
+
+    /** A FAILED row is never promoted, so no WorkManager worker races the test's own call. */
+    private suspend fun insertRow(quality: DownloadQuality) =
+        repository.upsert(
+            DownloadedItemEntity(
+                itemId = key.itemId,
+                name = "Movie",
+                itemType = "Movie",
+                status = DownloadStatus.FAILED.wireName,
+                quality = quality.wireName,
+                dateAdded = 1,
+                serverId = key.serverId,
+            ),
+        )
+
+    private suspend fun download(isStopped: () -> Boolean = { false }): ListenableWorker.Result =
+        withTimeout(30_000) { manager.performDownload(key, isStopped) }
+
+    @Test
+    fun `a leftover partial that is already whole is finished, not failed with 416`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            files.partialFile(key).writeBytes(ByteArray(1000) { 7 })
+            routes["/Items/item-1/Download"] = {
+                MockResponse().setResponseCode(416).addHeader("Content-Range", "bytes */1000")
+            }
+
+            download()
+
+            val row = repository.get(key)!!
+            assertEquals(row.errorMessage, DownloadStatus.COMPLETED, row.downloadStatus)
+            assertEquals(1000L, files.localFile(key, "video.mp4")?.length())
+        }
+
+    @Test
+    fun `a 416 for a partial that does not match the file starts over instead of finishing`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            files.partialFile(key).writeBytes(ByteArray(1000))
+            routes["/Items/item-1/Download"] = {
+                MockResponse().setResponseCode(416).addHeader("Content-Range", "bytes */800")
+            }
+
+            download()
+
+            assertEquals(DownloadStatus.FAILED, repository.get(key)!!.downloadStatus)
+            assertNull(files.localFile(key, "video.mp4"))
+            // Retry then starts from byte 0 rather than asking for the same bad range.
+            assertFalse(files.partialFile(key).exists())
+        }
+
+    @Test
+    fun `a revoked session says to reconnect rather than showing a bare 401`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setResponseCode(401) }
+
+            download()
+
+            val message = repository.get(key)!!.errorMessage.orEmpty()
+            assertTrue(message, message.contains("Reconnect"))
+        }
+
+    @Test
+    fun `a poster cut off mid-transfer is not kept`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            routes["/Items/item-1/Images/Primary"] = {
+                MockResponse()
+                    .setBody(Buffer().write(ByteArray(64 * 1024)))
+                    .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+            }
+
+            download()
+
+            val row = repository.get(key)!!
+            assertEquals(DownloadStatus.COMPLETED, row.downloadStatus)
+            assertNull(row.posterFileName)
+            assertNull(files.localFile(key, DownloadFileManager.POSTER_NAME))
+        }
+
+    @Test
+    fun `a cancel during the transfer leaves no files and no ledger entry behind`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            routes["/Videos/item-1/stream.mp4"] = {
+                MockResponse().setBody(Buffer().write(ByteArray(256 * 1024))).throttleBody(16 * 1024, 50, TimeUnit.MILLISECONDS)
+            }
+
+            // The worker has not noticed the cancel yet (isStopped stays false):
+            // the window in which it used to finish and write after the wipe.
+            val transfer = scope.async { download() }
+            val partial = File(File(context.filesDir, "downloads"), "${DownloadLayout.itemPath(key)}/${DownloadFileManager.PARTIAL_NAME}")
+            withTimeout(10_000) { while (partial.length() == 0L) delay(10) }
+            val cancelled = manager.cancel(key)
+            transfer.await()
+            withTimeout(10_000) { cancelled.join() }
+
+            assertNull(repository.get(key))
+            assertFalse(key in ledger.keys.value)
+            assertFalse(File(File(context.filesDir, "downloads"), DownloadLayout.itemPath(key)).exists())
+        }
+
+    private suspend fun pendingPosition(ticks: Long) =
+        repository.upsert(
+            DownloadedItemEntity(
+                itemId = key.itemId,
+                name = "Movie",
+                status = DownloadStatus.COMPLETED.wireName,
+                serverId = key.serverId,
+                localPositionTicks = ticks,
+                pendingProgressSync = true,
+            ),
+        )
+
+    private var stoppedReports = 0
+
+    private fun serverUserData(json: String) {
+        routes["/Users/user/Items/item-1"] = { MockResponse().setBody("""{"Id":"item-1","Name":"Movie","UserData":$json}""") }
+        routes["/Sessions/Playing/Stopped"] = {
+            stoppedReports++
+            MockResponse().setResponseCode(204)
+        }
+    }
+
+    @Test
+    fun `an offline position behind what another device reached is not posted`() =
+        runBlocking {
+            pendingPosition(1_000)
+            serverUserData("""{"PlaybackPositionTicks":5000,"Played":false}""")
+
+            manager.syncPendingProgress()
+
+            assertEquals(0, stoppedReports)
+            // Settled: the server is ahead, so nothing is left to send.
+            assertFalse(repository.get(key)!!.pendingProgressSync)
+        }
+
+    @Test
+    fun `an offline position on a title another device finished is not posted`() =
+        runBlocking {
+            pendingPosition(1_000)
+            serverUserData("""{"PlaybackPositionTicks":0,"Played":true}""")
+
+            manager.syncPendingProgress()
+
+            assertEquals(0, stoppedReports)
+            assertFalse(repository.get(key)!!.pendingProgressSync)
+        }
+
+    @Test
+    fun `an offline position ahead of the server is posted`() =
+        runBlocking {
+            pendingPosition(9_000)
+            serverUserData("""{"PlaybackPositionTicks":5000,"Played":false}""")
+
+            manager.syncPendingProgress()
+
+            assertEquals(1, stoppedReports)
+            assertFalse(repository.get(key)!!.pendingProgressSync)
+        }
+
+    @Test
+    fun `an offline position stays pending when the server's own state cannot be read`() =
+        runBlocking {
+            pendingPosition(9_000)
+            serverUserData("{}")
+            routes["/Users/user/Items/item-1"] = { MockResponse().setResponseCode(500) }
+
+            manager.syncPendingProgress()
+
+            assertEquals(0, stoppedReports)
+            assertTrue(repository.get(key)!!.pendingProgressSync)
+        }
+
+    @Test
+    fun `a finished download whose file is gone is offered for retry, and one with its file is left alone`() =
+        runBlocking {
+            val gone = DownloadKey("server-a", "restored")
+            val kept = DownloadKey("server-a", "kept")
+            for (k in listOf(gone, kept)) {
+                repository.upsert(
+                    DownloadedItemEntity(
+                        itemId = k.itemId,
+                        name = k.itemId,
+                        status = DownloadStatus.COMPLETED.wireName,
+                        videoFileName = "video.mp4",
+                        serverId = k.serverId,
+                    ),
+                )
+            }
+            files.videoFile(kept, "video.mp4").writeBytes(ByteArray(10))
+
+            // Recovery runs when the manager is built (each app start).
+            DownloadManager(context, repository, files, { null }, NetworkMonitor(context), MutableStateFlow(false), scope, ledger)
+
+            withTimeout(10_000) { while (repository.get(gone)?.downloadStatus != DownloadStatus.FAILED) delay(10) }
+            assertEquals(DownloadManager.MISSING_FILE_MESSAGE, repository.get(gone)!!.errorMessage)
+            assertEquals(DownloadStatus.COMPLETED, repository.get(kept)!!.downloadStatus)
+        }
+}

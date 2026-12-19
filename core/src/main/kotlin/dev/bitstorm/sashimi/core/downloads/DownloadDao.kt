@@ -1,10 +1,12 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -79,16 +81,51 @@ interface DownloadDao {
     )
 }
 
-@Database(entities = [DownloadedItemEntity::class], version = 4, exportSchema = false)
+@Database(entities = [DownloadedItemEntity::class], version = DownloadDatabase.VERSION, exportSchema = false)
 abstract class DownloadDatabase : RoomDatabase() {
     abstract fun downloadDao(): DownloadDao
 
     companion object {
+        /** The schema version. A bump needs a migration in [migrations]; a test checks every version has a path. */
+        const val VERSION = 4
+
+        const val NAME = "sashimi_downloads.db"
+
+        /**
+         * The app's download database. There is deliberately no destructive
+         * fallback: a schema bump without a migration would drop every row, and
+         * the orphan sweep in DownloadManager would then delete the user's
+         * downloaded media from disk with them. Failing to open is recoverable
+         * by shipping the migration; a wiped offline library is not.
+         */
+        fun open(
+            context: Context,
+            legacyServerId: () -> String,
+            name: String = NAME,
+        ): DownloadDatabase =
+            Room
+                .databaseBuilder(context, DownloadDatabase::class.java, name)
+                .addMigrations(*migrations(legacyServerId).toTypedArray())
+                .build()
+
+        /** Every migration, oldest first; see [migration3To4] for [legacyServerId]. */
+        fun migrations(legacyServerId: () -> String): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(legacyServerId))
+
+        /**
+         * Adds [DownloadedItemEntity.subtitlesJson]. Version 1 never reached a
+         * tagged release, but a database left at it must still open.
+         */
+        val MIGRATION_1_2: Migration =
+            object : Migration(1, 2) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE downloaded_items ADD COLUMN subtitlesJson TEXT")
+                }
+            }
+
         /**
          * Adds [DownloadedItemEntity.serverId]. A real migration, not a
-         * destructive one: the database falls back to destructive migration,
-         * which would drop every row, and the orphan sweep in DownloadManager
-         * would then delete the user's downloaded files along with them.
+         * destructive one: dropping the rows would let the orphan sweep in
+         * DownloadManager delete the user's downloaded files along with them.
          */
         val MIGRATION_2_3: Migration =
             object : Migration(2, 3) {

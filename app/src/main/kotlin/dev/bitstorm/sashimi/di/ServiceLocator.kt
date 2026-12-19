@@ -5,7 +5,6 @@ import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import androidx.room.Room
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
@@ -362,18 +361,12 @@ object ServiceLocator {
                 appScope = appScope,
             )
         downloadFileManager = DownloadFileManager(app)
+        // Read from the store, not the session: the migration runs on the first
+        // query, which can beat the session restore.
         val db =
-            Room
-                .databaseBuilder(app, DownloadDatabase::class.java, "sashimi_downloads.db")
-                .addMigrations(
-                    DownloadDatabase.MIGRATION_2_3,
-                    // Read from the store, not the session: the migration runs on
-                    // the first query, which can beat the session restore.
-                    DownloadDatabase.migration3To4 {
-                        DownloadSchema.legacyServerId(serverStore.getActiveServerId(), serverStore.loadServers().map { it.id })
-                    },
-                ).fallbackToDestructiveMigration()
-                .build()
+            DownloadDatabase.open(app, legacyServerId = {
+                DownloadSchema.legacyServerId(serverStore.getActiveServerId(), serverStore.loadServers().map { it.id })
+            })
         downloadManager =
             DownloadManager(
                 context = app,

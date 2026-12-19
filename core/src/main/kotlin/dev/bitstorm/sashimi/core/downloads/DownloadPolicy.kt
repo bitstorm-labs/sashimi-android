@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
@@ -105,19 +106,39 @@ object PendingProgressSync {
     fun itemsToSync(items: List<DownloadedItemEntity>): List<DownloadedItemEntity> = items.filter { it.pendingProgressSync }
 
     /**
+     * Whether a stashed offline position should still be posted, given the
+     * server's own state for the title ([server] null: it has none). Not when
+     * another device has meanwhile finished the title or got further into it:
+     * the stopped report would overwrite that with the older offline position.
+     */
+    fun shouldReport(
+        localPositionTicks: Long,
+        server: UserItemDataDto?,
+    ): Boolean {
+        server ?: return true
+        if (server.played == true) return false
+        return (server.playbackPositionTicks ?: 0) <= localPositionTicks
+    }
+
+    /**
      * Reports each pending row's stashed position to the server that row was
-     * downloaded from, and returns the keys of the rows reported (the caller
-     * clears their flags). A row whose server can't be resolved (removed, or
-     * signed out) or whose report fails stays pending for a later attempt,
-     * rather than being posted to whichever server happens to be active.
+     * downloaded from, and returns the keys of the rows settled (the caller
+     * clears their flags): reported, or skipped because the server is ahead
+     * (see [shouldReport]). A row whose server can't be resolved (removed, or
+     * signed out), whose server state can't be read, or whose report fails
+     * stays pending for a later attempt, rather than being posted to whichever
+     * server happens to be active.
      */
     suspend fun <C : Any> sync(
         items: List<DownloadedItemEntity>,
         clientFor: (serverId: String?) -> C?,
+        serverData: suspend (client: C, itemId: String) -> UserItemDataDto?,
         report: suspend (client: C, itemId: String, positionTicks: Long) -> Unit,
     ): List<DownloadKey> =
         itemsToSync(items).mapNotNull { row ->
             val client = clientFor(row.serverId) ?: return@mapNotNull null
+            val server = runCatchingCancellable { serverData(client, row.itemId) }.getOrElse { return@mapNotNull null }
+            if (!shouldReport(row.localPositionTicks, server)) return@mapNotNull row.key
             val result = runCatchingCancellable { report(client, row.itemId, row.localPositionTicks) }
             if (result.isSuccess) row.key else null
         }

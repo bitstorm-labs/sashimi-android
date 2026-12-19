@@ -73,6 +73,10 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     val live by manager.live.collectAsStateWithLifecycle()
 
     var showDeleteAll by remember { mutableStateOf(false) }
+
+    // A finished download asks before it goes, as it does from its detail page:
+    // one stray tap on the trash icon used to discard a multi-GB file.
+    var pendingRemove by remember { mutableStateOf<DownloadedItemEntity?>(null) }
     val active = downloads.filter { it.isActive }.sortedBy { it.dateAdded }
     val completed = downloads.filter { it.isComplete }
 
@@ -138,7 +142,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                         // not be fetched again until the network returns.
                         onRedownload = if (row.key in needingRedownload && online) ({ manager.redownload(row.key) }) else null,
                         lowQuality = row.key in needingRedownload,
-                        onDelete = { manager.delete(row.key) },
+                        onDelete = { pendingRemove = row },
                     )
                 }
             }
@@ -167,6 +171,21 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    pendingRemove?.let { row ->
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text("Remove Download?") },
+            text = { Text("This will remove \"${row.displayTitle}\" from your device.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRemove = null
+                    manager.delete(row.key)
+                }) { Text("Remove", color = Color.Red) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } },
+        )
     }
 
     if (showDeleteAll) {

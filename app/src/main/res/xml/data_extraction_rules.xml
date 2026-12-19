@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Auto Backup and device-to-device transfer both default to including everything
-  under filesDir and every SharedPreferences file. Two things must be kept out.
+  under filesDir and every SharedPreferences file. These must be kept out.
 
   1. sashimi_tokens.xml is EncryptedSharedPreferences. Its Tink keyset travels in
      the backup, but the AES master key lives in the Android Keystore, which is
@@ -17,16 +17,34 @@
      25 MB per-app cap, which makes the ENTIRE backup fail silently, so nothing
      else gets backed up either.
 
-  Settings and the Room metadata DB are still backed up, which is the part a user
-  actually wants restored.
+  3. The download list (sashimi_downloads.db, its WAL files and the
+     download_tier_encodes ledger) describes the files in downloads/. Restored
+     without them it listed finished downloads that could not play.
+
+  4. sashimi_device.xml holds this install's Jellyfin DeviceId. Restored onto a
+     new phone, both devices reported the same id and the server dashboard
+     treated them as one.
+
+  Settings are still backed up, which is the part a user actually wants
+  restored.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
         <exclude domain="file" path="downloads/" />
+        <exclude domain="database" path="sashimi_downloads.db" />
+        <exclude domain="database" path="sashimi_downloads.db-wal" />
+        <exclude domain="database" path="sashimi_downloads.db-shm" />
+        <exclude domain="sharedpref" path="download_tier_encodes.xml" />
+        <exclude domain="sharedpref" path="sashimi_device.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
         <exclude domain="file" path="downloads/" />
+        <exclude domain="database" path="sashimi_downloads.db" />
+        <exclude domain="database" path="sashimi_downloads.db-wal" />
+        <exclude domain="database" path="sashimi_downloads.db-shm" />
+        <exclude domain="sharedpref" path="download_tier_encodes.xml" />
+        <exclude domain="sharedpref" path="sashimi_device.xml" />
     </device-transfer>
 </data-extraction-rules>

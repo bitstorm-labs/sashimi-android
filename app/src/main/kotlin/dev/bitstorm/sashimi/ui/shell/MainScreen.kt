@@ -318,7 +318,15 @@ private fun AppShell(
                             DetailAmbience.stopForPlayback()
                             navController.navigate(PlayerRoute(itemId = key.itemId, downloadServerId = key.serverId))
                         },
-                        onOpenSeries = { id -> navController.navigate(DetailRoute(id)) },
+                        // A series from another server is pinned to it, so its page
+                        // lists that server's episodes and not the active server's
+                        // (none, or a same-id show). A server that is gone has no
+                        // client to pin: that page falls back as before.
+                        onOpenSeries = { id, serverId ->
+                            val pinned =
+                                serverId.takeIf { it != session.activeServerId.value && ServiceLocator.clientForServer(it) != null }
+                            navController.navigate(DetailRoute(id, serverId = pinned))
+                        },
                     )
                 }
             }

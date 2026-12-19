@@ -49,16 +49,31 @@ class DownloadDatabaseMigrationTest {
             "`localPositionTicks` INTEGER NOT NULL, `pendingProgressSync` INTEGER NOT NULL, " +
             "`dateAdded` INTEGER NOT NULL, `dateCompleted` INTEGER, `serverId` TEXT, PRIMARY KEY(`itemId`))"
 
-    private fun createV3(seed: (SupportSQLiteDatabase) -> Unit) {
+    /** Schema 1: schema 3 without `subtitlesJson` and `serverId`. */
+    private val v1Table =
+        v3Table
+            .replace("`subtitlesJson` TEXT, ", "")
+            .replace(", `serverId` TEXT", "")
+
+    /** Schema 2: schema 3 without `serverId`. */
+    private val v2Table = v3Table.replace(", `serverId` TEXT", "")
+
+    private fun createV3(seed: (SupportSQLiteDatabase) -> Unit) = create(3, v3Table, seed)
+
+    private fun create(
+        version: Int,
+        table: String,
+        seed: (SupportSQLiteDatabase) -> Unit,
+    ) {
         val helper =
             FrameworkSQLiteOpenHelperFactory().create(
                 SupportSQLiteOpenHelper.Configuration
                     .builder(context)
                     .name(name)
                     .callback(
-                        object : SupportSQLiteOpenHelper.Callback(3) {
+                        object : SupportSQLiteOpenHelper.Callback(version) {
                             override fun onCreate(db: SupportSQLiteDatabase) {
-                                db.execSQL(v3Table)
+                                db.execSQL(table)
                             }
 
                             override fun onUpgrade(
@@ -156,4 +171,52 @@ class DownloadDatabaseMigrationTest {
             assertEquals("Other copy", b?.name)
             assertEquals(99L, b?.localPositionTicks)
         }
+
+    /** A row in the columns every schema has. */
+    private fun SupportSQLiteDatabase.insertCommon(itemId: String) {
+        execSQL(
+            "INSERT INTO downloaded_items (itemId, name, status, quality, progress, totalBytes, downloadedBytes, " +
+                "videoFileName, localPositionTicks, pendingProgressSync, dateAdded) " +
+                "VALUES (?, 'Kept', 'completed', 'original', 1.0, 1000, 1000, 'video.mp4', 0, 0, 1)",
+            arrayOf<Any?>(itemId),
+        )
+    }
+
+    @Test
+    fun `a schema 1 database opens with its rows, not wiped`() =
+        runBlocking {
+            create(1, v1Table) { it.insertCommon("v1-row") }
+
+            val db = DownloadDatabase.open(context, legacyServerId = { "server-a" }, name = name)
+            val rows = db.downloadDao().getAll()
+            db.close()
+
+            assertEquals(listOf("v1-row"), rows.map { it.itemId })
+            assertEquals("server-a", rows.single().serverId)
+        }
+
+    @Test
+    fun `a schema 2 database opens with its rows, not wiped`() =
+        runBlocking {
+            create(2, v2Table) { it.insertCommon("v2-row") }
+
+            val db = DownloadDatabase.open(context, legacyServerId = { "server-a" }, name = name)
+            val rows = db.downloadDao().getAll()
+            db.close()
+
+            assertEquals(listOf("v2-row"), rows.map { it.itemId })
+        }
+
+    /**
+     * The app opens the database with no destructive fallback, so a schema bump
+     * without a migration would fail to open: this catches it before it ships.
+     */
+    @Test
+    fun `every earlier schema version has a migration path to the current one`() {
+        val steps = DownloadDatabase.migrations { "x" }.associate { it.startVersion to it.endVersion }
+        for (from in 1 until DownloadDatabase.VERSION) {
+            var at = from
+            while (at != DownloadDatabase.VERSION) at = steps[at] ?: error("no migration from version $at")
+        }
+    }
 }
