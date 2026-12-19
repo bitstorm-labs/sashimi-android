@@ -198,6 +198,8 @@ data class BaseItemDto(
     // Present when the query requests Fields=LocalTrailerCount. Drives the
     // local-first Trailer button (LocalTrailerCount > 0 → play inline).
     @SerialName("LocalTrailerCount") val localTrailerCount: Int? = null,
+    // Only with Fields=CanDelete: whether the server lets THIS user delete the item.
+    @SerialName("CanDelete") val canDelete: Boolean? = null,
     // Present only when the item query requests Fields=MediaStreams.
     @SerialName("MediaStreams") val mediaStreams: List<MediaStream>? = null,
     // Present when the query requests Fields=Trickplay: mediaSourceId -> width -> tile-sheet geometry.

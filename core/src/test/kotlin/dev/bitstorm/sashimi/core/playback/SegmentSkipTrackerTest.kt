@@ -67,4 +67,14 @@ class SegmentSkipTrackerTest {
         t.markSkipped("credits")
         assertTrue(t.allSkipped)
     }
+
+    @Test
+    fun `recap follows Auto-Skip Intro and preview follows Auto-Skip Credits, as on Apple and Roku`() {
+        val recap = seg("recap", MediaSegmentType.RECAP, 0.0, 10.0)
+        val preview = seg("preview", MediaSegmentType.PREVIEW, 0.0, 10.0)
+        assertEquals("recap", SegmentSkipTracker(listOf(recap)).autoSkipTarget(5.0, autoSkipIntro = true, autoSkipCredits = false)?.id)
+        assertNull(SegmentSkipTracker(listOf(recap)).autoSkipTarget(5.0, autoSkipIntro = false, autoSkipCredits = true))
+        assertEquals("preview", SegmentSkipTracker(listOf(preview)).autoSkipTarget(5.0, autoSkipIntro = false, autoSkipCredits = true)?.id)
+        assertNull(SegmentSkipTracker(listOf(preview)).autoSkipTarget(5.0, autoSkipIntro = true, autoSkipCredits = false))
+    }
 }

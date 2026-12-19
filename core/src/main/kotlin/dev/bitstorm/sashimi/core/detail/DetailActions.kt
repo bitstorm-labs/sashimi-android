@@ -62,10 +62,16 @@ object DetailActions {
      * The More menu: Go to Series / Go to Season for an episode, then the
      * item management block. Everything in it is a server call, so it is
      * empty (and the More button hidden) offline.
+     *
+     * As on Roku: Refresh Metadata only for an administrator of the item's
+     * server ([isAdmin]), and Delete only when the server says this user may
+     * delete this item (`CanDelete`). Offering them to everyone ended in a
+     * refusal, and for Delete only after a destructive confirmation.
      */
     fun moreMenu(
         item: BaseItemDto,
         online: Boolean,
+        isAdmin: Boolean = false,
     ): List<DetailMenuItem> =
         buildList {
             if (!online) return@buildList
@@ -73,8 +79,8 @@ object DetailActions {
             if (item.type == ItemType.EPISODE && item.seasonId != null) add(DetailMenuItem.GO_TO_SEASON)
             add(DetailMenuItem.FAVORITE)
             add(DetailMenuItem.FILE_INFO)
-            add(DetailMenuItem.REFRESH_METADATA)
-            add(DetailMenuItem.DELETE)
+            if (isAdmin) add(DetailMenuItem.REFRESH_METADATA)
+            if (item.canDelete == true) add(DetailMenuItem.DELETE)
         }
 
     /**

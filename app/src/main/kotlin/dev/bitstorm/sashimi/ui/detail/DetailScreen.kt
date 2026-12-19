@@ -1061,6 +1061,9 @@ private fun ActionButtons(
     val scope = rememberCoroutineScope()
     val online by ServiceLocator.networkMonitor.isOnline.collectAsStateWithLifecycle()
     val server = LocalItemServer.current
+    val adminGateOpen by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    // The admin gate is the active server's: an item opened from another server gets no Refresh.
+    val isAdmin = adminGateOpen && server.client === ServiceLocator.client
     val hasStartOver =
         state.hasProgress || (state.isSeries && (state.nextEpisode?.userData?.playbackPositionTicks ?: 0) > 0)
     val listsAvailable = LocalListsAvailable.current
@@ -1136,7 +1139,7 @@ private fun ActionButtons(
                         )
                     }
                 DetailRowButton.MORE ->
-                    DetailActionOverflow(state, item, vm, onOpenDetail, libraryName, online)
+                    DetailActionOverflow(state, item, vm, onOpenDetail, libraryName, online, isAdmin)
             }
         }
     }
@@ -1155,12 +1158,13 @@ private fun DetailActionOverflow(
     onOpenDetail: (String, String?) -> Unit,
     libraryName: String?,
     online: Boolean,
+    isAdmin: Boolean,
 ) {
     var open by remember { mutableStateOf(false) }
     var showFileInfo by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val entries = DetailActions.moreMenu(item, online)
+    val entries = DetailActions.moreMenu(item, online, isAdmin)
     val requestMissing = LocalMissingSeasons.current
     if (entries.isEmpty() && requestMissing == null) return
 
