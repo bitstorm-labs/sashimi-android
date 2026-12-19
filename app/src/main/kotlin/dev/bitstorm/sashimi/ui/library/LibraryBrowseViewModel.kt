@@ -71,6 +71,9 @@ class LibraryBrowseViewModel(
     private var loadGeneration = 0
     private var loadJob: Job? = null
 
+    /** Cards refetched after a long-press action during this load, by id; see [refreshAfterAction]. */
+    private val patched = mutableMapOf<String, BaseItemDto>()
+
     /** The furthest index an alphabet jump wants loaded; the pager reads it before each request. */
     @Volatile private var reach = 0
 
@@ -135,7 +138,29 @@ class LibraryBrowseViewModel(
         }.getOrNull()
     }
 
-    fun refreshAfterAction() = reload()
+    /**
+     * After a long-press action (watched, favorite, reset, refresh metadata)
+     * on [item]: refetch that one item and swap it in place. A full reload
+     * cleared the list, so the grid fell back to the spinner and came back at
+     * the top, and the whole library was paged again: marking item 800 watched
+     * dropped the user at item 1 (#316). If the refetch fails the card stays
+     * as it was until the next reload.
+     */
+    fun refreshAfterAction(item: BaseItemDto) {
+        val generation = loadGeneration
+        viewModelScope.launch {
+            val fresh = runCatchingCancellable { client.getItem(item.id) }.getOrNull() ?: return@launch
+            // A reload since then owns the list; its pages already carry the change.
+            if (generation != loadGeneration) return@launch
+            // getItem does not ask for SortName, which the alphabet index reads.
+            val patch = fresh.copy(sortName = fresh.sortName ?: item.sortName)
+            // Kept for the rest of this load: the pager emits its own
+            // accumulated list after every page, and that list still holds
+            // the card as it was fetched, so the next page undid the change.
+            patched[patch.id] = patch
+            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }) }
+        }
+    }
 
     /**
      * The alphabet index's jump: the absolute index of the first item at
@@ -180,6 +205,8 @@ class LibraryBrowseViewModel(
     }
 
     private fun reload() {
+        // A new load fetches every card afresh, so the patches are spent.
+        patched.clear()
         loadGeneration += 1
         val generation = loadGeneration
         loadJob?.cancel()
@@ -193,7 +220,7 @@ class LibraryBrowseViewModel(
         runCatchingCancellable {
             pager.load(query, reach = { reach }).collect { page ->
                 if (generation != loadGeneration) return@collect
-                _state.update { it.copy(items = page.items, totalCount = page.totalCount) }
+                _state.update { it.copy(items = page.items.map { item -> patched[item.id] ?: item }, totalCount = page.totalCount) }
             }
         }
         if (generation == loadGeneration) {

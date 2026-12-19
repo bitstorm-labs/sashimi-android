@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,6 +59,8 @@ import dev.bitstorm.sashimi.ui.downloads.formatBytes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // The same list on every platform (settings sync): values one device writes, the others can show.
 internal val ResumeThresholdOptions =
@@ -262,7 +265,13 @@ fun SettingsScreen(
             item { SectionHeader("DOWNLOADS") }
             item {
                 val used = StorageAccounting.bytesUsed(downloads)
-                val free = ServiceLocator.downloadManager.availableDiskSpace()
+                // A filesystem query: off the main thread, and only when a
+                // download is added, removed or finishes, not on every
+                // progress tick that recomposes this row (#316).
+                val completedCount = downloads.count { it.isComplete }
+                val free by produceState(0L, downloads.size, completedCount) {
+                    value = withContext(Dispatchers.IO) { ServiceLocator.downloadManager.availableDiskSpace() }
+                }
                 InfoRow("Storage used", formatBytes(used))
                 InfoRow("Available space", formatBytes(free))
                 TextButton(

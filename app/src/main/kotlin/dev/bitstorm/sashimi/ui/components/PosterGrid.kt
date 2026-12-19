@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
 /**
@@ -39,13 +40,12 @@ fun PosterGrid(
     libraryName: String? = null,
     headerText: String? = null,
     badgeCounts: Map<String, Int> = emptyMap(),
-    onItemAction: () -> Unit = {},
+    /** After a long-press action on that card, so the host can refresh just it. */
+    onItemAction: (BaseItemDto) -> Unit = {},
     caption: ((BaseItemDto) -> String?)? = null,
     /** A full-width section after the items (Search's "Not in your library" row). */
     footer: (@Composable () -> Unit)? = null,
 ) {
-    val isYouTube = libraryName?.contains("youtube", ignoreCase = true) == true
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val metrics = gridMetrics(maxWidth, isCompact)
         LazyVerticalGrid(
@@ -66,13 +66,15 @@ fun PosterGrid(
                     ContextMenuBox(
                         item = item,
                         onClick = { onOpenDetail(item.id, libraryName) },
-                        onAction = onItemAction,
+                        onAction = { onItemAction(item) },
                     ) {
                         PosterCard(
                             item = item,
                             width = metrics.cardWidth,
                             libraryName = libraryName,
-                            isCircular = isYouTube,
+                            // Per card, so a media path can say YouTube too, as on the detail
+                            // page; only inside a library (not Search), see gridCardMatches.
+                            isCircular = YouTubeLibrary.gridCardMatches(libraryName, item.path),
                             badgeCount = badgeCounts[item.seriesId ?: item.id],
                         )
                     }
