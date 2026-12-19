@@ -23,7 +23,7 @@ data class WatchlistEntry(
     val type: String,
     val title: String,
     val year: Int? = null,
-    val posterUrl: String? = null,
+    @Serializable(with = RemoteImageUrlSerializer::class) val posterUrl: String? = null,
     val tmdbId: String? = null,
     val tvdbId: String? = null,
     val imdbId: String? = null,

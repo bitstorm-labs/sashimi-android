@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.session
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.UserManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesPersistence
@@ -63,33 +64,29 @@ class EncryptedTokenStore(
     private val appContext = context.applicationContext
 
     /**
-     * Null when the store cannot be opened at all. Opening is fallible in ways
-     * that are not the caller's fault: the Tink keyset lives in this prefs file
-     * but the AES master key lives in the hardware-backed Android Keystore, so
-     * the two can desynchronise — a restored backup or device-to-device
-     * transfer brings the keyset across without the key, and some OEMs
-     * invalidate keystore entries when the screen lock changes.
+     * Null when the store cannot be opened right now. Opening is fallible in
+     * ways that are not the caller's fault: the Tink keyset lives in this prefs
+     * file but the AES master key lives in the hardware-backed Android
+     * Keystore, so the two can desynchronise, and the keystore itself can be
+     * briefly unavailable.
      *
-     * This used to throw straight out of the lazy initialiser. The first read is
-     * SessionManager.restoreSession(), launched from Application.onCreate as a
-     * root coroutine with no handler, so the throw reached the default uncaught
-     * handler and killed the process on *every* launch — an unrecoverable crash
-     * loop whose only exit was Clear data.
-     *
-     * An unreadable token store means exactly one thing to the rest of the app:
-     * there is no saved token, so sign in again. That is a recoverable state and
-     * must never be a crash.
+     * This once threw straight out of the lazy initialiser and crash-looped
+     * the app at launch; the fix for that deleted the whole file on ANY
+     * failure. [TokenStoreOpener] resets only a keyset that can never be
+     * decrypted again, or one that failed the same way on three separate
+     * launches with the user unlocked; anything else keeps every token and is
+     * retried after a short backoff. Either way the rest of the app just sees
+     * "no saved token" for now, never a crash.
      */
-    private val prefs: SharedPreferences? by lazy {
-        runCatching { open() }
-            .recoverCatching {
-                // The keyset cannot be decrypted by the current master key.
-                // Nothing in it is recoverable, so drop it and start clean
-                // rather than leave the user permanently unable to sign in.
-                appContext.deleteSharedPreferences(PREFS_NAME)
-                open()
-            }.getOrNull()
-    }
+    private val opener =
+        TokenStoreOpener(
+            open = ::open,
+            reset = { appContext.deleteSharedPreferences(PREFS_NAME) },
+            ledger = PrefsTokenStoreFailureLedger(appContext),
+            isUserUnlocked = { appContext.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true },
+        )
+
+    private val prefs: SharedPreferences? get() = opener.get()
 
     private fun open(): SharedPreferences {
         val masterKey =
@@ -122,6 +119,44 @@ class EncryptedTokenStore(
 
     companion object {
         private const val PREFS_NAME = "sashimi_tokens"
+    }
+}
+
+/**
+ * Plain prefs for [TokenStoreOpener]'s cross-launch failure count: never a
+ * token, and readable even when the encrypted store is not.
+ */
+internal class PrefsTokenStoreFailureLedger(
+    context: Context,
+) : TokenStoreFailureLedger {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun read(): Pair<String, Int>? {
+        val name = prefs.getString(KEY_CLASS, null) ?: return null
+        return name to prefs.getInt(KEY_LAUNCHES, 0)
+    }
+
+    override fun write(
+        failureClass: String,
+        launches: Int,
+    ) {
+        // commit, not apply: the count must be on disk if this launch dies next.
+        prefs
+            .edit()
+            .putString(KEY_CLASS, failureClass)
+            .putInt(KEY_LAUNCHES, launches)
+            .commit()
+    }
+
+    override fun clear() {
+        prefs.edit().clear().commit()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_token_store_health"
+        private const val KEY_CLASS = "failureClass"
+        private const val KEY_LAUNCHES = "failedLaunches"
     }
 }
 
