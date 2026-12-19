@@ -158,9 +158,24 @@ class SyncingHomeRowStore(
     }
 }
 
-/** [SettingsSyncState] in the app's settings file: `settingsSyncEnabled` and `settingsSyncStamps`. */
+/**
+ * [SettingsSyncState] in the app's settings file: `settingsSyncEnabled`, and
+ * `settingsSyncStamps.<account>` for each signed-in server + user ([account]).
+ *
+ * The stamps say when this device last changed or received each value, so
+ * they are only meaningful against one account's server entry. One device-wide
+ * map made a newly signed-in user's older server values lose to the previous
+ * account's stamps, and the device wrote the previous user's settings into the
+ * new account (#318). A new account starts unseeded, so its server values win.
+ * The pre-#318 map (`settingsSyncStamps`) moves to the first account that reads
+ * it, the one signed in at the upgrade; changes made while signed out are kept
+ * there for the next account. `enabled` stays device-wide: it is this device's
+ * opt-out, not an account setting.
+ */
 class PrefsSettingsSyncState(
     context: Context,
+    /** The signed-in server + user, or null when signed out. */
+    private val account: () -> String? = { null },
 ) : SettingsSyncState {
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(AppSettings.PREFS, Context.MODE_PRIVATE)
     private val json = Json
@@ -174,17 +189,35 @@ class PrefsSettingsSyncState(
         prefs.edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
-    override fun stamps(): Map<String, Long>? =
-        synchronized(lock) {
-            val raw = prefs.getString(KEY_STAMPS, null) ?: return null
-            // A corrupt map is treated as never written: the next run seeds again.
-            runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
-        }
+    override fun stamps(): Map<String, Long>? = synchronized(lock) { read(stampsKey()) }
 
     override fun updateStamps(change: (Map<String, Long>?) -> Map<String, Long>) {
         synchronized(lock) {
-            prefs.edit().putString(KEY_STAMPS, json.encodeToString(change(stamps()))).apply()
+            // One key for the read and the write, even if the account changes meanwhile.
+            val key = stampsKey()
+            prefs.edit().putString(key, json.encodeToString(change(read(key)))).apply()
         }
+    }
+
+    private fun read(key: String): Map<String, Long>? {
+        val raw = prefs.getString(key, null) ?: return null
+        // A corrupt map is treated as never written: the next run seeds again.
+        return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
+    }
+
+    /** The current account's key, adopting the device-wide map if this account has none yet. */
+    private fun stampsKey(): String {
+        val key = account()?.let { "$KEY_STAMPS.$it" } ?: return KEY_STAMPS
+        if (!prefs.contains(key)) {
+            prefs.getString(KEY_STAMPS, null)?.let { legacy ->
+                prefs
+                    .edit()
+                    .putString(key, legacy)
+                    .remove(KEY_STAMPS)
+                    .commit()
+            }
+        }
+        return key
     }
 
     companion object {

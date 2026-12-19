@@ -19,7 +19,7 @@ class WrappedHomeRowMemoryTest {
 
     @Test
     fun `dismissing a year hides only that year`() {
-        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore())
+        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore(), { ME })
         assertTrue(memory.showsHomeRow(full))
         memory.dismiss(2026)
         assertFalse(memory.showsHomeRow(full))
@@ -29,7 +29,7 @@ class WrappedHomeRowMemoryTest {
 
     @Test
     fun `dismissal follows the response year not the clock`() {
-        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore())
+        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore(), { ME })
         memory.dismiss(2025)
         assertFalse(memory.showsHomeRow(full.copy(year = 2025)))
     }
@@ -37,13 +37,13 @@ class WrappedHomeRowMemoryTest {
     @Test
     fun `prefs store survives a new instance`() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
-        PrefsWrappedHomeRowStore(ctx).dismiss(2026)
+        PrefsWrappedHomeRowStore(ctx).dismiss(ME, 2026)
         ctx
             .getSharedPreferences("sashimi_wrapped", Context.MODE_PRIVATE)
             .edit()
             .putString("other", "x")
             .apply()
-        assertEquals(setOf(2026), PrefsWrappedHomeRowStore(ctx).dismissedYears())
+        assertEquals(setOf(2026), PrefsWrappedHomeRowStore(ctx).dismissedYears(ME))
     }
 
     @Test
@@ -55,35 +55,76 @@ class WrappedHomeRowMemoryTest {
             .edit()
             .putBoolean("banner.dismissed.2025", true)
             .commit()
-        assertFalse(WrappedHomeRowMemory(PrefsWrappedHomeRowStore(ctx)).showsHomeRow(full.copy(year = 2025)))
+        assertFalse(WrappedHomeRowMemory(PrefsWrappedHomeRowStore(ctx), { ME }).showsHomeRow(full.copy(year = 2025)))
     }
 
     @Test
     fun `the home row needs the entry rule too`() {
-        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore())
+        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore(), { ME })
         assertFalse(memory.showsHomeRow(full.copy(eligible = false)))
         assertFalse(memory.showsHomeRow(null))
     }
 
     @Test
     fun `a dismissal already in the store is honoured by a new memory`() {
-        val store = InMemoryWrappedHomeRowStore().apply { dismiss(2026) }
-        assertFalse(WrappedHomeRowMemory(store).showsHomeRow(full))
+        val store = InMemoryWrappedHomeRowStore().apply { dismiss(ME, 2026) }
+        assertFalse(WrappedHomeRowMemory(store, { ME }).showsHomeRow(full))
     }
 
     @Test
     fun `stored dismissals are loaded when the memory is built`() {
-        val store = InMemoryWrappedHomeRowStore().apply { dismiss(2025) }
-        assertEquals(setOf(2025), WrappedHomeRowMemory(store).dismissedYears.value)
+        val store = InMemoryWrappedHomeRowStore().apply { dismiss(ME, 2025) }
+        assertEquals(setOf(2025), WrappedHomeRowMemory(store, { ME }).dismissedYears.value)
     }
 
     @Test
     fun `showsHomeRow only reads, so it is safe to call during composition`() {
-        val store = InMemoryWrappedHomeRowStore().apply { dismiss(2026) }
-        val memory = WrappedHomeRowMemory(store)
+        val store = InMemoryWrappedHomeRowStore().apply { dismiss(ME, 2026) }
+        val memory = WrappedHomeRowMemory(store, { ME })
         val before = memory.dismissedYears.value
         assertFalse(memory.showsHomeRow(full))
         assertTrue(memory.showsHomeRow(full.copy(year = 2027)))
         assertSame(before, memory.dismissedYears.value)
+    }
+
+    @Test
+    fun `a year one account hid still shows for another account on the device`() {
+        var account = ME
+        val memory = WrappedHomeRowMemory(InMemoryWrappedHomeRowStore()) { account }
+        memory.dismiss(2026)
+
+        account = "server-2/user-9"
+        memory.accountChanged()
+        assertTrue(memory.showsHomeRow(full))
+
+        account = ME
+        memory.accountChanged()
+        assertFalse(memory.showsHomeRow(full))
+    }
+
+    @Test
+    fun `prefs store keeps each account's hidden years apart`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        PrefsWrappedHomeRowStore(ctx).dismiss(ME, 2026)
+        assertEquals(emptySet<Int>(), PrefsWrappedHomeRowStore(ctx).dismissedYears("server-2/user-9"))
+        assertEquals(emptySet<Int>(), PrefsWrappedHomeRowStore(ctx).dismissedYears(null))
+    }
+
+    @Test
+    fun `a year hidden before per-account keys belongs to the first account that reads it`() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        ctx
+            .getSharedPreferences("sashimi_wrapped", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean("banner.dismissed.2026", true)
+            .commit()
+        val store = PrefsWrappedHomeRowStore(ctx)
+        assertEquals(setOf(2026), store.dismissedYears(ME))
+        assertEquals(emptySet<Int>(), store.dismissedYears("server-2/user-9"))
+        assertEquals(setOf(2026), store.dismissedYears(ME))
+    }
+
+    private companion object {
+        const val ME = "server-1/user-1"
     }
 }

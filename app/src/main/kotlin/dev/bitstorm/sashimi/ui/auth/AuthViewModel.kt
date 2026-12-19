@@ -26,8 +26,14 @@ data class AuthUiState(
 )
 
 class AuthViewModel(
-    private val client: JellyfinClient,
+    client: JellyfinClient,
     private val session: SessionManager,
+    /**
+     * Reachability check for a candidate server. A throwaway client, never the
+     * shared one: repointing that left the signed-in session credential-less and
+     * aimed at the probe URL while the Add Server sheet was open (#318).
+     */
+    private val probe: suspend (serverUrl: String) -> Unit = { url -> client.forProbe(url).getPublicSystemInfo() },
 ) : ViewModel() {
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
@@ -55,7 +61,8 @@ class AuthViewModel(
         serverUrl: String,
         username: String,
     ) {
-        client.configure(serverUrl = serverUrl)
+        // No client.configure here: session.login points the client at the
+        // server itself, and only once the user actually signs in (#318).
         _state.update {
             it.copy(
                 serverUrl = serverUrl,
@@ -73,6 +80,8 @@ class AuthViewModel(
 
     /** Step 1: normalize + probe the server with getPublicSystemInfo. */
     fun connect() {
+        // The keyboard's Go action can fire while an attempt runs (#318).
+        if (_state.value.isConnecting) return
         val raw = _state.value.serverUrl
         val normalized = normalizeServerUrl(raw)
         if (normalized == null) {
@@ -84,8 +93,7 @@ class AuthViewModel(
         attempt =
             viewModelScope.launch {
                 try {
-                    client.configure(serverUrl = normalized)
-                    client.getPublicSystemInfo() // reachability probe, bounded (#59)
+                    probe(normalized) // reachability probe, bounded (#59)
                     _state.update {
                         it.copy(isConnecting = false, normalizedUrl = normalized, showLogin = true)
                     }
@@ -106,6 +114,9 @@ class AuthViewModel(
 
     /** Step 2: sign in against the probed server. [onComplete] dismisses a sheet. */
     fun signIn(onComplete: () -> Unit) {
+        // A second Go/Enter must not cancel session.login mid-flight (orphaning
+        // the server session it creates) or send the password twice (#318).
+        if (_state.value.isConnecting) return
         val url = _state.value.normalizedUrl ?: return
         val username = _state.value.username
         val password = _state.value.password

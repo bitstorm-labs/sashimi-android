@@ -138,7 +138,11 @@ data class HomeRowConfig(
     }
 }
 
-/** Persistence seam so the ordering/migration logic is unit-testable. */
+/**
+ * Persistence seam so the ordering/migration logic is unit-testable. The
+ * production store keeps one order per account (see [HomeRowSettings]), so
+ * [load] and [save] are for whichever account is signed in when called.
+ */
 interface HomeRowStore {
     /** Returns null when nothing has ever been saved (first launch). */
     fun load(): List<HomeRowConfig>?
@@ -153,9 +157,29 @@ interface HomeRowStore {
  */
 class HomeRowSettings(
     private val store: HomeRowStore,
+    /**
+     * The account (server + user) the store's rows belong to. Library and list
+     * rows are ids on one server, and [updateLibraries] drops rows for libraries
+     * the current server does not have: with one global order, each server
+     * switch deleted the other server's rows, their order and toggles (#318).
+     */
+    private val account: () -> String? = { null },
 ) {
+    @Volatile private var loadedFor: String? = account()
     private val _rows = MutableStateFlow(loadRows())
     val rows: StateFlow<List<HomeRowConfig>> = _rows.asStateFlow()
+
+    /**
+     * Sign-in, sign-out and server or user switch: show the new account's own
+     * rows. Every change below also checks first, so a reconcile that runs
+     * before this is called never edits one account's rows with another's.
+     */
+    fun accountChanged() {
+        val now = account()
+        if (now == loadedFor) return
+        loadedFor = now
+        _rows.value = loadRows()
+    }
 
     /**
      * Load persisted rows, or [DEFAULT_ROWS] on first launch; libraries are
@@ -171,6 +195,7 @@ class HomeRowSettings(
      * updateLibraries().
      */
     fun updateLibraries(libraries: List<JellyfinLibrary>) {
+        accountChanged()
         val current = _rows.value.toMutableList()
 
         // Add any library not already present: after the last library row,
@@ -213,6 +238,7 @@ class HomeRowSettings(
      * subscribed (or gone from the server) loses its row. Titles refresh.
      */
     fun updateListRows(lists: List<Pair<String, String>>) {
+        accountChanged()
         val current = _rows.value.toMutableList()
         val wanted = lists.toMap()
         current.removeAll { it.kind == HomeRowConfig.Kind.LIST && it.listId !in wanted }
@@ -234,6 +260,7 @@ class HomeRowSettings(
         fromIndex: Int,
         toIndex: Int,
     ) {
+        accountChanged()
         val list = _rows.value.toMutableList()
         if (fromIndex !in list.indices || toIndex !in list.indices) return
         list.add(toIndex, list.removeAt(fromIndex))
@@ -245,12 +272,14 @@ class HomeRowSettings(
         fromId: String,
         toId: String,
     ) {
+        accountChanged()
         val list = _rows.value
         moveRow(list.indexOfFirst { it.id == fromId }, list.indexOfFirst { it.id == toId })
     }
 
     /** Toggle a row's visibility by its stable id. Menu-only entries have no Home visibility. */
     fun toggleRow(id: String) {
+        accountChanged()
         val list =
             _rows.value.map { if (it.id == id && !it.isMenuOnly) it.copy(isEnabled = !it.isEnabled) else it }
         commit(list)
@@ -258,6 +287,7 @@ class HomeRowSettings(
 
     /** Toggle a row's side-menu visibility. Rows that are not destinations are left alone. */
     fun toggleSideMenu(id: String) {
+        accountChanged()
         val list =
             _rows.value.map {
                 if (it.id == id && it.isSideMenuDestination) it.copy(showInSideMenu = !it.showInSideMenu) else it
@@ -265,7 +295,10 @@ class HomeRowSettings(
         commit(list)
     }
 
-    fun setRows(rows: List<HomeRowConfig>) = commit(normalized(rows))
+    fun setRows(rows: List<HomeRowConfig>) {
+        accountChanged()
+        commit(normalized(rows))
+    }
 
     companion object {
         private val LEADING_KINDS = setOf(HomeRowConfig.Kind.SEARCH, HomeRowConfig.Kind.WATCHLIST)
