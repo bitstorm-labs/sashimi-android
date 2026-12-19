@@ -2,8 +2,11 @@ name: Dependabot auto-merge
 
 # Enables auto-merge (merge commit) on Dependabot's patch/minor PRs, including
 # grouped ones. Branch protection on main requires the CI check
-# ("Build, lint & test"), so a PR only merges once CI is green. Major bumps are left
-# for a human.
+# ("Build, lint & test"), so a PR only merges once CI is green. Major bumps are
+# left for a human, and so is anything touching core framework (Media3, AGP,
+# Kotlin + KSP, Room, the Gradle wrapper) whatever its size: a green CI run
+# does not exercise playback, the release build on a device or a Room
+# migration.
 
 on: pull_request
 
@@ -17,25 +20,50 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # Merge as the bitstorm-bot app, not GITHUB_TOKEN: GitHub never starts
-      # workflows from GITHUB_TOKEN's own pushes, so merges made with it skipped
-      # the CI and release runs that should follow on main (OC-10). Dependabot
-      # runs read Dependabot secrets only, so the app's ID and key live there.
-      - name: bitstorm-bot token
-        id: bot
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
-        with:
-          app-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
-
       - name: Dependabot metadata
         id: meta
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # Keep CORE_RE in step with the core-framework group in dependabot.yml.
+      - name: Decide
+        id: decide
+        env:
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          DEP_NAMES: ${{ steps.meta.outputs.dependency-names }}
+        run: |
+          set -euo pipefail
+          CORE_RE='^(androidx\.media3:|com\.android\.|org\.jetbrains\.kotlin[.:]|com\.google\.devtools\.ksp|androidx\.room:|gradle-wrapper$)'
+          merge=true
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch|version-update:semver-minor) ;;
+            *) echo "Not auto-merging: update type '$UPDATE_TYPE' needs review."; merge=false ;;
+          esac
+          IFS=',' read -ra names <<< "$DEP_NAMES"
+          for name in "${names[@]}"; do
+            name="${name// /}"
+            if [[ "$name" =~ $CORE_RE ]]; then
+              echo "Not auto-merging: $name is core framework and needs review."
+              merge=false
+            fi
+          done
+          echo "merge=$merge" >> "$GITHUB_OUTPUT"
+
+      # Merge as the bitstorm-bot app, not GITHUB_TOKEN: GitHub never starts
+      # workflows from GITHUB_TOKEN's own pushes, so merges made with it skipped
+      # the CI and release runs that should follow on main (OC-10). Dependabot
+      # runs read Dependabot secrets only, so the app's ID and key live there.
+      - name: bitstorm-bot token
+        if: steps.decide.outputs.merge == 'true'
+        id: bot
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+
       - name: Auto-merge patch/minor updates
-        if: steps.meta.outputs.update-type == 'version-update:semver-patch' || steps.meta.outputs.update-type == 'version-update:semver-minor'
+        if: steps.decide.outputs.merge == 'true'
         env:
           GH_TOKEN: ${{ steps.bot.outputs.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}

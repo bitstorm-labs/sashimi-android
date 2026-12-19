@@ -3,6 +3,10 @@
 #   - minor + patch grouped into one PR per ecosystem; majors get their own PRs
 #   - .github/workflows/dependabot-automerge.yml auto-merges patch/minor PRs
 #     once the required check passes; majors wait for review
+#   - core framework (Media3, AGP, Kotlin + KSP, Room, the Gradle wrapper) is
+#     grouped on its own and never auto-merged, even for a patch: those change
+#     playback, the build or the database, and need CI plus a review. Keep the
+#     patterns here in step with CORE_RE in dependabot-automerge.yml.
 # Actions are pinned to commit SHAs with a "# vX.Y.Z" comment; Dependabot bumps
 # the SHA and the comment together.
 version: 2
@@ -40,6 +44,17 @@ updates:
     commit-message:
       prefix: "chore(deps)"
     groups:
+      # First match wins, so core framework never lands in the auto-merged group.
+      core-framework:
+        patterns:
+          - "androidx.media3:*"
+          - "com.android.*"
+          - "org.jetbrains.kotlin.*"
+          - "org.jetbrains.kotlin:*"
+          - "com.google.devtools.ksp*"
+          - "androidx.room:*"
+          - "gradle-wrapper"
+        update-types: [minor, patch]
       gradle-minor-patch:
         update-types: [minor, patch]
 
