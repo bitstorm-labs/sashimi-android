@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Downloads tab: storage summary bar, then Active / Completed / Failed sections
@@ -70,10 +73,15 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     val live by manager.live.collectAsStateWithLifecycle()
 
     var showDeleteAll by remember { mutableStateOf(false) }
-    val available = remember(downloads.size) { manager.availableDiskSpace() }
-
     val active = downloads.filter { it.isActive }.sortedBy { it.dateAdded }
     val completed = downloads.filter { it.isComplete }
+
+    // Disk figures off the main thread, and only when a download is added,
+    // removed or finishes: walking the downloads folder in composition ran on
+    // the UI thread while downloads were in progress (#316).
+    val available by produceState(0L, downloads.size, completed.size) {
+        value = withContext(Dispatchers.IO) { manager.availableDiskSpace() }
+    }
     val failed = downloads.filter { it.downloadStatus == DownloadStatus.FAILED }
 
     // Only short-circuit when there is genuinely nothing to manage. Returning on
@@ -83,7 +91,9 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     // the space. DownloadManager.recover now deletes such orphans, so this is
     // belt-and-braces -- but the controls should never be unreachable while the
     // app is still holding storage.
-    val onDiskBytes = remember(downloads.size) { manager.bytesOnDisk() }
+    val onDiskBytes by produceState(0L, downloads.size, completed.size) {
+        value = withContext(Dispatchers.IO) { manager.bytesOnDisk() }
+    }
     if (downloads.isEmpty() && onDiskBytes == 0L) {
         EmptyDownloads(modifier)
         return

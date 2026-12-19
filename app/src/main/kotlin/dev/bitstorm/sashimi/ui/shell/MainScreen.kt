@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.shell
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,6 +27,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -58,8 +60,10 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
+import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
@@ -227,6 +231,12 @@ private fun AppShell(
     // Offline mode: hide Libraries + Search (iPhone PhoneTabView parity) and swap
     // Home for the local-only offline variant.
     val isOnline by ServiceLocator.networkMonitor.isOnline.collectAsStateWithLifecycle()
+
+    // Home's online/offline swap waits for the connection to settle: each swap
+    // destroys one Home and builds the other, so a flapping link lost the
+    // scroll position every few seconds (#316).
+    val homeOnline by remember { ServiceLocator.networkMonitor.isOnline.settled() }
+        .collectAsStateWithLifecycle(initialValue = isOnline)
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
     val homeRows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
     val destinations =
@@ -287,7 +297,7 @@ private fun AppShell(
             modifier = hostModifier,
         ) {
             composable<HomeRoute> {
-                if (isOnline) {
+                if (homeOnline) {
                     HomeScreen(
                         session = session,
                         onOpenDetail = { id, ln -> navController.navigate(DetailRoute(id, ln)) },
@@ -535,90 +545,18 @@ private fun AppShell(
         CompositionLocalProvider(LocalItemPlayer provides playFromMenu) { navHost(hostModifier) }
     }
 
-    if (isFullScreenRoute) {
-        host(Modifier.fillMaxSize())
-    } else if (expanded) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // The side menu (#187): Home, every destination in Home & Side Menu
-            // order (Search and Downloads included), then Settings. No separate
-            // Libraries entry here; the phone bottom bar below keeps it.
-            val sideMenu: SideMenuViewModel = viewModel()
-            val items by sideMenu.items.collectAsStateWithLifecycle()
-            val openLibraryId =
-                currentEntry
-                    ?.takeIf {
-                        it.destination.hasRoute(
-                            LibraryBrowseRoute::class,
-                        )
-                    }?.toRoute<LibraryBrowseRoute>()
-                    ?.libraryId
-            NavigationRail {
-                Column(
-                    modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    items.forEach { item ->
-                        val dest = item.destination
-                        NavigationRailItem(
-                            selected =
-                                when (item) {
-                                    is SideMenuItem.Library -> item.id == openLibraryId
-                                    SideMenuItem.Requests ->
-                                        currentDestination?.hierarchy?.any { it.hasRoute(RequestsRoute::class) } ==
-                                            true
-                                    SideMenuItem.Dashboard ->
-                                        currentDestination?.hierarchy?.any { it.hasRoute(ServerDashboardRoute::class) } ==
-                                            true
-                                    else -> dest != null && currentDestination.isOnTab(dest)
-                                },
-                            onClick = {
-                                when (item) {
-                                    is SideMenuItem.Library ->
-                                        navController.navigate(LibraryBrowseRoute(item.id, item.name, item.collectionType)) {
-                                            // A side-menu library is a root, like a tab.
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = false }
-                                        }
-                                    // Menu entries that are not tabs are roots too.
-                                    SideMenuItem.Requests ->
-                                        navController.navigate(RequestsRoute) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = false }
-                                            launchSingleTop = true
-                                        }
-                                    SideMenuItem.Dashboard ->
-                                        navController.navigate(ServerDashboardRoute) {
-                                            popUpTo(navController.graph.findStartDestination().id) { saveState = false }
-                                            launchSingleTop = true
-                                        }
-                                    else -> dest?.let(navigateToTab)
-                                }
-                            },
-                            icon = {
-                                when {
-                                    dest != null -> DestinationIcon(dest)
-                                    item is SideMenuItem.Library -> Icon(libraryIcon(item), contentDescription = item.name)
-                                    item == SideMenuItem.Requests -> Icon(Icons.Filled.MoveToInbox, contentDescription = "Requests")
-                                    item == SideMenuItem.Dashboard -> Icon(Icons.Filled.Speed, contentDescription = "Dashboard")
-                                }
-                            },
-                            label = {
-                                NavLabel(
-                                    when (item) {
-                                        is SideMenuItem.Library -> item.name
-                                        SideMenuItem.Requests -> "Requests"
-                                        SideMenuItem.Dashboard -> "Dashboard"
-                                        else -> dest?.label.orEmpty()
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-            host(Modifier.fillMaxSize())
-        }
-    } else {
-        Scaffold(
-            bottomBar = {
+    // One NavHost call site for every layout. It used to be called from three
+    // branches (full-screen route, side rail, bottom bar), so it left
+    // composition whenever the branch changed: opening or closing the player
+    // or Wrapped, a fold, a rotation. That dropped the saved state of every
+    // screen on the back stack, and after an episode Back landed on a detail
+    // page, library or search back at the top with its tab reset (#316). Only
+    // the chrome around it varies now.
+    val showRail = expanded && !isFullScreenRoute
+    val showBottomBar = !expanded && !isFullScreenRoute
+    Scaffold(
+        bottomBar = {
+            if (showBottomBar) {
                 NavigationBar {
                     destinations.forEach { dest ->
                         NavigationBarItem(
@@ -630,11 +568,99 @@ private fun AppShell(
                         )
                     }
                 }
-            },
-        ) { innerPadding ->
-            // Consume what innerPadding already covers, or every pushed screen's
-            // own top bar adds the status bar height a second time.
-            host(Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding))
+            }
+        },
+        // Only the bottom-bar layout pads its content, as before: the player
+        // route stays full-bleed and applies its own insets.
+        contentWindowInsets = if (showBottomBar) ScaffoldDefaults.contentWindowInsets else WindowInsets(0),
+    ) { innerPadding ->
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (showRail) {
+                // The side menu (#187): Home, every destination in Home & Side Menu
+                // order (Search and Downloads included), then Settings. No separate
+                // Libraries entry here; the phone bottom bar below keeps it.
+                val sideMenu: SideMenuViewModel = viewModel()
+                val items by sideMenu.items.collectAsStateWithLifecycle()
+                val openLibraryId =
+                    currentEntry
+                        ?.takeIf {
+                            it.destination.hasRoute(
+                                LibraryBrowseRoute::class,
+                            )
+                        }?.toRoute<LibraryBrowseRoute>()
+                        ?.libraryId
+                NavigationRail {
+                    Column(
+                        modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        items.forEach { item ->
+                            val dest = item.destination
+                            NavigationRailItem(
+                                selected =
+                                    when (item) {
+                                        is SideMenuItem.Library -> item.id == openLibraryId
+                                        SideMenuItem.Requests ->
+                                            currentDestination?.hierarchy?.any { it.hasRoute(RequestsRoute::class) } ==
+                                                true
+                                        SideMenuItem.Dashboard ->
+                                            currentDestination?.hierarchy?.any { it.hasRoute(ServerDashboardRoute::class) } ==
+                                                true
+                                        else -> dest != null && currentDestination.isOnTab(dest)
+                                    },
+                                onClick = {
+                                    when (item) {
+                                        is SideMenuItem.Library ->
+                                            navController.navigate(LibraryBrowseRoute(item.id, item.name, item.collectionType)) {
+                                                // A side-menu library is a root, like a tab.
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                                            }
+                                        // Menu entries that are not tabs are roots too.
+                                        SideMenuItem.Requests ->
+                                            navController.navigate(RequestsRoute) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                                                launchSingleTop = true
+                                            }
+                                        SideMenuItem.Dashboard ->
+                                            navController.navigate(ServerDashboardRoute) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                                                launchSingleTop = true
+                                            }
+                                        else -> dest?.let(navigateToTab)
+                                    }
+                                },
+                                icon = {
+                                    when {
+                                        dest != null -> DestinationIcon(dest)
+                                        item is SideMenuItem.Library -> Icon(libraryIcon(item), contentDescription = item.name)
+                                        item == SideMenuItem.Requests -> Icon(Icons.Filled.MoveToInbox, contentDescription = "Requests")
+                                        item == SideMenuItem.Dashboard -> Icon(Icons.Filled.Speed, contentDescription = "Dashboard")
+                                    }
+                                },
+                                label = {
+                                    NavLabel(
+                                        when (item) {
+                                            is SideMenuItem.Library -> item.name
+                                            SideMenuItem.Requests -> "Requests"
+                                            SideMenuItem.Dashboard -> "Dashboard"
+                                            else -> dest?.label.orEmpty()
+                                        },
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            host(
+                if (showBottomBar) {
+                    // Consume what innerPadding already covers, or every pushed screen's
+                    // own top bar adds the status bar height a second time.
+                    Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            )
         }
     }
 
@@ -684,7 +710,7 @@ private val SideMenuItem.destination: Destination?
 /** A library's side-menu icon. YouTube libraries report "tvshows", so they match by name (Apple parity). */
 private fun libraryIcon(item: SideMenuItem.Library): ImageVector =
     when {
-        item.name.contains("youtube", ignoreCase = true) -> Icons.Filled.SmartDisplay
+        YouTubeLibrary.matches(item.name) -> Icons.Filled.SmartDisplay
         item.collectionType == "movies" -> Icons.Filled.Movie
         item.collectionType == "tvshows" -> Icons.Filled.Tv
         item.collectionType == "music" -> Icons.Filled.MusicNote

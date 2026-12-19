@@ -39,6 +39,7 @@ import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.SortDirection
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -66,7 +67,7 @@ fun LibraryBrowseScreen(
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val isYouTube = libraryName.contains("youtube", ignoreCase = true)
+    val isYouTube = YouTubeLibrary.matches(libraryName)
 
     Scaffold(
         topBar = {

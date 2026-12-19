@@ -135,7 +135,26 @@ class LibraryBrowseViewModel(
         }.getOrNull()
     }
 
-    fun refreshAfterAction() = reload()
+    /**
+     * After a long-press action (watched, favorite, reset, refresh metadata)
+     * on [item]: refetch that one item and swap it in place. A full reload
+     * cleared the list, so the grid fell back to the spinner and came back at
+     * the top, and the whole library was paged again: marking item 800 watched
+     * dropped the user at item 1 (#316). If the refetch fails the card stays
+     * as it was until the next reload.
+     */
+    fun refreshAfterAction(item: BaseItemDto) {
+        val generation = loadGeneration
+        viewModelScope.launch {
+            val fresh = runCatchingCancellable { client.getItem(item.id) }.getOrNull() ?: return@launch
+            // A reload since then owns the list; its pages already carry the change.
+            if (generation != loadGeneration) return@launch
+            // getItem does not ask for SortName, which the alphabet index reads.
+            _state.update { s ->
+                s.copy(items = s.items.map { if (it.id == fresh.id) fresh.copy(sortName = fresh.sortName ?: it.sortName) else it })
+            }
+        }
+    }
 
     /**
      * The alphabet index's jump: the absolute index of the first item at
