@@ -317,11 +317,16 @@ class SeerrSession(
         }
         // Asked before Plex's page opens: the token it yields goes to this address.
         if (awaitingConfirmation(expectedServer)) return null
+        // Bound before begin() suspends: an address that changes meanwhile is not the one agreed to.
+        val bound = expectedServer ?: _serverUrl.value
         return try {
-            plexSignIn.begin(strong).also {
-                plexServer = _serverUrl.value
-                _state.value = SeerrAuthState.AwaitingPlex(it.code)
+            val pin = plexSignIn.begin(strong)
+            if (bound != _serverUrl.value) {
+                _errorMessage.value = ADDRESS_CHANGED
+                return null
             }
+            plexServer = bound
+            pin.also { _state.value = SeerrAuthState.AwaitingPlex(it.code) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -335,19 +340,25 @@ class SeerrSession(
      * for a Seerr session. Ends on cancel, on expiry (15 minutes), or on sign-in.
      */
     suspend fun completePlexSignIn(pin: PlexPin) {
-        val waiting = SeerrAuthState.AwaitingPlex(pin.code)
-        val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
-        if (token != null) {
-            if (_state.value == waiting) exchangePlexToken(token)
-            return
-        }
-        if (_state.value == waiting) {
-            _state.value = SeerrAuthState.NotConfigured
-            _errorMessage.value = "The Plex code expired. Try again."
+        try {
+            val waiting = SeerrAuthState.AwaitingPlex(pin.code)
+            val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
+            if (token != null) {
+                if (_state.value == waiting) exchangePlexToken(token)
+                return
+            }
+            if (_state.value == waiting) {
+                _state.value = SeerrAuthState.NotConfigured
+                _errorMessage.value = "The Plex code expired. Try again."
+            }
+        } finally {
+            // However it ends, the next sign-in binds its own address.
+            plexServer = null
         }
     }
 
     fun cancelPlexSignIn() {
+        plexServer = null
         if (_state.value is SeerrAuthState.AwaitingPlex) _state.value = SeerrAuthState.NotConfigured
     }
 
@@ -363,7 +374,8 @@ class SeerrSession(
                 return noServer()
             }
         // The address may have changed while Plex's page was open: the token only goes where sign-in began.
-        if (awaitingConfirmation(plexServer)) {
+        val began = plexServer
+        if (began == null || awaitingConfirmation(began)) {
             _state.value = SeerrAuthState.NotConfigured
             return
         }
@@ -504,6 +516,8 @@ class SeerrSession(
         private fun privateIpv4(host: String): Boolean? {
             val parts = host.split('.')
             if (parts.size != 4 || parts.any { p -> p.isEmpty() || p.length > 3 || !p.all { it.isDigit() } }) return null
+            // "010.0.0.1" may be read as octal by a resolver: refuse rather than guess which address it is.
+            if (parts.any { it.length > 1 && it.startsWith('0') }) return false
             val o = parts.map { it.toInt() }
             if (o.any { it > 255 }) return false
             return o[0] == 10 || o[0] == 127 || (o[0] == 172 && o[1] in 16..31) || (o[0] == 192 && o[1] == 168)

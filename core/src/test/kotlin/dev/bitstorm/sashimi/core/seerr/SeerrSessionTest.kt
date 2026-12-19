@@ -510,6 +510,9 @@ class SeerrSessionTest {
                 "http://169.254.1.1",
                 "http://8.8.8.8",
                 "http://[2001:db8::1]",
+                "http://010.0.0.1",
+                "http://0177.0.0.1",
+                "http://192.168.01.5",
             )
         allowed.forEach { assertTrue(it, SeerrSession.isAcceptableServerSet(it)) }
         refused.forEach { assertFalse(it, SeerrSession.isAcceptableServerSet(it)) }
@@ -557,6 +560,36 @@ class SeerrSessionTest {
             assertTrue(session.setServerAddress("https://other.example.com"))
             session.completePlexSignIn(pin)
             assertFalse(session.isActive)
+            assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
+        }
+
+    @Test
+    fun `an address that changes while plex sign-in is starting gets no token`() =
+        runTest {
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            stub.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"ABCD","authToken":"plex-token"}""")
+            stub.on("POST", "/api/v1/auth/plex", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            lateinit var session: SeerrSession
+            // The address changes while begin() is waiting on Plex.
+            val switching =
+                okhttp3.OkHttpClient
+                    .Builder()
+                    .addInterceptor { chain ->
+                        if (chain.request().url.encodedPath == "/api/v2/pins") session.setServerAddress("https://other.example.com")
+                        chain.proceed(chain.request())
+                    }.addInterceptor(stub)
+                    .build()
+            session =
+                SeerrSession(
+                    settings = settings,
+                    cookies = cookies,
+                    pollIntervalMillis = 0,
+                    clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
+                    plexFactory = { PlexPinClient(it, "1.0", switching) },
+                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+            assertNull(session.beginPlexSignIn(expectedServer = SeerrFixtures.SERVER))
+            assertNotNull(session.errorMessage.value)
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
             assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
         }
 }
