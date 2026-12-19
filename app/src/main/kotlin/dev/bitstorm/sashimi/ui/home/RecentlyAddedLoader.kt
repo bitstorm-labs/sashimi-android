@@ -2,7 +2,10 @@ package dev.bitstorm.sashimi.ui.home
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.util.mapBounded
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
  * Loads a library's Recently Added items: fetch latest (incl. watched), dedupe
@@ -17,7 +20,7 @@ object RecentlyAddedLoader {
         libraryName: String,
         collectionType: String?,
     ): RecentlyAddedData {
-        val isYouTube = libraryName.contains("youtube", ignoreCase = true)
+        val isYouTube = YouTubeLibrary.matches(libraryName)
         val latest =
             runCatching {
                 client.getLatestMedia(
@@ -48,14 +51,14 @@ object RecentlyAddedLoader {
                         else -> null
                     }
                 }.toSet()
-        val counts = mutableMapOf<String, Int>()
-        for (seriesId in seriesIds) {
-            runCatching {
-                val unplayed = client.getItem(seriesId).userData?.unplayedItemCount
-                if (unplayed != null && unplayed >= 1) counts[seriesId] = unplayed
-            }
-        }
-        return counts
+        // A few at a time, not one by one: up to 20 sequential round trips held
+        // the row's badges for seconds on a slow server (#316).
+        return seriesIds
+            .mapBounded { seriesId ->
+                val unplayed = runCatchingCancellable { client.getItem(seriesId).userData?.unplayedItemCount }.getOrNull()
+                unplayed?.takeIf { it >= 1 }?.let { seriesId to it }
+            }.filterNotNull()
+            .toMap()
     }
 
     private fun deduplicateBySeries(items: List<BaseItemDto>): List<BaseItemDto> {

@@ -11,6 +11,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
 import dev.bitstorm.sashimi.core.downloads.downloadItemType
 import dev.bitstorm.sashimi.core.home.EpisodeListState
+import dev.bitstorm.sashimi.core.home.NextEpisodeLookup
 import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -80,8 +81,8 @@ class DetailViewModel(
      *
      * Two independent races needed this. A full load() publishes `seasons`
      * (making the chips tappable) and only writes `selectedSeasonId` after
-     * findNextEpisode, which can take seconds -- getNextUp plus one getEpisodes
-     * per season, sequentially. Tapping a season in that window had the page
+     * the Next Up lookup ([NextEpisodeLookup]), which can take seconds on a slow
+     * server. Tapping a season in that window had the page
      * jump back to season 1 on its own when the sweep finished. And reload()
      * from LifecycleResumeEffect starts a second load while the first may still
      * be running, both writing the same fields.
@@ -158,10 +159,9 @@ class DetailViewModel(
         if (generation != loadGeneration) return
         _state.update { it.copy(seasons = seasons) }
 
-        // Slow: getNextUp plus, on a miss, one getEpisodes per season in
-        // sequence. The chips above are already tappable, so the user can act
-        // during this.
-        val next = findNextEpisode(item.id, seasons)
+        // Slower than the seasons: up to two more requests. The chips above
+        // are already tappable, so the user can act during this.
+        val next = NextEpisodeLookup.find(client, item.id)
         if (generation != loadGeneration) return
         _state.update { it.copy(nextEpisode = next) }
 
@@ -305,20 +305,6 @@ class DetailViewModel(
         _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false) }
     }
 
-    /** Next-up: server Next Up for this series, else first unwatched across seasons (Specials last). */
-    private suspend fun findNextEpisode(
-        seriesId: String,
-        seasons: List<BaseItemDto>,
-    ): BaseItemDto? {
-        val nextUp = runCatching { client.getNextUp(limit = 50) }.getOrDefault(emptyList())
-        NextUpSelector.fromNextUp(nextUp, seriesId)?.let { return it }
-        for (season in NextUpSelector.specialsLast(seasons)) {
-            val eps = runCatching { client.getEpisodes(seriesId, season.id) }.getOrDefault(emptyList())
-            NextUpSelector.firstUnwatched(eps)?.let { return it }
-        }
-        return null
-    }
-
     /** Optimistic watched toggle. Port of toggleWatched. */
     fun toggleWatched() {
         val item = _state.value.item ?: return
@@ -378,7 +364,7 @@ class DetailViewModel(
         val fresh = runCatchingCancellable { client.getItem(itemId) }.getOrNull()
         val seasons = runCatchingCancellable { client.getSeasons(seriesId) }.getOrNull()
         // A season page plays from its own episode list, not the series' Next Up.
-        val next = if (_state.value.isSeason) null else findNextEpisode(seriesId, seasons ?: _state.value.seasons)
+        val next = if (_state.value.isSeason) null else NextEpisodeLookup.find(client, seriesId)
         if (generation != loadGeneration) return
         _state.update {
             it.copy(

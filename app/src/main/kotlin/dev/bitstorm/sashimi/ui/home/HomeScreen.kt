@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -398,7 +399,7 @@ private fun RecentlyAddedRow(
     // Loaded and empty → hide the row entirely. Null == still loading (placeholders).
     if (data != null && data.items.isEmpty()) return
 
-    val isYouTube = libraryName.contains("youtube", ignoreCase = true)
+    val isYouTube = YouTubeLibrary.matches(libraryName)
     val title = "Recently Added $libraryName".let { if (it.endsWith(" - Videos")) it.dropLast(9) else it }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

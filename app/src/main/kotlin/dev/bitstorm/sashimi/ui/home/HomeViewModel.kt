@@ -8,12 +8,14 @@ import dev.bitstorm.sashimi.core.home.ContinueWatchingSource
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
+import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +30,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.coroutineContext
 
 data class HomeUiState(
@@ -81,8 +84,14 @@ class HomeViewModel(
     private val appScope: CoroutineScope,
     /** Server or account switches ([SessionIdentity.changes]). */
     sessionChanges: Flow<SessionIdentity>,
+    private val isOnline: StateFlow<Boolean> = ServiceLocator.networkMonitor.isOnline,
+    private val sharedLists: () -> SharedListsService = { ServiceLocator.sharedLists },
 ) : ViewModel() {
-    private val _state = MutableStateFlow(HomeUiState())
+    // Loading from the start: the first load is launched after the first
+    // frame, and a not-loading empty state drew "Start watching something to
+    // see it here." on every cold open, and for as long as a slow server took
+    // (#316).
+    private val _state = MutableStateFlow(HomeUiState(isLoading = true))
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     /** Snackbars for Remove from Continue Watching, one per removal. */
@@ -137,24 +146,53 @@ class HomeViewModel(
                 pendingRemovals.value = emptySet()
                 _listRows.value = emptyMap()
                 _state.value = HomeUiState(isLoading = true)
-                load(refreshRows = true)
+                load(rows = RowRefresh.CLEAR)
             }
         }
         // Reload when connectivity returns: content that loaded (or failed)
         // while offline is stale, and the offline->online composable swap
         // alone doesn't refetch reliably.
         viewModelScope.launch {
-            var wasOnline = dev.bitstorm.sashimi.di.ServiceLocator.networkMonitor.isOnline.value
-            dev.bitstorm.sashimi.di.ServiceLocator.networkMonitor.isOnline.collect { online ->
+            var wasOnline = isOnline.value
+            isOnline.collect { online ->
                 if (online && !wasOnline) loadContent()
                 wasOnline = online
             }
         }
     }
 
+    /**
+     * Reloads Home, replacing any reload still in flight. Its Recently Added
+     * rows refresh in place: they were cached for the ViewModel's life, so
+     * "N new" badges and new titles stayed stale after playback until a pull
+     * to refresh (#316).
+     */
     fun loadContent() {
         _state.update { it.copy(isLoading = it.continueWatching.isEmpty()) }
-        viewModelScope.launch { load() }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { load(rows = RowRefresh.IN_PLACE) }
+    }
+
+    /** The latest [loadContent]; init, resume, Try Again and the online transition can overlap. */
+    private var loadJob: Job? = null
+
+    /**
+     * Bumped by every [load]. A load writes state only while it is the newest:
+     * loads launched from different places (and from [appScope] after a
+     * removal) could finish out of order, and the slower, older one painted
+     * its rows over the newer answer (#316).
+     */
+    private val loadGeneration = AtomicInteger()
+
+    private enum class RowRefresh {
+        /** Keep the cached rows. */
+        NONE,
+
+        /** Refetch every row, showing the old content until the new arrives. */
+        IN_PLACE,
+
+        /** Drop every row to placeholders and refetch (a server switch, pull to refresh). */
+        CLEAR,
     }
 
     private val resumeGate = ResumeRefreshGate()
@@ -165,14 +203,19 @@ class HomeViewModel(
     }
 
     /** Suspending reload for pull-to-refresh (the caller drives the spinner). */
-    suspend fun refresh() = load(refreshRows = true)
+    suspend fun refresh() = load(rows = RowRefresh.CLEAR)
 
-    private suspend fun load(refreshRows: Boolean = false) {
-        runCatching {
+    private suspend fun load(rows: RowRefresh = RowRefresh.NONE) {
+        val generation = loadGeneration.incrementAndGet()
+
+        fun isCurrent() = generation == loadGeneration.get()
+        // Cancellable: a superseded load is cancelled, and plain runCatching
+        // turned that into "Something went wrong" over the newer load.
+        runCatchingCancellable {
             // Each row is still individually tolerant -- one failing row should
             // not blank the others -- but the RESULTS are kept so a total
             // failure can be told apart from a genuinely empty account.
-            val librariesDeferred = viewModelScope.async { runCatching { client.getUserViews() } }
+            val librariesDeferred = viewModelScope.async { runCatchingCancellable { client.getUserViews() } }
             val continueWatchingDeferred = viewModelScope.async { ContinueWatchingSource.load(client, hides) }
             val librariesResult = librariesDeferred.await()
 
@@ -180,23 +223,25 @@ class HomeViewModel(
             // has at least one, so its failure means the server did not answer.
             if (librariesResult.isFailure) {
                 continueWatchingDeferred.cancel()
+                if (!isCurrent()) return@runCatchingCancellable
                 _state.update {
                     it.copy(isLoading = false, error = "Couldn't reach your server. Check that it's running, then try again.")
                 }
-                return@runCatching
+                return@runCatchingCancellable
             }
 
             val libs = librariesResult.getOrDefault(emptyList())
             val removedNow = pendingRemovals.value
             val cw = continueWatchingDeferred.await().filterNot { it.id in removedNow }
             val mediaLibraries = libs.filter { SideMenu.isMediaLibrary(it.collectionType) }
+            if (!isCurrent()) return@runCatchingCancellable
             homeRowSettings.updateLibraries(mediaLibraries)
             _state.update {
                 it.copy(isLoading = false, error = null, continueWatching = cw, libraries = mediaLibraries)
             }
-            if (refreshRows) {
+            if (rows != RowRefresh.NONE) {
                 // Cancel, don't just forget. RecentlyAddedLoader issues a
-                // getLatestMedia plus up to 20 sequential getItem calls for a TV
+                // getLatestMedia plus up to 20 getItem calls for a TV
                 // library, so these live for seconds: clearing the set left the
                 // old load running, and if it finished second its stale result
                 // overwrote the fresh one and the row showed pre-refresh content
@@ -204,12 +249,13 @@ class HomeViewModel(
                 rowGeneration += 1
                 loadingRows.values.forEach { it.cancel() }
                 loadingRows.clear()
-                _recentlyAdded.value = emptyMap()
+                if (rows == RowRefresh.CLEAR) _recentlyAdded.value = emptyMap()
             }
-            prefetchRecentlyAdded(mediaLibraries)
+            prefetchRecentlyAdded(mediaLibraries, force = rows == RowRefresh.IN_PLACE)
             loadListRows()
-            loadContinueWatchingLibraryNames(cw)
+            loadContinueWatchingLibraryNames(cw, ::isCurrent)
         }.onFailure {
+            if (!isCurrent()) return@onFailure
             _state.update {
                 it.copy(isLoading = false, error = "Something went wrong loading your library.")
             }
@@ -221,12 +267,15 @@ class HomeViewModel(
      * so the data is usually ready before the row scrolls into view — replacing the
      * old per-row lazy fetch that spun a spinner each time a row appeared.
      */
-    private fun prefetchRecentlyAdded(libraries: List<JellyfinLibrary>) {
+    private fun prefetchRecentlyAdded(
+        libraries: List<JellyfinLibrary>,
+        force: Boolean,
+    ) {
         val byId = libraries.associateBy { it.id }
         for (row in homeRowSettings.rows.value) {
             if (row.kind != HomeRowConfig.Kind.LIBRARY || !row.isEnabled) continue
             val libraryId = row.libraryId ?: continue
-            ensureRecentlyAdded(libraryId, row.libraryName ?: "", byId[libraryId]?.collectionType)
+            loadRecentlyAdded(libraryId, row.libraryName ?: "", byId[libraryId]?.collectionType, force)
         }
     }
 
@@ -240,8 +289,16 @@ class HomeViewModel(
         libraryId: String,
         libraryName: String,
         collectionType: String?,
+    ) = loadRecentlyAdded(libraryId, libraryName, collectionType, force = false)
+
+    /** [force]: refetch a row that is already cached (a reload refreshing in place). */
+    private fun loadRecentlyAdded(
+        libraryId: String,
+        libraryName: String,
+        collectionType: String?,
+        force: Boolean,
     ) {
-        if (_recentlyAdded.value.containsKey(libraryId)) return
+        if (!force && _recentlyAdded.value.containsKey(libraryId)) return
         if (loadingRows.containsKey(libraryId)) return
         val generation = rowGeneration
         loadingRows[libraryId] =
@@ -269,7 +326,7 @@ class HomeViewModel(
         listsJob?.cancel()
         listsJob =
             viewModelScope.launch {
-                val service = ServiceLocator.sharedLists
+                val service = sharedLists()
                 val subs = runCatchingCancellable { service.subscriptions() }.getOrNull() ?: return@launch
                 // Every row's creator in one plugin call, not one per list.
                 val owners = service.owners(subs.map { it.id })
@@ -323,23 +380,28 @@ class HomeViewModel(
         }
     }
 
-    private suspend fun loadContinueWatchingLibraryNames(items: List<BaseItemDto>) {
+    private suspend fun loadContinueWatchingLibraryNames(
+        items: List<BaseItemDto>,
+        isCurrent: () -> Boolean,
+    ) {
         val seriesIds =
             items.mapNotNull { if (it.type == ItemType.EPISODE) it.seriesId else it.id }.toSet()
+        // A few lookups at a time: one getItemAncestors per series, one after
+        // another, kept the row's library labels waiting on a slow server (#316).
+        val libraryBySeries =
+            seriesIds
+                .mapBounded { seriesId ->
+                    runCatchingCancellable {
+                        client.getItemAncestors(seriesId).firstOrNull { it.type == ItemType.COLLECTION_FOLDER }
+                    }.getOrNull()?.let { seriesId to it.name }
+                }.filterNotNull()
+                .toMap()
         val names = mutableMapOf<String, String>()
-        for (seriesId in seriesIds) {
-            runCatching {
-                val ancestors = client.getItemAncestors(seriesId)
-                val library = ancestors.firstOrNull { it.type == ItemType.COLLECTION_FOLDER }
-                if (library != null) {
-                    for (item in items) {
-                        if (item.seriesId == seriesId || item.id == seriesId) {
-                            names[item.id] = library.name
-                        }
-                    }
-                }
-            }
+        for (item in items) {
+            val name = libraryBySeries[item.seriesId] ?: libraryBySeries[item.id] ?: continue
+            names[item.id] = name
         }
+        if (!isCurrent()) return
         _state.update { it.copy(continueWatchingLibraryNames = names) }
     }
 

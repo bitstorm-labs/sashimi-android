@@ -4,6 +4,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import kotlin.math.max
 
 /**
@@ -56,14 +57,11 @@ fun gridMetrics(
     return GridMetrics(count, cardWidth)
 }
 
-/** YouTube-library detection by name or path. Port of the Swift `isYouTube` checks. */
+/** YouTube-library detection by name or path ([YouTubeLibrary], the one rule). */
 fun isYouTube(
     libraryName: String?,
     path: String? = null,
-): Boolean {
-    if (libraryName?.contains("youtube", ignoreCase = true) == true) return true
-    return path?.contains("youtube", ignoreCase = true) == true
-}
+): Boolean = YouTubeLibrary.matches(libraryName, path)
 
 fun isYouTubeItem(
     item: BaseItemDto,
