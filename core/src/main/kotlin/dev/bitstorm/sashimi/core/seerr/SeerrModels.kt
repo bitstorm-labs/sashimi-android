@@ -290,7 +290,15 @@ data class SeerrTitleDetails(
     /** "Continuing" / "Ended" / "Upcoming" for a show, from TMDB's words. */
     val seriesStatus: String? get() = if (kind == SeerrMediaKind.TV) seriesStatusFor(tmdbStatus) else null
 
+    /** The trailer's YouTube page, or null without a valid [trailerKey]. */
+    val trailerUrl: String? get() = trailerKey?.takeIf(::isYouTubeKey)?.let { "https://www.youtube.com/watch?v=$it" }
+
     companion object {
+        private val YOUTUBE_KEY = Regex("^[A-Za-z0-9_-]{1,64}$")
+
+        /** A YouTube video id: letters, digits, `-` and `_` only. */
+        fun isYouTubeKey(key: String?): Boolean = key != null && YOUTUBE_KEY.matches(key)
+
         fun seriesStatusFor(tmdbStatus: String?): String? =
             when (tmdbStatus?.lowercase()) {
                 "returning series", "in production" -> "Continuing"
@@ -303,7 +311,8 @@ data class SeerrTitleDetails(
             val obj = SeerrJson.json.parseToJsonElement(text).jsonObject
             val movieTitle = obj.string("title")
             val videos = (obj["relatedVideos"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-            val youTube = videos.filter { it.string("site") == "YouTube" && it.string("key") != null }
+            // A key is only ever a YouTube video id: anything else would be pasted into a URL.
+            val youTube = videos.filter { it.string("site") == "YouTube" && isYouTubeKey(it.string("key")) }
             val trailer = (youTube.firstOrNull { it.string("type") == "Trailer" } ?: youTube.firstOrNull { it.string("type") == "Teaser" })
             return SeerrTitleDetails(
                 tmdbId = obj.int("id") ?: throw IllegalArgumentException("no id"),
