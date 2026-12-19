@@ -58,6 +58,9 @@ jobs:
           path: app/build/reports/lint-results-release.*
           if-no-files-found: ignore
 
+      - name: Test the release signature check
+        run: bash .github/scripts/tests/verify-aab-signature-format.sh
+
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
 

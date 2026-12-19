@@ -36,7 +36,10 @@ if [ -n "${APKSIGNER:-}" ]; then
 else
   apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
 fi
-apk_cert=$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest/ {print $2; exit}' | tr 'A-F' 'a-f')
+# apksigner labels the line "Signer #1 certificate SHA-256 digest: ..." in
+# some build-tools and "V2 Signer: certificate SHA-256 digest: ..." in others
+# (the CI runner's), so match the digest label, not the signer prefix.
+apk_cert=$("$apksigner" verify --print-certs "$apk" | awk -F'digest: ' '/certificate SHA-256 digest: / {print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')
 
 if [ -z "$aab_cert" ] || [ -z "$apk_cert" ]; then
   echo "::error::Could not read a signing certificate (AAB: '${aab_cert}', APK: '${apk_cert}')."
