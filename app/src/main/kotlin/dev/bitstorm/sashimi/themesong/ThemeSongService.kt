@@ -14,6 +14,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.OtherAudioProbe
+import dev.bitstorm.sashimi.core.themesong.ThemeEndStep
+import dev.bitstorm.sashimi.core.themesong.ThemeEndWatch
 import dev.bitstorm.sashimi.core.themesong.ThemeStartDecision
 import dev.bitstorm.sashimi.core.themesong.ThemeStartPolicy
 import dev.bitstorm.sashimi.core.themesong.ThemeTarget
@@ -92,7 +94,7 @@ class ThemeSongService(
     private val visits = ThemeVisitState()
 
     /**
-     * Resolved theme item id per series for the process lifetime, **including
+     * Resolved theme item id per series and user for the process lifetime, **including
      * misses** (a present key with a null value). Without caching the misses,
      * the ~41% of a library that has no theme would be re-queried on every
      * single visit. A failed *request* is deliberately not cached — that is
@@ -310,11 +312,15 @@ class ThemeSongService(
         seriesId: String,
         client: JellyfinClient,
     ): String? {
-        if (resolved.containsKey(visitKey)) return resolved[visitKey]
+        // Per signed-in user too: what a library holds depends on who asks, so
+        // an id (or a miss) resolved for one account is not reused for another
+        // account on the same server after a user switch.
+        val cacheKey = "$visitKey@${client.currentUserId}"
+        if (resolved.containsKey(cacheKey)) return resolved[cacheKey]
         val result = runCatchingCancellable { client.getThemeSongItemId(seriesId) }
         if (result.isFailure) return null
         val id = result.getOrNull()
-        resolved[visitKey] = id
+        resolved[cacheKey] = id
         return id
     }
 
@@ -324,18 +330,29 @@ class ThemeSongService(
      * silence fading into silence.
      */
     private suspend fun awaitEnd(active: ExoPlayer) {
+        // Also gives up on a stream that never gets ready (see ThemeEndWatch):
+        // that is one more silence, so it is not announced as a natural end.
+        val watch = ThemeEndWatch(fadeEndMs = FADE_END_MS)
         while (true) {
             delay(END_POLL_MS)
-            if (active.playbackState == Player.STATE_ENDED) {
-                _endingNaturally.tryEmit(Unit)
-                break
+            val step =
+                watch.poll(
+                    elapsedMs = END_POLL_MS,
+                    isReady = active.playbackState == Player.STATE_READY,
+                    isEnded = active.playbackState == Player.STATE_ENDED,
+                    durationMs = active.duration.takeIf { it != C.TIME_UNSET },
+                    positionMs = active.currentPosition,
+                )
+            when (step) {
+                ThemeEndStep.CONTINUE -> continue
+                ThemeEndStep.ENDED -> _endingNaturally.tryEmit(Unit)
+                ThemeEndStep.FADE_OUT -> {
+                    _endingNaturally.tryEmit(Unit)
+                    fadeTo(0f, FADE_END_MS)
+                }
+                ThemeEndStep.GIVE_UP -> Unit
             }
-            val duration = active.duration
-            if (duration != C.TIME_UNSET && duration > 0 && duration - active.currentPosition <= FADE_END_MS) {
-                _endingNaturally.tryEmit(Unit)
-                fadeTo(0f, FADE_END_MS)
-                break
-            }
+            break
         }
         release()
     }

@@ -112,14 +112,16 @@ data class RemoteSessionKey(
  * session as controllable once both are in place, and it forgets capabilities
  * when it drops the session, so they are re-sent on every open), answer the
  * server's ForceKeepAlive, and surface Stop / DisplayMessage. When the socket
- * drops it reconnects with [backoff]; a session that got as far as registering
- * resets the failure count.
+ * drops it reconnects with [backoff]; a session that registered and then
+ * stayed open for [HEALTHY_SESSION_MS] resets the failure count.
  */
 class RemoteControlConnection(
     private val connector: RemoteSocketConnector,
     private val resolveTarget: () -> RemoteTarget?,
     private val registerCapabilities: suspend () -> Unit,
     private val backoff: ReconnectBackoff = ReconnectBackoff(),
+    /** Monotonic milliseconds, for how long a session stayed open. */
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     enum class State { IDLE, CONNECTING, CONNECTED, WAITING }
 
@@ -152,29 +154,34 @@ class RemoteControlConnection(
         var failures = 0
         while (true) {
             val target = resolveTarget()
-            val registered = target != null && session(target)
-            failures = if (registered) 0 else failures + 1
+            val registeredAt = target?.let { session(it) }
+            // Registering is not enough to count as healthy: a server or proxy
+            // that accepts the upgrade, takes the capabilities POST and then
+            // closes reset the count every time, so it was met with a socket
+            // and a POST about once a second for as long as the app was open.
+            val healthy = registeredAt != null && clock() - registeredAt >= HEALTHY_SESSION_MS
+            failures = if (healthy) 0 else failures + 1
             _state.value = State.WAITING
             // After a healthy session the first retry is the base delay, not zero:
             // a server that accepts and immediately drops must not be hammered.
-            delay(backoff.delayMs(if (registered) 0 else failures - 1))
+            delay(backoff.delayMs(if (healthy) 0 else failures - 1))
         }
     }
 
-    /** One socket's life. True when it got as far as registering capabilities. */
-    private suspend fun session(target: RemoteTarget): Boolean =
+    /** One socket's life: when it registered capabilities ([clock] time), or null when it never got that far. */
+    private suspend fun session(target: RemoteTarget): Long? =
         coroutineScope {
             _state.value = State.CONNECTING
             val events = Channel<SocketEvent>(Channel.UNLIMITED)
             val socket = connector.connect(target) { events.trySend(it) }
-            var registered = false
+            var registered: Long? = null
             var keepAlive: Job? = null
             try {
                 for (event in events) {
                     when (event) {
                         SocketEvent.Opened -> {
                             if (!register()) break
-                            registered = true
+                            registered = clock()
                             _state.value = State.CONNECTED
                         }
                         is SocketEvent.Message ->
@@ -216,4 +223,9 @@ class RemoteControlConnection(
         } catch (e: Exception) {
             false
         }
+
+    companion object {
+        /** How long a registered session must stay open before its drop counts as a fresh start. */
+        const val HEALTHY_SESSION_MS = 30_000L
+    }
 }

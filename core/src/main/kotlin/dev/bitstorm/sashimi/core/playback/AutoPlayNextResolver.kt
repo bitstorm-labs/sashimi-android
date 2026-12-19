@@ -37,23 +37,31 @@ object AutoPlayNextResolver {
      * the server cannot be asked). Used both when an episode ends and by the Up
      * Next screen's Skip, which asks for the episode after the one it shows.
      *
-     * The fetchers report a failure as an empty list. Offline that makes the
-     * seasons list empty too, so the fallback must also run when no next season
-     * can be found; it used to run only when the seasons call had succeeded,
-     * which meant never offline.
+     * The fetchers return null when the request failed. A season rolls over
+     * only when its episode list actually loaded and [current] is its last
+     * entry: a failed fetch used to read as an empty list, i.e. "the season is
+     * over", so a blip on the first call plus a successful seasons call
+     * auto-played the next season's first episode and skipped the rest of this
+     * one. Anything not known for sure goes to [fallback], which is also what
+     * makes offline (every fetch failing) use the downloads database.
      */
     suspend fun resolve(
         current: BaseItemDto,
-        episodesOf: suspend (seriesId: String, seasonId: String?) -> List<BaseItemDto>,
-        seasonsOf: suspend (seriesId: String) -> List<BaseItemDto>,
+        episodesOf: suspend (seriesId: String, seasonId: String?) -> List<BaseItemDto>?,
+        seasonsOf: suspend (seriesId: String) -> List<BaseItemDto>?,
         fallback: suspend (seriesId: String) -> BaseItemDto? = { null },
     ): BaseItemDto? {
         if (current.type != ItemType.EPISODE) return null
         val seriesId = current.seriesId ?: return null
         val seasonId = current.seasonId
-        nextInList(current, episodesOf(seriesId, seasonId))?.let { return it }
-        val nextSeason = nextSeasonId(seasonId, seasonsOf(seriesId)) ?: return fallback(seriesId)
-        return episodesOf(seriesId, nextSeason).firstOrNull() ?: fallback(seriesId)
+        val episodes = episodesOf(seriesId, seasonId) ?: return fallback(seriesId)
+        nextInList(current, episodes)?.let { return it }
+        // Not found in a list that did load: where it sits is unknown, so
+        // rolling over could skip episodes too.
+        if (episodes.lastOrNull()?.id != current.id) return fallback(seriesId)
+        val seasons = seasonsOf(seriesId) ?: return fallback(seriesId)
+        val nextSeason = nextSeasonId(seasonId, seasons) ?: return fallback(seriesId)
+        return episodesOf(seriesId, nextSeason)?.firstOrNull() ?: fallback(seriesId)
     }
 
     /**

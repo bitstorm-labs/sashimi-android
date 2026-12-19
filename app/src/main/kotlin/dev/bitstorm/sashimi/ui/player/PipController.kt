@@ -44,6 +44,8 @@ internal fun PipEffects(
     activity: Activity,
     player: Player,
     state: PlayerUiState,
+    /** Rewind / Forward by a delta, through the item's absolute position (PlayerViewModel.skipBy). */
+    onSkip: (Long) -> Unit,
 ) {
     val enterOnLeave = state.enterPipOnLeave
 
@@ -80,6 +82,8 @@ internal fun PipEffects(
         onDispose { provider?.removeOnUserLeaveHintListener(onLeave) }
     }
 
+    val currentOnSkip by rememberUpdatedState(onSkip)
+
     // RemoteAction taps arrive as broadcasts. Only needed where we supply them.
     if (Build.VERSION.SDK_INT < PipActions.SESSION_CONTROLS_API) {
         DisposableEffect(activity, player) {
@@ -92,8 +96,10 @@ internal fun PipEffects(
                         if (intent.action != ACTION_PIP_CONTROL) return
                         when (intent.getStringExtra(EXTRA_ACTION)) {
                             PipAction.PLAY.name, PipAction.PAUSE.name -> Util.handlePlayPauseButtonAction(player)
-                            PipAction.SEEK_BACK.name -> player.seekBack()
-                            PipAction.SEEK_FORWARD.name -> player.seekForward()
+                            // Not player.seekBack(): on a resumed transcode the
+                            // stream timeline starts at the resume point.
+                            PipAction.SEEK_BACK.name -> currentOnSkip(-PlayerViewModel.SEEK_INCREMENT_MS)
+                            PipAction.SEEK_FORWARD.name -> currentOnSkip(PlayerViewModel.SEEK_INCREMENT_MS)
                         }
                     }
                 }
