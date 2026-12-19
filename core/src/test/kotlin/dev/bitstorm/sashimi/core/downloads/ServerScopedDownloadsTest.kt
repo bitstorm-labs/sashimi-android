@@ -71,7 +71,7 @@ class ServerScopedDownloadsTest {
             val reported = mutableListOf<Triple<String?, String, Long>>()
 
             val synced =
-                PendingProgressSync.sync(rows, clients::forRecord) { client, itemId, ticks ->
+                PendingProgressSync.sync(rows, clients::forRecord, serverData = { _, _ -> null }) { client, itemId, ticks ->
                     reported += Triple(client.currentServerUrl, itemId, ticks)
                 }
 
@@ -92,7 +92,11 @@ class ServerScopedDownloadsTest {
             val rows = listOf(DownloadedItemEntity(itemId = "on-b", name = "x", serverId = "b", pendingProgressSync = true))
             val reported = mutableListOf<String?>()
 
-            val synced = PendingProgressSync.sync(rows, clients::forRecord) { client, _, _ -> reported += client.currentServerUrl }
+            val synced =
+                PendingProgressSync.sync(rows, clients::forRecord, serverData = { _, _ -> null }) { client, _, _ ->
+                    reported +=
+                        client.currentServerUrl
+                }
 
             assertEquals(emptyList<String?>(), reported)
             assertEquals(emptyList<DownloadKey>(), synced)
@@ -102,7 +106,7 @@ class ServerScopedDownloadsTest {
     fun `a failed report stays pending`() =
         runBlocking {
             val rows = listOf(DownloadedItemEntity(itemId = "on-b", name = "x", serverId = "b", pendingProgressSync = true))
-            val synced = PendingProgressSync.sync(rows, clients::forRecord) { _, _, _ -> error("offline") }
+            val synced = PendingProgressSync.sync(rows, clients::forRecord, serverData = { _, _ -> null }) { _, _, _ -> error("offline") }
             assertEquals(emptyList<DownloadKey>(), synced)
         }
 }

@@ -14,7 +14,9 @@ class OfflineReconstructionTest {
         seriesName: String = "The Show",
         status: DownloadStatus = DownloadStatus.COMPLETED,
         localTicks: Long = 0,
+        serverId: String = DownloadKey.UNKNOWN_SERVER,
     ) = DownloadedItemEntity(
+        serverId = serverId,
         itemId = id,
         name = "Ep $ep",
         seriesName = seriesName,
@@ -65,15 +67,17 @@ class OfflineReconstructionTest {
     }
 
     @Test
-    fun `episodes for series matches by id or name fallback`() {
+    fun `episodes for series matches by id, and by name only without an id`() {
         val items =
             listOf(
                 episode("a", 1, 1, seriesId = "series1", seriesName = "The Show"),
+                // Same title, different series: another show.
                 episode("b", 1, 2, seriesId = "other", seriesName = "The Show"),
                 episode("c", 1, 3, seriesId = "series1", seriesName = "Different"),
+                episode("d", 1, 4, seriesName = "The Show").copy(seriesId = null),
             )
         val matched = OfflineReconstruction.episodesForSeries(items, "series1", "The Show")
-        assertEquals(setOf("a", "b", "c"), matched.map { it.itemId }.toSet())
+        assertEquals(setOf("a", "c", "d"), matched.map { it.itemId }.toSet())
     }
 
     @Test
@@ -89,5 +93,53 @@ class OfflineReconstructionTest {
     fun `asBaseItemDto omits userData when no local progress`() {
         val dto = OfflineReconstruction.asBaseItemDto(episode("a", 1, 1, localTicks = 0))
         assertEquals(null, dto.userData)
+    }
+
+    @Test
+    fun `two shows with the same title stay two groups`() {
+        val items =
+            listOf(
+                episode("a", 1, 1, seriesId = "office-uk", seriesName = "The Office"),
+                episode("b", 1, 1, seriesId = "office-us", seriesName = "The Office"),
+            )
+        val groups = OfflineReconstruction.seriesGroups(items)
+        assertEquals(setOf("office-uk", "office-us"), groups.map { it.seriesId }.toSet())
+        assertEquals(listOf(1, 1), groups.map { it.episodes.size })
+    }
+
+    @Test
+    fun `one show downloaded from two servers is a group per server`() {
+        val items = listOf(episode("a", 1, 1, serverId = "server-a"), episode("b", 1, 2, serverId = "server-b"))
+        val groups = OfflineReconstruction.seriesGroups(items)
+        assertEquals(listOf("server-a", "server-b"), groups.map { it.serverId })
+        assertEquals(listOf(listOf("a"), listOf("b")), groups.map { g -> g.episodes.map { it.itemId } })
+    }
+
+    @Test
+    fun `episodes without a series id still group by name`() {
+        val noId =
+            DownloadedItemEntity(
+                itemId = "x",
+                name = "Ep",
+                seriesName = "Old",
+                itemType = ItemType.EPISODE.wireName,
+                status = DownloadStatus.COMPLETED.wireName,
+            )
+        val groups = OfflineReconstruction.seriesGroups(listOf(noId, noId.copy(itemId = "y")))
+        assertEquals(1, groups.size)
+        assertEquals(
+            listOf("x", "y"),
+            OfflineReconstruction.episodesForSeries(listOf(noId, noId.copy(itemId = "y")), "x", "Old").map { it.itemId },
+        )
+    }
+
+    @Test
+    fun `a series page lists only its own show, not a same-titled one`() {
+        val items =
+            listOf(
+                episode("a", 1, 1, seriesId = "office-uk", seriesName = "The Office"),
+                episode("b", 1, 1, seriesId = "office-us", seriesName = "The Office"),
+            )
+        assertEquals(listOf("a"), OfflineReconstruction.episodesForSeries(items, "office-uk", "The Office").map { it.itemId })
     }
 }

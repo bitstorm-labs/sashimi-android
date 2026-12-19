@@ -9,6 +9,8 @@ import dev.bitstorm.sashimi.core.model.UserItemDataDto
  * `seriesGroups`): a representative episode plus the full episode list.
  */
 data class OfflineSeriesGroup(
+    /** The saved server the episodes were downloaded from. */
+    val serverId: String,
     val seriesId: String,
     val seriesName: String,
     val representative: DownloadedItemEntity,
@@ -34,24 +36,34 @@ object OfflineReconstruction {
     fun continueWatching(items: List<DownloadedItemEntity>): List<DownloadedItemEntity> =
         completed(items).filter { it.localPositionTicks > 0 }
 
-    /** Groups downloaded episodes by series, episodes sorted by (season, episode). */
+    /**
+     * Groups downloaded episodes by series, episodes sorted by (season, episode),
+     * groups by name. A series is its server plus its id: grouping by name merged
+     * two shows with the same title, or one show downloaded from two servers,
+     * into one poster that opened only one of them. The name is the fallback
+     * only for episodes stored without a series id.
+     */
     fun seriesGroups(items: List<DownloadedItemEntity>): List<OfflineSeriesGroup> =
         completed(items)
             .filter { it.downloadItemType == ItemType.EPISODE }
-            .groupBy { it.seriesName ?: "Unknown" }
-            .toSortedMap()
-            .map { (seriesName, eps) ->
+            .groupBy { it.serverId to (it.seriesId ?: "name:${it.seriesName ?: "Unknown"}") }
+            .map { (_, eps) ->
                 val sorted = eps.sortedWith(compareBy({ it.seasonNumber ?: 0 }, { it.episodeNumber ?: 0 }))
                 val rep = sorted.first()
                 OfflineSeriesGroup(
+                    serverId = rep.serverId,
                     seriesId = rep.seriesId ?: rep.itemId,
-                    seriesName = seriesName,
+                    seriesName = rep.seriesName ?: "Unknown",
                     representative = rep,
                     episodes = sorted,
                 )
-            }
+            }.sortedWith(compareBy({ it.seriesName }, { it.serverId }))
 
-    /** Downloaded episodes for a given series (matching id or, fallback, name). */
+    /**
+     * Downloaded episodes for a given series: matching id, or matching name for
+     * an episode stored without a series id. A same-titled show with its own id
+     * is a different show. Callers pass one server's rows.
+     */
     fun episodesForSeries(
         items: List<DownloadedItemEntity>,
         seriesId: String,
@@ -59,7 +71,7 @@ object OfflineReconstruction {
     ): List<DownloadedItemEntity> =
         completed(items)
             .filter { it.downloadItemType == ItemType.EPISODE }
-            .filter { it.seriesId == seriesId || (seriesName != null && it.seriesName == seriesName) }
+            .filter { it.seriesId == seriesId || (it.seriesId == null && seriesName != null && it.seriesName == seriesName) }
             .sortedWith(compareBy({ it.seasonNumber ?: 0 }, { it.episodeNumber ?: 0 }))
 
     /**

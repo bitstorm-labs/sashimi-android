@@ -13,6 +13,7 @@ import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +29,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -196,19 +198,43 @@ class DownloadManager(
 
     // MARK: - Cancel / delete / retry
 
-    fun cancel(key: DownloadKey) {
+    /**
+     * Removes the download: row, files and ledger entry. The returned job ends
+     * once the files are gone.
+     *
+     * `cancelUniqueWork` only asks the worker to stop. A worker that has not
+     * noticed yet (mid-read, or already in [finalize]) used to recreate the
+     * directory after this wiped it and re-add the ledger key, leaving orphaned
+     * bytes. So the row goes first (the list updates at once), and the files
+     * are wiped under the transfer's lock, after the worker has let go.
+     */
+    fun cancel(key: DownloadKey): Job =
         scope.launch {
+            val cancelled = repository.get(key)
             workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
             setLive(key, null)
-            fileManager.deleteItemDirectory(key)
             repository.delete(key)
             tierEncodes.unmark(key)
+            transferLock(key).withLock {
+                // A finishing worker may have written the row back; a newer row
+                // (the user queued it again meanwhile) is left alone.
+                val now = repository.get(key)
+                if (now == null || now.dateAdded == cancelled?.dateAdded) {
+                    repository.delete(key)
+                    tierEncodes.unmark(key)
+                    fileManager.deleteItemDirectory(key)
+                }
+            }
             // A download whose schema-3 directory could not be moved still owns
             // it; drop it too, unless another server's row has the same item id.
             if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
             promote()
         }
-    }
+
+    /** One transfer per download at a time; see [cancel]. */
+    private val transferLocks = ConcurrentHashMap<DownloadKey, Mutex>()
+
+    private fun transferLock(key: DownloadKey): Mutex = transferLocks.getOrPut(key) { Mutex() }
 
     /** Cancel and delete are the same operation (Swift semantics): wipe files + row. */
     fun delete(key: DownloadKey) = cancel(key)
@@ -277,8 +303,25 @@ class DownloadManager(
             .filter { it.downloadStatus == DownloadStatus.PREPARING || it.downloadStatus == DownloadStatus.DOWNLOADING }
             .forEach { repository.updateStatus(it.key, DownloadStatus.QUEUED) }
         relocateLegacyDirectories(rows)
+        markMissingFilesFailed(rows)
         reconcileOrphanedFiles()
         promote()
+    }
+
+    /**
+     * A finished download whose video is gone becomes a failed one the user can
+     * retry. A restore from a backup made before the download database was kept
+     * out of backups brings rows back without their files (downloads/ never
+     * travels), and those used to sit in the list as finished but unplayable.
+     * The row stays: the list is never dropped, only told the truth.
+     */
+    private suspend fun markMissingFilesFailed(rows: List<DownloadedItemEntity>) {
+        runCatchingCancellable {
+            rows
+                .filter { it.isComplete }
+                .filter { row -> row.videoFileName?.let { fileManager.localFile(row.key, it) } == null }
+                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, MISSING_FILE_MESSAGE) }
+        }
     }
 
     /**
@@ -367,6 +410,16 @@ class DownloadManager(
         attempt: Int = 0,
         onProgress: suspend (title: String, percent: Int) -> Unit = { _, _ -> },
     ): androidx.work.ListenableWorker.Result =
+        // Held for the whole transfer: a cancel waits for it before wiping the
+        // files, and a re-queued download cannot write the same partial at once.
+        transferLock(key).withLock { transfer(key, isStopped, attempt, onProgress) }
+
+    private suspend fun transfer(
+        key: DownloadKey,
+        isStopped: () -> Boolean,
+        attempt: Int,
+        onProgress: suspend (title: String, percent: Int) -> Unit,
+    ): androidx.work.ListenableWorker.Result =
         withContext(Dispatchers.IO) {
             val itemId = key.itemId
             val row =
@@ -375,7 +428,7 @@ class DownloadManager(
             val notifyTitle = row.displayTitle
             val client = clientFor(row.serverId)
             if (client == null) {
-                fail(key, "This download's server is signed out. Reconnect it in Settings, then retry.")
+                fail(key, SIGNED_OUT_MESSAGE)
                 return@withContext androidx.work.ListenableWorker.Result
                     .failure()
             }
@@ -434,7 +487,25 @@ class DownloadManager(
                 )
                 videoHttp.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
-                        fail(key, "Server error ${response.code}")
+                        when (DownloadResponses.failure(response.code, response.header("Content-Range"), startOffset)) {
+                            DownloadResponses.Failure.ALREADY_COMPLETE -> {
+                                // The partial is the whole file (the worker died
+                                // after the last byte, before the rename).
+                                setLive(key, null)
+                                if (stillWanted(key, row)) finalize(key, partial, client)
+                                onWorkFinished()
+                                return@withContext androidx.work.ListenableWorker.Result
+                                    .success()
+                            }
+                            DownloadResponses.Failure.BAD_RANGE -> {
+                                // The partial no longer matches the server's file:
+                                // a retry must start from byte 0.
+                                partial.delete()
+                                fail(key, "Server error ${response.code}")
+                            }
+                            DownloadResponses.Failure.SIGNED_OUT -> fail(key, SIGNED_OUT_MESSAGE)
+                            DownloadResponses.Failure.OTHER -> fail(key, "Server error ${response.code}")
+                        }
                         return@withContext androidx.work.ListenableWorker.Result
                             .failure()
                     }
@@ -494,9 +565,12 @@ class DownloadManager(
                     // Recorded only when every byte came from this request. A
                     // resumed transcode (not something Jellyfin does, but not
                     // ours to assume) could begin with bytes the old URL made.
-                    if (quality != DownloadQuality.ORIGINAL && !append) tierEncodes.mark(key)
                     setLive(key, null)
-                    finalize(key, partial, client)
+                    // Cancelled while the last bytes arrived: write nothing back.
+                    if (stillWanted(key, row)) {
+                        if (quality != DownloadQuality.ORIGINAL && !append) tierEncodes.mark(key)
+                        finalize(key, partial, client)
+                    }
                     onWorkFinished()
                     androidx.work.ListenableWorker.Result
                         .success()
@@ -527,6 +601,12 @@ class DownloadManager(
                 }
             }
         }
+
+    /** False once [row]'s download was cancelled (its row deleted, or replaced by a new queueing). */
+    private suspend fun stillWanted(
+        key: DownloadKey,
+        row: DownloadedItemEntity,
+    ): Boolean = repository.get(key)?.dateAdded == row.dateAdded
 
     private suspend fun finalize(
         key: DownloadKey,
@@ -662,10 +742,9 @@ class DownloadManager(
             val request = DownloadRequests.get(url, authorization)
             http.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    response.body?.byteStream()?.use { input ->
-                        java.io.FileOutputStream(target).use { output -> input.copyTo(output) }
-                    }
-                    true
+                    // Via a temp file: a transfer cut off mid-way used to leave a
+                    // truncated poster or subtitle that finalize accepted.
+                    response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
                 } else {
                     false
                 }
@@ -740,7 +819,11 @@ class DownloadManager(
     /** Posts stashed offline positions, each to the server its download came from. */
     suspend fun syncPendingProgress() {
         val synced =
-            PendingProgressSync.sync(repository.all(), clientFor) { client, itemId, ticks ->
+            PendingProgressSync.sync(
+                repository.all(),
+                clientFor,
+                serverData = { client, itemId -> client.getItem(itemId).userData },
+            ) { client, itemId, ticks ->
                 client.reportPlaybackStopped(itemId, ticks)
             }
         synced.forEach { repository.clearSyncFlag(it) }
@@ -767,6 +850,11 @@ class DownloadManager(
 
         /** A "Retrying" / "Restarting" note stays up until this much has arrived on the new attempt. */
         private const val PHASE_CLEAR_BYTES = 4L * 1024 * 1024
+
+        /** Shown when a download's server has no session, or refuses the one it has. */
+        const val SIGNED_OUT_MESSAGE = "This download's server is signed out. Reconnect it in Settings, then retry."
+
+        const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 
         /** Sentinel written to [DownloadedItemEntity.progress] for unknown-size streams. */
         const val PROGRESS_UNKNOWN = -1.0

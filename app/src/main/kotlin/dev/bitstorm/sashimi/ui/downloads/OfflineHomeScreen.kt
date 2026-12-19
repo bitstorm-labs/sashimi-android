@@ -55,7 +55,7 @@ private val OfflineWarning = Color(0xFFFF9800)
 @Composable
 fun OfflineHomeScreen(
     onPlay: (key: DownloadKey) -> Unit,
-    onOpenSeries: (seriesId: String) -> Unit,
+    onOpenSeries: (seriesId: String, serverId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
@@ -120,12 +120,13 @@ fun OfflineHomeScreen(
                             androidx.compose.foundation.layout
                                 .PaddingValues(horizontal = 16.dp),
                     ) {
-                        items(series, key = { it.seriesId }) { group ->
+                        // The same series can come from two servers: key by both.
+                        items(series, key = { "${it.serverId}/${it.seriesId}" }) { group ->
                             PosterCard(
                                 imageKey = group.representative.key,
                                 title = group.seriesName,
                                 badge = "${group.episodes.size}",
-                                onClick = { onOpenSeries(group.seriesId) },
+                                onClick = { onOpenSeries(group.seriesId, group.serverId) },
                             )
                         }
                     }
