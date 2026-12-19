@@ -44,8 +44,11 @@ object DownloadResponses {
         /** 416 for a partial that does not match the file: drop it and start over. */
         BAD_RANGE,
 
-        /** 401/403: the session was revoked; the user must reconnect the server. */
+        /** 401: the session was revoked; the user must reconnect the server. */
         SIGNED_OUT,
+
+        /** 403: signed in, but this user may not download (a server permission). */
+        FORBIDDEN,
         OTHER,
     }
 
@@ -62,7 +65,8 @@ object DownloadResponses {
         resumedFrom: Long,
     ): Failure =
         when {
-            code == 401 || code == 403 -> Failure.SIGNED_OUT
+            code == 401 -> Failure.SIGNED_OUT
+            code == 403 -> Failure.FORBIDDEN
             code == 416 && resumedFrom > 0 -> {
                 val length = contentRange?.substringAfterLast('/', "")?.trim()?.toLongOrNull()
                 if (length == null || length == resumedFrom) Failure.ALREADY_COMPLETE else Failure.BAD_RANGE

@@ -12,9 +12,14 @@ import java.io.IOException
 
 class DownloadResponsesTest {
     @Test
-    fun `401 and 403 mean the session is gone`() {
+    fun `401 means the session is gone`() {
         assertEquals(DownloadResponses.Failure.SIGNED_OUT, DownloadResponses.failure(401, null, 0))
-        assertEquals(DownloadResponses.Failure.SIGNED_OUT, DownloadResponses.failure(403, null, 500))
+    }
+
+    @Test
+    fun `403 is a download permission, not a sign-out`() {
+        // Jellyfin answers 403 to a signed-in user without download rights.
+        assertEquals(DownloadResponses.Failure.FORBIDDEN, DownloadResponses.failure(403, null, 500))
     }
 
     @Test

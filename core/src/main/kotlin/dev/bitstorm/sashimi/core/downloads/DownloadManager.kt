@@ -504,6 +504,7 @@ class DownloadManager(
                                 fail(key, "Server error ${response.code}")
                             }
                             DownloadResponses.Failure.SIGNED_OUT -> fail(key, SIGNED_OUT_MESSAGE)
+                            DownloadResponses.Failure.FORBIDDEN -> fail(key, FORBIDDEN_MESSAGE)
                             DownloadResponses.Failure.OTHER -> fail(key, "Server error ${response.code}")
                         }
                         return@withContext androidx.work.ListenableWorker.Result
@@ -853,6 +854,7 @@ class DownloadManager(
 
         /** Shown when a download's server has no session, or refuses the one it has. */
         const val SIGNED_OUT_MESSAGE = "This download's server is signed out. Reconnect it in Settings, then retry."
+        const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
 
         const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 

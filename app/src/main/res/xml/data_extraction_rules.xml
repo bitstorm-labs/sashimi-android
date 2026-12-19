@@ -32,11 +32,6 @@
     <cloud-backup>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
         <exclude domain="file" path="downloads/" />
-    <exclude domain="database" path="sashimi_downloads.db" />
-    <exclude domain="database" path="sashimi_downloads.db-wal" />
-    <exclude domain="database" path="sashimi_downloads.db-shm" />
-    <exclude domain="sharedpref" path="download_tier_encodes.xml" />
-    <exclude domain="sharedpref" path="sashimi_device.xml" />
         <exclude domain="database" path="sashimi_downloads.db" />
         <exclude domain="database" path="sashimi_downloads.db-wal" />
         <exclude domain="database" path="sashimi_downloads.db-shm" />
@@ -46,11 +41,6 @@
     <device-transfer>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
         <exclude domain="file" path="downloads/" />
-    <exclude domain="database" path="sashimi_downloads.db" />
-    <exclude domain="database" path="sashimi_downloads.db-wal" />
-    <exclude domain="database" path="sashimi_downloads.db-shm" />
-    <exclude domain="sharedpref" path="download_tier_encodes.xml" />
-    <exclude domain="sharedpref" path="sashimi_device.xml" />
         <exclude domain="database" path="sashimi_downloads.db" />
         <exclude domain="database" path="sashimi_downloads.db-wal" />
         <exclude domain="database" path="sashimi_downloads.db-shm" />
