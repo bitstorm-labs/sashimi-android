@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.seerr
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -451,6 +452,7 @@ class SeerrSessionTest {
         runTest {
             val injected = "https://requests.example.com\nhttps://evil.example.com"
             assertNull(SeerrSession.normalizedServerUrl(injected))
+            assertNull(SeerrSession.canonicalServerSetUrl(injected))
             assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com/\u0000x"))
             assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com /x"))
 
@@ -476,8 +478,8 @@ class SeerrSessionTest {
 
     @Test
     fun `addresses are rebuilt canonically`() {
-        assertEquals("https://requests.example.com", SeerrSession.normalizedServerUrl("Requests.Example.com/"))
-        assertEquals("http://10.0.0.5:5055/seerr", SeerrSession.normalizedServerUrl("HTTP://user@10.0.0.5:5055/seerr/?q=1#f"))
+        assertEquals("https://requests.example.com", SeerrSession.canonicalServerSetUrl("Requests.Example.com/"))
+        assertEquals("http://10.0.0.5:5055/seerr", SeerrSession.canonicalServerSetUrl("HTTP://user@10.0.0.5:5055/seerr/?q=1#f"))
         assertEquals("requests.example.com", SeerrSession.displayHost("https://requests.example.com:443/x"))
     }
 
@@ -591,5 +593,41 @@ class SeerrSessionTest {
             assertNotNull(session.errorMessage.value)
             assertEquals(SeerrAuthState.NotConfigured, session.state.value)
             assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
+        }
+
+    @Test
+    fun `a saved address with an underscore host survives the upgrade`() {
+        settings.putString(SeerrSession.KEY_SERVER, "http://seerr_app:5055")
+        val session = SeerrSession(settings, cookies)
+        assertEquals("http://seerr_app:5055", session.serverUrl.value)
+        assertNull("nothing to complain about", session.errorMessage.value)
+        // Typing it works too: only server-set addresses get the strict check.
+        assertEquals("http://seerr_app:5055", SeerrSession.normalizedServerUrl("http://seerr_app:5055/"))
+        assertNull(SeerrSession.canonicalServerSetUrl("http://seerr_app:5055"))
+    }
+
+    @Test
+    fun `a saved address that can't be used is kept, reported, and sign-in errors instead of crashing`() =
+        runTest {
+            settings.putString(SeerrSession.KEY_SERVER, "http://seerr.example.com:70000")
+            val session =
+                SeerrSession(
+                    settings = settings,
+                    cookies = cookies,
+                    pollIntervalMillis = 0,
+                    // Like Retrofit's baseUrl: an address OkHttp can't parse throws while the client is built.
+                    clientFactory = { url, cookie ->
+                        require(url.toHttpUrlOrNull() != null) { "Invalid URL: $url" }
+                        SeerrClient(url, cookie, stub.http)
+                    },
+                    plexFactory = { PlexPinClient(it, "1.0", stub.http) },
+                )
+            assertEquals("never silently dropped", "http://seerr.example.com:70000", session.serverUrl.value)
+            assertNotNull(session.errorMessage.value)
+            session.signInLocal("mom@example.com", "pw")
+            assertFalse(session.isActive)
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
+            assertNotNull(session.errorMessage.value)
+            assertNull("a typed bad port is refused up front", SeerrSession.normalizedServerUrl("seerr.example.com:70000"))
         }
 }
