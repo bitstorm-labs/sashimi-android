@@ -15,31 +15,65 @@ import javax.crypto.BadPaddingException
  * and without a reset the person could never sign in again.
  *
  * Anything else (the keystore not ready yet, busy, an I/O error) is treated as
- * temporary: the file is left alone, this access sees no store, and the next
- * access tries again. Resetting on those used to sign people out of every
- * server for good over a hiccup.
+ * temporary: the file is left alone and this access sees no store. Two limits
+ * keep that from going wrong:
+ *  - After a failure, accesses within [backoffMillis] get null without touching
+ *    the keystore, so request paths (some on the main thread) don't queue up
+ *    behind repeated keystore opens.
+ *  - [maxSameFailures] failed opens in a row with the same exception class
+ *    count as permanent, and the store is reset: an unknown permanent failure
+ *    would otherwise leave sign-in impossible until Clear data.
  */
 internal class TokenStoreOpener<T : Any>(
     private val open: () -> T,
     private val reset: () -> Unit,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val backoffMillis: Long = BACKOFF_MILLIS,
+    private val maxSameFailures: Int = MAX_SAME_FAILURES,
 ) {
     @Volatile
     private var opened: T? = null
 
+    private var failedAt: Long? = null
+    private var failureClass: Class<*>? = null
+    private var sameFailures = 0
+
     @Synchronized
     fun get(): T? {
         opened?.let { return it }
-        try {
-            return open().also { opened = it }
-        } catch (e: Throwable) {
-            if (isUnrecoverable(e)) reset()
+        failedAt?.let { if (clock() - it < backoffMillis) return null }
+        val error =
+            try {
+                return open().also { succeeded(it) }
+            } catch (e: Throwable) {
+                e
+            }
+        sameFailures = if (error.javaClass == failureClass) sameFailures + 1 else 1
+        failureClass = error.javaClass
+        if (!isUnrecoverable(error) && sameFailures < maxSameFailures) {
+            failedAt = clock()
+            return null
         }
-        // After a reset: a fresh store. After a temporary failure: one immediate
-        // retry, else nothing now and another try on the next access.
-        return runCatching(open).getOrNull()?.also { opened = it }
+        reset()
+        return try {
+            open().also { succeeded(it) }
+        } catch (_: Throwable) {
+            failedAt = clock()
+            null
+        }
+    }
+
+    private fun succeeded(store: T) {
+        opened = store
+        failedAt = null
+        failureClass = null
+        sameFailures = 0
     }
 
     companion object {
+        const val BACKOFF_MILLIS = 5_000L
+        const val MAX_SAME_FAILURES = 3
+
         /** Whether [error] means the stored keyset can never be decrypted again. */
         fun isUnrecoverable(error: Throwable): Boolean =
             generateSequence(error) { it.cause.takeIf { cause -> cause !== it } }.take(10).any { e ->

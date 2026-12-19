@@ -18,9 +18,11 @@ class TokenStoreOpenerTest {
     private class Disk {
         var tokens = mutableMapOf("server.a" to "token-a", "seerr.session.x" to "cookie")
         var resets = 0
+        var opens = 0
         val failures = ArrayDeque<Throwable>()
 
         fun open(): MutableMap<String, String> {
+            opens++
             failures.removeFirstOrNull()?.let { throw it }
             return tokens
         }
@@ -31,36 +33,78 @@ class TokenStoreOpenerTest {
         }
     }
 
+    private var now = 0L
+
+    private fun opener(disk: Disk) = TokenStoreOpener(disk::open, disk::reset, clock = { now }, backoffMillis = 1_000, maxSameFailures = 3)
+
     @Test
-    fun `a temporary keystore failure keeps every token and the next access reads them`() {
+    fun `a temporary keystore failure keeps every token and a later access reads them`() {
         val disk = Disk()
-        // Fails the first open and its immediate retry, then the keystore is back.
         disk.failures += KeyStoreException("Keystore not initialized")
-        disk.failures += ProviderException("Keystore operation failed")
-        val opener = TokenStoreOpener(disk::open, disk::reset)
+        val opener = opener(disk)
 
         assertNull("nothing readable right now", opener.get())
-        assertEquals(0, disk.resets)
-
+        now += 1_000
         assertEquals("token-a", opener.get()?.get("server.a"))
         assertEquals("cookie", opener.get()?.get("seerr.session.x"))
-    }
-
-    @Test
-    fun `an I O error is temporary too`() {
-        val disk = Disk()
-        disk.failures += IOException("read failed")
-        val opener = TokenStoreOpener(disk::open, disk::reset)
-
-        assertEquals("the immediate retry reads the store", "token-a", opener.get()?.get("server.a"))
         assertEquals(0, disk.resets)
     }
 
     @Test
-    fun `a keyset the key can no longer decrypt is reset so sign-in works again`() {
+    fun `failures of different kinds never add up to a reset`() {
+        val disk = Disk()
+        disk.failures += KeyStoreException("busy")
+        disk.failures += IOException("read failed")
+        disk.failures += ProviderException("busy")
+        disk.failures += KeyStoreException("busy")
+        val opener = opener(disk)
+
+        repeat(4) {
+            assertNull(opener.get())
+            now += 1_000
+        }
+        assertEquals("token-a", opener.get()?.get("server.a"))
+        assertEquals(0, disk.resets)
+    }
+
+    @Test
+    fun `within the backoff the keystore isn't asked again`() {
+        val disk = Disk()
+        disk.failures += KeyStoreException("busy")
+        val opener = opener(disk)
+
+        assertNull(opener.get())
+        repeat(20) { assertNull(opener.get()) }
+        assertEquals("one open for 21 accesses", 1, disk.opens)
+        now += 999
+        assertNull(opener.get())
+        assertEquals(1, disk.opens)
+        now += 1
+        assertEquals("token-a", opener.get()?.get("server.a"))
+        assertEquals(2, disk.opens)
+    }
+
+    @Test
+    fun `the same unknown failure three times in a row resets so sign-in works again`() {
+        val disk = Disk()
+        repeat(3) { disk.failures += IllegalStateException("some permanent OEM failure") }
+        val opener = opener(disk)
+
+        assertNull(opener.get())
+        now += 1_000
+        assertNull(opener.get())
+        now += 1_000
+        assertEquals(0, disk.resets)
+        val store = opener.get()
+        assertEquals(1, disk.resets)
+        assertTrue("a fresh, empty store", store!!.isEmpty())
+    }
+
+    @Test
+    fun `a keyset the key can no longer decrypt is reset at once`() {
         val disk = Disk()
         disk.failures += GeneralSecurityException("decryption failed", AEADBadTagException("tag mismatch"))
-        val opener = TokenStoreOpener(disk::open, disk::reset)
+        val opener = opener(disk)
 
         val store = opener.get()
         assertEquals(1, disk.resets)
