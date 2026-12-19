@@ -152,4 +152,13 @@ class DetailFailureTest {
         val own = viewModel("m1", downloads = listOf(movieDownload("A")), client = unreachable())
         assertEquals("Downloaded Movie", own.await { !it.isLoading }.item?.name)
     }
+
+    @Test
+    fun `a proxy's 503 for a stopped server counts as unreachable`() {
+        // Retried by the client first (about 7 s of backoff), then the download stands in.
+        stub.routes["/Users/$user/Items/m1"] = 503 to ""
+        val vm = viewModel("m1", downloads = listOf(movieDownload("A")))
+
+        assertEquals("Downloaded Movie", vm.await { !it.isLoading }.item?.name)
+    }
 }

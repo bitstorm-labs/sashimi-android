@@ -128,7 +128,7 @@ class DetailViewModel(
                 // not be reached. A server that answered with an error (a 5xx,
                 // a removed item) is not "offline": the download's page would
                 // hide the error behind no cast and a stale watched state.
-                if (result.exceptionOrNull() is JellyfinError.NetworkError && loadOffline()) return@launch
+                if (isUnreachable(result.exceptionOrNull()) && loadOffline()) return@launch
                 _state.update { it.copy(isLoading = false, error = "Could not load item.") }
                 return@launch
             }
@@ -302,6 +302,15 @@ class DetailViewModel(
             )
         }
     }
+
+    /**
+     * The server could not be reached: no connection, or a reverse proxy
+     * answering 502/503/504 for a Jellyfin that is down. Only then does a
+     * download stand in for the page.
+     */
+    private fun isUnreachable(error: Throwable?): Boolean =
+        error is JellyfinError.NetworkError ||
+            (error is JellyfinError.HttpError && error.statusCode in UNREACHABLE_STATUSES)
 
     /**
      * This page's server's downloads (and unstamped ones, which predate
@@ -546,6 +555,11 @@ class DetailViewModel(
      * [client] is the shared active-server client unless the route is pinned to
      * another saved server, in which case it is that server's own client.
      */
+    private companion object {
+        /** Gateway answers: the proxy is up, the server behind it is not. */
+        val UNREACHABLE_STATUSES = setOf(502, 503, 504)
+    }
+
     class Factory(
         private val itemId: String,
         private val client: JellyfinClient = ServiceLocator.client,

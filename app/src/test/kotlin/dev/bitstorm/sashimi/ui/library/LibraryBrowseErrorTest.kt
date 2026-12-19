@@ -12,6 +12,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -71,5 +73,66 @@ class LibraryBrowseErrorTest {
         val loaded = runBlocking { withTimeout(30_000) { vm.state.first { !it.isLoading && it.items.isNotEmpty() } } }
         assertNull(loaded.error)
         assertEquals(listOf("a"), loaded.items.map { it.id })
+    }
+
+    @Test
+    fun `paging that fails part way says the library is incomplete`() {
+        // 150 titles: the first page of 100 loads, the second fails.
+        val names = List(150) { "film %03d".format(it) }
+        val client =
+            dev.bitstorm.sashimi.core.network
+                .JellyfinClient(
+                    deviceId = "test",
+                    httpClient =
+                        okhttp3.OkHttpClient
+                            .Builder()
+                            .addInterceptor(
+                                okhttp3.Interceptor { chain ->
+                                    val url = chain.request().url
+                                    val start = url.queryParameter("StartIndex")?.toInt() ?: 0
+                                    val ok = url.encodedPath == itemsPath && start == 0
+                                    val body =
+                                        names.take(100).joinToString(
+                                            prefix = """{"Items":[""",
+                                            postfix = """],"TotalRecordCount":${names.size}}""",
+                                        ) { """{"Id":"$it","Name":"$it","SortName":"$it","Type":"Movie"}""" }
+                                    okhttp3.Response
+                                        .Builder()
+                                        .request(chain.request())
+                                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                                        // 400: not retried by the client.
+                                        .code(if (ok) 200 else 400)
+                                        .message("stub")
+                                        .body(
+                                            (if (ok) body else "").toResponseBody(
+                                                "application/json".toMediaType(),
+                                            ),
+                                        ).build()
+                                },
+                            ).build(),
+                ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = StubJellyfin.USER) }
+        val vm =
+            LibraryBrowseViewModel(
+                client,
+                "lib1",
+                "movies",
+                sortStore =
+                    LibrarySortStore(
+                        object : LibrarySortPersistence {
+                            override fun load(libraryId: String): String? = null
+
+                            override fun save(
+                                libraryId: String,
+                                value: String,
+                            ) = Unit
+                        },
+                    ),
+                tvShuffleMode = { TvShuffleMode.entries.first() },
+            )
+
+        val settled = settle(vm)
+
+        assertEquals(100, settled.items.size)
+        assertNotNull("the cut-short library says so", settled.incompleteNotice)
     }
 }

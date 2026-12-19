@@ -46,6 +46,13 @@ data class LibraryBrowseUiState(
      */
     val error: String? = null,
 ) {
+    /**
+     * Paging failed after some pages had loaded. The grid still shows what
+     * arrived, so without a notice the library was silently cut short.
+     */
+    val incompleteNotice: String?
+        get() = if (error != null && !isLoading && items.isNotEmpty()) "Couldn't load the rest of this library." else null
+
     /** Client-side search over the eagerly-loaded items (Swift displayedItems). */
     val displayedItems: List<BaseItemDto>
         get() =

@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -144,6 +145,19 @@ fun LibraryBrowseScreen(
                             libraryName = libraryName,
                             headerText = countText(displayed.size, state.totalCount, state.searchText),
                             onOpenDetail = onOpenDetail,
+                            footer =
+                                state.incompleteNotice?.let { notice ->
+                                    {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                            horizontalArrangement = Arrangement.Center,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(notice, color = SashimiTextTertiary)
+                                            TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
+                                        }
+                                    }
+                                },
                             onItemAction = vm::refreshAfterAction,
                         )
                         val itemsPerScreen by remember {

@@ -324,7 +324,13 @@ class HomeViewModel(
                     }.getOrElse { RecentlyAddedData(failed = true) }
                 // A refresh that started after this load owns the row now.
                 if (generation != rowGeneration) return@launch
-                _recentlyAdded.update { it + (libraryId to result) }
+                _recentlyAdded.update { rows ->
+                    // A failed refresh keeps a good row already on screen; the
+                    // failed marker is only for a row that has nothing yet.
+                    // Resume refreshes every row, so overwriting made rows
+                    // vanish on any blip.
+                    if (result.failed && rows[libraryId]?.isSettled == true) rows else rows + (libraryId to result)
+                }
                 // Only clear the entry if it is still OURS -- removing blindly
                 // deleted a newer job's registration.
                 if (loadingRows[libraryId] === coroutineContext[Job]) loadingRows.remove(libraryId)
