@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.seerr
 
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -377,5 +378,256 @@ class SeerrSessionTest {
             session.syncServerSetAddress { error("offline") }
             assertFalse(session.isServerSet)
             assertEquals(SeerrFixtures.SERVER, session.serverUrl.value)
+        }
+
+    // MARK: - A server-set address must not silently receive credentials
+
+    @Test
+    fun `a plain http server-set address on the internet is refused`() =
+        runTest {
+            val session = session()
+            session.useServerSetAddress("http://requests.example.com")
+            assertFalse(session.isServerSet)
+            assertTrue(session.serverSetRefused.value)
+            assertEquals("the device's own address stays in use", SeerrFixtures.SERVER, session.serverUrl.value)
+            session.useServerSetAddress(serverSet)
+            assertFalse("an https address clears the notice", session.serverSetRefused.value)
+        }
+
+    @Test
+    fun `a plain http server-set address on the local network is used`() =
+        runTest {
+            val session = session()
+            session.useServerSetAddress("http://192.168.1.20:5055")
+            assertTrue(session.isServerSet)
+            assertFalse(session.serverSetRefused.value)
+            assertEquals("http://192.168.1.20:5055", session.serverUrl.value)
+        }
+
+    @Test
+    fun `sign-in to a server-set address waits for the viewer's yes`() =
+        runTest {
+            signInReply()
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(serverSet)
+            assertEquals(serverSet, session.addressNeedingConfirmation())
+            session.signInLocal("mom@example.com", "pw")
+            assertFalse(session.isActive)
+            assertNotNull("the person is told why", session.errorMessage.value)
+            assertNull("Plex sign-in is gated too", session.beginPlexSignIn())
+            assertTrue("nothing was sent before the yes", stub.requests.isEmpty())
+
+            session.confirmServerSetAddress(serverSet)
+            assertNull(session.addressNeedingConfirmation())
+            session.signInLocal("mom@example.com", "pw")
+            assertTrue(session.isActive)
+        }
+
+    @Test
+    fun `the yes is remembered per address`() =
+        runTest {
+            val first = sessionWithoutServer()
+            first.useServerSetAddress(serverSet)
+            first.confirmServerSetAddress(serverSet)
+            val relaunched = sessionWithoutServer()
+            relaunched.useServerSetAddress(serverSet)
+            assertNull("asked once per address", relaunched.addressNeedingConfirmation())
+            relaunched.useServerSetAddress("https://requests.elsewhere.test")
+            assertEquals("https://requests.elsewhere.test", relaunched.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `an address the viewer typed needs no confirmation`() =
+        runTest {
+            val session = session()
+            assertNull(session.addressNeedingConfirmation())
+            session.useServerSetAddress(SeerrFixtures.SERVER)
+            assertTrue(session.isServerSet)
+            assertNull("the server suggests what they typed themselves", session.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `an address with a newline or control character is rejected and never confirmed`() =
+        runTest {
+            val injected = "https://requests.example.com\nhttps://evil.example.com"
+            assertNull(SeerrSession.normalizedServerUrl(injected))
+            assertNull(SeerrSession.canonicalServerSetUrl(injected))
+            assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com/\u0000x"))
+            assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com /x"))
+
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(injected)
+            assertFalse("counts as none", session.isServerSet)
+            session.confirmServerSetAddress(injected)
+            val relaunched = sessionWithoutServer()
+            relaunched.useServerSetAddress("https://evil.example.com")
+            assertEquals("nothing was confirmed", "https://evil.example.com", relaunched.addressNeedingConfirmation())
+            relaunched.useServerSetAddress("https://requests.example.com")
+            assertEquals("https://requests.example.com", relaunched.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `the confirmed set is stored as a list that can't be split`() {
+        val stored = SeerrSession.writeConfirmed(setOf("https://a.example.com", "https://b.example.com/seerr"))
+        assertEquals(setOf("https://a.example.com", "https://b.example.com/seerr"), SeerrSession.readConfirmed(stored))
+        // A tampered or old-format value: entries that aren't canonical addresses are dropped.
+        assertTrue(SeerrSession.readConfirmed("https://a.example.com\nhttps://evil.example.com").isEmpty())
+        assertEquals(emptySet<String>(), SeerrSession.readConfirmed("[\"https://a.example.com\\nhttps://evil.example.com\"]"))
+    }
+
+    @Test
+    fun `addresses are rebuilt canonically`() {
+        assertEquals("https://requests.example.com", SeerrSession.canonicalServerSetUrl("Requests.Example.com/"))
+        assertEquals("http://10.0.0.5:5055/seerr", SeerrSession.canonicalServerSetUrl("HTTP://user@10.0.0.5:5055/seerr/?q=1#f"))
+        assertEquals("requests.example.com", SeerrSession.displayHost("https://requests.example.com:443/x"))
+    }
+
+    @Test
+    fun `plain http is set by the server only for private literals and local names`() {
+        val allowed =
+            listOf(
+                "http://10.1.2.3:5055",
+                "http://172.20.0.4",
+                "http://192.168.1.20:5055/seerr",
+                "http://127.0.0.1:5055",
+                "http://[::1]:5055",
+                "http://[fe80::1]",
+                "http://[fd12:3456::1]",
+                "http://seerr.local:5055",
+                "https://requests.example.com",
+                "requests.example.com",
+            )
+        val refused =
+            listOf(
+                "http://requests.example.com",
+                "http://2130706433",
+                "http://0x7f000001",
+                "http://seerr",
+                "http://user@evil.example",
+                "https://user@requests.example.com",
+                "http://user@192.168.1.5",
+                "http://192.168.1.5.evil.example",
+                "http://172.32.0.1",
+                "http://169.254.1.1",
+                "http://8.8.8.8",
+                "http://[2001:db8::1]",
+                "http://010.0.0.1",
+                "http://0177.0.0.1",
+                "http://192.168.01.5",
+            )
+        allowed.forEach { assertTrue(it, SeerrSession.isAcceptableServerSet(it)) }
+        refused.forEach { assertFalse(it, SeerrSession.isAcceptableServerSet(it)) }
+    }
+
+    @Test
+    fun `a yes for an address the server has since changed confirms nothing`() =
+        runTest {
+            val session = sessionWithoutServer()
+            session.useServerSetAddress(serverSet)
+            val shown = session.addressNeedingConfirmation()!!
+            session.useServerSetAddress("https://requests.elsewhere.test")
+            assertFalse(session.confirmServerSetAddress(shown))
+            assertEquals("https://requests.elsewhere.test", session.addressNeedingConfirmation())
+            session.useServerSetAddress(serverSet)
+            assertEquals("the old yes was not recorded either", serverSet, session.addressNeedingConfirmation())
+        }
+
+    @Test
+    fun `a sign-in is refused when the address changed between the question and the tap`() =
+        runTest {
+            signInReply()
+            val session = session()
+            val shown = session.serverUrl.value
+            // The server sets an address the person already confirmed once, between showing and tapping.
+            settings.putString(SeerrSession.KEY_CONFIRMED_SERVER_SET, SeerrSession.writeConfirmed(setOf(serverSet)))
+            val relaunched = session()
+            relaunched.useServerSetAddress(serverSet)
+            relaunched.signInLocal("mom@example.com", "pw", expectedServer = shown)
+            assertFalse(relaunched.isActive)
+            assertNotNull(relaunched.errorMessage.value)
+            assertNull(relaunched.beginPlexSignIn(expectedServer = shown))
+            assertTrue("nothing was sent", stub.requests.isEmpty())
+        }
+
+    @Test
+    fun `a plex token only goes to the address sign-in began with`() =
+        runTest {
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            stub.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"ABCD","authToken":"plex-token"}""")
+            stub.on("POST", "/api/v1/auth/plex", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            val session = session()
+            val pin = session.beginPlexSignIn()!!
+            // While Plex's page is open the person retypes the address.
+            assertTrue(session.setServerAddress("https://other.example.com"))
+            session.completePlexSignIn(pin)
+            assertFalse(session.isActive)
+            assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
+        }
+
+    @Test
+    fun `an address that changes while plex sign-in is starting gets no token`() =
+        runTest {
+            stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
+            stub.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"ABCD","authToken":"plex-token"}""")
+            stub.on("POST", "/api/v1/auth/plex", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            lateinit var session: SeerrSession
+            // The address changes while begin() is waiting on Plex.
+            val switching =
+                okhttp3.OkHttpClient
+                    .Builder()
+                    .addInterceptor { chain ->
+                        if (chain.request().url.encodedPath == "/api/v2/pins") session.setServerAddress("https://other.example.com")
+                        chain.proceed(chain.request())
+                    }.addInterceptor(stub)
+                    .build()
+            session =
+                SeerrSession(
+                    settings = settings,
+                    cookies = cookies,
+                    pollIntervalMillis = 0,
+                    clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
+                    plexFactory = { PlexPinClient(it, "1.0", switching) },
+                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+            assertNull(session.beginPlexSignIn(expectedServer = SeerrFixtures.SERVER))
+            assertNotNull(session.errorMessage.value)
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
+            assertTrue(stub.requests("POST", "/api/v1/auth/plex").isEmpty())
+        }
+
+    @Test
+    fun `a saved address with an underscore host survives the upgrade`() {
+        settings.putString(SeerrSession.KEY_SERVER, "http://seerr_app:5055")
+        val session = SeerrSession(settings, cookies)
+        assertEquals("http://seerr_app:5055", session.serverUrl.value)
+        assertNull("nothing to complain about", session.errorMessage.value)
+        // Typing it works too: only server-set addresses get the strict check.
+        assertEquals("http://seerr_app:5055", SeerrSession.normalizedServerUrl("http://seerr_app:5055/"))
+        assertNull(SeerrSession.canonicalServerSetUrl("http://seerr_app:5055"))
+    }
+
+    @Test
+    fun `a saved address that can't be used is kept, reported, and sign-in errors instead of crashing`() =
+        runTest {
+            settings.putString(SeerrSession.KEY_SERVER, "http://seerr.example.com:70000")
+            val session =
+                SeerrSession(
+                    settings = settings,
+                    cookies = cookies,
+                    pollIntervalMillis = 0,
+                    // Like Retrofit's baseUrl: an address OkHttp can't parse throws while the client is built.
+                    clientFactory = { url, cookie ->
+                        require(url.toHttpUrlOrNull() != null) { "Invalid URL: $url" }
+                        SeerrClient(url, cookie, stub.http)
+                    },
+                    plexFactory = { PlexPinClient(it, "1.0", stub.http) },
+                )
+            assertEquals("never silently dropped", "http://seerr.example.com:70000", session.serverUrl.value)
+            assertNotNull(session.errorMessage.value)
+            session.signInLocal("mom@example.com", "pw")
+            assertFalse(session.isActive)
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
+            assertNotNull(session.errorMessage.value)
+            assertNull("a typed bad port is refused up front", SeerrSession.normalizedServerUrl("seerr.example.com:70000"))
         }
 }

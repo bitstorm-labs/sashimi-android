@@ -42,3 +42,18 @@ updates:
     groups:
       gradle-minor-patch:
         update-types: [minor, patch]
+
+  # fastlane, pinned in Gemfile.lock for the release job.
+  - package-ecosystem: bundler
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: America/Denver
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      bundler-minor-patch:
+        update-types: [minor, patch]

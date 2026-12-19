@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -161,5 +162,22 @@ class DownloadLookupTest {
     fun `an incomplete download is never playable`() {
         val rows = listOf(done("a", 1).copy(status = DownloadStatus.DOWNLOADING.wireName))
         assertEquals(null, DownloadLookup.playable(rows, "ep", serverId = "a", activeServerId = "a"))
+    }
+
+    @Test
+    fun `a server-supplied subtitle language never becomes a path`() {
+        for (language in listOf("../../evil", "a/b", "..", "en\\..\\x", "/abs")) {
+            val name = DownloadLayout.subtitleFileName(3, language)
+            assertTrue("$language gave $name", DownloadLayout.isSingleFileName(name))
+        }
+        assertEquals("2_eng.vtt", DownloadLayout.subtitleFileName(2, "eng"))
+    }
+
+    @Test
+    fun `a stored subtitle name with a separator is not read`() {
+        assertTrue(DownloadLayout.isSingleFileName("2_eng.vtt"))
+        assertFalse(DownloadLayout.isSingleFileName("2_../../x.vtt"))
+        assertFalse(DownloadLayout.isSingleFileName(".."))
+        assertFalse(DownloadLayout.isSingleFileName(""))
     }
 }

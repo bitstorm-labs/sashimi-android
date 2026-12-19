@@ -7,6 +7,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.net.URI
 
 /** Where the session is. Port of sashimi-apple SeerrAuthState. */
 sealed interface SeerrAuthState {
@@ -79,7 +84,12 @@ class SeerrSession(
     val state: StateFlow<SeerrAuthState> = _state.asStateFlow()
 
     /** The address the person typed on this device. Kept while the server sets one, so it comes back if that's cleared. */
-    private var storedUrl: String? = settings.getString(KEY_SERVER)?.let(::normalizedServerUrl)
+    private var storedUrl: String? =
+        settings.getString(KEY_SERVER)?.let { raw ->
+            // An address saved by an older version that this one can't parse is kept, never
+            // dropped: the person is told (see init) and a sign-in reports the real error.
+            normalizedServerUrl(raw) ?: raw.trim().takeIf { it.isNotEmpty() }
+        }
 
     /** The address the Jellyfin server sets (Sashimi Lists 0.3.0 `requestsUrl`); it wins over [storedUrl]. */
     private val _serverSetUrl = MutableStateFlow<String?>(null)
@@ -88,6 +98,16 @@ class SeerrSession(
     /** The address in use. Null until one is entered or set by the server: there is no default server. */
     private val _serverUrl = MutableStateFlow(storedUrl)
     val serverUrl: StateFlow<String?> = _serverUrl.asStateFlow()
+
+    /**
+     * The Jellyfin server suggested a plain-http address off the local network,
+     * and it was not used: a sign-in sent there would cross the internet in the clear.
+     */
+    private val _serverSetRefused = MutableStateFlow(false)
+    val serverSetRefused: StateFlow<Boolean> = _serverSetRefused.asStateFlow()
+
+    /** Server-set addresses the viewer has said yes to; sign-ins go there without asking again. */
+    private val confirmedServerSet: MutableSet<String> = readConfirmed(settings.getString(KEY_CONFIRMED_SERVER_SET))
 
     /** The server sets the address: Requests settings show it locked, with only the sign-in buttons. */
     val isServerSet: Boolean get() = _serverSetUrl.value != null
@@ -106,6 +126,12 @@ class SeerrSession(
 
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    init {
+        storedUrl?.takeIf { normalizedServerUrl(it) == null }?.let {
+            _errorMessage.value = "Your saved Requests server address ($it) doesn't look right. Check it and sign in again."
+        }
+    }
 
     /** Bumped after a request is sent, approved, declined or cancelled, so open lists reload. */
     private val _requestsRevision = MutableStateFlow(0)
@@ -163,8 +189,53 @@ class SeerrSession(
         applyServerSetAddress(runCatchingCancellable { fetch() }.getOrNull())
     }
 
+    /**
+     * The address a sign-in would go to, when the Jellyfin server chose it and
+     * the viewer hasn't yet agreed to send a Plex token or password there. A
+     * Jellyfin server (a friend's, or a compromised one) must not be able to
+     * collect credentials by naming an address. Null: no question to ask.
+     */
+    fun addressNeedingConfirmation(): String? {
+        val set = _serverSetUrl.value ?: return null
+        if (set != _serverUrl.value) return null
+        // The viewer typed this address themselves on this device.
+        if (set == storedUrl?.let(::canonicalServerSetUrl)) return null
+        return set.takeUnless { it in confirmedServerSet }
+    }
+
+    /** The viewer said yes to [url]: remembered per address, so they're asked once. */
+    fun confirmServerSetAddress(url: String): Boolean {
+        // Binds to the exact address the question showed: if the server changed
+        // it since, the yes is for an address no longer in use and counts for nothing.
+        if (url != addressNeedingConfirmation()) return false
+        val normalized = url
+        if (confirmedServerSet.add(normalized)) {
+            settings.putString(KEY_CONFIRMED_SERVER_SET, writeConfirmed(confirmedServerSet))
+        }
+        if (_errorMessage.value == CONFIRM_FIRST) _errorMessage.value = null
+        return true
+    }
+
+    /**
+     * True (with a message) when a sign-in must not go ahead: the address still
+     * needs [confirmServerSetAddress], or it is no longer [expected], the one
+     * the person was shown when they tapped.
+     */
+    private fun awaitingConfirmation(expected: String? = null): Boolean {
+        if (expected != null && expected != _serverUrl.value) {
+            _errorMessage.value = ADDRESS_CHANGED
+            return true
+        }
+        if (addressNeedingConfirmation() == null) return false
+        _errorMessage.value = CONFIRM_FIRST
+        return true
+    }
+
     private suspend fun applyServerSetAddress(url: String?) {
-        val set = url?.let(::normalizedServerUrl)
+        val normalized = url?.let(::canonicalServerSetUrl)
+        val refused = normalized != null && !isAcceptableServerSet(url)
+        _serverSetRefused.value = refused
+        val set = normalized.takeUnless { refused }
         if (set == _serverSetUrl.value) return
         _serverSetUrl.value = set
         val effective = set ?: storedUrl
@@ -184,8 +255,10 @@ class SeerrSession(
         val server = _serverUrl.value ?: return
         val cookie = cookies.get(cookieKey(server)) ?: return
         refreshPublicSettings()
-        val client = clientFactory(server, cookie)
+        var client: SeerrClient? = null
         try {
+            // Inside the try: a malformed saved address must not throw out of the launch coroutine.
+            client = clientFactory(server, cookie)
             signedIn(client.currentUser(), cookie, client)
         } catch (e: CancellationException) {
             throw e
@@ -193,7 +266,7 @@ class SeerrSession(
             expire()
         } catch (_: Exception) {
             val id = settings.getInt(KEY_USER_ID) ?: return
-            this.client = client
+            this.client = client ?: return
             _state.value =
                 SeerrAuthState.SignedIn(
                     SeerrUser(id = id, displayName = settings.getString(KEY_USER_NAME), permissions = settings.getInt(KEY_PERMISSIONS)),
@@ -221,16 +294,20 @@ class SeerrSession(
 
     // MARK: Sign in
 
+    /** [expectedServer]: the address the person saw when they tapped; a different one in use now refuses. */
     suspend fun signInLocal(
         email: String,
         password: String,
+        expectedServer: String? = null,
     ) {
         _errorMessage.value = null
         val server = _serverUrl.value ?: return noServer()
+        if (awaitingConfirmation(expectedServer)) return
         val previous = _state.value
         _state.value = SeerrAuthState.SigningIn
-        val client = clientFactory(server, null)
         try {
+            // Inside the try: an address OkHttp can't use (a port above 65535, an IPv6 zone id) is an error to show.
+            val client = clientFactory(server, null)
             val result = client.signInLocal(email.trim(), password)
             signedIn(result.user, result.cookie, client)
             refreshPublicSettings()
@@ -244,14 +321,27 @@ class SeerrSession(
     }
 
     /** Step 1 of Plex sign-in: a PIN (strong for the web page the phone opens). */
-    suspend fun beginPlexSignIn(strong: Boolean = true): PlexPin? {
+    suspend fun beginPlexSignIn(
+        strong: Boolean = true,
+        expectedServer: String? = null,
+    ): PlexPin? {
         _errorMessage.value = null
         if (!hasServer) {
             noServer()
             return null
         }
+        // Asked before Plex's page opens: the token it yields goes to this address.
+        if (awaitingConfirmation(expectedServer)) return null
+        // Bound before begin() suspends: an address that changes meanwhile is not the one agreed to.
+        val bound = expectedServer ?: _serverUrl.value
         return try {
-            plexSignIn.begin(strong).also { _state.value = SeerrAuthState.AwaitingPlex(it.code) }
+            val pin = plexSignIn.begin(strong)
+            if (bound != _serverUrl.value) {
+                _errorMessage.value = ADDRESS_CHANGED
+                return null
+            }
+            plexServer = bound
+            pin.also { _state.value = SeerrAuthState.AwaitingPlex(it.code) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -265,23 +355,32 @@ class SeerrSession(
      * for a Seerr session. Ends on cancel, on expiry (15 minutes), or on sign-in.
      */
     suspend fun completePlexSignIn(pin: PlexPin) {
-        val waiting = SeerrAuthState.AwaitingPlex(pin.code)
-        val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
-        if (token != null) {
-            if (_state.value == waiting) exchangePlexToken(token)
-            return
-        }
-        if (_state.value == waiting) {
-            _state.value = SeerrAuthState.NotConfigured
-            _errorMessage.value = "The Plex code expired. Try again."
+        try {
+            val waiting = SeerrAuthState.AwaitingPlex(pin.code)
+            val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
+            if (token != null) {
+                if (_state.value == waiting) exchangePlexToken(token)
+                return
+            }
+            if (_state.value == waiting) {
+                _state.value = SeerrAuthState.NotConfigured
+                _errorMessage.value = "The Plex code expired. Try again."
+            }
+        } finally {
+            // However it ends, the next sign-in binds its own address.
+            plexServer = null
         }
     }
 
     fun cancelPlexSignIn() {
+        plexServer = null
         if (_state.value is SeerrAuthState.AwaitingPlex) _state.value = SeerrAuthState.NotConfigured
     }
 
     fun plexWebSignInUrl(pin: PlexPin): String = plexSignIn.webSignInUrl(pin)
+
+    /** The address a Plex sign-in began against; the token is only ever sent there. */
+    @Volatile private var plexServer: String? = null
 
     private suspend fun exchangePlexToken(token: String) {
         val server =
@@ -289,9 +388,15 @@ class SeerrSession(
                 _state.value = SeerrAuthState.NotConfigured
                 return noServer()
             }
+        // The address may have changed while Plex's page was open: the token only goes where sign-in began.
+        val began = plexServer
+        if (began == null || awaitingConfirmation(began)) {
+            _state.value = SeerrAuthState.NotConfigured
+            return
+        }
         _state.value = SeerrAuthState.SigningIn
-        val client = clientFactory(server, null)
         try {
+            val client = clientFactory(server, null)
             val result = client.signInWithPlex(token)
             signedIn(result.user, result.cookie, client)
             refreshPublicSettings()
@@ -384,25 +489,112 @@ class SeerrSession(
         const val KEY_PERMISSIONS = "seerr.user.permissions"
         const val KEY_TITLE = "seerr.applicationTitle"
         const val KEY_PLEX_CLIENT_ID = "seerr.plexClientIdentifier"
+        const val KEY_CONFIRMED_SERVER_SET = "seerr.confirmedServerSetAddresses"
 
-        /** "requests.example.com" to https://requests.example.com; trailing slashes dropped. Only http and https. */
+        private const val CONFIRM_FIRST = "Confirm the Requests server before signing in."
+        private const val ADDRESS_CHANGED = "The Requests server changed. Check it and sign in again."
+
+        /**
+         * Whether the Jellyfin server may set [raw] as the Requests address. No
+         * user info ever. https anywhere; plain http only for a literal private
+         * IPv4 (10/8, 172.16/12, 192.168/16, 127/8), a loopback, link-local or
+         * unique-local IPv6 literal, or a `.local` name. Anything else (a public
+         * name, a numeric or hex single label, a private address with a public
+         * suffix) would carry a sign-in over the internet in the clear.
+         */
+        fun isAcceptableServerSet(raw: String): Boolean {
+            val normalized = canonicalServerSetUrl(raw) ?: return false
+            val text = raw.trim().let { if (it.contains("://")) it else "https://$it" }
+            val uri = runCatching { URI(text) }.getOrNull() ?: return false
+            if (uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true) return false
+            if (!normalized.startsWith("http://")) return true
+            val host = uri.host?.lowercase() ?: return false
+            if (host.startsWith("[")) {
+                val v6 = host.trim('[', ']')
+                return v6 == "::1" ||
+                    v6.startsWith("fe8") ||
+                    v6.startsWith("fe9") ||
+                    v6.startsWith("fea") ||
+                    v6.startsWith("feb") ||
+                    v6.startsWith("fc") ||
+                    v6.startsWith("fd")
+            }
+            privateIpv4(host)?.let { return it }
+            val labels = host.split('.')
+            return labels.size >= 2 &&
+                labels.last() == "local" &&
+                labels.none { it.isEmpty() } &&
+                labels.dropLast(1).none { l -> l.all { it.isDigit() } || l.startsWith("0x") }
+        }
+
+        /** Null when [host] isn't a dotted-decimal IPv4 literal; else whether it's private or loopback. */
+        private fun privateIpv4(host: String): Boolean? {
+            val parts = host.split('.')
+            if (parts.size != 4 || parts.any { p -> p.isEmpty() || p.length > 3 || !p.all { it.isDigit() } }) return null
+            // "010.0.0.1" may be read as octal by a resolver: refuse rather than guess which address it is.
+            if (parts.any { it.length > 1 && it.startsWith('0') }) return false
+            val o = parts.map { it.toInt() }
+            if (o.any { it > 255 }) return false
+            return o[0] == 10 || o[0] == 127 || (o[0] == 172 && o[1] in 16..31) || (o[0] == 192 && o[1] == 168)
+        }
+
+        /**
+         * An address the person typed (or saved by an earlier version):
+         * "requests.example.com" to https://requests.example.com, trailing
+         * slashes dropped, otherwise kept as written so stored sessions keep
+         * their key. Lenient on purpose, checked with OkHttp (what the client
+         * actually requests): underscore and IDN hosts are fine. Whitespace or
+         * a control character anywhere is refused, as are a port out of range
+         * and anything but http and https.
+         */
         fun normalizedServerUrl(text: String): String? {
             var trimmed = text.trim()
             if (trimmed.isEmpty()) return null
+            if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
             if (!trimmed.contains("://")) trimmed = "https://$trimmed"
             trimmed = trimmed.trimEnd('/')
             val scheme = trimmed.substringBefore("://").lowercase()
             if (scheme != "http" && scheme != "https") return null
-            val host =
-                trimmed
-                    .substringAfter("://")
-                    .substringBefore('/')
-                    .substringBefore('?')
-                    .substringAfterLast('@')
-                    .substringBefore(':')
-            if (host.isEmpty() || host.any { it.isWhitespace() }) return null
+            val parsed = trimmed.toHttpUrlOrNull() ?: return null
+            if (parsed.host.isEmpty()) return null
             return trimmed
         }
+
+        /**
+         * A server-set address (and every confirmed one), strictly: parsed and
+         * rebuilt as scheme://host[:port][/path] (lowercase scheme and host, no
+         * user info, query or fragment, trailing slashes dropped). Only http and
+         * https, a host java.net.URI accepts, no whitespace or control
+         * characters. What's returned is stored, compared and shown, so the
+         * Jellyfin server can't smuggle anything past the question.
+         */
+        fun canonicalServerSetUrl(text: String): String? {
+            var trimmed = text.trim()
+            if (trimmed.isEmpty()) return null
+            if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+            if (!trimmed.contains("://")) trimmed = "https://$trimmed"
+            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase()
+            if (scheme != "http" && scheme != "https") return null
+            val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
+            val port = if (uri.port != -1) ":${uri.port}" else ""
+            val path = uri.rawPath.orEmpty().trimEnd('/')
+            return "$scheme://$host$port$path"
+        }
+
+        /** Just the host of a normalized address: all the confirmation question shows. */
+        fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatching { URI(it).host }.getOrNull() }
+
+        /** The confirmed set as a JSON array: an entry can never split into two. Unparseable or non-canonical entries are dropped. */
+        internal fun readConfirmed(stored: String?): MutableSet<String> {
+            val array = stored?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return mutableSetOf()
+            return array
+                .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                .filter { canonicalServerSetUrl(it) == it }
+                .toMutableSet()
+        }
+
+        internal fun writeConfirmed(set: Set<String>): String = JsonArray(set.map(::JsonPrimitive)).toString()
 
         /** The secure-store key for one server's cookie, so a second server never receives this one's session. */
         fun cookieKey(url: String): String = "seerr.session.${url.lowercase()}"

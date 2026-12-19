@@ -11,6 +11,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Read-only by default, whatever the repository's default token setting is.
+# Only the release job widens it, to create the GitHub Release.
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build, lint & test
@@ -64,6 +69,18 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      # The release job installs fastlane from Gemfile.lock. Install it here
+      # too, so a lockfile that doesn't resolve on Linux fails the PR rather
+      # than the tag.
+      - name: Set up Ruby (pinned fastlane)
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+
+      - name: Check fastlane runs
+        run: bundle exec fastlane --version
 
   release:
     name: Release AAB + signed APK
@@ -166,19 +183,20 @@ jobs:
           fi
 
       # fastlane requires Ruby >= 3.3; the runner's system Ruby is 3.2.3.
+      # bundler-cache installs exactly what Gemfile.lock pins (checksummed):
+      # this job holds the Play key, so it never runs an unpinned gem.
       - name: Set up Ruby
         if: steps.playkey.outputs.present == 'true'
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
           ruby-version: '3.3'
+          bundler-cache: true
 
       - name: Deploy to Play internal testing
         if: steps.playkey.outputs.present == 'true'
         env:
           PLAY_STORE_JSON_KEY_PATH: ${{ runner.temp }}/play-store-key.json
-        run: |
-          gem install fastlane --no-document
-          fastlane internal
+        run: bundle exec fastlane internal
 
       - name: Cleanup Play key
         if: always()

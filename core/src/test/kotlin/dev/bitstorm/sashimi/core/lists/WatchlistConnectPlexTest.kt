@@ -28,7 +28,7 @@ class WatchlistConnectPlexTest {
 
     private fun connectPlex(scope: kotlinx.coroutines.CoroutineScope): WatchlistConnectPlex {
         val signIn = PlexPinSignIn(settings, { PlexPinClient(it, "1.0", plex.http) }, pollIntervalMillis = 0)
-        return WatchlistConnectPlex(signIn, WatchlistPlexLinker(WatchlistService(client), scope))
+        return WatchlistConnectPlex(signIn, WatchlistPlexLinker(WatchlistService(client), scope, isAdmin = { true }))
     }
 
     private val opened = mutableListOf<PlexPin>()

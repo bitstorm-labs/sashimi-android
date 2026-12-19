@@ -29,6 +29,7 @@ import org.junit.Test
 class WatchlistPlexLinkerTest {
     private val stub = StubServer()
     private var expired = false
+    private var admin = true
 
     private val client =
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(stub).build()).also {
@@ -40,7 +41,7 @@ class WatchlistPlexLinkerTest {
     private val notices = mutableListOf<String>()
 
     private fun TestScope.linker(scope: CoroutineScope = this): WatchlistPlexLinker =
-        WatchlistPlexLinker(service, scope).also { l ->
+        WatchlistPlexLinker(service, scope, isAdmin = { admin }).also { l ->
             backgroundScope.launch { l.notices.collect { notices += it } }
             runCurrent()
         }
@@ -57,12 +58,56 @@ class WatchlistPlexLinkerTest {
             .jsonPrimitive.boolean
 
     @Test
-    fun `first auto-link links and says so once`() =
+    fun `auto-link asks before the token leaves the device`() =
         runTest {
             stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val linker = linker()
             linker.autoLink("T")
+            runCurrent()
+            assertEquals(LinkPrompt.Offer, linker.prompt.value)
+            assertTrue("the Jellyfin server has not seen the token", linkCalls().isEmpty())
+            assertTrue(notices.isEmpty())
+        }
+
+    @Test
+    fun `only an administrator is offered the link`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            admin = false
+            val linker = linker()
+            linker.autoLink("T")
+            runCurrent()
+            assertNull(linker.prompt.value)
+            assertNull(linker.answer(true))
+            assertTrue(linkCalls().isEmpty())
+            assertTrue("not even read", stub.calls("GET /SashimiLists/Watchlist").isEmpty())
+        }
+
+    @Test
+    fun `declining the offer never sends the token`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            val linker = linker()
+            linker.autoLink("T")
+            assertNull(linker.answer(false))
+            advanceUntilIdle()
+            assertTrue(linkCalls().isEmpty())
+            assertNull(linker.prompt.value)
+            assertNull("the token is gone", linker.answer(true))
+            assertTrue(linkCalls().isEmpty())
+        }
+
+    @Test
+    fun `first auto-link links after a yes and says so once`() =
+        runTest {
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            val linker = linker()
+            linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertEquals(listOf("Your Watchlist now syncs with Plex"), notices)
             assertEquals(1, linkCalls().size)
@@ -77,6 +122,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertEquals(1, linkCalls().size)
             assertTrue(notices.isEmpty())
@@ -90,6 +136,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertEquals(LinkPrompt.Replace("mondo"), linker.prompt.value)
             assertTrue(notices.isEmpty())
         }
@@ -102,6 +149,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             linker.answer(true)!!.join()
             advanceUntilIdle()
             assertEquals(2, linkCalls().size)
@@ -119,6 +167,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             linker.answer(false)
             advanceUntilIdle()
             assertEquals(1, linkCalls().size)
@@ -206,6 +255,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 422 to ""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertTrue(notices.isEmpty())
             assertNull(linker.prompt.value)
@@ -241,6 +291,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 409 to """{"username":"chad","newUsername":"mondo"}"""
             val linker = linker()
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertTrue(linker.promptStillValid())
             client.configure(serverUrl = "http://stub.local", accessToken = "token-b", userId = "someone-else")
             assertFalse(linker.promptStillValid())
@@ -258,7 +309,7 @@ class WatchlistPlexLinkerTest {
             linker.autoLink("T")
             client.configure(serverUrl = "http://other.local", accessToken = "token-b", userId = "me")
             assertNull(linker.answer(true))
-            assertEquals(1, linkCalls().size)
+            assertTrue(linkCalls().isEmpty())
         }
 
     @Test
@@ -267,7 +318,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val idle = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
-            val linker = WatchlistPlexLinker(service, idle)
+            val linker = WatchlistPlexLinker(service, idle, isAdmin = { true })
             val seerr = SeerrStub()
             seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
             seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")
@@ -304,6 +355,7 @@ class WatchlistPlexLinkerTest {
             val linker = linker()
             watchChanges(linker)
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             assertTrue("a question is no change", changes.isEmpty())
             linker.answer(true)!!.join()
             runCurrent()
@@ -330,6 +382,7 @@ class WatchlistPlexLinkerTest {
             val linker = linker()
             watchChanges(linker)
             linker.autoLink("T")
+            linker.answer(true)!!.join()
             runCurrent()
             assertTrue(notices.isEmpty())
             assertEquals(1, changes.size)
@@ -380,7 +433,7 @@ class WatchlistPlexLinkerTest {
         }.start()
         // A real background scope: the link really runs, and really hangs on the held Watchlist.
         val linkScope = CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
-        val linker = WatchlistPlexLinker(service, linkScope)
+        val linker = WatchlistPlexLinker(service, linkScope, isAdmin = { true })
         val seerr = SeerrStub()
         seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
         seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")

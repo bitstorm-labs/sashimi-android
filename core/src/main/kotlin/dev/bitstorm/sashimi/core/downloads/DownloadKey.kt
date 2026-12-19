@@ -60,6 +60,19 @@ object DownloadLayout {
         return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "_" else cleaned
     }
 
+    /**
+     * A downloaded subtitle's file name. The language (or the track's title,
+     * when it has none) comes from the server, so it goes through [segment]:
+     * a `/` or `..` in it must never place a file outside `subtitles/`.
+     */
+    fun subtitleFileName(
+        index: Int,
+        language: String,
+    ): String = "${index}_${segment(language)}.vtt"
+
+    /** True when [name] is one file name, not a path: what a stored subtitle name must be before it's read. */
+    fun isSingleFileName(name: String): Boolean = name.isNotEmpty() && name != "." && name != ".." && '/' !in name && '\\' !in name
+
     fun serverSegment(serverId: String): String = if (serverId == DownloadKey.UNKNOWN_SERVER) UNKNOWN_SERVER_DIR else segment(serverId)
 
     /** Where [key]'s files live. */
