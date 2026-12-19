@@ -57,6 +57,12 @@ updates:
         update-types: [minor, patch]
       gradle-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # The Robolectric framework jar in core/build.gradle.kts must be the one
+      # Robolectric maps to the tests' sdk (34). Its versions are Android
+      # releases, not semver: every "update" swaps in a newer Android and breaks
+      # the offline test run.
+      - dependency-name: org.robolectric:android-all-instrumented
 
   # fastlane, pinned in Gemfile.lock for the release job.
   - package-ecosystem: bundler

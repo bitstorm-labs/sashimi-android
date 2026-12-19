@@ -69,16 +69,21 @@ kotlin {
 // with the tests' @Config(sdk = [34]).
 val robolectricJars: Configuration by configurations.creating
 dependencies {
-    robolectricJars("org.robolectric:android-all-instrumented:17-robolectric-16653203-i7")
+    // Dependabot ignores this coordinate (see dependabot.yml): it twice bumped it to the newest
+    // Android jar, which Robolectric never loads for sdk = [34], and the cached test results hid it.
+    robolectricJars("org.robolectric:android-all-instrumented:14-robolectric-10818077-i7")
 }
 val robolectricDepsDir = layout.buildDirectory.dir("robolectric-deps")
 val robolectricDeps =
-    tasks.register<Copy>("robolectricDeps") {
+    tasks.register<Sync>("robolectricDeps") {
         from(robolectricJars)
         into(robolectricDepsDir)
     }
 tasks.withType<Test>().configureEach {
     dependsOn(robolectricDeps)
+    // An input, so a different jar can't reuse test results cached with the old one: with
+    // dependsOn alone CI restored passing results after the jar changed and stayed green.
+    inputs.dir(robolectricDepsDir).withPropertyName("robolectricJars").withPathSensitivity(PathSensitivity.NAME_ONLY)
     systemProperty("robolectric.offline", "true")
     systemProperty("robolectric.dependency.dir", robolectricDepsDir.get().asFile.absolutePath)
 }
