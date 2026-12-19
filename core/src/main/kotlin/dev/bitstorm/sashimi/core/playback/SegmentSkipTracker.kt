@@ -30,8 +30,9 @@ class SegmentSkipTracker(
 
     /**
      * The segment to auto-skip at [positionSeconds] given the user's auto-skip
-     * settings, or null. Intro segments gate on [autoSkipIntro], Outro/Credits
-     * on [autoSkipCredits]; other types are never auto-skipped.
+     * settings, or null. Intro and Recap gate on [autoSkipIntro], Outro (credits)
+     * and Preview on [autoSkipCredits]; other types are never auto-skipped. The
+     * same mapping on Apple and Roku: the setting syncs between devices.
      */
     fun autoSkipTarget(
         positionSeconds: Double,

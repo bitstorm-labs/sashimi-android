@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DetailActionsTest {
@@ -31,7 +32,7 @@ class DetailActionsTest {
                 DetailMenuItem.REFRESH_METADATA,
                 DetailMenuItem.DELETE,
             ),
-            DetailActions.moreMenu(episode, online = true),
+            DetailActions.moreMenu(episode.copy(canDelete = true), online = true, isAdmin = true),
         )
     }
 
@@ -115,8 +116,18 @@ class DetailActionsTest {
                 DetailMenuItem.REFRESH_METADATA,
                 DetailMenuItem.DELETE,
             ),
-            DetailActions.moreMenu(movie, online = true),
+            DetailActions.moreMenu(movie.copy(canDelete = true), online = true, isAdmin = true),
         )
+    }
+
+    @Test
+    fun `Refresh Metadata is for administrators and Delete needs the server's CanDelete, as on Roku`() {
+        val plain = DetailActions.moreMenu(movie, online = true)
+        assertFalse(DetailMenuItem.REFRESH_METADATA in plain)
+        assertFalse("no CanDelete from the server", DetailMenuItem.DELETE in plain)
+        assertFalse(DetailMenuItem.DELETE in DetailActions.moreMenu(movie.copy(canDelete = false), online = true, isAdmin = true))
+        assertTrue(DetailMenuItem.DELETE in DetailActions.moreMenu(movie.copy(canDelete = true), online = true))
+        assertTrue(DetailMenuItem.REFRESH_METADATA in DetailActions.moreMenu(movie, online = true, isAdmin = true))
     }
 
     @Test

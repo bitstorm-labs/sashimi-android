@@ -778,7 +778,7 @@ class JellyfinClient(
                         "Fields" to
                             "Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating," +
                             "Genres,Taglines,People,UserData,Chapters,ParentBackdropImageTags," +
-                            "RemoteTrailers,LocalTrailerCount,Trickplay,ProviderIds",
+                            "RemoteTrailers,LocalTrailerCount,Trickplay,ProviderIds,CanDelete",
                         // Logo/Banner too, so their tags reach the logo and banner URLs.
                         "EnableImageTypes" to "Primary,Backdrop,Thumb,Logo,Banner",
                     ),
