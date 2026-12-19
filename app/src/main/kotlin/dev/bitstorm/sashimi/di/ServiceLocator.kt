@@ -284,13 +284,21 @@ object ServiceLocator {
                 if (auth) refreshAdminGate() else adminGate.signedOut()
             }
         }
-        val homeRowStore = PrefsHomeRowStore(app)
+        val homeRowStore = PrefsHomeRowStore(app, ::accountKey)
         homeRowSettings =
             HomeRowSettings(
                 SyncingHomeRowStore(homeRowStore) { key ->
                     if (::settingsSync.isInitialized) settingsSync.localChanged(key)
                 },
+                ::accountKey,
             )
+        // Each account keeps its own Home order (#318): show it as soon as the
+        // session changes, not only at the next library reconcile.
+        appScope.launch(Dispatchers.Main) {
+            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
+                Triple(auth, server, user?.id)
+            }.distinctUntilChanged().collect { homeRowSettings.accountChanged() }
+        }
         continueWatchingHides = ContinueWatchingHides(PrefsHiddenSeriesStore(app))
         recentSearchStore = RecentSearchStore(PrefsRecentSearchStore(app))
         appSettings = AppSettings(app)

@@ -172,22 +172,30 @@ internal class PrefsTokenStoreFailureLedger(
     }
 }
 
-/** SharedPreferences-backed [HomeRowStore] — the Home row order/visibility. */
+/**
+ * SharedPreferences-backed [HomeRowStore] — the Home row order/visibility, one
+ * per signed-in account ([account], server + user; #318). An account with no
+ * order of its own yet starts from the device-wide one earlier versions saved,
+ * which is left in place for the next new account.
+ */
 class PrefsHomeRowStore(
     context: Context,
+    private val account: () -> String? = { null },
 ) : HomeRowStore {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun load(): List<HomeRowConfig>? {
-        val raw = prefs.getString(KEY_ROWS, null) ?: return null
+        val raw = prefs.getString(key(), null) ?: prefs.getString(KEY_ROWS, null) ?: return null
         return runCatching { json.decodeFromString<List<HomeRowConfig>>(raw) }.getOrNull()
     }
 
     override fun save(rows: List<HomeRowConfig>) {
-        prefs.edit().putString(KEY_ROWS, json.encodeToString(rows)).apply()
+        prefs.edit().putString(key(), json.encodeToString(rows)).apply()
     }
+
+    private fun key(): String = account()?.let { "$KEY_ROWS.$it" } ?: KEY_ROWS
 
     companion object {
         private const val PREFS_NAME = "sashimi_home_rows"
