@@ -63,33 +63,22 @@ class EncryptedTokenStore(
     private val appContext = context.applicationContext
 
     /**
-     * Null when the store cannot be opened at all. Opening is fallible in ways
-     * that are not the caller's fault: the Tink keyset lives in this prefs file
-     * but the AES master key lives in the hardware-backed Android Keystore, so
-     * the two can desynchronise — a restored backup or device-to-device
-     * transfer brings the keyset across without the key, and some OEMs
-     * invalidate keystore entries when the screen lock changes.
+     * Null when the store cannot be opened right now. Opening is fallible in
+     * ways that are not the caller's fault: the Tink keyset lives in this prefs
+     * file but the AES master key lives in the hardware-backed Android
+     * Keystore, so the two can desynchronise, and the keystore itself can be
+     * briefly unavailable.
      *
-     * This used to throw straight out of the lazy initialiser. The first read is
-     * SessionManager.restoreSession(), launched from Application.onCreate as a
-     * root coroutine with no handler, so the throw reached the default uncaught
-     * handler and killed the process on *every* launch — an unrecoverable crash
-     * loop whose only exit was Clear data.
-     *
-     * An unreadable token store means exactly one thing to the rest of the app:
-     * there is no saved token, so sign in again. That is a recoverable state and
-     * must never be a crash.
+     * This once threw straight out of the lazy initialiser and crash-looped
+     * the app at launch; the fix for that deleted the whole file on ANY
+     * failure. [TokenStoreOpener] resets only a keyset that can never be
+     * decrypted again; a temporary failure keeps every token and is retried on
+     * the next access. Either way the rest of the app just sees "no saved
+     * token" for now, never a crash.
      */
-    private val prefs: SharedPreferences? by lazy {
-        runCatching { open() }
-            .recoverCatching {
-                // The keyset cannot be decrypted by the current master key.
-                // Nothing in it is recoverable, so drop it and start clean
-                // rather than leave the user permanently unable to sign in.
-                appContext.deleteSharedPreferences(PREFS_NAME)
-                open()
-            }.getOrNull()
-    }
+    private val opener = TokenStoreOpener(open = ::open, reset = { appContext.deleteSharedPreferences(PREFS_NAME) })
+
+    private val prefs: SharedPreferences? get() = opener.get()
 
     private fun open(): SharedPreferences {
         val masterKey =

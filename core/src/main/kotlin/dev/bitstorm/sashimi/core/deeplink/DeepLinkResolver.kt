@@ -25,6 +25,16 @@ sealed interface DeepLinkTarget {
 object DeepLinkResolver {
     private const val SCHEME = "sashimi"
 
+    /**
+     * The ids a link may carry, as on Apple and Roku: a Jellyfin GUID (32 hex
+     * digits, with or without dashes) or a Plex rating key (digits). Anything
+     * else (`..`, `%2F`, a query smuggled into the path) is not an item.
+     */
+    private val ITEM_ID =
+        Regex("^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9]{1,20})$")
+
+    fun isItemId(id: String): Boolean = ITEM_ID.matches(id)
+
     fun resolve(uri: String?): DeepLinkTarget? {
         val raw = uri?.trim().orEmpty()
         if (raw.isEmpty()) return null
@@ -40,7 +50,8 @@ object DeepLinkResolver {
         if (segments.size < 2) return null
         val host = segments[0].lowercase()
         val id = segments[1]
-        if (id.isEmpty()) return null
+        // Refused before anything is requested: the id goes into a server path.
+        if (!isItemId(id)) return null
         return when (host) {
             "play" -> DeepLinkTarget.Play(id)
             "item" -> DeepLinkTarget.Detail(id)

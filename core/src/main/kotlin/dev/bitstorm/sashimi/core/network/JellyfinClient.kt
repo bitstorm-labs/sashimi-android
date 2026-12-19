@@ -1018,7 +1018,9 @@ class JellyfinClient(
         mediaSourceId: String?,
     ): ByteArray? =
         withContext(Dispatchers.IO) {
-            val url = subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId) ?: return@withContext null
+            // Authorized by header only: no reason to put the token in a URL as well.
+            if (accessToken == null) return@withContext null
+            val url = subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId, withToken = false) ?: return@withContext null
             val slowClient =
                 httpClient
                     .newBuilder()
@@ -1231,6 +1233,13 @@ class JellyfinClient(
         itemId: String,
         subtitleStreamIndex: Int,
         mediaSourceId: String? = null,
+    ): String? = subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId, withToken = true)
+
+    private fun subtitleStreamUrl(
+        itemId: String,
+        subtitleStreamIndex: Int,
+        mediaSourceId: String?,
+        withToken: Boolean,
     ): String? {
         val base = serverUrl ?: return null
         val token = accessToken ?: return null
@@ -1238,7 +1247,7 @@ class JellyfinClient(
             base
                 .newBuilder()
                 .addPathSegments("Videos/$itemId/$itemId/Subtitles/$subtitleStreamIndex/Stream.vtt")
-                .addQueryParameter("api_key", token)
+        if (withToken) builder.addQueryParameter("api_key", token)
         mediaSourceId?.let { builder.addQueryParameter("MediaSourceId", it) }
         return builder.build().toString()
     }
