@@ -6,37 +6,60 @@ import javax.crypto.AEADBadTagException
 import javax.crypto.BadPaddingException
 
 /**
+ * What failed to open the token store on earlier launches: plain storage, so
+ * it survives the store itself being unreadable. [launches] counts separate
+ * launches that failed with [failureClass].
+ */
+interface TokenStoreFailureLedger {
+    fun read(): Pair<String, Int>?
+
+    fun write(
+        failureClass: String,
+        launches: Int,
+    )
+
+    fun clear()
+}
+
+/**
  * Opens the encrypted token store, and decides what a failure to open means.
+ * One instance per process, so one instance is one launch.
  *
- * Only a store that can never be read again is reset: the keyset no longer
- * decrypts with the hardware key (a restored backup or device transfer brings
- * the keyset without the key; some OEMs invalidate the key when the screen
- * lock changes) or the keyset itself is corrupt. Nothing in it is recoverable,
- * and without a reset the person could never sign in again.
+ * Reset at once only when the store can never be read again: the keyset no
+ * longer decrypts with the hardware key (a restored backup or device transfer
+ * brings the keyset without the key; some OEMs invalidate the key when the
+ * screen lock changes) or the keyset itself is corrupt. Nothing in it is
+ * recoverable, and without a reset the person could never sign in again.
  *
- * Anything else (the keystore not ready yet, busy, an I/O error) is treated as
- * temporary: the file is left alone and this access sees no store. Two limits
- * keep that from going wrong:
- *  - After a failure, accesses within [backoffMillis] get null without touching
- *    the keystore, so request paths (some on the main thread) don't queue up
- *    behind repeated keystore opens.
- *  - [maxSameFailures] failed opens in a row with the same exception class
- *    count as permanent, and the store is reset: an unknown permanent failure
- *    would otherwise leave sign-in impossible until Clear data.
+ * Anything else is treated as temporary and the file is left alone; this
+ * access sees no store. Then:
+ *  - While the user is locked (after a reboot, before the first unlock) the
+ *    keystore can't work at all: nothing is counted.
+ *  - Within a launch, accesses within [backoffMillis] of a failure get null
+ *    without asking the keystore again, so request paths don't queue behind
+ *    repeated keystore opens. Repeats within one launch never reset anything.
+ *  - Across launches, the same unknown failure class on [maxLaunches]
+ *    different launches with the user unlocked counts as permanent and the
+ *    store is reset, so an unknown permanent failure can't block sign-in until
+ *    Clear data. A daemon restart or a busy keystore clears by the next launch.
+ *  - Any successful open clears the count.
  */
 internal class TokenStoreOpener<T : Any>(
     private val open: () -> T,
     private val reset: () -> Unit,
+    private val ledger: TokenStoreFailureLedger,
+    private val isUserUnlocked: () -> Boolean,
     private val clock: () -> Long = System::currentTimeMillis,
     private val backoffMillis: Long = BACKOFF_MILLIS,
-    private val maxSameFailures: Int = MAX_SAME_FAILURES,
+    private val maxLaunches: Int = MAX_FAILED_LAUNCHES,
 ) {
     @Volatile
     private var opened: T? = null
 
     private var failedAt: Long? = null
-    private var failureClass: Class<*>? = null
-    private var sameFailures = 0
+
+    /** This launch already added itself to the ledger. */
+    private var counted = false
 
     @Synchronized
     fun get(): T? {
@@ -44,19 +67,29 @@ internal class TokenStoreOpener<T : Any>(
         failedAt?.let { if (clock() - it < backoffMillis) return null }
         val error =
             try {
-                return open().also { succeeded(it) }
+                return open().also(::succeeded)
             } catch (e: Throwable) {
                 e
             }
-        sameFailures = if (error.javaClass == failureClass) sameFailures + 1 else 1
-        failureClass = error.javaClass
-        if (!isUnrecoverable(error) && sameFailures < maxSameFailures) {
-            failedAt = clock()
-            return null
-        }
+        failedAt = clock()
+        if (isUnrecoverable(error)) return resetAndOpen()
+        // Locked: the keystore can't work yet, which says nothing about the store.
+        if (!runCatching(isUserUnlocked).getOrDefault(false)) return null
+        if (counted) return null
+        counted = true
+        val name = error.javaClass.name
+        val previous = runCatching(ledger::read).getOrNull()
+        val launches = if (previous != null && previous.first == name) previous.second + 1 else 1
+        if (launches >= maxLaunches) return resetAndOpen()
+        runCatching { ledger.write(name, launches) }
+        return null
+    }
+
+    private fun resetAndOpen(): T? {
         reset()
+        runCatching(ledger::clear)
         return try {
-            open().also { succeeded(it) }
+            open().also(::succeeded)
         } catch (_: Throwable) {
             failedAt = clock()
             null
@@ -66,13 +99,12 @@ internal class TokenStoreOpener<T : Any>(
     private fun succeeded(store: T) {
         opened = store
         failedAt = null
-        failureClass = null
-        sameFailures = 0
+        runCatching { if (ledger.read() != null) ledger.clear() }
     }
 
     companion object {
         const val BACKOFF_MILLIS = 5_000L
-        const val MAX_SAME_FAILURES = 3
+        const val MAX_FAILED_LAUNCHES = 3
 
         /** Whether [error] means the stored keyset can never be decrypted again. */
         fun isUnrecoverable(error: Throwable): Boolean =

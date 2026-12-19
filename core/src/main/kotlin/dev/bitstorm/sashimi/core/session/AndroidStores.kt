@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.session
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.UserManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesPersistence
@@ -72,11 +73,18 @@ class EncryptedTokenStore(
      * This once threw straight out of the lazy initialiser and crash-looped
      * the app at launch; the fix for that deleted the whole file on ANY
      * failure. [TokenStoreOpener] resets only a keyset that can never be
-     * decrypted again; a temporary failure keeps every token and is retried on
-     * the next access. Either way the rest of the app just sees "no saved
-     * token" for now, never a crash.
+     * decrypted again, or one that failed the same way on three separate
+     * launches with the user unlocked; anything else keeps every token and is
+     * retried after a short backoff. Either way the rest of the app just sees
+     * "no saved token" for now, never a crash.
      */
-    private val opener = TokenStoreOpener(open = ::open, reset = { appContext.deleteSharedPreferences(PREFS_NAME) })
+    private val opener =
+        TokenStoreOpener(
+            open = ::open,
+            reset = { appContext.deleteSharedPreferences(PREFS_NAME) },
+            ledger = PrefsTokenStoreFailureLedger(appContext),
+            isUserUnlocked = { appContext.getSystemService(UserManager::class.java)?.isUserUnlocked ?: true },
+        )
 
     private val prefs: SharedPreferences? get() = opener.get()
 
@@ -111,6 +119,44 @@ class EncryptedTokenStore(
 
     companion object {
         private const val PREFS_NAME = "sashimi_tokens"
+    }
+}
+
+/**
+ * Plain prefs for [TokenStoreOpener]'s cross-launch failure count: never a
+ * token, and readable even when the encrypted store is not.
+ */
+internal class PrefsTokenStoreFailureLedger(
+    context: Context,
+) : TokenStoreFailureLedger {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun read(): Pair<String, Int>? {
+        val name = prefs.getString(KEY_CLASS, null) ?: return null
+        return name to prefs.getInt(KEY_LAUNCHES, 0)
+    }
+
+    override fun write(
+        failureClass: String,
+        launches: Int,
+    ) {
+        // commit, not apply: the count must be on disk if this launch dies next.
+        prefs
+            .edit()
+            .putString(KEY_CLASS, failureClass)
+            .putInt(KEY_LAUNCHES, launches)
+            .commit()
+    }
+
+    override fun clear() {
+        prefs.edit().clear().commit()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_token_store_health"
+        private const val KEY_CLASS = "failureClass"
+        private const val KEY_LAUNCHES = "failedLaunches"
     }
 }
 
