@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.auth
 
 import dev.bitstorm.sashimi.StubJellyfin
+import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -14,11 +15,14 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -31,7 +35,9 @@ class AuthViewModelTest {
     private val stub = StubJellyfin()
     private val client = stub.client()
 
-    private val session =
+    private val session = sessionFor(client)
+
+    private fun sessionFor(client: JellyfinClient) =
         SessionManager(
             gateway = client,
             serverStore =
@@ -129,8 +135,25 @@ class AuthViewModelTest {
 
     @Test
     fun `a second Go while signing in does not send the password again`() {
-        stub.routes["/System/Info/Public"] = 200 to """{"ServerName":"Other"}"""
-        val vm = AuthViewModel(client, session, probe = { })
+        // The first sign-in is held in flight on the wire, as on a slow server.
+        val release = CountDownLatch(1)
+        val signIns = AtomicInteger()
+        val slow =
+            JellyfinClient(
+                deviceId = "test",
+                httpClient =
+                    OkHttpClient
+                        .Builder()
+                        .addInterceptor { chain ->
+                            if (chain.request().url.encodedPath == "/Users/AuthenticateByName") {
+                                signIns.incrementAndGet()
+                                release.await(5, TimeUnit.SECONDS)
+                            }
+                            chain.proceed(chain.request())
+                        }.addInterceptor(stub)
+                        .build(),
+            ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = StubJellyfin.USER) }
+        val vm = AuthViewModel(slow, sessionFor(slow), probe = { })
         onMain {
             vm.onServerUrlChange("http://candidate.local")
             vm.connect()
@@ -140,10 +163,13 @@ class AuthViewModelTest {
             vm.onUsernameChange("alice")
             vm.onPasswordChange("pw")
             vm.signIn {}
-            vm.signIn {}
         }
+        waitFor { signIns.get() == 1 }
+        onMain { vm.signIn {} }
+        Thread.sleep(200)
+        release.countDown()
         waitFor { onMain { !vm.state.value.isConnecting } }
 
-        assertEquals(1, stub.requested.count { it == "POST /Users/AuthenticateByName" })
+        assertEquals(1, signIns.get())
     }
 }
