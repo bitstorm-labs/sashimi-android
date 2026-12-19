@@ -123,7 +123,7 @@ class JellyfinClient(
 
     /**
      * Invoked with the client's current server URL when a non-auth request gets
-     * a 401/403. The SessionManager decides whether to expire the session — it
+     * a 401 (a 403 is Forbidden, never a sign-out). The SessionManager decides whether to expire the session — it
      * only does so when this URL is the ACTIVE server's (the 401-only-on-active
      * lesson: an Add Server probe briefly repoints the client, and a 401 there
      * must not nuke the live session). See SessionManager.
@@ -215,9 +215,10 @@ class JellyfinClient(
      *    exponential backoff. POST is not (a delivered-but-timed-out
      *    reportPlaybackStopped must not double-apply).
      *  - 401/403 on an auth request → InvalidCredentials (wrong password, not a
-     *    dead session). On any other request → notify the session-expiry handler
-     *    (SessionManager gates the actual logout on the active server) and throw
-     *    SessionExpired.
+     *    dead session). A 403 on any other request → Forbidden (the token is
+     *    fine, the action isn't allowed). A 401 on any other request → notify
+     *    the session-expiry handler (SessionManager gates the actual logout on
+     *    the active server) and throw SessionExpired.
      *  - [isSignInStep] uses the sign-in call budget and never retries: a retried
      *    probe would multiply the budget the user is sitting through (#59).
      */
@@ -228,7 +229,6 @@ class JellyfinClient(
         jsonBody: String? = null,
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
-        isAdminRequest: Boolean = false,
         retryCount: Int = 0,
     ): String {
         val url = buildUrl(path, query)
@@ -254,17 +254,18 @@ class JellyfinClient(
             } catch (e: Exception) {
                 if (mayRetry && retryCount < maxRetries) {
                     delay(backoffMillis(retryCount))
-                    return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, isAdminRequest, retryCount + 1)
+                    return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
                 }
                 throw JellyfinError.NetworkError(e)
             }
 
         val code = response.code()
 
-        if (code == 403 && isAdminRequest) {
-            // An admin endpoint refusing a valid token means "not an admin
-            // (any more)", not a dead session: the dashboard closes, the user
-            // stays signed in.
+        if (code == 403 && !isAuthRequest) {
+            // A 403 refuses a valid token: not an admin (any more), no delete
+            // permission, a parental or library restriction. Not a dead session,
+            // so the user stays signed in and sees "not allowed". Only a 401
+            // signs out.
             response.errorBody()?.close()
             throw JellyfinError.Forbidden
         }
@@ -279,7 +280,7 @@ class JellyfinClient(
         if (code in 500..599 && mayRetry && retryCount < maxRetries) {
             response.errorBody()?.close()
             delay(backoffMillis(retryCount))
-            return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, isAdminRequest, retryCount + 1)
+            return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
         }
 
         if (code !in 200..299) {
@@ -1084,15 +1085,14 @@ class JellyfinClient(
      * A raw call for [dev.bitstorm.sashimi.core.lists.SharedListsService],
      * which owns the playlist and DisplayPreferences shapes. A 403 here is
      * [JellyfinError.Forbidden]: the server refusing a change to someone
-     * else's list, never an expired session (a 403 on an ordinary request
-     * signs the user out).
+     * else's list, never an expired session (as for every request now).
      */
     internal suspend fun listsRequest(
         method: String,
         path: String,
         query: List<Pair<String, String>> = emptyList(),
         jsonBody: String? = null,
-    ): String = execute(method, path, query, jsonBody, isAdminRequest = true)
+    ): String = execute(method, path, query, jsonBody)
 
     /** The signed-in user's id, for list calls; throws when signed out. */
     internal fun listsUserId(): String = requireUserId()
@@ -1164,29 +1164,29 @@ class JellyfinClient(
 
     /** Every session the server saw in the last 16 minutes (all users, for an admin). */
     suspend fun getAdminSessions(): List<SessionInfoDto> =
-        decode(execute("GET", "/Sessions", query = listOf("activeWithinSeconds" to "960"), isAdminRequest = true))
+        decode(execute("GET", "/Sessions", query = listOf("activeWithinSeconds" to "960")))
 
     suspend fun getActivityLog(limit: Int): List<ActivityLogEntryDto> =
         decode<ActivityLogResult>(
-            execute("GET", "/System/ActivityLog/Entries", query = listOf("limit" to limit.toString()), isAdminRequest = true),
+            execute("GET", "/System/ActivityLog/Entries", query = listOf("limit" to limit.toString())),
         ).items
 
-    suspend fun getScheduledTasks(): List<ScheduledTaskDto> = decode(execute("GET", "/ScheduledTasks", isAdminRequest = true))
+    suspend fun getScheduledTasks(): List<ScheduledTaskDto> = decode(execute("GET", "/ScheduledTasks"))
 
-    suspend fun getSystemInfo(): SystemInfoDto = decode(execute("GET", "/System/Info", isAdminRequest = true))
+    suspend fun getSystemInfo(): SystemInfoDto = decode(execute("GET", "/System/Info"))
 
     /** Null when the server has no storage endpoint (it is newer than 10.9). */
     suspend fun getStorage(): SystemStorageDto? =
         try {
-            decode<SystemStorageDto>(execute("GET", "/System/Info/Storage", isAdminRequest = true))
+            decode<SystemStorageDto>(execute("GET", "/System/Info/Storage"))
         } catch (e: JellyfinError.HttpError) {
             if (e.statusCode == 404) null else throw e
         }
 
-    suspend fun getEncodingOptions(): EncodingOptionsDto = decode(execute("GET", "/System/Configuration/encoding", isAdminRequest = true))
+    suspend fun getEncodingOptions(): EncodingOptionsDto = decode(execute("GET", "/System/Configuration/encoding"))
 
     suspend fun stopSession(sessionId: String) {
-        execute("POST", "/Sessions/$sessionId/Playing/Stop", isAdminRequest = true)
+        execute("POST", "/Sessions/$sessionId/Playing/Stop")
     }
 
     /** Shows [text] on the viewer's screen for [timeoutMs]. */
@@ -1196,7 +1196,7 @@ class JellyfinClient(
         timeoutMs: Long = 10_000,
     ) {
         val body = json.encodeToString(SessionMessage(header = "Sashimi", text = text, timeoutMs = timeoutMs))
-        execute("POST", "/Sessions/$sessionId/Message", jsonBody = body, isAdminRequest = true)
+        execute("POST", "/Sessions/$sessionId/Message", jsonBody = body)
     }
 
     // MARK: - Remote control (session socket, issue #161)

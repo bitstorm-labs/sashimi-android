@@ -166,10 +166,26 @@ private class EpisodesServer(
     private val body: String,
 ) : Interceptor {
     var calls = 0
+    var stopStatus = 404
+    val stops = mutableListOf<String>()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         calls++
-        val ok = chain.request().url.encodedPath == "/Shows/show/Episodes"
+        val path = chain.request().url.encodedPath
+        if (path == "/Sessions/Playing/Stopped") {
+            val buffer = okio.Buffer()
+            chain.request().body?.writeTo(buffer)
+            stops += buffer.readUtf8()
+            return Response
+                .Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(stopStatus)
+                .message("stub")
+                .body("".toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+        val ok = path == "/Shows/show/Episodes"
         return Response
             .Builder()
             .request(chain.request())
@@ -205,6 +221,8 @@ class KeepNextEpisodesSyncTest {
     private fun row(id: String) =
         DownloadedItemEntity(itemId = id, name = id, seriesId = "show", serverId = "srv", dateAdded = downloadedAt)
 
+    private var rows: List<DownloadedItemEntity>? = null
+
     private fun TestScope.sync() =
         KeepNextEpisodesSync(
             store = store,
@@ -216,12 +234,47 @@ class KeepNextEpisodesSyncTest {
                         .also { it.configure("http://stub.local", "token", "u1") }
                 }
             },
-            downloads = { listOf(row("e1"), row("e2")) },
+            downloads = { rows ?: listOf(row("e1"), row("e2")) },
             enqueue = { items, quality, _ -> enqueued += items.map { it.id } to quality },
             delete = { deleted += it },
             isOnline = { online },
             scope = this,
         )
+
+    /** e2 watched to the end offline: its position hasn't reached the server yet. */
+    private fun watchedOffline() =
+        listOf(
+            row("e1"),
+            row("e2").copy(runTimeTicks = 1_000, localPositionTicks = 950, pendingProgressSync = true),
+        )
+
+    @Test
+    fun `an episode watched offline is reported before it is deleted`() =
+        runTest {
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            rows = watchedOffline()
+            server.stopStatus = 204
+
+            sync().runSync()
+
+            assertEquals(1, server.stops.size)
+            assertTrue(server.stops[0].contains("e2") && server.stops[0].contains("950"))
+            assertTrue(DownloadKey.of("srv", "e2") in deleted)
+        }
+
+    @Test
+    fun `an episode whose offline position didn't reach the server is kept`() =
+        runTest {
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            rows = watchedOffline()
+            server.stopStatus = 500
+
+            sync().runSync()
+
+            // Deleting it would lose the only record that it was watched.
+            assertTrue(DownloadKey.of("srv", "e2") !in deleted)
+            assertTrue("a synced, finished episode still goes", DownloadKey.of("srv", "e1") in deleted)
+        }
 
     @Test
     fun `a sync deletes the finished episode and queues the next at the setting's quality`() =

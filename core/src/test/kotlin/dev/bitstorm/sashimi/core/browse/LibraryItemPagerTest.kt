@@ -148,6 +148,25 @@ class LibraryItemPagerTest {
         }
 
     @Test
+    fun `a title added mid-load never appears twice`() =
+        runTest {
+            var lib = library
+            val server =
+                FakeServer { url ->
+                    val start = url.queryParameter("StartIndex")!!.toInt()
+                    val limit = url.queryParameter("Limit")!!.toInt()
+                    val page = itemsJson(lib.drop(start).take(limit), lib.size)
+                    // A scan adds a title at the front after the first page went out.
+                    if (start == 0) lib = listOf("a-new") + library
+                    page
+                }
+            val final = LibraryItemPager(client(server), pageSize = 100).load(query(LibrarySort.NAME)).toList().last()
+            val ids = final.items.map { it.id }
+            assertEquals("unique ids, or the grid's keys collide", ids.distinct(), ids)
+            assertTrue(ids.containsAll(library))
+        }
+
+    @Test
     fun `no genre means no Genres param`() =
         runTest {
             val server = reshufflingServer()

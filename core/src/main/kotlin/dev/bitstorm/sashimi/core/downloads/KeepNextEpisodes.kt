@@ -270,7 +270,19 @@ class KeepNextEpisodesSync(
                 count = current.count,
             )
         if (plan.isEmpty) return
-        plan.delete.forEach { delete(DownloadKey.of(setting.serverId, it)) }
+        val byItem = records.associateBy { it.itemId }
+        for (itemId in plan.delete) {
+            val row = byItem[itemId]
+            // Watched offline and not yet reported: the row holds the only record
+            // that it was watched. Report it first, and keep the download if the
+            // report fails, or the server would still call it unwatched (and the
+            // next sync would download it again).
+            if (row != null && row.pendingProgressSync) {
+                val reported = runCatchingCancellable { client.reportPlaybackStopped(itemId, row.localPositionTicks) }
+                if (reported.isFailure) continue
+            }
+            delete(DownloadKey.of(setting.serverId, itemId))
+        }
         val byId = episodes.associateBy { it.id }
         val queue = plan.enqueue.mapNotNull(byId::get)
         if (queue.isNotEmpty()) enqueue(queue, current.downloadQuality, setting.serverId)

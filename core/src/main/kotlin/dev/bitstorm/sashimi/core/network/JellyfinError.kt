@@ -21,7 +21,7 @@ sealed class JellyfinError(
     object SessionExpired : JellyfinError("Session expired. Please sign in again.")
 
     /** An admin endpoint refused a valid token (403): the user is not an admin. */
-    object Forbidden : JellyfinError("This needs an administrator account.")
+    object Forbidden : JellyfinError("Your account isn't allowed to do that.")
 
     object DecodingError : JellyfinError("Could not load content. Try again.")
 

@@ -109,8 +109,13 @@ class SessionManager(
         _servers.value = serverStore.loadServers()
         _activeServerId.value = serverStore.getActiveServerId()
 
-        val server = activeServer ?: _servers.value.firstOrNull() ?: return
-        val token = tokenStore.get(tokenKey(server.id)) ?: return
+        // The active server first; when its token is gone (a past expiry) or the
+        // id points at a removed server, any other server that is still signed
+        // in, rather than the sign-in screen.
+        val (server, token) =
+            (listOfNotNull(activeServer) + _servers.value)
+                .firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
+                ?: return
         if (_activeServerId.value != server.id) {
             _activeServerId.value = server.id
             saveServers()
@@ -245,8 +250,10 @@ class SessionManager(
         _servers.value = servers
 
         if (_activeServerId.value == id) {
-            val next = servers.firstOrNull()
-            val nextToken = next?.let { tokenStore.get(tokenKey(it.id)) }
+            // The next server that is still signed in, not just the next one.
+            val signedIn = servers.firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
+            val next = signedIn?.first
+            val nextToken = signedIn?.second
             if (next != null && nextToken != null) {
                 _activeServerId.value = next.id
                 saveServers()
@@ -268,7 +275,10 @@ class SessionManager(
     /**
      * Sign out of the ACTIVE server. Logout lesson (SessionManager.swift): a
      * session expiry KEEPS the entry (only drops the dead token) so the user can
-     * re-authenticate; a user-initiated sign-out removes it entirely.
+     * re-authenticate; a user-initiated sign-out removes it entirely. When
+     * another saved server is still signed in, the user stays signed in there
+     * ("Sign out of this server?" promises nothing more); otherwise this is a
+     * full sign-out with no active server left behind.
      */
     fun logout(reason: LogoutReason = LogoutReason.USER_INITIATED) {
         val active = _activeServerId.value
@@ -277,6 +287,8 @@ class SessionManager(
                 tokenStore.delete(tokenKey(active))
             } else {
                 removeServer(active)
+                // removeServer activated another signed-in server: nothing more to clear.
+                if (_isAuthenticated.value && _activeServerId.value != null) return
             }
         }
         gateway.clearCredentials()
@@ -288,7 +300,7 @@ class SessionManager(
 
     /**
      * 401-only-on-active-server lesson (JellyfinClient.swift): the client fires
-     * this for any non-auth 401/403 with the failing request's server URL. Only
+     * this for any non-auth 401 with the failing request's server URL. Only
      * expire the session when that URL is the active server's — a 401 during an
      * Add Server probe (client briefly repointed) must not nuke the live session.
      */
