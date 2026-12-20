@@ -13,6 +13,11 @@ class SyncedOptionListsTest {
     }
 
     @Test
+    fun `a zero resume threshold reads Always resume, as on Apple and Roku`() {
+        assertEquals("Always resume", ResumeThresholdOptions.entries.first { it.value == 0 }.key)
+    }
+
+    @Test
     fun `languages are device default plus the 18 shared ones in order`() {
         assertEquals(listOf("") + SettingsSyncSchema.LANGUAGES, LanguageOptions.values.toList())
     }

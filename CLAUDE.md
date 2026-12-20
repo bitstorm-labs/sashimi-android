@@ -131,6 +131,17 @@ When the server transcodes with `startTimeTicks`, the returned HLS timeline is
 consumer that treats it as absolute — progress reporting, re-negotiation,
 intro/credit segments, the scrubber — is wrong by the resume offset. (Open: #18.)
 
+### Parity: when an item counts as played
+
+The three clients differ, on purpose or by history. Android: a natural end sends
+a stopped report at the full runtime and then `markPlayed` (`ProgressReporter.reportEndOfPlayback`),
+and offline "keep next" treats 90% as watched. Roku marks played only within 30 s
+of the end; Apple lets the server decide from the stopped report. The server's
+own threshold still applies to Android's stopped report, so a viewer ends up with
+the same watched state everywhere; do not add a fourth variant. If this is ever
+unified, the target is "server decides, client calls `markPlayed` only at a
+natural end".
+
 ### Lifecycle: the player is not released by backgrounding
 
 The ExoPlayer is owned by `PlayerViewModel` and released in `onCleared()`, which

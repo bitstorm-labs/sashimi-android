@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
 // The same list on every platform (settings sync): values one device writes, the others can show.
 internal val ResumeThresholdOptions =
     linkedMapOf(
-        "Always (0s)" to 0,
+        "Always resume" to 0,
         "10 seconds" to 10,
         "30 seconds" to 30,
         "1 minute" to 60,
