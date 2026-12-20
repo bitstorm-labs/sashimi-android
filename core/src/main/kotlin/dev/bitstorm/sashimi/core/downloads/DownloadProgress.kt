@@ -148,9 +148,6 @@ class TransferRate(
 
 /** What a download is doing right now, beyond its persisted status. In memory only. */
 enum class DownloadPhase {
-    /** Queued or preparing while the device is offline: WorkManager is waiting for a network. */
-    WAITING_FOR_NETWORK,
-
     /** A previous attempt was interrupted and this one is starting again. */
     RETRYING,
 

@@ -14,8 +14,10 @@ import kotlin.math.roundToLong
  * track lists. No Media3 player object crosses this boundary; the :app layer
  * turns the data into a MediaItem.
  *
- * Port of the Swift PlayerViewModel `setupPlayer` negotiation, minus the live
- * /Sessions bandwidth probe and stream-info poll (see notes below).
+ * Port of the Swift PlayerViewModel `setupPlayer` negotiation. The Android port
+ * deliberately omits the live /Sessions stream-info poll: [streamInfo] classifies
+ * from the negotiation result instead (see its note). Bandwidth comes from
+ * [BandwidthMonitor], not a /Sessions probe.
  */
 class PlaybackEngine(
     private val client: JellyfinClient,

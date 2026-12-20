@@ -59,7 +59,6 @@ data class DetailUiState(
 ) {
     val isSeries get() = item?.type == ItemType.SERIES
     val isEpisode get() = item?.type == ItemType.EPISODE
-    val isMovie get() = item?.type == ItemType.MOVIE
     val isSeason get() = item?.type == ItemType.SEASON
 
     /** The episode this page treats as "current" (highlighted in the list). */

@@ -43,8 +43,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-
-private val OfflineWarning = Color(0xFFFF9800)
+import dev.bitstorm.sashimi.ui.theme.SashimiWarning
 
 /**
  * Offline Home, ported from the Swift `OfflineHomeView`: an offline banner, then
@@ -143,13 +142,13 @@ private fun OfflineBanner() {
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(OfflineWarning.copy(alpha = 0.15f))
+            .background(SashimiWarning.copy(alpha = 0.15f))
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(Icons.Filled.WifiOff, contentDescription = null, tint = OfflineWarning, modifier = Modifier.size(18.dp))
-        Text("You're offline. Showing downloaded content.", color = OfflineWarning, fontSize = 13.sp)
+        Icon(Icons.Filled.WifiOff, contentDescription = null, tint = SashimiWarning, modifier = Modifier.size(18.dp))
+        Text("You're offline. Showing downloaded content.", color = SashimiWarning, fontSize = 13.sp)
     }
 }
 

@@ -108,6 +108,9 @@ import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCaution
+import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
+import dev.bitstorm.sashimi.ui.theme.SashimiWarning
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
@@ -506,7 +509,7 @@ private fun Scrubber(
             colors =
                 SliderDefaults.colors(
                     thumbColor = Color.White,
-                    activeTrackColor = Color(0xFF8C5CC7),
+                    activeTrackColor = SashimiAccent,
                     inactiveTrackColor = Color.White.copy(alpha = 0.3f),
                 ),
         )
@@ -524,9 +527,9 @@ private fun StreamChip(
 ) {
     val dot =
         when (info.method) {
-            StreamMethod.DIRECT_PLAY -> Color(0xFF4CAF50)
-            StreamMethod.DIRECT_STREAM -> Color(0xFFFFC107)
-            StreamMethod.TRANSCODE -> Color(0xFFFF9800)
+            StreamMethod.DIRECT_PLAY -> SashimiSuccess
+            StreamMethod.DIRECT_STREAM -> SashimiCaution
+            StreamMethod.TRANSCODE -> SashimiWarning
         }
     Row(
         modifier =

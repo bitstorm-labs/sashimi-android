@@ -55,7 +55,6 @@ interface CodecCapabilities {
         const val FLAC = MediaFormat.MIMETYPE_AUDIO_FLAC
         const val VORBIS = MediaFormat.MIMETYPE_AUDIO_VORBIS
         const val DTS = "audio/vnd.dts"
-        const val DTS_HD = "audio/vnd.dts.hd"
         const val TRUEHD = "audio/true-hd"
     }
 

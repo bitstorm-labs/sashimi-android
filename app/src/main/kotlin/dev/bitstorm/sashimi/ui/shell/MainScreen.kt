@@ -533,7 +533,7 @@ private fun AppShell(
             }
             composable<PlayerRoute> { entry ->
                 val route = entry.toRoute<PlayerRoute>()
-                // Backstop for the four navigate(PlayerRoute) call sites above:
+                // Backstop for every navigate(PlayerRoute) call site above (deep link, offline Home, Watchlist, lists, Detail, ...):
                 // every route into video, including any added later, is composed
                 // here, and the theme and hero trailer must be silent before the player's audio
                 // starts. Cheap and idempotent when both are already gone.

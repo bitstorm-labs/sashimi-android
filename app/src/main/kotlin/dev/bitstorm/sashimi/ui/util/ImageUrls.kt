@@ -15,9 +15,10 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 
 /**
  * Builds Jellyfin image URLs for Coil. Ported from the scattered `imageURL`
- * computed properties across the Swift views. Jellyfin image endpoints don't
+ * computed properties across the Swift views. Jellyfin's artwork endpoints don't
  * require the auth header, so these plain URLs load directly in Coil (the Swift
- * app builds them the same way, straight off `serverURL`).
+ * app builds them the same way, straight off `serverURL`). That holds for images
+ * only: the trickplay endpoint does need it (see TrickplayPreview).
  *
  * Bound to one client: [ImageUrls] follows the shared (active-server) client;
  * a screen showing another server's item builds its own over that server's

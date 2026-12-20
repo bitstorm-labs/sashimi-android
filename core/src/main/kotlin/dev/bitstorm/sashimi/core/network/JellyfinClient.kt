@@ -138,10 +138,6 @@ class JellyfinClient(
     val currentUserId: String?
         get() = userId
 
-    /** Access token for the active server. */
-    val currentAccessToken: String?
-        get() = accessToken
-
     /**
      * The `Authorization` header value for requests made outside this client
      * (the downloads engine's own OkHttp calls, Coil's trickplay loads); null
@@ -1474,19 +1470,6 @@ class JellyfinClient(
         ref: ImageRef,
         maxWidth: Int,
     ): String? = imageURL(ref.itemId, ref.type, maxWidth, ref.tag)
-
-    fun userImageURL(
-        userId: String,
-        maxWidth: Int = 100,
-    ): String? {
-        val base = serverUrl ?: return null
-        return base
-            .newBuilder()
-            .addPathSegments("Users/$userId/Images/Primary")
-            .addQueryParameter("maxWidth", "$maxWidth")
-            .build()
-            .toString()
-    }
 
     fun personImageURL(
         personId: String,

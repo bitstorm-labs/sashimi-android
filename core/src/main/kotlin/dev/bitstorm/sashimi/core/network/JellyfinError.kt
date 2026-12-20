@@ -14,8 +14,6 @@ sealed class JellyfinError(
 
     object InvalidResponse : JellyfinError("The server returned an unexpected response. Try again.")
 
-    object InvalidUrl : JellyfinError("Could not connect to the server. Check server address.")
-
     object InvalidCredentials : JellyfinError("Incorrect username or password.")
 
     object SessionExpired : JellyfinError("Session expired. Please sign in again.")

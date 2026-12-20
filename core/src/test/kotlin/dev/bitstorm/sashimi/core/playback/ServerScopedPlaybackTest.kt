@@ -72,7 +72,7 @@ class ServerScopedPlaybackTest {
 
             // The shared client is untouched.
             assertEquals("https://active.example", shared.currentServerUrl)
-            assertEquals("active-token", shared.currentAccessToken)
+            assertTrue(shared.currentAuthorization!!.contains("Token=\"active-token\""))
         }
 
     @Test

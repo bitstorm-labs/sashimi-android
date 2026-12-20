@@ -22,9 +22,7 @@ value class SeerrPermissions(
 
     companion object {
         const val ADMIN = 2
-        const val MANAGE_USERS = 8
         const val MANAGE_REQUESTS = 16
-        const val REQUEST = 32
         const val REQUEST_VIEW = 16_384
         val NONE = SeerrPermissions(0)
     }

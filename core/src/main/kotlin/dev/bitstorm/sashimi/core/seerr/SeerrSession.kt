@@ -176,14 +176,9 @@ class SeerrSession(
      * or it couldn't be read; an invalid one counts as none). When the address
      * in use changes, the session goes with it: the new server's own sign-in
      * on this device is restored if there is one, else it's signed out.
-     */
-    suspend fun useServerSetAddress(url: String?) {
-        applyServerSetAddress(url)
-    }
-
-    /**
-     * Reads the server's address with [fetch] and uses it. A failure counts as
-     * none (the contract's rule): the device's own address and box come back.
+     *
+     * Reads the address with [fetch]. A failure counts as none (the contract's
+     * rule): the device's own address and box come back.
      */
     suspend fun syncServerSetAddress(fetch: suspend () -> String?) {
         applyServerSetAddress(runCatchingCancellable { fetch() }.getOrNull())

@@ -2,7 +2,7 @@
 default_platform(:android)
 
 platform :android do
-  desc "Deploy to Play Store Internal Testing"
+  desc "Deploy to Play Store Internal Testing (what the release workflow runs)"
   lane :internal do
     upload_to_play_store(
       track: "internal",
@@ -14,7 +14,7 @@ platform :android do
     )
   end
 
-  desc "Deploy to Play Store Closed Testing"
+  desc "Deploy to Play Store Closed Testing (MANUAL ONLY: no workflow runs this lane)"
   lane :closed do
     upload_to_play_store(
       track: "alpha",
@@ -25,7 +25,7 @@ platform :android do
     )
   end
 
-  desc "Deploy to Play Store Production"
+  desc "Deploy to Play Store Production (MANUAL ONLY: no workflow runs this lane; promote on purpose)"
   lane :production do
     upload_to_play_store(
       track: "production",

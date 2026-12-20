@@ -68,6 +68,7 @@ import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.core.playback.UpgradeDecision
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -477,7 +478,7 @@ class PlayerViewModel(
         // transcode is no longer anyone's, so end it now.
         val prior = currentSource
         currentSource = null
-        handoff.retire(prior?.takeIf { it.isTranscoding }?.playSessionId, startTicks / TICKS_PER_MS)
+        handoff.retire(prior?.takeIf { it.isTranscoding }?.playSessionId, startTicks / Ticks.PER_MS)
 
         // Side-load any subtitles that were downloaded alongside the video as
         // local VTT tracks (Swift MobilePlayerView local subtitle configs).
@@ -512,7 +513,7 @@ class PlayerViewModel(
                 .setMediaMetadata(mediaMetadataFor(item))
                 .build()
         handoff.handOver()
-        player.setMediaItem(mediaItem, startTicks / TICKS_PER_MS)
+        player.setMediaItem(mediaItem, startTicks / Ticks.PER_MS)
         player.prepare()
 
         // Resolve the initial subtitle selection from the user's preferences.
@@ -581,7 +582,7 @@ class PlayerViewModel(
     ): Long {
         if (fromBeginning) return 0
         val saved = item.userData?.playbackPositionTicks ?: 0
-        val thresholdTicks = settings.resumeThresholdSeconds.value.toLong() * TICKS_PER_SECOND
+        val thresholdTicks = settings.resumeThresholdSeconds.value.toLong() * Ticks.PER_SECOND
         return if (saved > thresholdTicks) saved else 0
     }
 
@@ -606,13 +607,13 @@ class PlayerViewModel(
         stallDetector.reset()
         // Where a recovery restarts if this stream fails before it plays a
         // frame: the position asked for, not zero.
-        lastGoodPositionMs = startTicks / TICKS_PER_MS
+        lastGoodPositionMs = startTicks / Ticks.PER_MS
         // Tear down any prior server transcode before re-negotiating (Swift
         // teardown). Captured and cleared here rather than read again later, so
         // the source being torn down is unambiguously the one this call saw.
         val priorSource = currentSource
         currentSource = null
-        handoff.retire(priorSource?.takeIf { it.isTranscoding }?.playSessionId, startTicks / TICKS_PER_MS)
+        handoff.retire(priorSource?.takeIf { it.isTranscoding }?.playSessionId, startTicks / Ticks.PER_MS)
 
         val settingsCap = settings.maxBitrate.value
         val maxBitrate = BitrateResolver.effectiveMaxBitrate(quality.maxBitrate, settingsCap)
@@ -957,12 +958,12 @@ class PlayerViewModel(
      */
     val absoluteDurationMs: Long
         get() {
-            currentItem?.runTimeTicks?.takeIf { it > 0 }?.let { return it / TICKS_PER_MS }
+            currentItem?.runTimeTicks?.takeIf { it > 0 }?.let { return it / Ticks.PER_MS }
             val playerDuration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return 0
             return timelineOffsetMs + playerDuration
         }
 
-    /** Absolute item position -> a position on the current stream's timeline. */
+    /** Where the current stream's timeline starts within the item (0 unless a transcode resumed mid-item). */
     private val timelineOffsetMs: Long
         get() = currentSource?.timelineOffsetMs ?: 0L
 
@@ -986,7 +987,7 @@ class PlayerViewModel(
                 // recovery step). This used to pass false, so a backward scrub
                 // quietly dropped a 720p pick back to the original file while
                 // the menu still said 720p.
-                prepare(item, target * TICKS_PER_MS, _state.value.selectedQuality, forceTranscode = forceTranscodeActive)
+                prepare(item, target * Ticks.PER_MS, _state.value.selectedQuality, forceTranscode = forceTranscodeActive)
             }
             return
         }
@@ -1014,7 +1015,7 @@ class PlayerViewModel(
         val item = currentItem ?: return
         // The viewer's pick is theirs: adaptive Auto never overrides it.
         adaptiveAuto.onViewerPick()
-        val posTicks = absolutePositionMs * TICKS_PER_MS
+        val posTicks = absolutePositionMs * Ticks.PER_MS
         // A manual pick starts the ladder afresh from the new tier.
         resetRecovery()
         _state.update { it.copy(switchingTo = "Switching to ${quality.menuLabel}…") }
@@ -1046,7 +1047,7 @@ class PlayerViewModel(
             }
             return
         }
-        val posTicks = lastGoodPositionMs * TICKS_PER_MS
+        val posTicks = lastGoodPositionMs * Ticks.PER_MS
         renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
     }
 
@@ -1101,7 +1102,7 @@ class PlayerViewModel(
         healthyPlayingMs = 0
         lastRecoveryAtMs = android.os.SystemClock.elapsedRealtime()
         PlaybackRecoveryPlan.notice(decision)?.let(::showNotice)
-        val posTicks = lastGoodPositionMs * TICKS_PER_MS
+        val posTicks = lastGoodPositionMs * Ticks.PER_MS
         val quality = _state.value.selectedQuality
         when (decision) {
             RecoveryDecision.Retry -> {
@@ -1173,7 +1174,7 @@ class PlayerViewModel(
             )
         if (decision != UpgradeDecision.Now) return
         adaptiveAuto.onUpgrade()
-        val posTicks = absolutePositionMs * TICKS_PER_MS
+        val posTicks = absolutePositionMs * Ticks.PER_MS
         showNotice("Raising quality for your connection")
         renegotiate { prepare(item, posTicks, QualityOption.AUTO, forceTranscode = transcodeRequiredByDevice) }
     }
@@ -1243,7 +1244,7 @@ class PlayerViewModel(
         val item = currentItem
         if (source != null && item != null && source.isTranscoding) {
             // A transcode bakes the audio track server-side → re-negotiate.
-            val posTicks = absolutePositionMs * TICKS_PER_MS
+            val posTicks = absolutePositionMs * Ticks.PER_MS
             renegotiate {
                 prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = true, audioStreamIndex = track.index)
             }
@@ -1289,7 +1290,7 @@ class PlayerViewModel(
                 // Into or out of a burn-in, which only the server can do.
                 burnInSubtitle = to?.delivery == SubtitleDelivery.BURN_IN
                 if (item != null) {
-                    val posTicks = absolutePositionMs * TICKS_PER_MS
+                    val posTicks = absolutePositionMs * Ticks.PER_MS
                     if (burnInSubtitle) showNotice("Adding subtitles to the video…")
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
                 }
@@ -1354,7 +1355,7 @@ class PlayerViewModel(
         // full runtime saved). The pause that holds the picture under the Up Next
         // screen must not report a credits position after that.
         if (isHandlingEnd) return
-        val posTicks = absolutePositionMs * TICKS_PER_MS
+        val posTicks = absolutePositionMs * Ticks.PER_MS
         // Local playback builds no ProgressReporter, so this loop used to be a
         // complete no-op for downloaded items: the ONLY persistence point was
         // onCleared. Streaming checkpointed every 5s while offline viewing had
@@ -1405,7 +1406,7 @@ class PlayerViewModel(
             // Absolute item runtime: for an offset transcode player.duration is
             // only the REMAINING runtime, which would report a resumed item as
             // having finished far short of its real length.
-            val durationTicks = absoluteDurationMs * TICKS_PER_MS
+            val durationTicks = absoluteDurationMs * Ticks.PER_MS
             val local = localKey
             if (local != null && trailerItemId == null) {
                 // No ProgressReporter exists for local playback, so markPlayed is
@@ -1646,7 +1647,7 @@ class PlayerViewModel(
         // instead could un-mark it on the server, when that position fell below
         // the server's played threshold, and overwrote a download's saved full
         // runtime.
-        val posTicks = if (isHandlingEnd) absoluteDurationMs * TICKS_PER_MS else absolutePositionMs * TICKS_PER_MS
+        val posTicks = if (isHandlingEnd) absoluteDurationMs * Ticks.PER_MS else absolutePositionMs * Ticks.PER_MS
         // Local playback: stash the position for later server sync (Swift
         // savePlaybackPosition → syncPendingProgress). Trailers are never saved.
         //
@@ -1706,8 +1707,6 @@ class PlayerViewModel(
     }
 
     companion object {
-        private const val TICKS_PER_MS = 10_000L
-        private const val TICKS_PER_SECOND = 10_000_000L
         private const val SEGMENT_POLL_MS = 500L
         private const val CONNECT_WATCHDOG_MS = 5_000L
         const val SEEK_INCREMENT_MS = 10_000L

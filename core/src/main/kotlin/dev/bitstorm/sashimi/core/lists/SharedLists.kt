@@ -91,10 +91,7 @@ object SharedLists {
 
     fun normalizeId(id: String): String = id.replace("-", "").lowercase()
 
-    /** S1:E1 stands for its series (adding a series adds every episode); repeats show once. */
-    fun displayEntries(entries: List<ListEntry>): List<DisplayEntry> = entries.map(::displayEntry).distinctBy { it.id }
-
-    /** What one entry shows as, before repeats collapse. */
+    /** What one entry shows as: S1:E1 stands for its series (adding a series adds every episode). */
     fun displayEntry(entry: ListEntry): DisplayEntry =
         if (entry.type == ItemType.EPISODE && entry.season == 1 && entry.episode == 1 && entry.seriesId != null) {
             DisplayEntry(entry.seriesId, true)
@@ -115,14 +112,6 @@ object SharedLists {
     }
 
     fun encodeSubscriptions(subs: List<ListSubscription>): String = json.encodeToString(subs)
-
-    fun newCount(
-        displayIds: List<String>,
-        seen: List<String>,
-    ): Int {
-        val seenSet = seen.toSet()
-        return displayIds.count { it !in seenSet }
-    }
 
     /** A new subscription has seen everything on the list, so it starts at 0 new. */
     fun subscribe(

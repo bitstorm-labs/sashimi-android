@@ -32,8 +32,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
-
-private val Success = Color(0xFF4CAF50)
+import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 
 /**
  * Per-item download control, ported from the Swift `DownloadButton` state
@@ -143,7 +142,7 @@ internal fun DownloadButtonIcon(row: DownloadedItemEntity?) {
             }
         }
         DownloadStatus.COMPLETED ->
-            Icon(Icons.Filled.CheckCircle, contentDescription = "Downloaded", tint = Success)
+            Icon(Icons.Filled.CheckCircle, contentDescription = "Downloaded", tint = SashimiSuccess)
         DownloadStatus.FAILED ->
             Icon(Icons.Filled.ErrorOutline, contentDescription = "Retry download", tint = Color.Red)
     }

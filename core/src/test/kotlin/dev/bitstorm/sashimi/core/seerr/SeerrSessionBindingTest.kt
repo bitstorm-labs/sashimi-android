@@ -40,7 +40,7 @@ class SeerrSessionBindingTest {
             val switching =
                 Interceptor { chain ->
                     if (chain.request().url.encodedPath == "/api/v1/auth/local") {
-                        runBlocking { session.useServerSetAddress(other) }
+                        runBlocking { session.syncServerSetAddress { other } }
                     }
                     chain.proceed(chain.request())
                 }

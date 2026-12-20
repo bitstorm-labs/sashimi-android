@@ -2,12 +2,11 @@ package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.time.Ticks
 import java.util.Locale
 
 /** Card and Details text for a playing session. */
 object SessionTitles {
-    private const val TICKS_PER_SECOND = 10_000_000L
-
     /** The series for an episode, else the item's own name. */
     fun title(item: BaseItemDto?): String {
         if (item == null) return "Nothing playing"
@@ -48,7 +47,7 @@ object SessionTitles {
     }
 
     private fun clock(ticks: Long): String {
-        val total = (ticks / TICKS_PER_SECOND).coerceAtLeast(0)
+        val total = (ticks / Ticks.PER_SECOND).coerceAtLeast(0)
         val h = total / 3600
         val m = (total % 3600) / 60
         val s = total % 60
