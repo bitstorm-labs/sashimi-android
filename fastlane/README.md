@@ -21,7 +21,7 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 [bundle exec] fastlane android internal
 ```
 
-Deploy to Play Store Internal Testing
+Deploy to Play Store Internal Testing (what the release workflow runs)
 
 ### android closed
 
@@ -29,7 +29,7 @@ Deploy to Play Store Internal Testing
 [bundle exec] fastlane android closed
 ```
 
-Deploy to Play Store Closed Testing
+Deploy to Play Store Closed Testing (MANUAL ONLY: no workflow runs this lane)
 
 ### android production
 
@@ -37,7 +37,7 @@ Deploy to Play Store Closed Testing
 [bundle exec] fastlane android production
 ```
 
-Deploy to Play Store Production
+Deploy to Play Store Production (MANUAL ONLY: no workflow runs this lane; promote on purpose)
 
 ----
 
