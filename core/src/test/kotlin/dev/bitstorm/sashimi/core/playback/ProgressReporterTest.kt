@@ -1,6 +1,13 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import kotlinx.coroutines.test.runTest
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -44,4 +51,27 @@ class ProgressReporterTest {
         now = 1_000 + 1 // even a near-instant exit
         assertEquals(456L, r.stopPositionTicks(currentPositionTicks = 456L))
     }
+
+    @Test
+    fun `end of playback reports the full duration as stopped, then marks played`() =
+        runTest {
+            val seen = mutableListOf<String>()
+            val stub =
+                Interceptor { chain ->
+                    seen += chain.request().method + " " + chain.request().url.encodedPath
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(204)
+                        .message("stub")
+                        .body("".toResponseBody("application/json".toMediaType()))
+                        .build()
+                }
+            val live =
+                JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(stub).build())
+                    .also { it.configure(serverUrl = "http://stub.local", accessToken = "t", userId = "u1") }
+            ProgressReporter(live, "item1", "ps1", "DirectStream", 0L, { now }).reportEndOfPlayback(9_000L)
+            assertEquals(listOf("POST /Sessions/Playing/Stopped", "POST /Users/u1/PlayedItems/item1"), seen)
+        }
 }

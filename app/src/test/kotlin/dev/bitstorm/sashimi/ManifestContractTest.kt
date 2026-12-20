@@ -1,0 +1,80 @@
+package dev.bitstorm.sashimi
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.w3c.dom.Document
+import org.w3c.dom.Element
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
+
+/**
+ * Pins what the manifest and the backup rule files promise: only MainActivity
+ * is reachable from outside, and the files whose comments say "kept out of
+ * backup" really are excluded, in both rule formats.
+ */
+class ManifestContractTest {
+    private fun parse(relative: String): Document {
+        val file = listOf("src/main/$relative", "app/src/main/$relative").map(::File).first { it.exists() }
+        return DocumentBuilderFactory
+            .newInstance()
+            .apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(file)
+    }
+
+    private fun Document.elements(tag: String): List<Element> =
+        getElementsByTagName(tag).let { list -> (0 until list.length).map { list.item(it) as Element } }
+
+    @Test
+    fun `only MainActivity is exported`() {
+        val doc = parse("AndroidManifest.xml")
+        val exported =
+            listOf("activity", "activity-alias", "service", "receiver", "provider")
+                .flatMap { doc.elements(it) }
+                .filter { it.getAttributeNS(ANDROID_NS, "exported") == "true" }
+                .map { it.getAttributeNS(ANDROID_NS, "name") }
+        assertEquals(listOf(".MainActivity"), exported)
+    }
+
+    @Test
+    fun `components with an intent filter declare exported explicitly`() {
+        val doc = parse("AndroidManifest.xml")
+        val missing =
+            listOf("activity", "service", "receiver")
+                .flatMap { doc.elements(it) }
+                .filter { it.getElementsByTagName("intent-filter").length > 0 && !it.hasAttributeNS(ANDROID_NS, "exported") }
+        assertTrue("android:exported missing on $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun `secrets, downloads and the device id are excluded from every backup path`() {
+        val required =
+            setOf(
+                "sharedpref" to "sashimi_tokens.xml",
+                "file" to "downloads/",
+                "database" to "sashimi_downloads.db",
+                "database" to "sashimi_downloads.db-wal",
+                "database" to "sashimi_downloads.db-shm",
+                "sharedpref" to "download_tier_encodes.xml",
+                "sharedpref" to "sashimi_device.xml",
+            )
+
+        fun excluded(parent: Element) =
+            (0 until parent.childNodes.length)
+                .map { parent.childNodes.item(it) }
+                .filterIsInstance<Element>()
+                .filter { it.tagName == "exclude" }
+                .map { it.getAttribute("domain") to it.getAttribute("path") }
+                .toSet()
+
+        val extraction = parse("res/xml/data_extraction_rules.xml")
+        assertEquals(required, excluded(extraction.elements("cloud-backup").single()))
+        assertEquals(required, excluded(extraction.elements("device-transfer").single()))
+        assertEquals(required, excluded(parse("res/xml/full_backup_content.xml").documentElement))
+    }
+
+    private companion object {
+        const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
+    }
+}
