@@ -314,7 +314,7 @@ class SharedListsService(
         try {
             shareWithCreator(id)
         } catch (e: Exception) {
-            runCatching { client.listsRequest("DELETE", "/Items/$id") }
+            runCatchingCancellable { client.listsRequest("DELETE", "/Items/$id") }
             throw e
         }
         if (first != null) client.listsRequest("POST", "/Playlists/$id/Items", listOf("ids" to first, "userId" to uid))

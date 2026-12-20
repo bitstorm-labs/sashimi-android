@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.downloads.formatBytes
@@ -291,7 +292,7 @@ fun SettingsScreen(
                 val context = LocalContext.current
                 val (versionName, versionCode) =
                     remember {
-                        runCatching {
+                        runCatchingCancellable {
                             val info = context.packageManager.getPackageInfo(context.packageName, 0)
                             // longVersionCode is API 28; minSdk is 26. The
                             // runCatching above swallowed the NoSuchMethodError

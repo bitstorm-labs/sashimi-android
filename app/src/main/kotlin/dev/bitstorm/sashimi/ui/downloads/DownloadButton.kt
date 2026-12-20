@@ -31,6 +31,7 @@ import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 
 private val Success = Color(0xFF4CAF50)
@@ -161,15 +162,13 @@ fun QualityDialog(
     client: JellyfinClient,
     onDismiss: () -> Unit,
     onPick: (DownloadQuality) -> Unit,
-    seasonProxyItemId: String? = null,
 ) {
     var originalAllowed by remember(item.id) { mutableStateOf<Boolean?>(null) }
 
-    LaunchedEffect(item.id, seasonProxyItemId) {
-        val probeId = seasonProxyItemId ?: item.id
+    LaunchedEffect(item.id) {
         originalAllowed =
-            runCatching {
-                val source = client.getPlaybackInfo(probeId).mediaSources?.firstOrNull()
+            runCatchingCancellable {
+                val source = client.getPlaybackInfo(item.id).mediaSources?.firstOrNull()
                 source != null &&
                     DeviceMediaCompatibility.canDirectPlayOnDevice(
                         source,

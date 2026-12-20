@@ -423,7 +423,7 @@ class SeerrSession(
                 }
             return
         }
-        onPlexToken?.let { handOff -> runCatching { handOff(token) } }
+        onPlexToken?.let { handOff -> runCatchingCancellable { handOff(token) } }
     }
 
     private fun noServer() {
@@ -583,7 +583,7 @@ class SeerrSession(
         fun isAcceptableServerSet(raw: String): Boolean {
             val normalized = canonicalServerSetUrl(raw) ?: return false
             val text = raw.trim().let { if (it.contains("://")) it else "https://$it" }
-            val uri = runCatching { URI(text) }.getOrNull() ?: return false
+            val uri = runCatchingCancellable { URI(text) }.getOrNull() ?: return false
             if (uri.rawUserInfo != null || uri.rawAuthority?.contains('@') == true) return false
             if (!normalized.startsWith("http://")) return true
             val host = uri.host?.lowercase() ?: return false
@@ -651,7 +651,7 @@ class SeerrSession(
             if (trimmed.isEmpty()) return null
             if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
             if (!trimmed.contains("://")) trimmed = "https://$trimmed"
-            val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            val uri = runCatchingCancellable { URI(trimmed) }.getOrNull() ?: return null
             val scheme = uri.scheme?.lowercase()
             if (scheme != "http" && scheme != "https") return null
             val host = uri.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
@@ -667,11 +667,12 @@ class SeerrSession(
         fun isUnencrypted(text: String): Boolean = normalizedServerUrl(text)?.lowercase()?.startsWith("http://") == true
 
         /** Just the host of a normalized address: all the confirmation question shows. */
-        fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatching { URI(it).host }.getOrNull() }
+        fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatchingCancellable { URI(it).host }.getOrNull() }
 
         /** The confirmed set as a JSON array: an entry can never split into two. Unparseable or non-canonical entries are dropped. */
         internal fun readConfirmed(stored: String?): MutableSet<String> {
-            val array = stored?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return mutableSetOf()
+            val array =
+                stored?.let { runCatchingCancellable { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return mutableSetOf()
             return array
                 .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
                 .filter { canonicalServerSetUrl(it) == it }

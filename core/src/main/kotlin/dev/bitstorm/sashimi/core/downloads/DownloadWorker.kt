@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
  * WorkManager entry point for a single download. All the real work lives in
@@ -37,14 +38,17 @@ class DownloadWorker(
 
         ensureChannel()
         val notificationId = notificationId(key)
-        runCatching { setForeground(foregroundInfo(notificationId, "Preparing download…", -1)) }
+        // Only the call is guarded (e.g. the app may not be allowed to start a foreground
+        // service from the background). The foreground-service TYPE failure is thrown in
+        // WorkManager's own service, which this cannot see: that is the manifest's job.
+        runCatchingCancellable { setForeground(foregroundInfo(notificationId, "Preparing download…", -1)) }
 
         return manager.performDownload(
             key = key,
             isStopped = { isStopped },
             attempt = runAttemptCount,
             onProgress = { title, percent ->
-                runCatching { setForeground(foregroundInfo(notificationId, title, percent)) }
+                runCatchingCancellable { setForeground(foregroundInfo(notificationId, title, percent)) }
             },
         )
     }

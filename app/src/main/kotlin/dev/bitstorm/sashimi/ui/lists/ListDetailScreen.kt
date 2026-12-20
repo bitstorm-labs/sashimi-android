@@ -192,7 +192,15 @@ private fun Header(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!list.isMine && list.ownerName != null) {
                 Box(Modifier.size(22.dp).clip(CircleShape).background(Color(0xFF8A5A9E)), Alignment.Center) {
-                    Text(list.ownerName!!.take(1).uppercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(
+                        list.ownerName
+                            .orEmpty()
+                            .take(1)
+                            .uppercase(),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
                 }
             }
             Text(listOfNotNull(listByline(list), countLine(list, state)).joinToString(" · "), color = SashimiTextTertiary, fontSize = 13.sp)

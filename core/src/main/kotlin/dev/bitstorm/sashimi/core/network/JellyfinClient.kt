@@ -36,12 +36,15 @@ import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
 import dev.bitstorm.sashimi.core.remote.RemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteTarget
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -460,7 +463,7 @@ class JellyfinClient(
         return decode<ItemsResponse>(data).items.map { item ->
             val seriesId = item.seriesId
             if (!item.isSpecial || seriesId == null) return@map item
-            runCatching {
+            runCatchingCancellable {
                 NextUpSelector.firstRegular(getEpisodes(seriesId))?.let { getItem(it.id) }
             }.getOrNull() ?: item
         }
@@ -862,7 +865,7 @@ class JellyfinClient(
         positionTicks: Long,
     ) {
         val uid = requireUserId()
-        val body = """{"PlaybackPositionTicks":$positionTicks}"""
+        val body = buildJsonObject { put("PlaybackPositionTicks", positionTicks) }.toString()
         try {
             execute("POST", "/UserItems/$itemId/UserData", query = listOf("userId" to uid), jsonBody = body)
         } catch (e: JellyfinError.HttpError) {
@@ -980,10 +983,10 @@ class JellyfinClient(
                     .header(AUTHORIZATION_HEADER, authorizationHeader())
                     .build()
             val call = probeClient.newCall(request)
-            runCatching {
+            runCatchingCancellable {
                 call.execute().use { response ->
-                    if (!response.isSuccessful) return@runCatching null
-                    val input = response.body?.byteStream() ?: return@runCatching null
+                    if (!response.isSuccessful) return@runCatchingCancellable null
+                    val input = response.body?.byteStream() ?: return@runCatchingCancellable null
                     val buffer = ByteArray(16 * 1024)
                     var total = 0L
                     var steadyBytes = 0L
@@ -1039,7 +1042,7 @@ class JellyfinClient(
                         TimeUnit.MINUTES,
                     ).callTimeout(0, TimeUnit.MILLISECONDS)
                     .build()
-            runCatching {
+            runCatchingCancellable {
                 slowClient
                     .newCall(
                         Request
@@ -1062,7 +1065,7 @@ class JellyfinClient(
      */
     suspend fun fetchText(url: String): String? =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 httpClient
                     .newBuilder()
                     .callTimeout(TEXT_FETCH_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -1270,7 +1273,7 @@ class JellyfinClient(
     suspend fun getLocalTrailers(itemId: String): List<BaseItemDto> {
         val uid = requireUserId()
         val data = execute("GET", "/Users/$uid/Items/$itemId/LocalTrailers")
-        return runCatching { decode<List<BaseItemDto>>(data) }.getOrDefault(emptyList())
+        return runCatchingCancellable { decode<List<BaseItemDto>>(data) }.getOrDefault(emptyList())
     }
 
     /**
@@ -1340,15 +1343,8 @@ class JellyfinClient(
         playSessionId: String? = null,
         playMethod: String = "DirectStream",
     ) {
-        val body =
-            buildMap {
-                put("ItemId", itemId)
-                put("PositionTicks", positionTicks.toString())
-                put("IsPaused", "false")
-                put("PlayMethod", playMethod)
-                playSessionId?.let { put("PlaySessionId", it) }
-            }
-        execute("POST", "/Sessions/Playing", jsonBody = encodePlaybackBody(body))
+        val body = playbackReportBody(itemId, positionTicks, playSessionId, isPaused = false, playMethod = playMethod)
+        execute("POST", "/Sessions/Playing", jsonBody = body)
     }
 
     suspend fun reportPlaybackProgress(
@@ -1357,14 +1353,8 @@ class JellyfinClient(
         isPaused: Boolean,
         playSessionId: String? = null,
     ) {
-        val body =
-            buildMap {
-                put("ItemId", itemId)
-                put("PositionTicks", positionTicks.toString())
-                put("IsPaused", isPaused.toString())
-                playSessionId?.let { put("PlaySessionId", it) }
-            }
-        execute("POST", "/Sessions/Playing/Progress", jsonBody = encodePlaybackBody(body))
+        val body = playbackReportBody(itemId, positionTicks, playSessionId, isPaused = isPaused)
+        execute("POST", "/Sessions/Playing/Progress", jsonBody = body)
     }
 
     suspend fun reportPlaybackStopped(
@@ -1372,30 +1362,8 @@ class JellyfinClient(
         positionTicks: Long,
         playSessionId: String? = null,
     ) {
-        val body =
-            buildMap {
-                put("ItemId", itemId)
-                put("PositionTicks", positionTicks.toString())
-                playSessionId?.let { put("PlaySessionId", it) }
-            }
-        execute("POST", "/Sessions/Playing/Stopped", jsonBody = encodePlaybackBody(body))
+        execute("POST", "/Sessions/Playing/Stopped", jsonBody = playbackReportBody(itemId, positionTicks, playSessionId))
     }
-
-    /**
-     * Builds the playback-report JSON. PositionTicks/IsPaused are numeric/bool
-     * on the wire but held as strings above; emit them unquoted so the server
-     * gets the right JSON types.
-     */
-    private fun encodePlaybackBody(fields: Map<String, String>): String =
-        fields.entries.joinToString(prefix = "{", postfix = "}") { (key, value) ->
-            val jsonValue =
-                when {
-                    value == "true" || value == "false" -> value
-                    value.toLongOrNull() != null -> value
-                    else -> "\"${value.replace("\"", "\\\"")}\""
-                }
-            "\"$key\":$jsonValue"
-        }
 
     // MARK: - Media segments
 
@@ -1593,3 +1561,24 @@ internal data class RawReply(
     val code: Int,
     val body: String,
 )
+
+/**
+ * The playback-report JSON, typed on the wire (ticks a number, IsPaused a
+ * boolean, ids strings) and escaped by the serializer. It used to be built by
+ * hand, parsing each value back to guess its type, so an id made only of
+ * digits went out as a number.
+ */
+internal fun playbackReportBody(
+    itemId: String,
+    positionTicks: Long,
+    playSessionId: String?,
+    isPaused: Boolean? = null,
+    playMethod: String? = null,
+): String =
+    buildJsonObject {
+        put("ItemId", itemId)
+        put("PositionTicks", positionTicks)
+        isPaused?.let { put("IsPaused", it) }
+        playMethod?.let { put("PlayMethod", it) }
+        playSessionId?.let { put("PlaySessionId", it) }
+    }.toString()

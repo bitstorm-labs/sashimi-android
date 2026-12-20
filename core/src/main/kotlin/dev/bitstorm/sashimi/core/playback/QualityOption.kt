@@ -58,7 +58,7 @@ enum class QualityOption(
         fun steppedDown(fromBitrate: Int): QualityOption? {
             if (fromBitrate <= floorBitrate) return null
             val half = fromBitrate / 2
-            return tiersDescending.firstOrNull { it.maxBitrate!! <= half }
+            return tiersDescending.firstOrNull { (it.maxBitrate ?: Int.MAX_VALUE) <= half }
                 ?: tiersDescending.last()
         }
     }

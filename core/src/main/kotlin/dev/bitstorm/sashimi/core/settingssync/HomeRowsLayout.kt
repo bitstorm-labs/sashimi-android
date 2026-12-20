@@ -51,7 +51,13 @@ object HomeRowsLayout {
         }
     }
 
-    fun entries(v: JsonElement): List<Entry>? = decode(v)?.map { Entry(it.id()!!, it.on()!!) }
+    fun entries(v: JsonElement): List<Entry>? =
+        decode(v)?.mapNotNull {
+            Entry(
+                it.id() ?: return@mapNotNull null,
+                it.on() ?: return@mapNotNull null,
+            )
+        }
 
     /**
      * Applies a remote layout to the local rows:

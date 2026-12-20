@@ -43,7 +43,7 @@
                  sashimi://play/{id} → player. Play is not BROWSABLE: a web page
                  must not be able to start playback, and a transcode, on the
                  user's server (#34). -->
-            <intent-filter android:autoVerify="false">
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />

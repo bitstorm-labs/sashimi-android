@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.playback
 
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -137,7 +138,7 @@ class BandwidthMonitor(
         inFlight.computeIfAbsent(serverUrl) {
             scope.async {
                 try {
-                    val result = runCatching { probe() }.getOrNull()
+                    val result = runCatchingCancellable { probe() }.getOrNull()
                     result?.let { record(serverUrl, it) }
                     result
                 } finally {
