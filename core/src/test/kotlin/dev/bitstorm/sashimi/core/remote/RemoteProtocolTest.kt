@@ -103,9 +103,16 @@ class RemoteProtocolTest {
     }
 
     @Test
+    fun `a message with no TimeoutMs shows for 8 seconds, like Apple`() {
+        assertEquals(8_000L, RemoteProtocol.DEFAULT_MESSAGE_MS)
+    }
+
+    @Test
     fun `a header-only message shows the header as its text`() {
         assertEquals(
-            Inbound.Command(RemoteCommand.DisplayMessage(header = null, text = "Server restarting", timeoutMs = 5_000)),
+            Inbound.Command(
+                RemoteCommand.DisplayMessage(header = null, text = "Server restarting", timeoutMs = RemoteProtocol.DEFAULT_MESSAGE_MS),
+            ),
             message(""""Header":"Server restarting","Text":"  """"),
         )
     }
@@ -113,7 +120,7 @@ class RemoteProtocolTest {
     @Test
     fun `a blank header is dropped and text is trimmed`() {
         assertEquals(
-            Inbound.Command(RemoteCommand.DisplayMessage(header = null, text = "hi", timeoutMs = 5_000)),
+            Inbound.Command(RemoteCommand.DisplayMessage(header = null, text = "hi", timeoutMs = RemoteProtocol.DEFAULT_MESSAGE_MS)),
             message(""""Header":" ","Text":" hi """"),
         )
     }

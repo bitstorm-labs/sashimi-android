@@ -68,8 +68,8 @@ data class ClientCapabilitiesDto(
 object RemoteProtocol {
     const val KEEP_ALIVE = """{"MessageType":"KeepAlive"}"""
 
-    /** Shown when the sender gives no usable TimeoutMs. */
-    const val DEFAULT_MESSAGE_MS = 5_000L
+    /** Shown when the sender gives no usable TimeoutMs. Apple shows its banner for 8 s, so does this. */
+    const val DEFAULT_MESSAGE_MS = 8_000L
 
     /** A message must be on screen long enough to read... */
     const val MIN_MESSAGE_MS = 1_000L
