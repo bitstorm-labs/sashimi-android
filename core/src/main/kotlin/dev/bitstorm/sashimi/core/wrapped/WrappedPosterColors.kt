@@ -3,7 +3,6 @@ package dev.bitstorm.sashimi.core.wrapped
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.pow
 
 data class CardArgb(
     val background: Int,
@@ -23,25 +22,6 @@ object WrappedPosterColors {
             if (l <= BG_LIGHTNESS) argb or (0xFF shl 24) else fromHsl(h, min(s, BG_SATURATION), BG_LIGHTNESS)
         val tint = min(s, FG_SATURATION)
         return CardArgb(background, fromHsl(h, tint, 0.95f), fromHsl(h, tint, 0.8f))
-    }
-
-    fun lightness(argb: Int): Float = toHsl(argb).third
-
-    fun contrast(
-        a: Int,
-        b: Int,
-    ): Double {
-        val la = luminance(a)
-        val lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    private fun luminance(argb: Int): Double {
-        fun ch(v: Int): Double {
-            val c = v / 255.0
-            return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
-        }
-        return 0.2126 * ch((argb shr 16) and 0xFF) + 0.7152 * ch((argb shr 8) and 0xFF) + 0.0722 * ch(argb and 0xFF)
     }
 
     private fun toHsl(argb: Int): Triple<Float, Float, Float> {

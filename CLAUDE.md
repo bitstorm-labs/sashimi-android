@@ -5,7 +5,7 @@ Guidance for Claude Code (claude.ai/code) working in this repository.
 ## Project Overview
 
 Sashimi for Android — a Jellyfin client in Kotlin/Compose, `minSdk 26` / `targetSdk 36` / `compileSdk 37`
-(AGP 9.4.1, Gradle 9.8.1, Kotlin 2.4.21).
+(AGP, Gradle and Kotlin versions: see `gradle/libs.versions.toml` and the wrapper).
 Sibling clients: `sashimi-apple` (tvOS/iOS) and `sashimi-roku`. Behaviour is
 deliberately ported between them, so a bug found in one is worth looking for in
 the other two — several have been found in all three.
@@ -127,9 +127,12 @@ on a transcode.
 ### Jellyfin: a transcode timeline starts at zero
 
 When the server transcodes with `startTimeTicks`, the returned HLS timeline is
-0-based **at that offset**. So `player.currentPosition` is relative, and every
+0-based **at that offset**. So `player.currentPosition` is relative, and any
 consumer that treats it as absolute — progress reporting, re-negotiation,
-intro/credit segments, the scrubber — is wrong by the resume offset. (Open: #18.)
+intro/credit segments, the scrubber, skip buttons — is wrong by the resume
+offset. `PlayerViewModel` converts through `ResumeTimeline`
+(`absolutePositionMs`, `seekToAbsolute`, `skipBy`); use those, never
+`player.currentPosition` or `player.seekTo` directly. (Fixed in #18.)
 
 ### Lifecycle: the player is not released by backgrounding
 
@@ -153,9 +156,11 @@ failure — a swallowed `NoSuchMethodError` showed version "?" in Settings, and
 Home still renders "Start watching something to see it here" when every server
 call fails (#30). When adding one, ask what the user sees when it fires.
 
-There is no logging anywhere in the app (no `Log.*`, no `println`, no
-`HttpLoggingInterceptor`) and no crash-reporting SDK. So a swallowed exception is
-genuinely invisible — there is no second chance to notice it.
+There is almost no logging in the app (the one `Log.w` is `WrappedShare`'s
+share-failure line; no `println`, no `HttpLoggingInterceptor`) and no
+crash-reporting SDK. So a swallowed exception is genuinely invisible — there is
+no second chance to notice it. Around a suspend call use `runCatchingCancellable`,
+which rethrows `CancellationException`.
 
 ## Fix what you find
 

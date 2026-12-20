@@ -3,9 +3,7 @@ package dev.bitstorm.sashimi.core.playback
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.model.MediaSegmentType
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 private fun seg(
@@ -56,16 +54,6 @@ class SegmentSkipTrackerTest {
         assertEquals("intro", t.autoSkipTarget(10.0, autoSkipIntro = true, autoSkipCredits = false)?.id)
         t.markSkipped("intro")
         assertNull(t.autoSkipTarget(10.0, autoSkipIntro = true, autoSkipCredits = false))
-    }
-
-    @Test
-    fun `allSkipped reflects state`() {
-        val t = SegmentSkipTracker(listOf(intro, credits))
-        assertFalse(t.allSkipped)
-        t.markSkipped("intro")
-        assertFalse(t.allSkipped)
-        t.markSkipped("credits")
-        assertTrue(t.allSkipped)
     }
 
     @Test

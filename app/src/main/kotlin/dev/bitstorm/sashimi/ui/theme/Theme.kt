@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.ui.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -27,12 +26,7 @@ private val SashimiColorScheme =
     )
 
 @Composable
-fun SashimiTheme(
-    // Parameter kept for API symmetry; the app forces dark regardless of the
-    // system setting to match the iOS dark-only design.
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
+fun SashimiTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = SashimiColorScheme,
         typography = Typography(),

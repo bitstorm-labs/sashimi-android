@@ -118,14 +118,6 @@ object OfflineReconstruction {
                     null
                 },
         )
-
-    /** Minimal series [BaseItemDto] for navigating into an offline series detail. */
-    fun asSeriesDto(entity: DownloadedItemEntity): BaseItemDto =
-        BaseItemDto(
-            id = entity.seriesId ?: entity.itemId,
-            name = entity.seriesName ?: entity.name,
-            type = ItemType.SERIES,
-        )
 }
 
 /** The item's Jellyfin [ItemType] parsed from its stored wire name. */

@@ -25,9 +25,6 @@ object KeepNextEpisodesOption {
     /** The choices offered; 0 is Off. */
     val COUNTS = listOf(1, 3, 5)
 
-    /** "Keeping next 3". */
-    fun keepingTitle(count: Int): String = "Keeping next $count"
-
     fun countTitle(count: Int): String = if (count == 1) "Next episode" else "Next $count episodes"
 
     fun menuTitle(count: Int): String = if (count > 0) "Keep Next Episodes Downloaded: $count" else "Keep Next Episodes Downloaded"

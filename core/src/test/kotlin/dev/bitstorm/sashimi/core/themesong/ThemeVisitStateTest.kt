@@ -23,7 +23,6 @@ class ThemeVisitStateTest {
         // A season, then an episode -- both resolve to the same series key.
         assertEquals(ThemeVisitAction.None, state.appeared(showA))
         assertEquals(ThemeVisitAction.None, state.appeared(showA))
-        assertEquals(3, state.depthOf(showA))
     }
 
     @Test
@@ -32,7 +31,6 @@ class ThemeVisitStateTest {
         state.appeared(showA)
         state.appeared(showA)
         assertEquals(ThemeVisitAction.None, state.disappeared(showA))
-        assertEquals(1, state.depthOf(showA))
         assertEquals(showA, state.currentKey)
     }
 
@@ -41,7 +39,6 @@ class ThemeVisitStateTest {
         val state = ThemeVisitState()
         state.appeared(showA)
         assertEquals(ThemeVisitAction.Stop, state.disappeared(showA))
-        assertEquals(0, state.depthOf(showA))
         assertNull(state.currentKey)
     }
 
@@ -63,7 +60,6 @@ class ThemeVisitStateTest {
         // Opening the player and coming back produces no visit events at all --
         // the player is not a detail screen. The show stays at depth 1 the whole
         // time, so there is no second Start to make noise on the way back.
-        assertEquals(1, state.depthOf(showA))
         assertEquals(showA, state.currentKey)
     }
 
@@ -93,7 +89,6 @@ class ThemeVisitStateTest {
         assertNull(state.currentKey)
         // showA is still on the back stack at depth 1, but its visit is long
         // over: one play per show-visit, so nothing restarts.
-        assertEquals(1, state.depthOf(showA))
         assertEquals(ThemeVisitAction.None, state.disappeared(showA))
     }
 
@@ -101,7 +96,6 @@ class ThemeVisitStateTest {
     fun `a disappearance for a show that was never seen is ignored`() {
         val state = ThemeVisitState()
         assertEquals(ThemeVisitAction.None, state.disappeared(showA))
-        assertEquals(0, state.depthOf(showA))
         assertNull(state.currentKey)
     }
 
@@ -111,7 +105,6 @@ class ThemeVisitStateTest {
         state.appeared(showA)
         state.disappeared(showA)
         assertEquals(ThemeVisitAction.None, state.disappeared(showA))
-        assertEquals(0, state.depthOf(showA))
     }
 
     @Test
@@ -120,7 +113,6 @@ class ThemeVisitStateTest {
         state.appeared(showA)
         state.appeared(showA)
         state.reset()
-        assertEquals(0, state.depthOf(showA))
         assertNull(state.currentKey)
         // A fresh visit after a reset is a Start again.
         assertEquals(ThemeVisitAction.Start(showA, replacing = null), state.appeared(showA))

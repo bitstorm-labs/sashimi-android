@@ -97,7 +97,6 @@ dependencies {
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
-    implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.material3.window.size)
@@ -111,7 +110,6 @@ dependencies {
 
     // Room DB is constructed in ServiceLocator; entities/DAO live in :core.
     implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
 
     // WorkManager: downloads run in :core, but the app needs the runtime on its
     // direct classpath so the foreground-service manifest entry merges in.
@@ -120,7 +118,6 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
-    implementation(libs.media3.common)
     implementation(libs.media3.session)
 
     testImplementation(libs.junit)

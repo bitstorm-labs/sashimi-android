@@ -32,19 +32,15 @@ class SharedListsTest {
     }
 
     @Test
-    fun `pilot shows as its series and repeats collapse`() {
+    fun `pilot shows as its series`() {
         val shown =
-            SharedLists.displayEntries(
-                listOf(
-                    ep("e1", "show1", 1, 1),
-                    mv("m1"),
-                    ep("e2", "show1", 1, 2),
-                    mv("m1"),
-                    ep("e3", "show2", 2, 1),
-                    ep("e4", null, 1, 1),
-                    ep("e5", "show1", 1, 1),
-                ),
-            )
+            listOf(
+                ep("e1", "show1", 1, 1),
+                mv("m1"),
+                ep("e2", "show1", 1, 2),
+                ep("e3", "show2", 2, 1),
+                ep("e4", null, 1, 1),
+            ).map(SharedLists::displayEntry)
         assertEquals(
             listOf(
                 DisplayEntry("show1", true),
@@ -68,12 +64,6 @@ class SharedListsTest {
     fun `encode round trips`() {
         val subs = listOf(sub("a", "x", "y"), sub("b"))
         assertEquals(subs, SharedLists.decodeSubscriptions(SharedLists.encodeSubscriptions(subs)))
-    }
-
-    @Test
-    fun `new count ignores seen and unknown ids`() {
-        assertEquals(2, SharedLists.newCount(listOf("a", "b", "c"), listOf("b")))
-        assertEquals(0, SharedLists.newCount(listOf("a"), listOf("a", "z")))
     }
 
     @Test

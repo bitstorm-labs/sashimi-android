@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.util
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.time.ClockFormat
+import dev.bitstorm.sashimi.core.time.Ticks
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -15,18 +16,16 @@ import java.util.Locale
  * every surface.
  */
 object Formatting {
-    private const val TICKS_PER_SECOND = 10_000_000L
-
     /** "1h 23m" / "45 min". Port of formatRuntime. */
     fun runtime(ticks: Long): String {
-        val seconds = ticks / TICKS_PER_SECOND
+        val seconds = ticks / Ticks.PER_SECOND
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
         return if (hours > 0) "${hours}h ${minutes}m" else "$minutes min"
     }
 
     /** Short "42 min" runtime used in episode rows. */
-    fun runtimeMinutes(ticks: Long): String = "${ticks / TICKS_PER_SECOND / 60} min"
+    fun runtimeMinutes(ticks: Long): String = "${ticks / Ticks.PER_SECOND / 60} min"
 
     /** "1h 5m left" / "23m left" from total + played ticks. Port of remainingTimeText. */
     fun remaining(
@@ -34,7 +33,7 @@ object Formatting {
         playedTicks: Long,
     ): String {
         // Played past the runtime (a longer cut, or a server runtime that is short): nothing left, never negative.
-        val seconds = ((totalTicks - playedTicks) / TICKS_PER_SECOND).coerceAtLeast(0)
+        val seconds = ((totalTicks - playedTicks) / Ticks.PER_SECOND).coerceAtLeast(0)
         val hours = seconds / 3600
         val minutes = (seconds % 3600) / 60
         return if (hours > 0) "${hours}h ${minutes}m left" else "${minutes}m left"

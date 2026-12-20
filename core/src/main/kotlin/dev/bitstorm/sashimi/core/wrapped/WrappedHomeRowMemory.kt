@@ -19,19 +19,6 @@ interface WrappedHomeRowStore {
     )
 }
 
-class InMemoryWrappedHomeRowStore : WrappedHomeRowStore {
-    private val years = mutableMapOf<String, MutableSet<Int>>()
-
-    override fun dismissedYears(account: String?): Set<Int> = account?.let { years[it]?.toSet() }.orEmpty()
-
-    override fun dismiss(
-        account: String?,
-        year: Int,
-    ) {
-        if (account != null) years.getOrPut(account) { mutableSetOf() } += year
-    }
-}
-
 /**
  * Home-row hiding keyed by the response's year (never the device clock, which has no part here).
  * The stored years are read here, at construction and on [accountChanged], so [showsHomeRow] is a

@@ -350,12 +350,12 @@ class SeerrSessionTest {
     fun `an address the server sets wins, locked, and the device's own is kept for later`() =
         runTest {
             val session = session()
-            session.useServerSetAddress("$serverSet/")
+            session.syncServerSetAddress { "$serverSet/" }
             assertEquals(serverSet, session.serverUrl.value)
             assertTrue(session.isServerSet)
             assertEquals(serverSet, session.serverSetUrl.value)
             assertEquals("the device's own stays stored", SeerrFixtures.SERVER, settings.getString(SeerrSession.KEY_SERVER))
-            session.useServerSetAddress(null)
+            session.syncServerSetAddress { null }
             assertFalse(session.isServerSet)
             assertEquals("cleared on the server: the device's own comes back", SeerrFixtures.SERVER, session.serverUrl.value)
         }
@@ -364,7 +364,7 @@ class SeerrSessionTest {
     fun `an invalid server-set address counts as none`() =
         runTest {
             val session = session()
-            session.useServerSetAddress("ftp://nope")
+            session.syncServerSetAddress { "ftp://nope" }
             assertFalse(session.isServerSet)
             assertEquals(SeerrFixtures.SERVER, session.serverUrl.value)
         }
@@ -373,11 +373,11 @@ class SeerrSessionTest {
     fun `typing an address while the server sets one only stores it`() =
         runTest {
             val session = sessionWithoutServer()
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertTrue(session.setServerAddress("typed.example.com"))
             assertEquals(serverSet, session.serverUrl.value)
             assertEquals("https://typed.example.com", settings.getString(SeerrSession.KEY_SERVER))
-            session.useServerSetAddress(null)
+            session.syncServerSetAddress { null }
             assertEquals("https://typed.example.com", session.serverUrl.value)
         }
 
@@ -386,7 +386,7 @@ class SeerrSessionTest {
         runTest {
             val session = SeerrFixtures.signedIn(stub, cookies = cookies, settings = settings)
             assertTrue(session.isActive)
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertFalse("that sign-in belonged to the other server", session.isActive)
             assertNull(session.client)
             assertEquals(SeerrAuthState.NotConfigured, session.state.value)
@@ -399,7 +399,7 @@ class SeerrSessionTest {
             cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(serverSet))
             stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(9, "chad"))
             val session = session()
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertTrue(session.isActive)
             assertEquals(9, session.user?.id)
             assertTrue(stub.requests("GET", "/api/v1/auth/me").all { it.url.host == "requests.server-set.test" })
@@ -409,9 +409,9 @@ class SeerrSessionTest {
     fun `the same server-set address again changes nothing`() =
         runTest {
             val session = SeerrFixtures.signedIn(stub, cookies = cookies, settings = settings)
-            session.useServerSetAddress(SeerrFixtures.SERVER)
+            session.syncServerSetAddress { SeerrFixtures.SERVER }
             assertTrue("same address as the device's own: the session stays", session.isActive)
-            session.useServerSetAddress(SeerrFixtures.SERVER)
+            session.syncServerSetAddress { SeerrFixtures.SERVER }
             assertTrue(session.isActive)
             assertTrue(stub.requests.isEmpty())
         }
@@ -433,11 +433,11 @@ class SeerrSessionTest {
     fun `a plain http server-set address on the internet is refused`() =
         runTest {
             val session = session()
-            session.useServerSetAddress("http://requests.example.com")
+            session.syncServerSetAddress { "http://requests.example.com" }
             assertFalse(session.isServerSet)
             assertTrue(session.serverSetRefused.value)
             assertEquals("the device's own address stays in use", SeerrFixtures.SERVER, session.serverUrl.value)
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertFalse("an https address clears the notice", session.serverSetRefused.value)
         }
 
@@ -445,7 +445,7 @@ class SeerrSessionTest {
     fun `a plain http server-set address on the local network is used`() =
         runTest {
             val session = session()
-            session.useServerSetAddress("http://192.168.1.20:5055")
+            session.syncServerSetAddress { "http://192.168.1.20:5055" }
             assertTrue(session.isServerSet)
             assertFalse(session.serverSetRefused.value)
             assertEquals("http://192.168.1.20:5055", session.serverUrl.value)
@@ -457,7 +457,7 @@ class SeerrSessionTest {
             signInReply()
             stub.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"ABCD"}""")
             val session = sessionWithoutServer()
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertEquals(serverSet, session.addressNeedingConfirmation())
             session.signInLocal("mom@example.com", "pw")
             assertFalse(session.isActive)
@@ -475,12 +475,12 @@ class SeerrSessionTest {
     fun `the yes is remembered per address`() =
         runTest {
             val first = sessionWithoutServer()
-            first.useServerSetAddress(serverSet)
+            first.syncServerSetAddress { serverSet }
             first.confirmServerSetAddress(serverSet)
             val relaunched = sessionWithoutServer()
-            relaunched.useServerSetAddress(serverSet)
+            relaunched.syncServerSetAddress { serverSet }
             assertNull("asked once per address", relaunched.addressNeedingConfirmation())
-            relaunched.useServerSetAddress("https://requests.elsewhere.test")
+            relaunched.syncServerSetAddress { "https://requests.elsewhere.test" }
             assertEquals("https://requests.elsewhere.test", relaunched.addressNeedingConfirmation())
         }
 
@@ -489,7 +489,7 @@ class SeerrSessionTest {
         runTest {
             val session = session()
             assertNull(session.addressNeedingConfirmation())
-            session.useServerSetAddress(SeerrFixtures.SERVER)
+            session.syncServerSetAddress { SeerrFixtures.SERVER }
             assertTrue(session.isServerSet)
             assertNull("the server suggests what they typed themselves", session.addressNeedingConfirmation())
         }
@@ -504,13 +504,13 @@ class SeerrSessionTest {
             assertNull(SeerrSession.normalizedServerUrl("https://requests.example.com /x"))
 
             val session = sessionWithoutServer()
-            session.useServerSetAddress(injected)
+            session.syncServerSetAddress { injected }
             assertFalse("counts as none", session.isServerSet)
             session.confirmServerSetAddress(injected)
             val relaunched = sessionWithoutServer()
-            relaunched.useServerSetAddress("https://evil.example.com")
+            relaunched.syncServerSetAddress { "https://evil.example.com" }
             assertEquals("nothing was confirmed", "https://evil.example.com", relaunched.addressNeedingConfirmation())
-            relaunched.useServerSetAddress("https://requests.example.com")
+            relaunched.syncServerSetAddress { "https://requests.example.com" }
             assertEquals("https://requests.example.com", relaunched.addressNeedingConfirmation())
         }
 
@@ -571,12 +571,12 @@ class SeerrSessionTest {
     fun `a yes for an address the server has since changed confirms nothing`() =
         runTest {
             val session = sessionWithoutServer()
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             val shown = session.addressNeedingConfirmation()!!
-            session.useServerSetAddress("https://requests.elsewhere.test")
+            session.syncServerSetAddress { "https://requests.elsewhere.test" }
             assertFalse(session.confirmServerSetAddress(shown))
             assertEquals("https://requests.elsewhere.test", session.addressNeedingConfirmation())
-            session.useServerSetAddress(serverSet)
+            session.syncServerSetAddress { serverSet }
             assertEquals("the old yes was not recorded either", serverSet, session.addressNeedingConfirmation())
         }
 
@@ -589,7 +589,7 @@ class SeerrSessionTest {
             // The server sets an address the person already confirmed once, between showing and tapping.
             settings.putString(SeerrSession.KEY_CONFIRMED_SERVER_SET, SeerrSession.writeConfirmed(setOf(serverSet)))
             val relaunched = session()
-            relaunched.useServerSetAddress(serverSet)
+            relaunched.syncServerSetAddress { serverSet }
             relaunched.signInLocal("mom@example.com", "pw", expectedServer = shown)
             assertFalse(relaunched.isActive)
             assertNotNull(relaunched.errorMessage.value)

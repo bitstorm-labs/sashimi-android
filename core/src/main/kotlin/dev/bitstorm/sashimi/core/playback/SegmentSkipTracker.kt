@@ -55,8 +55,4 @@ class SegmentSkipTracker(
     fun markSkipped(id: String) {
         skipped.add(id)
     }
-
-    /** True once every segment has been skipped (nothing left to offer). */
-    val allSkipped: Boolean
-        get() = segments.all { it.id in skipped }
 }

@@ -80,8 +80,8 @@ enum class DownloadQuality(
 
 /**
  * Persisted download lifecycle. The Swift enum also has `paused`, which is never
- * produced (it is retained here for parity but likewise unused — cancel deletes
- * outright). The normal cycle is QUEUED → DOWNLOADING → COMPLETED | FAILED, with
+ * produced there; Android has no such case at all (cancel deletes outright).
+ * The normal cycle is QUEUED → DOWNLOADING → COMPLETED | FAILED, with
  * PREPARING flagged in-flight before the first byte arrives.
  */
 enum class DownloadStatus(

@@ -75,10 +75,8 @@ fun ContextMenuBox(
     var downloading by remember { mutableStateOf(false) }
     // ServiceLocator.appScope, NOT rememberCoroutineScope(): this box is used
     // inside LazyVerticalGrid and LazyRow items, so a composable-tied scope dies
-    // the moment the item leaves the viewport or the screen is popped. The
-    // in-flight POST was then cancelled and runCatching swallowed the resulting
-    // CancellationException, so "Mark as Watched" silently did nothing --
-    // long-press, tap, press Back, and the item was never marked.
+    // the moment the item leaves the viewport or the screen is popped, and would
+    // cancel an in-flight POST ("Mark as Watched" silently doing nothing).
     val scope = ServiceLocator.appScope
     val client = ServiceLocator.client
     val player = LocalItemPlayer.current

@@ -76,9 +76,6 @@ class ThemeVisitState {
         return ThemeVisitAction.Stop
     }
 
-    /** Open detail screens for [seriesId]. Exposed for tests and diagnostics. */
-    fun depthOf(seriesId: String): Int = openDetails[seriesId] ?: 0
-
     fun reset() {
         openDetails.clear()
         currentKey = null
