@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlin.math.roundToLong
 
 /**
@@ -347,7 +348,7 @@ class PlaybackEngine(
     ): ByteArray? = client.fetchSubtitleVtt(itemId, subtitleStreamIndex, mediaSourceId)
 
     suspend fun stopTranscode(playSessionId: String) {
-        runCatching { client.stopActiveEncoding(playSessionId) }
+        runCatchingCancellable { client.stopActiveEncoding(playSessionId) }
     }
 
     private fun audioTracks(source: MediaSourceInfo): List<AudioTrack> =

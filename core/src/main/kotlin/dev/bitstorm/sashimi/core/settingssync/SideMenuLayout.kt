@@ -83,7 +83,7 @@ object SideMenuLayout {
         }
     }
 
-    fun entries(v: JsonElement): List<Entry>? = decode(v)?.map { Entry(it.id()!!, it["menu"]?.bool()) }
+    fun entries(v: JsonElement): List<Entry>? = decode(v)?.mapNotNull { Entry(it.id() ?: return@mapNotNull null, it["menu"]?.bool()) }
 
     /**
      * Applies a remote value:

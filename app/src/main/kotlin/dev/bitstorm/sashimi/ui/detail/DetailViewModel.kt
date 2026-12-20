@@ -175,7 +175,7 @@ class DetailViewModel(
         }
         // Media badges for playable items (a series or season has no media source).
         if (item.type != ItemType.SERIES && item.type != ItemType.SEASON) {
-            val info = runCatching { client.getPlaybackInfo(item.id) }.getOrNull()?.mediaSources?.firstOrNull()
+            val info = runCatchingCancellable { client.getPlaybackInfo(item.id) }.getOrNull()?.mediaSources?.firstOrNull()
             _state.update { it.copy(mediaInfo = info) }
         }
     }
@@ -230,7 +230,7 @@ class DetailViewModel(
 
     private suspend fun loadEpisodeContent(item: BaseItemDto) {
         val seriesId = item.seriesId ?: return
-        val series = runCatching { client.getItem(seriesId) }.getOrNull()
+        val series = runCatchingCancellable { client.getItem(seriesId) }.getOrNull()
         val seasons = runCatchingCancellable { client.getSeasons(seriesId) }.getOrNull()
         _state.update {
             it.copy(
@@ -398,7 +398,7 @@ class DetailViewModel(
         }
         viewModelScope.launch {
             val ok =
-                runCatching {
+                runCatchingCancellable {
                     if (newState) client.markPlayed(item.id) else client.markUnplayed(item.id)
                 }.isSuccess
             if (!ok) {
@@ -489,7 +489,7 @@ class DetailViewModel(
     fun playTargetId(): String? = _state.value.let { DetailActions.playTargetId(it.item, it.nextEpisode, it.episodes) }
 
     /** First local trailer item id for the Trailer button, or null. */
-    suspend fun firstLocalTrailerId(): String? = runCatching { client.getLocalTrailers(itemId).firstOrNull()?.id }.getOrNull()
+    suspend fun firstLocalTrailerId(): String? = runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }.getOrNull()
 
     /** Re-fetch after returning from the player so progress/watched state refreshes. */
     fun reload() = load()
@@ -518,19 +518,19 @@ class DetailViewModel(
     suspend fun randomEpisode(): BaseItemDto? {
         val item = _state.value.item ?: return null
         val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return null
-        return runCatching { client.getRandomItem(seriesId, listOf(ItemType.EPISODE)) }.getOrNull()
+        return runCatchingCancellable { client.getRandomItem(seriesId, listOf(ItemType.EPISODE)) }.getOrNull()
     }
 
     fun refreshMetadata() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            val ok = runCatching { client.refreshMetadata(item.id) }.isSuccess
+            val ok = runCatchingCancellable { client.refreshMetadata(item.id) }.isSuccess
             if (!ok) {
                 _state.update { it.copy(error = "Failed to refresh metadata.") }
                 return@launch
             }
             kotlinx.coroutines.delay(2000)
-            runCatching { client.getItem(item.id) }.getOrNull()?.let { fresh ->
+            runCatchingCancellable { client.getItem(item.id) }.getOrNull()?.let { fresh ->
                 _state.update { it.copy(item = fresh) }
             }
         }
@@ -539,7 +539,7 @@ class DetailViewModel(
     fun deleteItem() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            val ok = runCatching { client.deleteItem(item.id) }.isSuccess
+            val ok = runCatchingCancellable { client.deleteItem(item.id) }.isSuccess
             if (ok) {
                 _state.update { it.copy(deleted = true) }
             } else {

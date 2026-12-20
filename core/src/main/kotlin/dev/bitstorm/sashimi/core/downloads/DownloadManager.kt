@@ -137,7 +137,7 @@ class DownloadManager(
     suspend fun allDownloads(): List<DownloadedItemEntity> = repository.all()
 
     /** Bytes actually consumed on disk by downloads, independent of the database. */
-    fun bytesOnDisk(): Long = runCatching { fileManager.totalSize() }.getOrDefault(0)
+    fun bytesOnDisk(): Long = runCatchingCancellable { fileManager.totalSize() }.getOrDefault(0)
 
     /**
      * Sync anything stashed while offline. Called on app foreground as well as
@@ -331,7 +331,7 @@ class DownloadManager(
      * and [DownloadFileManager.localFile] still reads it from there.
      */
     private fun relocateLegacyDirectories(rows: List<DownloadedItemEntity>) {
-        runCatching {
+        runCatchingCancellable {
             val legacy = fileManager.legacyDirectoriesOnDisk()
             if (legacy.isEmpty()) return
             fileManager.relocate(DownloadLayout.relocations(rows, legacy, fileManager.itemPathsOnDisk()))
@@ -704,7 +704,7 @@ class DownloadManager(
         val itemId = key.itemId
         val server = client.currentServerUrl ?: return emptyList()
         val token = client.currentAuthorization ?: return emptyList()
-        val info = runCatching { client.getPlaybackInfo(itemId) }.getOrNull() ?: return emptyList()
+        val info = runCatchingCancellable { client.getPlaybackInfo(itemId) }.getOrNull() ?: return emptyList()
         val source = info.mediaSources?.firstOrNull() ?: return emptyList()
 
         val results = mutableListOf<DownloadedSubtitle>()
@@ -739,7 +739,7 @@ class DownloadManager(
         target: File,
     ): Boolean {
         url ?: return false
-        return runCatching {
+        return runCatchingCancellable {
             val request = DownloadRequests.get(url, authorization)
             http.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {

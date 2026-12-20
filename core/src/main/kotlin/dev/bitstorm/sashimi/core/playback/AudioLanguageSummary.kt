@@ -45,14 +45,15 @@ data class AudioLanguageSummary(
                     ?: audioStreams.firstOrNull { it.isDefault == true }
                     ?: audioStreams.firstOrNull()
                     ?: return null
-            if (playing.language.isNullOrBlank()) return null
-            val playingKey = LanguageMatcher.normalize(playing.language)
+            val playingLanguage = playing.language
+            if (playingLanguage.isNullOrBlank()) return null
+            val playingKey = LanguageMatcher.normalize(playingLanguage)
             val others =
                 tagged
                     .mapNotNull { LanguageMatcher.normalize(it.language) }
                     .toSet()
                     .count { it != playingKey }
-            return AudioLanguageSummary(playing.language!!, others)
+            return AudioLanguageSummary(playingLanguage, others)
         }
     }
 }

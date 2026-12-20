@@ -390,7 +390,7 @@ class PlayerViewModel(
         // Prefer a completed local download whenever one exists — even online
         // (matches the Swift MobilePlayerView localFileURL gate). Trailers never
         // play locally.
-        val localFile = if (trailerItemId == null) runCatching { localDownload(playbackTargetId) }.getOrNull() else null
+        val localFile = if (trailerItemId == null) runCatchingCancellable { localDownload(playbackTargetId) }.getOrNull() else null
 
         if (localFile != null) {
             prepareLocal(localFile.first, localFile.second)
@@ -404,7 +404,7 @@ class PlayerViewModel(
         // Online path: a 5s watchdog surfaces the offline hint if the server never
         // answers (port of the Swift connect-timeout error).
         startWatchdog()
-        val fresh = runCatching { client.getItem(playbackTargetId) }.getOrNull()
+        val fresh = runCatchingCancellable { client.getItem(playbackTargetId) }.getOrNull()
         if (fresh == null) {
             watchdogJob?.cancel()
             _state.update {
@@ -459,7 +459,7 @@ class PlayerViewModel(
         val playbackItemId = key.itemId
         localKey = key
         // Reconstruct the item from the server when reachable, else from the store.
-        val serverItem = runCatching { client.getItem(playbackItemId) }.getOrNull()
+        val serverItem = runCatchingCancellable { client.getItem(playbackItemId) }.getOrNull()
         val item =
             serverItem
                 ?: downloads.downloadedItem(key)?.let { OfflineReconstruction.asBaseItemDto(it) }
@@ -633,7 +633,7 @@ class PlayerViewModel(
         forceTranscodeActive = forceTranscode
 
         val source =
-            runCatching {
+            runCatchingCancellable {
                 engine.negotiate(
                     itemId = item.id,
                     resumeTicks = startTicks,
@@ -798,7 +798,7 @@ class PlayerViewModel(
                 val target = embeddedSubtitleTarget(item.id, source, index)
                 val saved =
                     bytes != null &&
-                        runCatching {
+                        runCatchingCancellable {
                             target.parentFile?.mkdirs()
                             target.writeBytes(bytes)
                         }.isSuccess
@@ -1118,7 +1118,7 @@ class PlayerViewModel(
                 // Remember what the link could not carry, so the next title's
                 // Auto does not start above it again.
                 if (failure == PlaybackFailure.STALL || failure == PlaybackFailure.NETWORK) {
-                    source.deliveredBitrate?.let(engine::noteLinkLimit) ?: engine.noteLinkLimit(decision.to.maxBitrate!! * 2)
+                    source.deliveredBitrate?.let(engine::noteLinkLimit) ?: decision.to.maxBitrate?.let { engine.noteLinkLimit(it * 2) }
                     // A link step-down from Auto is Auto's own: it may step
                     // back up once the link recovers. A decode step-down is
                     // not, since going back up would fail the same way.
@@ -1376,7 +1376,7 @@ class PlayerViewModel(
         segmentTracker = null
         _state.update { it.copy(skipSegment = null) }
         if (item.type != ItemType.EPISODE) return
-        val segments = runCatching { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
+        val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
         segmentTracker = SegmentSkipTracker(segments)
     }
 
@@ -1423,8 +1423,10 @@ class PlayerViewModel(
             val next = if (trailerItemId == null && item != null) resolveNextEpisode(item) else null
             when (UpNext.onEnded(hasNext = next != null, autoPlay = autoPlay, inPip = inPip)) {
                 EndOfItemAction.EXIT -> _state.update { it.copy(playbackEnded = true) }
-                EndOfItemAction.AUTO_ADVANCE -> renegotiate { advanceTo(next!!) }
-                EndOfItemAction.SHOW_UP_NEXT -> showUpNext(next!!, autoPlay)
+                EndOfItemAction.AUTO_ADVANCE ->
+                    if (next != null) renegotiate { advanceTo(next) } else _state.update { it.copy(playbackEnded = true) }
+                EndOfItemAction.SHOW_UP_NEXT ->
+                    if (next != null) showUpNext(next, autoPlay) else _state.update { it.copy(playbackEnded = true) }
             }
         }
     }
@@ -1452,7 +1454,7 @@ class PlayerViewModel(
         // auto-play-next always server-negotiated -- so with a whole
         // season downloaded it could not fire on a plane at all, and
         // online it streamed over cellular an episode already on disk.
-        val nextLocal = runCatching { localDownload(next.id) }.getOrNull()
+        val nextLocal = runCatchingCancellable { localDownload(next.id) }.getOrNull()
         if (nextLocal != null) {
             prepareLocal(nextLocal.first, nextLocal.second)
         } else {
@@ -1506,7 +1508,7 @@ class PlayerViewModel(
      */
     private suspend fun artworkFor(episode: BaseItemDto): Any? {
         val key =
-            runCatching { downloads.playableDownload(episode.id, localKey?.serverId ?: downloadServerId, activeServerId()) }
+            runCatchingCancellable { downloads.playableDownload(episode.id, localKey?.serverId ?: downloadServerId, activeServerId()) }
                 .getOrNull()
         key?.let { OfflineImages.localThumbnail(it) }?.let { return it }
         return if (episode.imageTags?.containsKey("Primary") != false) {
@@ -1612,7 +1614,7 @@ class PlayerViewModel(
         current: BaseItemDto,
         seriesId: String,
     ): BaseItemDto? {
-        val all = runCatching { downloads.allDownloads() }.getOrNull() ?: return null
+        val all = runCatchingCancellable { downloads.allDownloads() }.getOrNull() ?: return null
         // Stay on the server whose download is playing.
         val rows = localKey?.let { key -> all.filter { it.serverId == key.serverId } } ?: all
         val episodes = OfflineReconstruction.episodesForSeries(rows, seriesId, current.seriesName)

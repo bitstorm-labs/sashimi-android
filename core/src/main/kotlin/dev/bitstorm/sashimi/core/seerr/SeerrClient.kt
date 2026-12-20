@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -232,7 +233,7 @@ class SeerrClient(
                 in 200..299 -> Reply(text, it.setCookies)
                 401, 403 -> throw if (isSignIn) SeerrError.InvalidCredentials else SeerrError.Unauthorized
                 else -> {
-                    val error = runCatching { SeerrJson.json.decodeFromString<SeerrErrorBody>(text) }.getOrNull()
+                    val error = runCatchingCancellable { SeerrJson.json.decodeFromString<SeerrErrorBody>(text) }.getOrNull()
                     throw SeerrError.Server(it.code, error?.message ?: error?.error)
                 }
             }
@@ -407,7 +408,7 @@ internal suspend fun Call.awaitReply(): HttpReply =
     withContext(Dispatchers.IO) {
         val response =
             suspendCancellableCoroutine { cont ->
-                cont.invokeOnCancellation { runCatching { cancel() } }
+                cont.invokeOnCancellation { runCatchingCancellable { cancel() } }
                 enqueue(
                     object : Callback {
                         override fun onFailure(

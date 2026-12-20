@@ -51,14 +51,13 @@ import dev.bitstorm.sashimi.core.settingssync.JellyfinSettingsSyncTransport
 import dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncService
 import dev.bitstorm.sashimi.core.settingssync.SyncingHomeRowStore
+import dev.bitstorm.sashimi.core.util.appCoroutineScope
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowMemory
 import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.themesong.ThemeSongService
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -219,7 +218,7 @@ object ServiceLocator {
      * user has already committed to must not be cancelled just because they
      * navigated away or the row scrolled out of view.
      */
-    val appScope = CoroutineScope(SupervisorJob())
+    val appScope = appCoroutineScope()
 
     /**
      * A `sashimi://` deep link captured by [dev.bitstorm.sashimi.MainActivity]

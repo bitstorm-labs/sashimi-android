@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
  * Drives the /Sessions playback reporting cadence, ported from the Swift
@@ -83,7 +84,7 @@ class ProgressReporter(
             positionTicks = durationTicks,
             playSessionId = playSessionId,
         )
-        runCatching { client.markPlayed(itemId) }
+        runCatchingCancellable { client.markPlayed(itemId) }
     }
 
     companion object {

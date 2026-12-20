@@ -127,7 +127,6 @@ fun BulkDownloadDialogs(
         QualityDialog(
             item = selection.first(),
             client = client,
-            seasonProxyItemId = selection.first().id,
             onDismiss = { flow.pending = null },
             onPick = { picked ->
                 if (BulkDownloadPlanner.needsConfirmation(selection.size)) {

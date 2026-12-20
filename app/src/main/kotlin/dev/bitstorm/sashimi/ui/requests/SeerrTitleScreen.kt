@@ -56,6 +56,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSeasonPlan
 import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.seerr.SeerrTitle
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.lists.AddToListDialog
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -151,7 +152,7 @@ fun SeerrTitleScreen(
                     }
                     details?.trailerUrl?.let { url ->
                         OutlinedButton(onClick = {
-                            runCatching {
+                            runCatchingCancellable {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, url.toUri()),
                                 )

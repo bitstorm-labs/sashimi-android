@@ -74,7 +74,7 @@ object HardwareTranscoding {
             type == "amf" -> "AMD AMF"
             type == "videotoolbox" -> "VideoToolbox"
             type == "v4l2m2m" -> "V4L2"
-            else -> type!!.replaceFirstChar { it.uppercase() }
+            else -> type.orEmpty().replaceFirstChar { it.uppercase() }
         }
 }
 
