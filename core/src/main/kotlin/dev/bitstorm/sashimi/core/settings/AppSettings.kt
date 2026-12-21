@@ -72,9 +72,23 @@ class AppSettings(
     private val _preferredSubtitleLanguage = MutableStateFlow(prefs.getString(KEY_PREF_SUB_LANG, "") ?: "")
     val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
 
-    /** Play a show's theme song on its detail page. Defaults on, like the other clients. */
-    private val _themeSongsEnabled = MutableStateFlow(prefs.getBoolean(KEY_THEME_SONGS, true))
-    val themeSongsEnabled: StateFlow<Boolean> = _themeSongsEnabled.asStateFlow()
+    /**
+     * "Play theme songs", or null until the user picks. Unset, it follows the
+     * window like the hero trailers (see
+     * [dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy.settingOn]): off at
+     * compact width (a phone), on on tablets and wide windows, matching Sashimi
+     * Apple (off on iPhone, on elsewhere).
+     *
+     * Storage: the key is only ever written by [setThemeSongsEnabled], which the
+     * Settings toggle calls, and the old default (on) was never persisted. So a
+     * stored value, true or false, is always the user's own choice and stays as
+     * set; an absent key is "never chose". Not a synced setting (neither
+     * Android's nor Apple's sync schema carries it), so a remote device cannot
+     * write it.
+     */
+    private val _themeSongsEnabled =
+        MutableStateFlow(if (prefs.contains(KEY_THEME_SONGS)) prefs.getBoolean(KEY_THEME_SONGS, true) else null)
+    val themeSongsEnabled: StateFlow<Boolean?> = _themeSongsEnabled.asStateFlow()
 
     /**
      * "Play trailers on detail screens", or null until the user picks. Unset, it
@@ -167,7 +181,10 @@ class AppSettings(
 
     fun setPreferredSubtitleLanguage(value: String) = putString(_preferredSubtitleLanguage, KEY_PREF_SUB_LANG, value)
 
-    fun setThemeSongsEnabled(value: Boolean) = putBoolean(_themeSongsEnabled, KEY_THEME_SONGS, value)
+    fun setThemeSongsEnabled(value: Boolean) {
+        _themeSongsEnabled.value = value
+        prefs.edit().putBoolean(KEY_THEME_SONGS, value).apply()
+    }
 
     fun setHeroTrailers(value: Boolean) {
         _heroTrailers.value = value

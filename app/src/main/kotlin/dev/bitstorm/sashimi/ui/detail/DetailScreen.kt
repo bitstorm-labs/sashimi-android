@@ -231,7 +231,7 @@ fun DetailScreen(
     // fades, stopping) belongs to the app-level ThemeSongService, which resolves
     // a title from another server against that server.
     dev.bitstorm.sashimi.themesong
-        .ThemeSongVisitEffect(item, serverId = serverId?.takeIf { it != activeServerId })
+        .ThemeSongVisitEffect(item, serverId = serverId?.takeIf { it != activeServerId }, isCompact = isCompact)
 
     // Hero trailer: report this screen; HeroTrailerController decides. A
     // YouTube channel's banner hero has no trailer layer.

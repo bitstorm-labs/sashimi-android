@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -126,7 +127,7 @@ fun SettingsScreen(
     onOpenRequestsSettings: () -> Unit,
     /** Opens the Wrapped story; the row shows while the server offers this user a Wrapped. */
     onOpenWrapped: () -> Unit,
-    /** Compact width decides the hero-trailer default until the user picks one. */
+    /** Compact width decides the hero-trailer and theme-song defaults until the user picks one. */
     isCompact: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -250,7 +251,7 @@ fun SettingsScreen(
                 val themeSongs by settings.themeSongsEnabled.collectAsStateWithLifecycle()
                 SwitchRow(
                     "Play theme songs",
-                    themeSongs,
+                    ThemeSongPolicy.settingOn(themeSongs, isCompact),
                     settings::setThemeSongsEnabled,
                     subtitle = "Play a show's theme music while you browse its page.",
                 )

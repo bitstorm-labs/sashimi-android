@@ -51,7 +51,10 @@ fun ThemeSongVisitEffect(
     item: BaseItemDto?,
     /** The item's saved server when it is not the active one; null = active. */
     serverId: String? = null,
+    /** The window's width class, which decides the setting's default until the user picks. */
+    isCompact: Boolean,
 ) {
+    LaunchedEffect(isCompact) { ServiceLocator.themeSongs.setCompactWidth(isCompact) }
     val tracker: ThemeSongVisitViewModel = viewModel()
     val target = item?.let { themeTargetFor(it.type, it.id, it.seriesId, serverId) }
     LaunchedEffect(target) {
