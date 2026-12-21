@@ -10,6 +10,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -251,6 +252,35 @@ class AppSyncedSettingsTest {
 
         assertEquals(setOf("autoSkipIntro", "homeRows"), synced.explicitlySet())
     }
+
+    @Test
+    fun `theme songs are device-only on the wire, so a sync round trip leaves an unset phone unset`() =
+        runTest {
+            // Neither Android's nor Apple's schema carries theme songs (Apple: playThemeSongs, local only).
+            assertFalse("themeSongsEnabled" in SettingsSyncSchema.ANDROID_KEYS)
+            assertFalse("playThemeSongs" in SettingsSyncSchema.ANDROID_KEYS)
+            val state = PrefsSettingsSyncState(context)
+            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            // Another device wrote theme songs ON under both candidate names, newer than anything here.
+            stub.routes[get] =
+                200 to
+                """{"Id":"sashimi-settings","CustomPrefs":{"themeSongsEnabled":${entry("true", 9_000)},""" +
+                """"playThemeSongs":${entry("true", 9_000)},"autoSkipCredits":${entry("true", 9_000)}}}"""
+            stub.routes[post] = 204 to ""
+
+            service.reconcile()
+
+            assertTrue("the schema's own key still applies", settings.autoSkipCredits.value)
+            assertNull("a phone that never chose stays unset", settings.themeSongsEnabled.value)
+            assertFalse(settings.isStored("themeSongsEnabled"))
+            assertFalse(ThemeSongPolicy.settingOn(settings.themeSongsEnabled.value, isCompactWidth = true))
+            assertFalse("themeSongsEnabled" in synced.explicitlySet())
+
+            // And a choice made here is never pushed.
+            settings.setThemeSongsEnabled(true)
+            assertTrue(changes.isEmpty())
+            assertFalse("themeSongsEnabled" in synced.explicitlySet())
+        }
 
     @Test
     fun `a change in the app is pushed and a newer server value lands with its own stamp`() =

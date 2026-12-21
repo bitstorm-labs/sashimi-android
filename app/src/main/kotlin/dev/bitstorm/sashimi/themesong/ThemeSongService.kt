@@ -16,6 +16,7 @@ import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.OtherAudioProbe
 import dev.bitstorm.sashimi.core.themesong.ThemeEndStep
 import dev.bitstorm.sashimi.core.themesong.ThemeEndWatch
+import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.themesong.ThemeStartDecision
 import dev.bitstorm.sashimi.core.themesong.ThemeStartPolicy
 import dev.bitstorm.sashimi.core.themesong.ThemeTarget
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -164,12 +166,23 @@ class ThemeSongService(
             }
         }
 
+    // Compact until a detail screen says otherwise: the safe side, since a phone is the default-off case.
+    private val compactWidth = MutableStateFlow(true)
+
+    /** The window width class the detail screen is in; it decides the setting's default until the user picks. */
+    fun setCompactWidth(isCompact: Boolean) {
+        compactWidth.value = isCompact
+    }
+
+    private fun settingOn(): Boolean = ThemeSongPolicy.settingOn(settings.themeSongsEnabled.value, compactWidth.value)
+
     init {
         // Turning the setting off mid-play stops what is already playing.
         scope.launch {
-            settings.themeSongsEnabled.collect { enabled ->
-                if (!enabled) submit { cut(FADE_HARD_CUT_MS) }
-            }
+            combine(settings.themeSongsEnabled, compactWidth) { stored, compact -> ThemeSongPolicy.settingOn(stored, compact) }
+                .collect { enabled ->
+                    if (!enabled) submit { cut(FADE_HARD_CUT_MS) }
+                }
         }
     }
 
@@ -242,7 +255,7 @@ class ThemeSongService(
         // Deferring to the user's own audio is checked here rather than earlier:
         // after the delay, so a show flicked past never queries anything, and
         // before the lookup, so a skipped visit costs no request either.
-        val decision = startPolicy.decide(settings.themeSongsEnabled.value, alreadyOwnsAudio)
+        val decision = startPolicy.decide(settingOn(), alreadyOwnsAudio)
         if (decision != ThemeStartDecision.PLAY) return
 
         val target = targets[visitKey] ?: return
