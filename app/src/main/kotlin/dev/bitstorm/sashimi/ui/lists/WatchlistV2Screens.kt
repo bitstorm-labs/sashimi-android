@@ -70,7 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.lists.WatchlistV2

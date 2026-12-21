@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi
 
 import android.app.Application
 import androidx.core.content.edit
-import coil.imageLoader
+import coil3.imageLoader
 import dev.bitstorm.sashimi.core.util.ImageCacheEpoch
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CoroutineExceptionHandler

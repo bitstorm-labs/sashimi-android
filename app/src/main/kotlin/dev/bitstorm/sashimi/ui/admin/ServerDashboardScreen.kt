@@ -54,7 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.Attention
 import dev.bitstorm.sashimi.core.admin.AttentionSeverity

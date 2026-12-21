@@ -1,12 +1,13 @@
 package dev.bitstorm.sashimi.ui.wrapped
 
 import android.content.Context
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.graphics.Color
 import androidx.palette.graphics.Palette
-import coil.imageLoader
-import coil.request.ImageRequest
-import coil.request.SuccessResult
+import coil3.imageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import dev.bitstorm.sashimi.core.wrapped.WrappedPosterColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,7 @@ suspend fun loadPosterColors(
                 .data(url)
                 .allowHardware(false) // Palette reads the pixels
                 .build()
-        val bitmap = ((context.imageLoader.execute(request) as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap
+        val bitmap = (context.imageLoader.execute(request) as? SuccessResult)?.image?.toBitmap()
         bitmap?.let {
             withContext(Dispatchers.Default) {
                 val palette = Palette.from(it).generate()
