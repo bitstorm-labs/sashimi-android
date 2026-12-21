@@ -24,7 +24,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import coil3.BitmapImage
 import coil3.imageLoader
 import coil3.network.NetworkHeaders
 import coil3.network.httpHeaders
@@ -33,6 +32,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import coil3.size.Size
+import coil3.toBitmap
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
@@ -109,7 +109,11 @@ private fun rememberTrickplaySheet(
         val url = client.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId) ?: return@LaunchedEffect
         val authorization = client.currentAuthorization ?: return@LaunchedEffect
         val request = trickplaySheetRequest(context, url, authorization)
-        val bitmap = (context.imageLoader.execute(request).image as? BitmapImage)?.bitmap
+        val bitmap =
+            context.imageLoader
+                .execute(request)
+                .image
+                ?.toBitmap()
         if (bitmap != null) loaded = key to bitmap.asImageBitmap()
     }
     // Only the sheet for THIS position: a neighbouring sheet's cell is the wrong frame.

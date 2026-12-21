@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
 import coil3.request.Options
 import coil3.request.SuccessResult
+import coil3.toBitmap
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -53,6 +54,10 @@ class CoilImageLoadingTest {
             assertNotNull("the image request never reached the server", recorded)
             assertEquals("MediaBrowser Token=\"t\"", recorded!!.getHeader(JellyfinClient.AUTHORIZATION_HEADER))
             assertTrue("expected a decoded image, got $result", result is SuccessResult)
+            // The same conversion TrickplayPreview and WrappedPosterPalette use.
+            val bitmap = result.image?.toBitmap()
+            assertEquals(1, bitmap?.width)
+            assertEquals(1, bitmap?.height)
         }
 
     @Test
