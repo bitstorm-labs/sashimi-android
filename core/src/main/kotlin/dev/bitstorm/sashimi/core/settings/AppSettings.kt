@@ -45,7 +45,19 @@ class AppSettings(
     private val _useEpisodeRatings = MutableStateFlow(prefs.getBoolean(KEY_USE_EPISODE_RATINGS, false))
     val useEpisodeRatings: StateFlow<Boolean> = _useEpisodeRatings.asStateFlow()
 
-    private val _maxBitrate = MutableStateFlow(prefs.getInt(KEY_MAX_BITRATE, 0))
+    // A value saved by an older list is mapped onto the shared ladder and written back once
+    // (see BitrateLadder), so the picker always shows a real option.
+    private val _maxBitrate =
+        MutableStateFlow(
+            if (prefs.contains(KEY_MAX_BITRATE)) {
+                val saved = prefs.getInt(KEY_MAX_BITRATE, 0)
+                val mapped = BitrateLadder.normalize(saved)
+                if (mapped != saved) prefs.edit().putInt(KEY_MAX_BITRATE, mapped).apply()
+                mapped
+            } else {
+                0
+            },
+        )
     val maxBitrate: StateFlow<Int> = _maxBitrate.asStateFlow()
 
     private val _autoPlayNextEpisode = MutableStateFlow(prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true))
@@ -280,19 +292,7 @@ class AppSettings(
          */
         const val UNLIMITED_BITRATE = -1
 
-        /** Max Bitrate menu options in bits/sec. */
-        val MAX_BITRATE_OPTIONS =
-            linkedMapOf(
-                "Auto (measures your connection)" to 0,
-                "Unlimited" to UNLIMITED_BITRATE,
-                "40 Mbps" to 40_000_000,
-                "20 Mbps" to 20_000_000,
-                "10 Mbps" to 10_000_000,
-                "8 Mbps" to 8_000_000,
-                "4 Mbps" to 4_000_000,
-                "2 Mbps" to 2_000_000,
-                "1 Mbps" to 1_000_000,
-                "720 kbps" to 720_000,
-            )
+        /** Max Bitrate menu options in bits/sec: the ladder shared by every Sashimi app. */
+        val MAX_BITRATE_OPTIONS: Map<String, Int> = BitrateLadder.OPTIONS
     }
 }
