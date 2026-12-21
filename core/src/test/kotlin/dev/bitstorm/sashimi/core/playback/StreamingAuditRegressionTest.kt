@@ -62,9 +62,12 @@ class StreamingAuditRegressionTest {
         val tiers = QualityOption.entries.mapNotNull { q -> q.maxBitrate?.let { it to q.maxWidth } }.toSet()
         assertEquals(
             setOf(
-                20_000_000 to 1920,
-                8_000_000 to 1280,
-                4_000_000 to 854,
+                120_000_000 to null,
+                80_000_000 to null,
+                40_000_000 to null,
+                20_000_000 to null,
+                8_000_000 to 1920,
+                4_000_000 to 1280,
                 2_000_000 to 1280,
                 1_000_000 to 854,
                 720_000 to 640,
