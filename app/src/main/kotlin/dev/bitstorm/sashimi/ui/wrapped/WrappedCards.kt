@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import coil.compose.SubcomposeAsyncImage
+import coil3.compose.SubcomposeAsyncImage
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedCard
 import dev.bitstorm.sashimi.core.wrapped.WrappedFormat

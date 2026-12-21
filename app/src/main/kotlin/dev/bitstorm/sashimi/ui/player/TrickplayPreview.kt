@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.ui.player
 
+import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -24,10 +24,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import coil.imageLoader
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.size.Size
+import coil3.BitmapImage
+import coil3.imageLoader
+import coil3.network.NetworkHeaders
+import coil3.network.httpHeaders
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.request.bitmapConfig
+import coil3.size.Size
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
@@ -103,24 +108,34 @@ private fun rememberTrickplaySheet(
     LaunchedEffect(key) {
         val url = client.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId) ?: return@LaunchedEffect
         val authorization = client.currentAuthorization ?: return@LaunchedEffect
-        val request =
-            ImageRequest
-                .Builder(context)
-                .data(url)
-                .addHeader(JellyfinClient.AUTHORIZATION_HEADER, authorization)
-                // Crop maths is in the sheet's own pixels, so it must not be downsampled.
-                .size(Size.ORIGINAL)
-                // A 10x10 sheet of 320px thumbnails is 3200x1800: RGB_565 halves
-                // that (JPEG has no alpha), and it stays out of the memory cache
-                // so it cannot evict the poster art. The disk cache still makes
-                // re-visiting a sheet cheap.
-                .allowHardware(false)
-                .bitmapConfig(Bitmap.Config.RGB_565)
-                .memoryCachePolicy(CachePolicy.DISABLED)
-                .build()
-        val bitmap = (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap
+        val request = trickplaySheetRequest(context, url, authorization)
+        val bitmap = (context.imageLoader.execute(request).image as? BitmapImage)?.bitmap
         if (bitmap != null) loaded = key to bitmap.asImageBitmap()
     }
     // Only the sheet for THIS position: a neighbouring sheet's cell is the wrong frame.
     return loaded?.takeIf { it.first == key }?.second
 }
+
+/**
+ * One trickplay tile sheet, fetched with the server's `Authorization` header (the
+ * trickplay endpoint requires auth; the artwork endpoints do not).
+ */
+internal fun trickplaySheetRequest(
+    context: Context,
+    url: String,
+    authorization: String,
+): ImageRequest =
+    ImageRequest
+        .Builder(context)
+        .data(url)
+        .httpHeaders(NetworkHeaders.Builder().set(JellyfinClient.AUTHORIZATION_HEADER, authorization).build())
+        // Crop maths is in the sheet's own pixels, so it must not be downsampled.
+        .size(Size.ORIGINAL)
+        // A 10x10 sheet of 320px thumbnails is 3200x1800: RGB_565 halves
+        // that (JPEG has no alpha), and it stays out of the memory cache
+        // so it cannot evict the poster art. The disk cache still makes
+        // re-visiting a sheet cheap.
+        .allowHardware(false)
+        .bitmapConfig(Bitmap.Config.RGB_565)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        .build()

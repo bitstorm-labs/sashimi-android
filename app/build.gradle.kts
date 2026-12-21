@@ -105,6 +105,7 @@ dependencies {
     implementation(libs.androidx.browser)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     // Wrapped: the show or movie of the year's poster colours its card.
     implementation(libs.androidx.palette)
 
@@ -123,6 +124,7 @@ dependencies {
     testImplementation(libs.junit)
     // Robolectric: StreamHandoffTest drives a real ExoPlayer on the JVM.
     testImplementation(libs.robolectric)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
 }

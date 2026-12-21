@@ -50,7 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.lists.ListCover
 import dev.bitstorm.sashimi.core.lists.PosterStack
 import dev.bitstorm.sashimi.core.lists.SharedList
