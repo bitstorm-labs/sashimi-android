@@ -11,11 +11,13 @@ class LowBandwidthPlaybackTest {
     @Test
     fun `tier labels read resolution and bitrate`() {
         assertEquals("Auto", QualityOption.AUTO.menuLabel)
-        assertEquals("1080p · 20 Mbps", QualityOption.P1080.menuLabel)
+        assertEquals("4K · 20 Mbps", QualityOption.K4_20.menuLabel)
+        assertEquals("1080p · 8 Mbps", QualityOption.P1080.menuLabel)
+        assertEquals("720p · 4 Mbps", QualityOption.P720.menuLabel)
         assertEquals("720p · 2 Mbps", QualityOption.P720_LOW.menuLabel)
         assertEquals("360p · 720 kbps", QualityOption.P360.menuLabel)
         assertEquals(
-            listOf(QualityOption.P720_LOW, QualityOption.P480_LOW, QualityOption.P360),
+            listOf(QualityOption.P720_LOW, QualityOption.P480, QualityOption.P360),
             QualityOption.entries.filter { it.lowBandwidth },
         )
     }
@@ -26,15 +28,17 @@ class LowBandwidthPlaybackTest {
     }
 
     @Test
-    fun `step down roughly halves, 20 to 8 to 4 to 2 to 1 Mbps to 720 kbps`() {
-        val ladder = generateSequence(QualityOption.P1080) { QualityOption.steppedDown(it.maxBitrate!!) }.toList()
+    fun `step down roughly halves, 120 to 40 to 20 to 8 to 4 to 2 to 1 Mbps to 720 kbps`() {
+        val ladder = generateSequence(QualityOption.K4_120) { QualityOption.steppedDown(it.maxBitrate!!) }.toList()
         assertEquals(
             listOf(
+                QualityOption.K4_120,
+                QualityOption.K4_40,
+                QualityOption.K4_20,
                 QualityOption.P1080,
                 QualityOption.P720,
-                QualityOption.P480,
                 QualityOption.P720_LOW,
-                QualityOption.P480_LOW,
+                QualityOption.P480,
                 QualityOption.P360,
             ),
             ladder,
@@ -43,8 +47,8 @@ class LowBandwidthPlaybackTest {
 
     @Test
     fun `a 9_5 Mbps stream steps to 4 Mbps, a 60 Mbps remux to 20`() {
-        assertEquals(QualityOption.P480, QualityOption.steppedDown(9_500_000))
-        assertEquals(QualityOption.P1080, QualityOption.steppedDown(60_000_000))
+        assertEquals(QualityOption.P720, QualityOption.steppedDown(9_500_000))
+        assertEquals(QualityOption.K4_20, QualityOption.steppedDown(60_000_000))
     }
 
     @Test
@@ -76,16 +80,18 @@ class LowBandwidthPlaybackTest {
     @Test
     fun `auto width follows the cap`() {
         assertEquals(640, AutoBitrate.maxWidth(720_000))
-        assertEquals(854, AutoBitrate.maxWidth(2_000_000))
-        assertEquals(1280, AutoBitrate.maxWidth(8_000_000))
-        assertEquals(1920, AutoBitrate.maxWidth(20_000_000))
+        assertEquals(854, AutoBitrate.maxWidth(1_000_000))
+        assertEquals(1280, AutoBitrate.maxWidth(2_000_000))
+        assertEquals(1280, AutoBitrate.maxWidth(4_000_000))
+        assertEquals(1920, AutoBitrate.maxWidth(8_000_000))
+        assertNull(AutoBitrate.maxWidth(20_000_000))
         assertNull(AutoBitrate.maxWidth(40_000_000))
     }
 
     @Test
     fun `re-encode width only for a video re-encode of a wider source`() {
-        assertEquals(854, AutoBitrate.reencodeWidth(4_000_000, 3840, listOf("VideoCodecNotSupported")))
-        assertEquals(854, AutoBitrate.reencodeWidth(4_000_000, 1920, listOf("ContainerBitrateExceedsLimit")))
+        assertEquals(1280, AutoBitrate.reencodeWidth(4_000_000, 3840, listOf("VideoCodecNotSupported")))
+        assertEquals(1280, AutoBitrate.reencodeWidth(4_000_000, 1920, listOf("ContainerBitrateExceedsLimit")))
         // Audio-only conversion: the video is copied, a width would force an encode.
         assertNull(AutoBitrate.reencodeWidth(4_000_000, 3840, listOf("AudioCodecNotSupported")))
         // Already narrow enough.
@@ -121,7 +127,7 @@ class LowBandwidthPlaybackTest {
         assertEquals("720 kbps", BitrateLabel.of(720_000))
         assertEquals("Auto · 4 Mbps", BitrateLabel.active(QualityOption.AUTO, 4_000_000))
         assertEquals("Auto", BitrateLabel.active(QualityOption.AUTO, BitrateResolver.NO_CAP))
-        assertEquals("480p · 1 Mbps", BitrateLabel.active(QualityOption.P480_LOW, 1_000_000))
+        assertEquals("480p · 1 Mbps", BitrateLabel.active(QualityOption.P480, 1_000_000))
     }
 }
 
@@ -142,7 +148,7 @@ class PlaybackRecoveryPlanTest {
     @Test
     fun `a stall after a retry steps down, and keeps stepping without another retry`() {
         assertEquals(
-            RecoveryDecision.StepDown(QualityOption.P480),
+            RecoveryDecision.StepDown(QualityOption.P720),
             decide(PlaybackFailure.STALL, true, 8_000_000, retries = 1, attempts = 1),
         )
         assertEquals(
@@ -154,7 +160,7 @@ class PlaybackRecoveryPlanTest {
     @Test
     fun `a stalling direct play steps down to a transcode tier`() {
         assertEquals(
-            RecoveryDecision.StepDown(QualityOption.P1080),
+            RecoveryDecision.StepDown(QualityOption.K4_20),
             decide(PlaybackFailure.NETWORK, false, 60_000_000, retries = 1, attempts = 1),
         )
     }
@@ -178,7 +184,7 @@ class PlaybackRecoveryPlanTest {
     fun `a decode failure on a transcode retries once, steps once, then gives up`() {
         assertEquals(RecoveryDecision.Retry, decide(PlaybackFailure.DECODE, true, 8_000_000, retries = 0, attempts = 1))
         assertEquals(
-            RecoveryDecision.StepDown(QualityOption.P480),
+            RecoveryDecision.StepDown(QualityOption.P720),
             decide(PlaybackFailure.DECODE, true, 8_000_000, retries = 1, attempts = 2),
         )
         assertEquals(RecoveryDecision.GiveUp, decide(PlaybackFailure.DECODE, true, 4_000_000, retries = 1, attempts = 3))
@@ -193,7 +199,7 @@ class PlaybackRecoveryPlanTest {
     fun `notices and the exhausted message are human readable`() {
         assertEquals(
             "Lowering quality for your connection · 480p · 1 Mbps",
-            PlaybackRecoveryPlan.notice(RecoveryDecision.StepDown(QualityOption.P480_LOW)),
+            PlaybackRecoveryPlan.notice(RecoveryDecision.StepDown(QualityOption.P480)),
         )
         assertNull(PlaybackRecoveryPlan.notice(RecoveryDecision.GiveUp))
         PlaybackFailure.entries.forEach { assertFalse(PlaybackRecoveryPlan.exhaustedMessage(it).contains("ERROR_CODE")) }

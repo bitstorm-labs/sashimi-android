@@ -1,16 +1,17 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.core.settings.BitrateLadder
 
 /**
- * Player Quality menu options, matching the Apple client's tier table. Any non-
+ * Player Quality menu options: the shared Maximum Bitrate list ([BitrateLadder]),
+ * same steps and same resolution caps (20 Mbps and above say 4K and never cap). Any non-
  * Auto pick forces a transcode at the given cap (so the cap visibly takes effect
  * even when the source would otherwise direct-play under it). Auto defers to the
  * Settings maxBitrate (0 = measured link, see [AutoBitrate]).
  *
- * The three low-bandwidth tiers exist because the old floor, 480p at 4 Mbps,
- * sat above what a weak remote link carries: Plex played where Sashimi could
- * not, because Sashimi had nothing to step down to.
+ * The three low-bandwidth tiers exist so a weak remote link has something to
+ * step down to: Plex played where Sashimi could not.
  */
 enum class QualityOption(
     /** Resolution part of the label ("720p"); two tiers can share it. */
@@ -26,11 +27,14 @@ enum class QualityOption(
     val lowBandwidth: Boolean = false,
 ) {
     AUTO("Auto", null, null),
-    P1080("1080p", 20_000_000, 1920),
-    P720("720p", 8_000_000, 1280),
-    P480("480p", 4_000_000, 854),
+    K4_120("4K", 120_000_000, null),
+    K4_80("4K", 80_000_000, null),
+    K4_40("4K", 40_000_000, null),
+    K4_20("4K", 20_000_000, null),
+    P1080("1080p", 8_000_000, 1920),
+    P720("720p", 4_000_000, 1280),
     P720_LOW("720p", 2_000_000, 1280, lowBandwidth = true),
-    P480_LOW("480p", 1_000_000, 854, lowBandwidth = true),
+    P480("480p", 1_000_000, 854, lowBandwidth = true),
     P360("360p", 720_000, 640, lowBandwidth = true),
     ;
 
@@ -51,8 +55,8 @@ enum class QualityOption(
         /**
          * The tier to step down to from a stream running at [fromBitrate]
          * bits/second: the highest tier at or under half that rate, so each
-         * recovery roughly halves the load on the link (20 → 8 → 4 → 2 → 1 Mbps
-         * → 720 kbps; a 9.5 Mbps Auto stream steps to 4 Mbps). Null at or
+         * recovery roughly halves the load on the link (120 → 40 → 20 → 8 → 4 → 2
+         * → 1 Mbps → 720 kbps; a 9.5 Mbps Auto stream steps to 4 Mbps). Null at or
          * below the floor, where there is nothing left to try.
          */
         fun steppedDown(fromBitrate: Int): QualityOption? {
@@ -137,14 +141,14 @@ object AutoBitrate {
 
     /**
      * Unmeasured, server reached over the internet on an unmetered link: 20
-     * Mbps (1080p), the same starting point as the Apple client. 4 Mbps here
+     * Mbps (4K), the same starting point as the Apple client. 4 Mbps here
      * left the first remote title of a session at 480p until a probe and a
      * 16 MB throughput reading landed; a link that can't hold 20 stalls and
      * Auto steps down on the player's failure signal.
      */
     const val UNMEASURED_REMOTE_CAP = 20_000_000
 
-    /** Unmeasured on mobile data or a metered hotspot: 4 Mbps (480p). Spending data is not the player's call. */
+    /** Unmeasured on mobile data or a metered hotspot: 4 Mbps (720p). Spending data is not the player's call. */
     const val UNMEASURED_METERED_CAP = 4_000_000
 
     /** Fraction of the measured bandwidth to request: headroom for overhead and other traffic. */
@@ -175,17 +179,10 @@ object AutoBitrate {
      * Width to pair with a bitrate cap when no resolution tier was picked. A
      * cap alone is only a ceiling: with no width condition the server re-encodes
      * at the source resolution, so a 4K source capped at 2 Mbps is a blocky 4K
-     * encode rather than a watchable 720p one. Null above 25 Mbps, where 4K is
-     * plausible and nothing should be downscaled.
+     * encode rather than a watchable 720p one. The ladder's width for the cap:
+     * null from 20 Mbps up, where 4K is plausible and nothing is downscaled.
      */
-    fun maxWidth(capBitsPerSecond: Int): Int? =
-        when {
-            capBitsPerSecond < 1_000_000 -> 640
-            capBitsPerSecond < 6_000_000 -> 854
-            capBitsPerSecond < 12_000_000 -> 1280
-            capBitsPerSecond < 25_000_000 -> 1920
-            else -> null
-        }
+    fun maxWidth(capBitsPerSecond: Int): Int? = BitrateLadder.maxWidth(capBitsPerSecond)
 
     /**
      * Whether the server's transcode reasons mean the VIDEO is re-encoded, as

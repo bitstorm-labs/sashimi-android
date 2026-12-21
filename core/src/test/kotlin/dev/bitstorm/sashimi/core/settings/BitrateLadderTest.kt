@@ -11,6 +11,7 @@ import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -42,11 +43,31 @@ class BitrateLadderTest {
             AppSettings.MAX_BITRATE_OPTIONS.values.toList(),
         )
         assertEquals(
-            listOf("4K", "4K", "1080p", "1080p", "720p", "480p", "720p", "480p", "360p"),
+            listOf("4K", "4K", "4K", "4K", "1080p", "720p", "720p", "480p", "360p"),
             AppSettings.MAX_BITRATE_OPTIONS.keys
                 .drop(1)
                 .map { it.substringBefore(" ") },
         )
+    }
+
+    @Test
+    fun `the label's resolution is the width cap, 4K never caps`() {
+        assertEquals(
+            listOf(null, null, null, null, 1920, 1280, 1280, 854, 640),
+            BitrateLadder.TIERS.map { it.maxWidth },
+        )
+        assertNull(BitrateLadder.maxWidth(0))
+        assertNull(BitrateLadder.maxWidth(120_000_000))
+        assertNull(BitrateLadder.maxWidth(20_000_000))
+        assertEquals(1920, BitrateLadder.maxWidth(8_000_000))
+        assertEquals(1280, BitrateLadder.maxWidth(4_000_000))
+        assertEquals(1280, BitrateLadder.maxWidth(2_000_000))
+        assertEquals(854, BitrateLadder.maxWidth(1_000_000))
+        assertEquals(640, BitrateLadder.maxWidth(720_000))
+        // Between rungs: never a wider picture than the rung below.
+        assertEquals(1920, BitrateLadder.maxWidth(10_000_000))
+        assertEquals(1280, BitrateLadder.maxWidth(3_000_000))
+        assertEquals(640, BitrateLadder.maxWidth(500_000))
     }
 
     @Test

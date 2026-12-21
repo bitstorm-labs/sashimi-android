@@ -5,21 +5,46 @@ package dev.bitstorm.sashimi.core.settings
  * sashimi-android#349 B8). Values are bits per second; 0 is Auto.
  */
 object BitrateLadder {
-    val OPTIONS: Map<String, Int> =
-        linkedMapOf(
-            "Auto (measures your connection)" to 0,
-            "4K · 120 Mbps" to 120_000_000,
-            "4K · 80 Mbps" to 80_000_000,
-            "1080p · 40 Mbps" to 40_000_000,
-            "1080p · 20 Mbps" to 20_000_000,
-            "720p · 8 Mbps" to 8_000_000,
-            "480p · 4 Mbps" to 4_000_000,
-            "720p · 2 Mbps" to 2_000_000,
-            "480p · 1 Mbps" to 1_000_000,
-            "360p · 720 kbps" to 720_000,
+    /**
+     * One rung: [maxWidth] is the label's resolution as a real pixel-width cap,
+     * null for the 4K rungs (20 Mbps and above never downscale).
+     */
+    data class Tier(
+        val label: String,
+        val bitrate: Int,
+        val maxWidth: Int?,
+    )
+
+    /** Highest first. */
+    val TIERS: List<Tier> =
+        listOf(
+            Tier("4K · 120 Mbps", 120_000_000, null),
+            Tier("4K · 80 Mbps", 80_000_000, null),
+            Tier("4K · 40 Mbps", 40_000_000, null),
+            Tier("4K · 20 Mbps", 20_000_000, null),
+            Tier("1080p · 8 Mbps", 8_000_000, 1920),
+            Tier("720p · 4 Mbps", 4_000_000, 1280),
+            Tier("720p · 2 Mbps", 2_000_000, 1280),
+            Tier("480p · 1 Mbps", 1_000_000, 854),
+            Tier("360p · 720 kbps", 720_000, 640),
         )
 
+    val OPTIONS: Map<String, Int> =
+        linkedMapOf("Auto (measures your connection)" to 0).apply {
+            TIERS.forEach { put(it.label, it.bitrate) }
+        }
+
     private const val FLOOR = 720_000
+
+    /**
+     * The width cap that goes with a bitrate cap: the highest rung not above it
+     * (an in-between cap never gets a wider picture than its rung), 640 below the
+     * floor, null for 20 Mbps and above. 0 or negative (Auto) is null.
+     */
+    fun maxWidth(bitrate: Int): Int? {
+        if (bitrate <= 0) return null
+        return (TIERS.firstOrNull { it.bitrate <= bitrate } ?: TIERS.last()).maxWidth
+    }
 
     /**
      * Maps a saved value onto the ladder, never raising anyone's cap: the nearest

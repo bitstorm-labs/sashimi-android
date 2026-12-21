@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.playback
 
+import dev.bitstorm.sashimi.core.settings.BitrateLadder
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,27 +16,40 @@ class QualityResolutionTest {
     private fun profile(maxWidth: Int?) = DeviceProfileBuilder(FixedCodecCapabilities(emptySet())).build(20_000_000, maxWidth)
 
     @Test
-    fun `every non-auto tier carries a width, auto carries none`() {
+    fun `4K tiers never cap, the rest cap at the label's resolution`() {
         assertEquals(null, QualityOption.AUTO.maxWidth)
+        listOf(QualityOption.K4_120, QualityOption.K4_80, QualityOption.K4_40, QualityOption.K4_20).forEach {
+            assertEquals("${it.menuLabel} must not cap", null, it.maxWidth)
+        }
         assertEquals(1920, QualityOption.P1080.maxWidth)
         assertEquals(1280, QualityOption.P720.maxWidth)
+        assertEquals(1280, QualityOption.P720_LOW.maxWidth)
         assertEquals(854, QualityOption.P480.maxWidth)
+        assertEquals(640, QualityOption.P360.maxWidth)
     }
 
     @Test
     fun `a tier's label matches the width actually requested`() {
         // The whole defect was a label that did not match what was sent.
         QualityOption.entries.filter { it != QualityOption.AUTO }.forEach { option ->
-            val declared = option.label.removeSuffix("p").toInt()
             val expectedWidth =
-                when (declared) {
-                    1080 -> 1920
-                    720 -> 1280
-                    480 -> 854
+                when (option.label) {
+                    "4K" -> null
+                    "1080p" -> 1920
+                    "720p" -> 1280
+                    "480p" -> 854
                     else -> 640
                 }
             assertEquals("${option.label} must request width $expectedWidth", expectedWidth, option.maxWidth)
         }
+    }
+
+    @Test
+    fun `the Quality menu is the Settings list, step for step`() {
+        val tiers = QualityOption.entries.filter { it != QualityOption.AUTO }
+        assertEquals(BitrateLadder.TIERS.map { it.bitrate }, tiers.map { it.maxBitrate })
+        assertEquals(BitrateLadder.TIERS.map { it.maxWidth }, tiers.map { it.maxWidth })
+        assertEquals(BitrateLadder.TIERS.map { it.label }, tiers.map { it.menuLabel })
     }
 
     // Every codec now also carries its own capability profile (Codec set);

@@ -120,7 +120,7 @@ class NegotiationBodyTest {
                 )
             }
             assertTrue(widthCaps(posts[0]).isEmpty())
-            assertEquals(listOf("854"), widthCaps(posts[1]))
+            assertEquals(listOf("1280"), widthCaps(posts[1]))
             assertEquals(4_000_000, source.negotiatedCap)
             assertEquals(listOf("audio codec", "bitrate limit"), source.transcodeReasons)
             assertTrue("probe went to the server: $paths", paths.any { it.endsWith("/Playback/BitrateTest") })
