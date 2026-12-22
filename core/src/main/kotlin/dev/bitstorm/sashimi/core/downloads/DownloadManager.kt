@@ -215,21 +215,29 @@ class DownloadManager(
             setLive(key, null)
             repository.delete(key)
             tierEncodes.unmark(key)
-            transferLock(key).withLock {
-                // A finishing worker may have written the row back; a newer row
-                // (the user queued it again meanwhile) is left alone.
-                val now = repository.get(key)
-                if (now == null || now.dateAdded == cancelled?.dateAdded) {
-                    repository.delete(key)
-                    tierEncodes.unmark(key)
-                    fileManager.deleteItemDirectory(key)
-                }
-            }
+            wipeOnceIdle(key, cancelled?.dateAdded)
             // A download whose schema-3 directory could not be moved still owns
             // it; drop it too, unless another server's row has the same item id.
             if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
             promote()
         }
+
+    /**
+     * Removes what is left of a deleted download once its worker has let go. A
+     * finishing worker may have written the row back; a newer row (the user
+     * queued it again meanwhile, so not [deletedDateAdded]) is left alone.
+     */
+    private suspend fun wipeOnceIdle(
+        key: DownloadKey,
+        deletedDateAdded: Long?,
+    ) = transferLock(key).withLock {
+        val now = repository.get(key)
+        if (now == null || now.dateAdded == deletedDateAdded) {
+            repository.delete(key)
+            tierEncodes.unmark(key)
+            fileManager.deleteItemDirectory(key)
+        }
+    }
 
     /** One transfer per download at a time; see [cancel]. */
     private val transferLocks = ConcurrentHashMap<DownloadKey, Mutex>()
@@ -277,14 +285,23 @@ class DownloadManager(
         }
     }
 
-    fun deleteAll() {
+    /**
+     * Removes every download; the returned job ends once the files are gone.
+     * As in [cancel], a worker that has not noticed yet (saving its artwork,
+     * say) would otherwise recreate its directory after the wipe and leave
+     * bytes no row owns. The sweep between the two frees the space at once,
+     * and takes directories that never had a row.
+     */
+    fun deleteAll(): Job =
         scope.launch {
             workManager.cancelAllWorkByTag(DownloadWorker.TAG)
-            fileManager.deleteAll()
+            val deleted = repository.all()
+            _live.value = emptyMap()
             repository.deleteAll()
             tierEncodes.clear()
+            reconcileOrphanedFiles()
+            deleted.forEach { wipeOnceIdle(it.key, it.dateAdded) }
         }
-    }
 
     // MARK: - Scheduling
 
@@ -426,16 +443,26 @@ class DownloadManager(
                 repository.get(key) ?: return@withContext androidx.work.ListenableWorker.Result
                     .success()
             val notifyTitle = row.displayTitle
+
+            // Cancelled and queued again while this run was still going: the row
+            // under this key is the new run's, so this one must not mark it. A
+            // queued row marked downloading or failed here was never started.
+            suspend fun failThisRun(message: String) {
+                if (stillWanted(key, row)) return fail(key, message)
+                setLive(key, null)
+                onWorkFinished()
+            }
+
             val client = clientFor(row.serverId)
             if (client == null) {
-                fail(key, SIGNED_OUT_MESSAGE)
+                failThisRun(SIGNED_OUT_MESSAGE)
                 return@withContext androidx.work.ListenableWorker.Result
                     .failure()
             }
             val quality = row.downloadQuality
             val spec = DownloadUrlBuilder.requestFor(client, itemId, quality)
             if (spec == null) {
-                fail(key, if (client.isConfigured) "Could not build download URL" else "Not signed in")
+                failThisRun(if (client.isConfigured) "Could not build download URL" else "Not signed in")
                 return@withContext androidx.work.ListenableWorker.Result
                     .failure()
             }
@@ -501,11 +528,11 @@ class DownloadManager(
                                 // The partial no longer matches the server's file:
                                 // a retry must start from byte 0.
                                 partial.delete()
-                                fail(key, "Server error ${response.code}")
+                                failThisRun("Server error ${response.code}")
                             }
-                            DownloadResponses.Failure.SIGNED_OUT -> fail(key, SIGNED_OUT_MESSAGE)
-                            DownloadResponses.Failure.FORBIDDEN -> fail(key, FORBIDDEN_MESSAGE)
-                            DownloadResponses.Failure.OTHER -> fail(key, "Server error ${response.code}")
+                            DownloadResponses.Failure.SIGNED_OUT -> failThisRun(SIGNED_OUT_MESSAGE)
+                            DownloadResponses.Failure.FORBIDDEN -> failThisRun(FORBIDDEN_MESSAGE)
+                            DownloadResponses.Failure.OTHER -> failThisRun("Server error ${response.code}")
                         }
                         return@withContext androidx.work.ListenableWorker.Result
                             .failure()
@@ -513,7 +540,7 @@ class DownloadManager(
                     val resumed = response.code == 206
                     val body =
                         response.body ?: run {
-                            fail(key, "Empty response")
+                            failThisRun("Empty response")
                             return@withContext androidx.work.ListenableWorker.Result
                                 .failure()
                         }
@@ -548,6 +575,11 @@ class DownloadManager(
                                 val now = System.currentTimeMillis()
                                 if (now - lastPersist >= PROGRESS_PERSIST_MS) {
                                     lastPersist = now
+                                    if (!stillWanted(key, row)) {
+                                        setLive(key, null)
+                                        return@withContext androidx.work.ListenableWorker.Result
+                                            .success()
+                                    }
                                     // A transcode has no Content-Length: estimate
                                     // from the tier and runtime rather than leave
                                     // the bar indeterminate for the whole encode.
@@ -561,6 +593,14 @@ class DownloadManager(
                                 }
                             }
                         }
+                    }
+
+                    // An empty 200 (a conversion that died before its first byte, say)
+                    // used to be saved as a finished, unplayable download.
+                    if (written == 0L) {
+                        failThisRun(EMPTY_FILE_MESSAGE)
+                        return@withContext androidx.work.ListenableWorker.Result
+                            .failure()
                     }
 
                     // Recorded only when every byte came from this request. A
@@ -583,6 +623,11 @@ class DownloadManager(
                     isStopped() ->
                         androidx.work.ListenableWorker.Result
                             .retry()
+                    !stillWanted(key, row) -> {
+                        setLive(key, null)
+                        androidx.work.ListenableWorker.Result
+                            .success()
+                    }
                     // A dropped connection or a timeout mid-download is worth
                     // another go before it becomes a red "failed" row; the row
                     // stays in flight (and keeps its slot) while WorkManager
@@ -595,7 +640,7 @@ class DownloadManager(
                     }
                     else -> {
                         setLive(key, null)
-                        fail(key, e.message ?: "Download failed")
+                        failThisRun(e.message ?: "Download failed")
                         androidx.work.ListenableWorker.Result
                             .failure()
                     }
@@ -855,6 +900,8 @@ class DownloadManager(
         /** Shown when a download's server has no session, or refuses the one it has. */
         const val SIGNED_OUT_MESSAGE = "This download's server is signed out. Reconnect it in Settings, then retry."
         const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
+
+        const val EMPTY_FILE_MESSAGE = "The server sent an empty file. Try again, or pick another quality."
 
         const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 
