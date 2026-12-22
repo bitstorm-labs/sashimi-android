@@ -9,6 +9,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
+import androidx.work.ListenableWorker
+import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
@@ -26,6 +28,8 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 class DownloadWorker(
     private val context: Context,
     params: WorkerParameters,
+    /** Null while the app is still starting; the work is then tried again. */
+    private val manager: () -> DownloadManager?,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val itemId = inputData.getString(KEY_ITEM_ID) ?: return Result.failure()
@@ -34,7 +38,7 @@ class DownloadWorker(
         // row under its full key, so a leftover one must not also download.
         val serverId = inputData.getString(KEY_SERVER_ID) ?: return Result.success()
         val key = DownloadKey(serverId, itemId)
-        val manager = DownloadManager.current ?: return Result.retry()
+        val manager = manager() ?: return Result.retry()
 
         ensureChannel()
         val notificationId = notificationId(key)
@@ -111,4 +115,25 @@ class DownloadWorker(
         /** The unique work name used before downloads were keyed by server (#86). */
         fun legacyUniqueName(itemId: String): String = "download-$itemId"
     }
+}
+
+/**
+ * Builds [DownloadWorker]s with the app's [DownloadManager]. The app hands it to
+ * WorkManager in its `Configuration`, with WorkManager's own startup initializer
+ * removed from the manifest: initialized that way it would not know this factory
+ * and could not build the worker.
+ *
+ * [manager] is read when a worker runs, not when it is built: WorkManager starts
+ * while the manager is still being constructed.
+ */
+class DownloadWorkerFactory(
+    private val manager: () -> DownloadManager?,
+) : WorkerFactory() {
+    /** Null for any other worker, which WorkManager then builds itself. */
+    override fun createWorker(
+        appContext: Context,
+        workerClassName: String,
+        workerParameters: WorkerParameters,
+    ): ListenableWorker? =
+        if (workerClassName == DownloadWorker::class.java.name) DownloadWorker(appContext, workerParameters, manager) else null
 }

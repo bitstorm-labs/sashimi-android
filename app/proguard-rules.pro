@@ -3,7 +3,7 @@
 # The library dependencies (Retrofit, OkHttp, Media3, Room, WorkManager) ship
 # their own consumer rules inside their AARs, so these rules focus on what R8
 # can't infer on its own: kotlinx.serialization reflection over our model DTOs,
-# the WorkManager worker constructor invoked reflectively, and a few dontwarns.
+# the WorkManager worker names kept in its database, and a few dontwarns.
 
 -keepattributes Signature, Exceptions, InnerClasses, EnclosingMethod
 -keepattributes RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, AnnotationDefault
@@ -52,11 +52,9 @@
 }
 
 # ---- WorkManager ----
-# The default WorkerFactory instantiates workers reflectively by their
-# (Context, WorkerParameters) constructor — keep it so R8 doesn't strip it.
--keep public class * extends androidx.work.ListenableWorker {
-    public <init>(android.content.Context, androidx.work.WorkerParameters);
-}
+# WorkManager stores a worker by class name, and DownloadWorkerFactory builds it
+# by that name: a renamed class would strand downloads queued by an older version.
+-keep public class * extends androidx.work.ListenableWorker
 
 # ---- dontwarn for optional / transitive references ----
 -dontwarn okhttp3.**

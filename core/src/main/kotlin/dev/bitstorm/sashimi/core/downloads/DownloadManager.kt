@@ -115,7 +115,6 @@ class DownloadManager(
         }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     init {
-        current = this
         scope.launch { recover() }
         // Sync stashed offline progress once a session actually exists, and
         // again whenever connectivity returns.
@@ -860,10 +859,5 @@ class DownloadManager(
 
         /** Sentinel written to [DownloadedItemEntity.progress] for unknown-size streams. */
         const val PROGRESS_UNKNOWN = -1.0
-
-        /** Set at construction so [DownloadWorker] (built by WorkManager) can reach it. */
-        @Volatile
-        var current: DownloadManager? = null
-            private set
     }
 }

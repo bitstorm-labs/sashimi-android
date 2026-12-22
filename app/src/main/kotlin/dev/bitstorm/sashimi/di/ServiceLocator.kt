@@ -193,6 +193,9 @@ object ServiceLocator {
     lateinit var downloadManager: DownloadManager
         private set
 
+    /** For a download worker, which WorkManager may start before [init] is done. */
+    val downloadManagerOrNull: DownloadManager? get() = if (::downloadManager.isInitialized) downloadManager else null
+
     lateinit var downloadFileManager: DownloadFileManager
         private set
 

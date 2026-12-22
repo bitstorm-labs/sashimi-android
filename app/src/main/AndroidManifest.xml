@@ -70,6 +70,21 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
+        <!-- WorkManager takes its configuration from SashimiApplication, whose
+             worker factory builds DownloadWorker. Its startup initializer would
+             run first with a default configuration that cannot build it, and
+             every download would fail. Other initializers stay. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.wrappedshare"
