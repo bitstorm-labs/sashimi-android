@@ -74,6 +74,10 @@ class SessionManager(
     val activeServer: ServerConfig?
         get() = _servers.value.firstOrNull { it.id == _activeServerId.value }
 
+    /** Sign-ins started, and which of them saved each server's token. */
+    private var attempts = 0
+    private val savedBy = mutableMapOf<String, Int>()
+
     init {
         // Wire the 401 handler: the client fires this with the failing request's
         // server URL; we only expire the session when it targeted the ACTIVE
@@ -112,27 +116,33 @@ class SessionManager(
 
     private suspend fun restoreSessionInternal() {
         _servers.value = serverStore.loadServers()
-        _activeServerId.value = serverStore.getActiveServerId()
+        val savedId = serverStore.getActiveServerId()
 
         // The active server first; when its token is gone (a past expiry) or the
         // id points at a removed server, any other server that is still signed
         // in, rather than the sign-in screen.
-        val (server, token) =
-            (listOfNotNull(activeServer) + _servers.value)
+        val signedIn =
+            _servers.value
+                .sortedByDescending { it.id == savedId }
                 .firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
-                ?: return
-        if (_activeServerId.value != server.id) {
-            _activeServerId.value = server.id
-            saveServers()
+        if (signedIn == null) {
+            _activeServerId.value = savedId
+            return
         }
-        activate(server, token)
+        activate(signedIn.first, signedIn.second)
+        if (signedIn.first.id != savedId) saveServers()
     }
 
+    /**
+     * The client first: Home and the side menu load again as soon as the active
+     * server changes, and would otherwise ask the previous server.
+     */
     private fun activate(
         server: ServerConfig,
         token: String,
     ) {
         gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
+        _activeServerId.value = server.id
         _serverUrl.value = server.url
         _currentUser.value = UserDto(id = server.userId, name = server.username)
         _isAuthenticated.value = true
@@ -170,6 +180,7 @@ class SessionManager(
         serverUrl: String,
         authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
+        val attempt = ++attempts
         val candidate = gateway.forSignIn(serverUrl)
         var hadToken = false
         // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
@@ -180,8 +191,10 @@ class SessionManager(
                 val result = authenticate(candidate)
                 val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
                 hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
-                if (existing != null && hadToken) {
-                    saveToken(result.accessToken, existing.id)
+                // A cancelled attempt can be answered after its retry, whose token is the
+                // newer one. When the retry failed there is none, and this one counts.
+                if (existing != null && hadToken && attempt > (savedBy[existing.id] ?: 0)) {
+                    saveToken(result.accessToken, existing.id, attempt)
                     if (existing.id == _activeServerId.value) restoreActiveClient()
                 }
                 result to existing
@@ -191,10 +204,9 @@ class SessionManager(
         if (existing != null) {
             // Genuine duplicate: the live session goes on, with the token just saved.
             if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
-            if (!hadToken) saveToken(result.accessToken, existing.id)
-            _activeServerId.value = existing.id
+            if (!hadToken) saveToken(result.accessToken, existing.id, attempt)
+            activate(existing, tokenStore.get(tokenKey(existing.id)) ?: result.accessToken)
             saveServers()
-            activate(existing, result.accessToken)
             return
         }
 
@@ -210,11 +222,10 @@ class SessionManager(
                 userId = result.user.id,
             )
 
-        saveToken(result.accessToken, config.id)
+        saveToken(result.accessToken, config.id, attempt)
         _servers.value = _servers.value + config
-        _activeServerId.value = config.id
-        saveServers()
         activate(config, result.accessToken)
+        saveServers()
         // activate() knows only what is saved; the server's answer has the picture too.
         _currentUser.value = result.user
         _logoutReason.value = null
@@ -225,8 +236,10 @@ class SessionManager(
     private fun saveToken(
         token: String,
         serverId: String,
+        attempt: Int,
     ) {
         if (!tokenStore.save(token, tokenKey(serverId))) throw SessionError.CredentialStorageFailed
+        savedBy[serverId] = attempt
     }
 
     /** Points the shared client at the active server with its saved token. */
@@ -249,9 +262,8 @@ class SessionManager(
             _reauthServer.value = server
             return
         }
-        _activeServerId.value = id
-        saveServers()
         activate(server, token)
+        saveServers()
     }
 
     /**
@@ -272,9 +284,8 @@ class SessionManager(
             val next = signedIn?.first
             val nextToken = signedIn?.second
             if (next != null && nextToken != null) {
-                _activeServerId.value = next.id
-                saveServers()
                 activate(next, nextToken)
+                saveServers()
             } else {
                 _activeServerId.value = null
                 saveServers()
