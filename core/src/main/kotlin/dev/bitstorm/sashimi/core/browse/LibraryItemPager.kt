@@ -53,9 +53,9 @@ class LibraryItemPager(
 ) {
     fun load(
         query: LibraryQuery,
-        reach: () -> Int = { 0 },
         /** Goes on from this page of an earlier load. Not for Random, whose order is gone. */
         from: LibraryPage? = null,
+        reach: () -> Int = { 0 },
     ): Flow<LibraryPage> = if (query.sort == LibrarySort.RANDOM) loadRandom(query) else loadSorted(query, reach, from)
 
     private val LibraryQuery.genres: List<String>?
