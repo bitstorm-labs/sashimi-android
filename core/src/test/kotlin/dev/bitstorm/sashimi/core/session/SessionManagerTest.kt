@@ -8,7 +8,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -102,13 +106,18 @@ private class FakeGateway : JellyfinAuthGateway {
         username: String,
         password: String,
     ): AuthenticationResult {
-        authGate?.await()
-        authFailure?.let { throw it }
-        return AuthenticationResult(
-            user = UserDto(id = authUserId, name = authUserName),
-            accessToken = authToken,
-            serverId = "srv-1",
-        )
+        // As set when the request went out: a test may script the next one before this is answered.
+        val gate = authGate
+        val failure = authFailure
+        val answer =
+            AuthenticationResult(
+                user = UserDto(id = authUserId, name = authUserName),
+                accessToken = authToken,
+                serverId = "srv-1",
+            )
+        gate?.await()
+        failure?.let { throw it }
+        return answer
     }
 
     override suspend fun authenticateWithQuickConnect(secret: String): AuthenticationResult = authenticate("", "")
@@ -295,6 +304,103 @@ class SessionManagerTest {
             assertEquals("token-new", stores.second.get(key))
             assertEquals("token-new", gateway.currentToken)
             assertTrue(sm.isAuthenticated.value)
+        }
+
+    /** A sign-in to the saved server that was cancelled, still waiting on [answer] for its token. */
+    private fun TestScope.cancelledSignIn(
+        sm: SessionManager,
+        gateway: FakeGateway,
+        token: String,
+        answer: CompletableDeferred<Unit>,
+    ): Job {
+        gateway.authGate = answer
+        gateway.authToken = token
+        val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
+        runCurrent()
+        attempt.cancel()
+        gateway.authGate = null
+        return attempt
+    }
+
+    @Test
+    fun `a cancelled attempt answered after its retry doesn't replace the retry's token`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            val key = "accessToken.${sm.activeServerId.value}"
+            val late = CompletableDeferred<Unit>()
+            val first = cancelledSignIn(sm, gateway, "token-first", late)
+
+            gateway.authToken = "token-retry"
+            runCatching { sm.login("https://media.example.com", "alice", "pw") }
+            late.complete(Unit)
+            first.join()
+
+            assertEquals("token-retry", stores.second.get(key))
+            assertEquals("token-retry", gateway.currentToken)
+        }
+
+    @Test
+    fun `a cancelled attempt's token is kept when its retry fails, since it replaced the saved one`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            val key = "accessToken.${sm.activeServerId.value}"
+            val late = CompletableDeferred<Unit>()
+            val first = cancelledSignIn(sm, gateway, "token-first", late)
+
+            gateway.authFailure = IllegalStateException("401")
+            runCatching { sm.login("https://media.example.com", "alice", "wrong") }
+            late.complete(Unit)
+            first.join()
+
+            assertEquals("token-first", stores.second.get(key))
+            assertEquals("token-first", gateway.currentToken)
+        }
+
+    /** The server the shared client points at, noted each time the active server changes. */
+    private fun TestScope.urlsAsActiveServerChanges(
+        sm: SessionManager,
+        gateway: FakeGateway,
+    ): List<Pair<String?, String?>> {
+        val seen = mutableListOf<Pair<String?, String?>>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            sm.activeServerId.drop(1).collect { seen += it to gateway.currentServerUrl }
+        }
+        return seen
+    }
+
+    @Test
+    fun `whoever hears the active server changed can already ask the new one`() =
+        runTest {
+            val (sm, gateway, _) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
+            val seen = urlsAsActiveServerChanges(sm, gateway)
+
+            sm.switchServer("b")
+            sm.login("https://new.example.com", "carol", "pw")
+            gateway.authUserId = "user-a"
+            sm.login("https://a.example.com", "alice", "pw") // saved, and not the active one
+            sm.removeServer("a")
+
+            assertEquals(
+                listOf(
+                    "b" to "https://b.example.com",
+                    "id-0" to "https://new.example.com",
+                    "a" to "https://a.example.com",
+                    "b" to "https://b.example.com",
+                ),
+                seen,
+            )
+        }
+
+    @Test
+    fun `a restored session is announced once the client is ready for it`() =
+        runTest {
+            val (sm, gateway, _) = twoServers(mapOf("b" to "tok-b"))
+            val seen = urlsAsActiveServerChanges(sm, gateway)
+            sm.restoreSession()
+            assertEquals(listOf("b" to "https://b.example.com"), seen)
         }
 
     @Test
