@@ -138,7 +138,7 @@ internal fun TvSearch(
             results.requestFocusWhenPlaced()
         }
     }
-    // Posters give way to an error, and an error's button to the next try: whatever had focus there is gone.
+    // Posters give way to another search's, or to an error, and an error's button to the next try: whatever had focus there is gone.
     var resultsHaveFocus by remember { mutableStateOf(false) }
     val shows =
         if (!showsResults) {
@@ -148,8 +148,8 @@ internal fun TvSearch(
         } else {
             SHOWS_POSTERS
         }
-    val lostFocus = remember(shows) { resultsHaveFocus }
-    LaunchedEffect(shows) { if (lostFocus) keyboard.requestFocusWhenPlaced() }
+    val lostFocus = remember(shows, state.answeredQuery) { resultsHaveFocus }
+    LaunchedEffect(shows, state.answeredQuery) { if (lostFocus) keyboard.requestFocusWhenPlaced() }
 
     Row(
         Modifier
