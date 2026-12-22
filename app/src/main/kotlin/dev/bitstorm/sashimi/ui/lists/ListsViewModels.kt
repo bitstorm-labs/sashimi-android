@@ -82,37 +82,42 @@ class ListsViewModel(
 
     private val resumeGate = ResumeRefreshGate()
 
-    init {
-        load()
-    }
-
     fun onScreenResumed() {
         if (resumeGate.onResume()) load()
     }
 
+    /** The load in flight. A newer one replaces it, or the older answer could land last and hide a list just made. */
+    private var loadJob: Job? = null
+
+    init {
+        load()
+    }
+
     fun load() {
-        viewModelScope.launch {
-            val subs = async { runCatchingCancellable { service.subscriptions() } }
-            val watchlistSlot = async { loadWatchlistSlot() }
-            val lists = runCatchingCancellable { service.allLists() }
-            lists
-                .onSuccess { all ->
-                    val subscribed =
-                        subs
-                            .await()
-                            .getOrNull()
-                            ?.map { it.id }
-                            ?.toSet() ?: _state.value.subscribed
-                    _state.value =
-                        ListsUiState(
-                            isLoading = false,
-                            mine = all.filter { it.isMine },
-                            others = all.filterNot { it.isMine },
-                            subscribed = subscribed,
-                            watchlist = watchlistSlot.await(),
-                        )
-                }.onFailure { e -> _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) } }
-        }
+        loadJob?.cancel()
+        loadJob =
+            viewModelScope.launch {
+                val subs = async { runCatchingCancellable { service.subscriptions() } }
+                val watchlistSlot = async { loadWatchlistSlot() }
+                val lists = runCatchingCancellable { service.allLists() }
+                lists
+                    .onSuccess { all ->
+                        val subscribed =
+                            subs
+                                .await()
+                                .getOrNull()
+                                ?.map { it.id }
+                                ?.toSet() ?: _state.value.subscribed
+                        _state.value =
+                            ListsUiState(
+                                isLoading = false,
+                                mine = all.filter { it.isMine },
+                                others = all.filterNot { it.isMine },
+                                subscribed = subscribed,
+                                watchlist = watchlistSlot.await(),
+                            )
+                    }.onFailure { e -> _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) } }
+            }
     }
 
     /** A 404 means no card. Any other failure keeps the card, reading "Couldn't load". */
@@ -172,10 +177,6 @@ class ListDetailViewModel(
     /** The title in the spotlight (#244). A card's key and library id are both its display id. */
     val spotlight = SpotlightController(viewModelScope)
 
-    init {
-        load(markSeen = true)
-    }
-
     /** Plays the spotlit title ([onPlay] gets the id), or says there's nothing to play. */
     fun play(
         item: BaseItemDto,
@@ -190,36 +191,51 @@ class ListDetailViewModel(
         if (resumeGate.onResume()) load(markSeen = false)
     }
 
+    /** The load in flight; a newer one replaces it, so an older answer can't undo a change on screen. */
+    private var loadJob: Job? = null
+
+    /** The opening load (which marks what is new) has not finished; the load that replaces it does its part. */
+    private var opening = false
+
+    init {
+        load(markSeen = true)
+    }
+
     private fun load(markSeen: Boolean) {
-        viewModelScope.launch {
-            val subs = async { runCatchingCancellable { service.subscriptions() } }
-            val result = runCatchingCancellable { service.list(listId) }
-            val list =
-                result.getOrElse { e ->
-                    _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+        if (markSeen) opening = true
+        loadJob?.cancel()
+        loadJob =
+            viewModelScope.launch {
+                val subs = async { runCatchingCancellable { service.subscriptions() } }
+                val result = runCatchingCancellable { service.list(listId) }
+                val list =
+                    result.getOrElse { e ->
+                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+                        return@launch
+                    }
+                if (list == null) {
+                    _state.update { it.copy(isLoading = false, gone = true, list = null) }
                     return@launch
                 }
-            if (list == null) {
-                _state.update { it.copy(isLoading = false, gone = true, list = null) }
-                return@launch
-            }
-            val sub = subs.await().getOrNull()?.firstOrNull { it.id == listId }
-            val newIds =
-                if (markSeen && sub != null) {
-                    val seen = sub.seen.toSet()
-                    list.displayIds.filterNot { it in seen }.toSet()
-                } else {
-                    _state.value.newIds
+                val sub = subs.await().getOrNull()?.firstOrNull { it.id == listId }
+                val isOpening = opening
+                opening = false
+                val newIds =
+                    if (isOpening && sub != null) {
+                        val seen = sub.seen.toSet()
+                        list.displayIds.filterNot { it in seen }.toSet()
+                    } else {
+                        _state.value.newIds
+                    }
+                _state.update {
+                    it.copy(isLoading = false, list = list, error = null, subscribed = sub != null, newIds = newIds)
                 }
-            _state.update {
-                it.copy(isLoading = false, list = list, error = null, subscribed = sub != null, newIds = newIds)
+                spotlight.sync(list.displayIds) { it }
+                // Opening a subscribed list means what it shows now has been seen.
+                if (isOpening && sub != null && newIds.isNotEmpty()) {
+                    ServiceLocator.appScope.launch { runCatchingCancellable { service.markSeen(list) } }
+                }
             }
-            spotlight.sync(list.displayIds) { it }
-            // Opening a subscribed list means what it shows now has been seen.
-            if (markSeen && sub != null && newIds.isNotEmpty()) {
-                ServiceLocator.appScope.launch { runCatchingCancellable { service.markSeen(list) } }
-            }
-        }
     }
 
     private fun mutate(

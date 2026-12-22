@@ -87,10 +87,6 @@ class DetailViewModel(
     private val _state = MutableStateFlow(DetailUiState())
     val state: StateFlow<DetailUiState> = _state.asStateFlow()
 
-    init {
-        load()
-    }
-
     /**
      * Invalidates in-flight work, matching LibraryBrowseViewModel's idiom.
      *
@@ -104,48 +100,61 @@ class DetailViewModel(
      */
     private var loadGeneration = 0
 
+    /**
+     * The load in flight. A newer one replaces it: two could answer out of
+     * order (returning from the player while the page still loads), and the
+     * older item then put back the progress and watched state it was fetched with.
+     */
+    private var loadJob: Job? = null
+
     /** The in-flight season fetch, so a slower earlier tap cannot win. */
     private var episodesJob: Job? = null
 
     /** The season [DetailUiState.episodes] belongs to, so a failed refresh of it keeps the list. */
     private var episodesSeasonId: String? = null
 
+    init {
+        load()
+    }
+
     private fun load() {
         loadGeneration += 1
         val generation = loadGeneration
         episodesJob?.cancel()
+        loadJob?.cancel()
         // A refresh (the page is already showing) and a first load fail
         // differently: see below.
         val isRefresh = _state.value.item != null
-        viewModelScope.launch {
-            val result = runCatchingCancellable { client.getItem(itemId) }
-            val fresh = result.getOrNull()
-            if (fresh == null) {
-                // A refresh that fails keeps the page as it is: it is still
-                // right as far as anyone knows, and a snackbar over it, or a
-                // swap to the download's stripped-down page, says otherwise.
-                if (isRefresh) return@launch
-                // Rebuild from the download store only when the server could
-                // not be reached. A server that answered with an error (a 5xx,
-                // a removed item) is not "offline": the download's page would
-                // hide the error behind no cast and a stale watched state.
-                if (isUnreachable(result.exceptionOrNull()) && loadOffline()) return@launch
-                _state.update { it.copy(isLoading = false, error = "Could not load item.") }
-                return@launch
+        loadJob =
+            viewModelScope.launch {
+                val result = runCatchingCancellable { client.getItem(itemId) }
+                val fresh = result.getOrNull()
+                if (fresh == null) {
+                    // A refresh that fails keeps the page as it is: it is still
+                    // right as far as anyone knows, and a snackbar over it, or a
+                    // swap to the download's stripped-down page, says otherwise.
+                    if (isRefresh) return@launch
+                    // Rebuild from the download store only when the server could
+                    // not be reached. A server that answered with an error (a 5xx,
+                    // a removed item) is not "offline": the download's page would
+                    // hide the error behind no cast and a stale watched state.
+                    if (isUnreachable(result.exceptionOrNull()) && loadOffline()) return@launch
+                    _state.update { it.copy(isLoading = false, error = "Could not load item.") }
+                    return@launch
+                }
+                _state.update {
+                    it.copy(
+                        item = fresh,
+                        isLoading = false,
+                        isWatched = fresh.userData?.played == true,
+                        hasProgress = fresh.progressPercent > 0,
+                    )
+                }
+                // Its own coroutine: the row is extra and must never hold up the
+                // seasons, episodes or media badges below (nor wait for them).
+                viewModelScope.launch { loadSimilar(fresh, generation) }
+                loadContent(fresh)
             }
-            _state.update {
-                it.copy(
-                    item = fresh,
-                    isLoading = false,
-                    isWatched = fresh.userData?.played == true,
-                    hasProgress = fresh.progressPercent > 0,
-                )
-            }
-            // Its own coroutine: the row is extra and must never hold up the
-            // seasons, episodes or media badges below (nor wait for them).
-            viewModelScope.launch { loadSimilar(fresh, generation) }
-            loadContent(fresh)
-        }
     }
 
     private suspend fun loadSimilar(
@@ -386,10 +395,16 @@ class DetailViewModel(
         _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false, contentError = null) }
     }
 
+    /** Counts watched toggles, so only the newest one's answer is written. */
+    private var watchedToggles = 0
+
     /** Optimistic watched toggle. Port of toggleWatched. */
     fun toggleWatched() {
         val item = _state.value.item ?: return
         val newState = !_state.value.isWatched
+        val hadProgress = _state.value.hasProgress
+        watchedToggles += 1
+        val toggle = watchedToggles
         _state.update {
             it.copy(
                 isWatched = newState,
@@ -403,10 +418,17 @@ class DetailViewModel(
                 runCatchingCancellable {
                     if (newState) client.markPlayed(item.id) else client.markUnplayed(item.id)
                 }.isSuccess
-            if (!ok) {
-                _state.update {
-                    it.copy(isWatched = !newState, episodes = EpisodeListState.withPlayed(it.episodes, item.id, !newState))
-                }
+            if (toggle != watchedToggles) return@launch
+            // Written again on success too: a refresh asked for before the tap
+            // can answer after it, with the state from before.
+            val now = if (ok) newState else !newState
+            _state.update {
+                it.copy(
+                    isWatched = now,
+                    // A refused "watched" gives the Resume button back.
+                    hasProgress = if (ok) it.hasProgress && !newState else hadProgress,
+                    episodes = EpisodeListState.withPlayed(it.episodes, item.id, now),
+                )
             }
         }
     }
