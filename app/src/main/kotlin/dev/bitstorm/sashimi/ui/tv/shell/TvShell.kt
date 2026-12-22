@@ -4,6 +4,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -25,8 +27,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -157,10 +164,14 @@ internal fun TvSections(
     // who has pressed something is there on purpose.
     val hasPressed = remember { booleanArrayOf(false) }
     Box(
-        Modifier.fillMaxSize().onPreviewKeyEvent {
-            hasPressed[0] = true
-            false
-        },
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent {
+                hasPressed[0] = true
+                false
+            }
+            // Under a cover a screen reader must not wander through the app.
+            .then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && hasPressed[0]) }) {
             Box(
@@ -169,7 +180,11 @@ internal fun TvSections(
                     .padding(start = if (showsMenu) TvMenuClosedWidth else 0.dp)
                     .focusRequester(page)
                     .focusGroup(),
-            ) { host(navController) }
+            ) {
+                // Not resumed under a cover: Home would go on refreshing and turning its hero.
+                val owner = rememberLifecycleOwner(if (isCovered) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) { host(navController) }
+            }
         }
         if (showsMenu) {
             TvSideMenu(
@@ -197,15 +212,17 @@ internal fun TvSections(
                 Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(280.dp),
             )
         }
-        if (cover != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(SashimiBackground)
-                    .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
-                    .focusGroup(),
-            ) { cover() }
-        }
+    }
+    if (cover != null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(SashimiBackground)
+                // Takes a pointer's clicks between its buttons, which would reach the app underneath.
+                .pointerInput(Unit) { detectTapGestures {} }
+                .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
+                .focusGroup(),
+        ) { cover() }
     }
 }
 
