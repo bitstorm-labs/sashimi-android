@@ -278,6 +278,9 @@ class PlayerViewModel(
     /** The app is out of sight, and not in picture-in-picture. */
     private var isBackgrounded = false
 
+    /** Runs out unless the activity being built again is back in time; see [onRebuilding]. */
+    private var rebuild: Job? = null
+
     /** The activity is in picture-in-picture; set by the screen. */
     private var inPip = false
 
@@ -1600,10 +1603,23 @@ class PlayerViewModel(
         dispatchUpNext(UpNextEvent.Pause)
     }
 
-    /** The activity is being built again, for dark mode, a font size or a language. */
-    fun onRebuilding() = onBackgrounded()
+    /**
+     * The activity is being built again, for dark mode, a font size or a language,
+     * and playback carries on. But the new one never starts when that happens with
+     * the screen off or behind another app, and then nothing else would stop it.
+     */
+    fun onRebuilding() {
+        if (isBackgrounded) return
+        rebuild?.cancel()
+        rebuild =
+            viewModelScope.launch {
+                delay(REBUILD_GRACE_MS)
+                onBackgrounded()
+            }
+    }
 
     fun onForegrounded() {
+        rebuild?.cancel()
         isBackgrounded = false
         dispatchUpNext(UpNextEvent.Resume)
     }
@@ -1734,6 +1750,7 @@ class PlayerViewModel(
     companion object {
         private const val SEGMENT_POLL_MS = 500L
         private const val CONNECT_WATCHDOG_MS = 5_000L
+        private const val REBUILD_GRACE_MS = 3_000L
         const val SEEK_INCREMENT_MS = 10_000L
 
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
