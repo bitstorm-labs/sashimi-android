@@ -25,13 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -327,7 +327,7 @@ private fun BoxScope.Times(
         Alignment.CenterVertically,
     ) {
         Time(ClockFormat.elapsed(positionMs / 1_000))
-        val icon = if (isPaused) Icons.Filled.PlayCircle else Icons.Filled.PauseCircle
+        val icon = if (isPaused) Icons.Outlined.PlayCircle else Icons.Outlined.PauseCircle
         Icon(icon, contentDescription = if (isPaused) "Paused" else "Playing", Modifier.size(16.dp))
     }
     if (durationMs > 0) {
