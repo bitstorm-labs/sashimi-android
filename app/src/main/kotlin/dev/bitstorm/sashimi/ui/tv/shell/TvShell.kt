@@ -52,6 +52,7 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
