@@ -189,6 +189,17 @@ class AuthViewModelTest {
         }
 
     @Test
+    fun `after a sign-in the form starts over, with no password left in it`() =
+        rule.test {
+            server.json(signIn, """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9","ServerId":"s"}""")
+            val vm = atPassword()
+            vm.signIn {}
+            advanceUntilIdle()
+
+            assertEquals(AuthUiState(), vm.state.value)
+        }
+
+    @Test
     fun `a wrong password says so and keeps the form as typed`() =
         rule.test {
             server.fail(signIn, 401)
