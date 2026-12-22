@@ -163,6 +163,13 @@ internal fun TvDetail(
     val tops = remember { mutableStateMapOf<TvDetailSection, Int>() }
     ScrollToRow(scroll, target, tops[target])
 
+    fun openMenu(
+        card: BaseItemDto,
+        near: Rect,
+    ) {
+        // Another server's cards have none.
+        if (actions.cardRows(card).isNotEmpty()) overlay = Overlay.Card(card, near)
+    }
     val close: () -> Unit = {
         overlay = null
         page.requestFocus()
@@ -208,13 +215,10 @@ internal fun TvDetail(
                                     }
                                     TvDetailSection.SEASONS -> Seasons(state, requester, actions)
                                     TvDetailSection.EPISODES ->
-                                        Episodes(state, item, isYouTube, requester, actions) { card, near ->
-                                            overlay =
-                                                Overlay.Card(card, near)
-                                        }
+                                        Episodes(state, item, isYouTube, requester, actions, ::openMenu)
                                     TvDetailSection.CAST -> Cast(item, requester, actions)
                                     TvDetailSection.SIMILAR ->
-                                        Similar(state, requester, actions) { card, near -> overlay = Overlay.Card(card, near) }
+                                        Similar(state, requester, actions, ::openMenu)
                                 }
                             }
                         }
@@ -329,7 +333,7 @@ private fun Episodes(
     // One height whatever it shows, so the rows below stay put while a season loads.
     Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(110.dp)) {
         // While a season refreshes its list stays; another season's must not stand in for it.
-        val isThisSeason = state.episodes.none { it.seasonId != null && it.seasonId != state.selectedSeasonId }
+        val isThisSeason = state.episodesSeasonId == state.selectedSeasonId
         val error = state.contentError
         when {
             state.episodes.isNotEmpty() && (!state.isLoadingEpisodes || isThisSeason) -> {
