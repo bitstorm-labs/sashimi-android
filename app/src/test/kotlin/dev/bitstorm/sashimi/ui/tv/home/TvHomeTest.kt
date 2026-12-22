@@ -291,6 +291,7 @@ class TvHomeTest {
         lateinit var press: () -> Unit
         lateinit var leave: () -> Unit
         var opens = 0
+        val count: () -> Unit = { opens++ }
         tv.show {
             val nav = rememberNavController()
             NavHost(nav, HomeRoute) {
@@ -298,7 +299,8 @@ class TvHomeTest {
                     val open = rememberTvSlowOpen()
                     press = {
                         open {
-                            CompletableDeferred<Unit>().also { answers += it }.await { opens++ }
+                            CompletableDeferred<Unit>().also { answers += it }.await()
+                            count
                         }
                     }
                     leave = { nav.navigate(DetailRoute("x")) }
