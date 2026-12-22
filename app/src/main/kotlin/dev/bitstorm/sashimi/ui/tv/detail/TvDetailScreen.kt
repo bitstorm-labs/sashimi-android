@@ -114,7 +114,9 @@ fun TvDetailScreen(
     val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = vm::reload)
     val actions =
         TvDetailActions(
-            onPlay = { fromBeginning -> vm.playTargetId()?.let { play(it, fromBeginning) } },
+            onPlay = { fromBeginning ->
+                open { vm.playTarget()?.let { { play(it.itemId, fromBeginning || it.fromBeginning) } } }
+            },
             onPlayItem = { play(it.id, fromBeginning = false) },
             onTrailer = {
                 open {
