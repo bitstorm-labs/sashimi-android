@@ -416,6 +416,10 @@ class TvPlayerTest {
         tv.hold(KEYCODE_DPAD_CENTER, repeats = 2)
         state = state.copy(skipSegment = null, upNext = upNext)
         tv.compose.waitForIdle()
+        // The remote goes on repeating, and a button takes a repeat for a press.
+        tv.compose.runOnUiThread {
+            tv.compose.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER, 3))
+        }
         tv.release(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("skip segment"), done)
         tv.press(KEYCODE_DPAD_CENTER)
