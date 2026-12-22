@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackSource
 import dev.bitstorm.sashimi.core.playback.ProgressReporter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.RecoveryDecision
+import dev.bitstorm.sashimi.core.playback.RecoveryState
 import dev.bitstorm.sashimi.core.playback.ResumeTimeline
 import dev.bitstorm.sashimi.core.playback.SegmentSkipTracker
 import dev.bitstorm.sashimi.core.playback.StallDetector
@@ -304,7 +305,7 @@ class PlayerViewModel(
     /** The single in-flight re-negotiation, so a second one cannot race it. */
     private var prepareJob: Job? = null
 
-    // MARK: Recovery state (see PlaybackRecoveryPlan)
+    // MARK: Recovery state (see RecoveryState and PlaybackRecoveryPlan)
 
     /**
      * The current stream was negotiated with direct play disabled: an explicit
@@ -317,20 +318,11 @@ class PlayerViewModel(
     /** The user picked an image subtitle on a transcode: the server burns it in. */
     private var burnInSubtitle = false
 
-    private var recoveryAttempts = 0
-    private var sameQualityRetries = 0
-    private var lastRecoveryAtMs: Long? = null
+    private val recovery = RecoveryState { android.os.SystemClock.elapsedRealtime() }
 
     /** Adaptive Auto's step-down mark, cool-down and failed-upgrade count, for the player's whole life (Up Next included). */
     private val adaptiveAuto = AdaptiveAutoState { android.os.SystemClock.elapsedRealtime() }
 
-    /**
-     * A recovery found the device cannot play the original (a decode or
-     * source failure): an automatic step back up must keep the transcode.
-     */
-    private var transcodeRequiredByDevice = false
-    private var healthyPlayingMs = 0L
-    private var lastFailure = PlaybackFailure.OTHER
     private val stallDetector = StallDetector(clock = { android.os.SystemClock.elapsedRealtime() })
 
     /** Where in the item playback last was while a stream was up, for recovery after it has gone. */
@@ -1024,7 +1016,7 @@ class PlayerViewModel(
         adaptiveAuto.onViewerPick()
         val posTicks = absolutePositionMs * Ticks.PER_MS
         // A manual pick starts the ladder afresh from the new tier.
-        resetRecovery()
+        recovery.reset()
         _state.update { it.copy(switchingTo = "Switching to ${quality.menuLabel}…") }
         renegotiate {
             prepare(item, posTicks, quality, forceTranscode = quality.forcesTranscode)
@@ -1034,7 +1026,7 @@ class PlayerViewModel(
 
     /** The Retry button on an error: start again at the same place, with a fresh recovery budget. */
     fun retryPlayback() {
-        resetRecovery()
+        recovery.reset()
         val item = currentItem
         if (item == null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
@@ -1060,19 +1052,12 @@ class PlayerViewModel(
 
     // MARK: - Recovery
 
-    private fun resetRecovery() {
-        recoveryAttempts = 0
-        sameQualityRetries = 0
-        healthyPlayingMs = 0
-    }
-
     /**
      * Runs one step of the recovery ladder at the same position: retry, fall
      * back to a transcode, step down a tier, or give up with a readable error
      * and Retry. See [PlaybackRecoveryPlan] for the policy.
      */
     private fun recover(failure: PlaybackFailure) {
-        lastFailure = failure
         val item = currentItem
         val source = currentSource
         if (isLocalPlayback || item == null || source == null) {
@@ -1086,12 +1071,10 @@ class PlayerViewModel(
         if (prepareJob?.isActive == true) return
 
         val decision =
-            PlaybackRecoveryPlan.decide(
+            recovery.next(
                 failure = failure,
                 isTranscoding = source.isTranscoding,
                 currentBitrate = source.deliveredBitrate ?: source.negotiatedCap.takeIf { it in 1 until BitrateResolver.NO_CAP },
-                sameQualityRetries = sameQualityRetries,
-                attempts = recoveryAttempts,
             )
         if (decision == RecoveryDecision.GiveUp) {
             player.stop()
@@ -1105,22 +1088,14 @@ class PlayerViewModel(
             }
             return
         }
-        recoveryAttempts++
-        healthyPlayingMs = 0
-        lastRecoveryAtMs = android.os.SystemClock.elapsedRealtime()
         PlaybackRecoveryPlan.notice(decision)?.let(::showNotice)
         val posTicks = lastGoodPositionMs * Ticks.PER_MS
         val quality = _state.value.selectedQuality
         when (decision) {
-            RecoveryDecision.Retry -> {
-                sameQualityRetries++
+            RecoveryDecision.Retry ->
                 renegotiate { prepare(item, posTicks, quality, forceTranscode = forceTranscodeActive) }
-            }
-            RecoveryDecision.ForceTranscode -> {
-                sameQualityRetries = 0
-                transcodeRequiredByDevice = true
+            RecoveryDecision.ForceTranscode ->
                 renegotiate { prepare(item, posTicks, quality, forceTranscode = true) }
-            }
             is RecoveryDecision.StepDown -> {
                 // Remember what the link could not carry, so the next title's
                 // Auto does not start above it again.
@@ -1162,7 +1137,6 @@ class PlayerViewModel(
         val source = currentSource ?: return
         if (prepareJob?.isActive == true || isHandlingEnd) return
         val status = engine.autoStatus()
-        val now = android.os.SystemClock.elapsedRealtime()
         val decision =
             AdaptiveAuto.sustainedUpgrade(
                 SustainedUpgradeContext(
@@ -1174,7 +1148,7 @@ class PlayerViewModel(
                     sustainedBitrate = status.sustainedBitrate,
                     isTranscoding = source.isTranscoding,
                     isBusy = player.playbackState == Player.STATE_BUFFERING,
-                    msSinceRecovery = lastRecoveryAtMs?.let { now - it },
+                    msSinceRecovery = recovery.msSinceRecovery,
                     msSinceQualityChange = adaptiveAuto.msSinceQualityChange(),
                     failedUpgrades = adaptiveAuto.failedUpgrades,
                 ),
@@ -1183,7 +1157,7 @@ class PlayerViewModel(
         adaptiveAuto.onUpgrade()
         val posTicks = absolutePositionMs * Ticks.PER_MS
         showNotice("Raising quality for your connection")
-        renegotiate { prepare(item, posTicks, QualityOption.AUTO, forceTranscode = transcodeRequiredByDevice) }
+        renegotiate { prepare(item, posTicks, QualityOption.AUTO, forceTranscode = recovery.transcodeRequiredByDevice) }
     }
 
     private fun showNotice(text: String) {
@@ -1201,8 +1175,7 @@ class PlayerViewModel(
         if (isLocalPlayback || currentSource == null || prepareJob?.isActive == true) return
         if (player.isPlaying) {
             lastGoodPositionMs = absolutePositionMs
-            healthyPlayingMs += SEGMENT_POLL_MS
-            if (healthyPlayingMs >= PlaybackRecoveryPlan.HEALTHY_PLAYBACK_MS) resetRecovery()
+            recovery.played(SEGMENT_POLL_MS)
         }
         val stalled =
             stallDetector.update(
@@ -1466,9 +1439,7 @@ class PlayerViewModel(
         userChoseSubtitle = false
         desiredAudioIndex = null
         burnInSubtitle = false
-        // A decoder that could not play the last episode's file says nothing about this one.
-        transcodeRequiredByDevice = false
-        resetRecovery()
+        recovery.nextItem()
         // Mirror loadInitial: prefer a completed download. Without this,
         // auto-play-next always server-negotiated -- so with a whole
         // season downloaded it could not fire on a plane at all, and
@@ -1583,7 +1554,7 @@ class PlayerViewModel(
         val item = currentItem ?: return
         clearUpNext()
         isHandlingEnd = false
-        resetRecovery()
+        recovery.reset()
         val local = localKey
         if (local != null) {
             viewModelScope.launch {
