@@ -1,0 +1,227 @@
+package dev.bitstorm.sashimi.ui.tv.search
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DEL
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_ENTER
+import android.view.KeyEvent.KEYCODE_M
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.search.SearchUiState
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
+import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
+import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Search beside the side menu, with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSearchTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private var state by mutableStateOf(SearchUiState())
+    private var recent by mutableStateOf(listOf("lantern", "marrow bay"))
+    private var retries = 0
+
+    private fun title(
+        name: String,
+        type: ItemType = ItemType.MOVIE,
+    ) = BaseItemDto(id = name, name = name, type = type, communityRating = 7.1)
+
+    private val found =
+        listOf(title("Kettle", ItemType.SERIES), title("Tin Moon Mile"), title("Moss and Iron"), title("Outer Post", ItemType.SERIES))
+
+    private fun show() =
+        tv.show {
+            TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
+                NavHost(nav, HomeRoute) {
+                    composable<HomeRoute> {
+                        TvSearch(
+                            state,
+                            recent,
+                            TvSearchActions(
+                                onTextChange = { state = SearchUiState(searchText = it, isSearching = it.isNotEmpty()) },
+                                onClearRecent = { recent = emptyList() },
+                                onRetry = { retries++ },
+                                onOpen = { nav.navigate(DetailRoute(it.id)) },
+                                menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
+                            ),
+                        )
+                    }
+                    composable<DetailRoute> { TvComingSoon("Title page") }
+                }
+            }
+        }
+
+    private fun answer(
+        results: List<BaseItemDto> = found,
+        error: String? = null,
+    ) {
+        state = state.copy(isSearching = false, results = results, error = error)
+        tv.compose.waitForIdle()
+    }
+
+    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
+
+    @Test
+    fun `typing keeps focus on the keyboard, whatever the results do`() {
+        show()
+        assertEquals("A", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("mo", state.searchText)
+        answer()
+        assertEquals("O", tv.focusedText())
+        tv.text("4 results for “MO”").assertExists()
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(results = emptyList())
+        assertEquals("O", tv.focusedText())
+        tv.text("No results found for “MOO”").assertExists()
+    }
+
+    @Test
+    fun `Space and Delete, and holding Delete clears it`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN, times = 7)
+        assertEquals("Space", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER, times = 2)
+        assertEquals("a ", state.searchText)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Delete", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("a", state.searchText)
+        state = SearchUiState(searchText = "lantern")
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertEquals("", state.searchText)
+    }
+
+    @Test
+    fun `a real keyboard types too, and its Enter is OK`() {
+        show()
+        tv.press(KEYCODE_M)
+        assertEquals("m", state.searchText)
+        tv.press(KEYCODE_ENTER)
+        assertEquals("the focused key", "ma", state.searchText)
+        tv.press(KEYCODE_DEL, times = 3)
+        assertEquals("", state.searchText)
+    }
+
+    @Test
+    fun `Right reaches the results by kind, and Back from a title returns to it`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Tin Moon Mile")
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Kettle")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Outer Post")
+        assertTrue(tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertFocused("Outer Post")
+        tv.press(KEYCODE_DPAD_LEFT, times = 2)
+        assertEquals("the key it left", "F", tv.focusedText())
+    }
+
+    @Test
+    fun `the side menu and back returns to the same key`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        assertEquals("S", tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("S", tv.focusedText())
+    }
+
+    @Test
+    fun `a recent search runs and goes on to what it found`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 8)
+        assertFocused("lantern")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("lantern", state.searchText)
+        assertTrue("something has focus while it searches", tv.hasFocus())
+        answer()
+        assertFocused("Tin Moon Mile")
+    }
+
+    @Test
+    fun `moving on while a recent search runs keeps focus where the viewer went`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 8)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_UP)
+        val key = tv.focusedText()
+        answer()
+        assertEquals(key, tv.focusedText())
+    }
+
+    @Test
+    fun `Clear empties the recent searches and focus stays on the keyboard`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 7)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Clear", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), recent)
+        assertEquals("Delete", tv.focusedText())
+    }
+
+    @Test
+    fun `a search the server doesn't answer offers Try Again`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(results = emptyList(), error = "Couldn't reach your server.")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try Again", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun screenshots() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 8)
+        tv.screenshot("search-recent")
+        state = SearchUiState(searchText = "mo")
+        tv.press(KEYCODE_DPAD_UP)
+        answer()
+        tv.press(KEYCODE_DPAD_UP, times = 5)
+        tv.screenshot("search")
+    }
+}
