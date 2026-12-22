@@ -170,12 +170,13 @@ fun PlayerScreen(
     val playerActivity = rememberActivity()
     WhileOutOfSight(
         onLeft = {
-            // Expected when the screen is locked. On its own it would mean a phone that stops the
-            // app under a visible window, where this pauses what is being watched.
-            if (playerActivity.isInPictureInPictureMode) {
-                Log.w("Player", "Stopped in picture-in-picture (${Build.MODEL}, API ${Build.VERSION.SDK_INT})")
+            val inPip = playerActivity.isInPictureInPictureMode
+            if (hasLeft(inPip, playerActivity.isChangingConfigurations)) {
+                // Expected when the screen is locked. On its own it would mean a phone that stops the
+                // app under a visible window, where this pauses what is being watched.
+                if (inPip) Log.w("Player", "Stopped in picture-in-picture (${Build.MODEL}, API ${Build.VERSION.SDK_INT})")
+                vm.onBackgrounded()
             }
-            vm.onBackgrounded()
         },
         onBack = vm::onForegrounded,
     )
