@@ -1,43 +1,35 @@
 package dev.bitstorm.sashimi.ui.auth
 
-import dev.bitstorm.sashimi.StubJellyfin
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.NoTokens
+import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
-import dev.bitstorm.sashimi.core.session.TokenStore
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
-import org.junit.After
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
-import org.junit.Before
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * The Add Server sheet runs on top of a signed-in session, so nothing it does
- * before a successful sign-in may touch the shared client (#318).
+ * The two-step connect form. The Add Server sheet runs on top of a signed-in
+ * session, so nothing it does before a successful sign-in may touch the
+ * shared client (#318).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthViewModelTest {
-    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-    private val stub = StubJellyfin()
-    private val client = stub.client()
+    @get:Rule val rule = ViewModelRule()
 
-    private val session = sessionFor(client)
+    private val server get() = rule.server
+    private val client get() = rule.server.client
 
-    private fun sessionFor(client: JellyfinClient) =
+    private val session by lazy {
         SessionManager(
             gateway = client,
             serverStore =
@@ -50,126 +42,179 @@ class AuthViewModelTest {
 
                     override fun setActiveServerId(id: String?) = Unit
                 },
-            tokenStore =
-                object : TokenStore {
-                    override fun get(key: String): String? = null
-
-                    override fun save(
-                        value: String,
-                        key: String,
-                    ) = true
-
-                    override fun delete(key: String) = Unit
-                },
-            scope = CoroutineScope(Dispatchers.Unconfined),
+            tokenStore = NoTokens,
+            scope = rule.appScope,
         )
-
-    @Before fun setUp() = Dispatchers.setMain(main)
-
-    @After fun tearDown() {
-        Dispatchers.resetMain()
-        main.close()
     }
 
-    /** Runs [block] on the main dispatcher and waits for queued work there to finish. */
-    private fun <T> onMain(block: () -> T): T = runBlocking { withContext(main) { block() } }
+    private fun viewModel(probe: suspend (String) -> Unit = {}) = AuthViewModel(client, session, probe)
 
-    private fun waitFor(condition: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (!condition()) {
-            check(System.currentTimeMillis() < deadline) { "timed out" }
-            Thread.sleep(10)
+    /** On the password step for http://candidate.local, with a name and password filled in. */
+    private fun atPassword(): AuthViewModel =
+        viewModel().apply {
+            prefill(serverUrl = "http://candidate.local", username = "alice")
+            onPasswordChange("pw")
         }
-    }
+
+    private val signIn = "POST /Users/AuthenticateByName"
 
     @Test
-    fun `probing a candidate server leaves the signed-in client alone`() {
-        stub.routes["/System/Info/Public"] = 200 to """{"ServerName":"Other"}"""
-        val vm = AuthViewModel(client, session)
-        onMain {
+    fun `probing a candidate server leaves the signed-in client alone`() =
+        rule.test {
+            server.json("/System/Info/Public", """{"ServerName":"Other"}""")
+            val vm = AuthViewModel(client, session)
             vm.onServerUrlChange("http://candidate.local")
             vm.connect()
-        }
-        waitFor { onMain { vm.state.value.showLogin } }
+            assertTrue(vm.state.value.isConnecting)
+            advanceUntilIdle()
 
-        assertEquals("GET /System/Info/Public", stub.requested.last())
-        assertEquals("http://stub.local", client.currentServerUrl)
-    }
+            assertTrue(vm.state.value.showLogin)
+            assertFalse(vm.state.value.isConnecting)
+            assertEquals("GET /System/Info/Public", server.requested.last())
+            assertEquals("http://stub.local", client.currentServerUrl)
+        }
 
     @Test
-    fun `a failed probe leaves the signed-in client alone`() {
-        val vm = AuthViewModel(client, session)
-        onMain {
+    fun `a failed probe says so, stays on the address and leaves the signed-in client alone`() =
+        rule.test {
+            val vm = AuthViewModel(client, session)
             vm.onServerUrlChange("http://candidate.local")
             vm.connect() // unlisted: 404
+            advanceUntilIdle()
+
+            assertNotNull(vm.state.value.errorMessage)
+            assertFalse(vm.state.value.showLogin)
+            assertFalse(vm.state.value.isConnecting)
+            assertEquals("http://stub.local", client.currentServerUrl)
         }
-        waitFor { onMain { vm.state.value.errorMessage != null } }
-
-        assertEquals("http://stub.local", client.currentServerUrl)
-    }
 
     @Test
-    fun `a re-auth prefill does not repoint the shared client`() {
-        val vm = AuthViewModel(client, session)
-        onMain { vm.prefill(serverUrl = "http://expired.local", username = "alice") }
+    fun `an address that is not one is refused without asking anything`() =
+        rule.test {
+            val vm = AuthViewModel(client, session)
+            vm.onServerUrlChange("   ")
+            vm.connect()
+            advanceUntilIdle()
 
-        assertEquals("http://stub.local", client.currentServerUrl)
-        assertEquals("http://expired.local", vm.state.value.normalizedUrl)
-    }
+            assertNotNull(vm.state.value.errorMessage)
+            assertTrue(server.requested.isEmpty())
+        }
 
     @Test
-    fun `a second Go while a probe runs does not start another`() {
-        val probes = AtomicInteger()
-        val vm = AuthViewModel(client, session, probe = { probes.incrementAndGet().also { awaitCancellation() } })
-        onMain {
+    fun `a re-auth prefill does not repoint the shared client`() =
+        rule.test {
+            val vm = viewModel()
+            vm.prefill(serverUrl = "http://expired.local", username = "alice")
+
+            assertEquals("http://stub.local", client.currentServerUrl)
+            assertEquals("http://expired.local", vm.state.value.normalizedUrl)
+            assertTrue(vm.state.value.showLogin)
+        }
+
+    @Test
+    fun `a second Go while a probe runs does not start another`() =
+        rule.test {
+            var probes = 0
+            val vm =
+                viewModel {
+                    probes++
+                    awaitCancellation()
+                }
             vm.onServerUrlChange("http://candidate.local")
             vm.connect()
-        }
-        waitFor { probes.get() == 1 }
-        onMain { vm.connect() }
-        onMain { } // let anything the second call launched start
+            runCurrent()
+            vm.connect()
+            runCurrent()
 
-        assertEquals(1, probes.get())
-        assertEquals(true, vm.state.value.isConnecting)
-    }
+            assertEquals(1, probes)
+            assertTrue(vm.state.value.isConnecting)
+        }
 
     @Test
-    fun `a second Go while signing in does not send the password again`() {
-        // The first sign-in is held in flight on the wire, as on a slow server.
-        val release = CountDownLatch(1)
-        val signIns = AtomicInteger()
-        val slow =
-            JellyfinClient(
-                deviceId = "test",
-                httpClient =
-                    OkHttpClient
-                        .Builder()
-                        .addInterceptor { chain ->
-                            if (chain.request().url.encodedPath == "/Users/AuthenticateByName") {
-                                signIns.incrementAndGet()
-                                release.await(5, TimeUnit.SECONDS)
-                            }
-                            chain.proceed(chain.request())
-                        }.addInterceptor(stub)
-                        .build(),
-            ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = StubJellyfin.USER) }
-        val vm = AuthViewModel(slow, sessionFor(slow), probe = { })
-        onMain {
+    fun `cancelling a probe returns to an idle form without an error, and Go works again`() =
+        rule.test {
+            var probes = 0
+            val vm =
+                viewModel {
+                    if (probes++ == 0) awaitCancellation()
+                }
             vm.onServerUrlChange("http://candidate.local")
             vm.connect()
+            runCurrent()
+            vm.cancelAttempt()
+            advanceUntilIdle()
+
+            assertFalse(vm.state.value.isConnecting)
+            assertNull(vm.state.value.errorMessage)
+            assertFalse(vm.state.value.showLogin)
+
+            vm.connect()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.showLogin)
         }
-        waitFor { onMain { vm.state.value.showLogin } }
-        onMain {
-            vm.onUsernameChange("alice")
-            vm.onPasswordChange("pw")
+
+    @Test
+    fun `a second Go while signing in does not send the password again`() =
+        rule.test {
+            val vm = atPassword()
+            val held = server.hold()
             vm.signIn {}
-        }
-        waitFor { signIns.get() == 1 }
-        onMain { vm.signIn {} }
-        Thread.sleep(200)
-        release.countDown()
-        waitFor { onMain { !vm.state.value.isConnecting } }
+            runCurrent()
+            assertEquals(1, held.count)
+            vm.signIn {}
+            runCurrent()
+            assertEquals(1, held.count)
 
-        assertEquals(1, signIns.get())
-    }
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+
+            assertFalse(vm.state.value.isConnecting)
+            assertEquals(1, server.asked(signIn))
+        }
+
+    @Test
+    fun `a sign-in that works closes the sheet once and signs in to that server`() =
+        rule.test {
+            server.json(signIn, """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9","ServerId":"s"}""")
+            val vm = atPassword()
+            var closed = 0
+            vm.signIn { closed++ }
+            advanceUntilIdle()
+
+            assertEquals(1, closed)
+            assertNull(vm.state.value.errorMessage)
+            assertEquals("http://candidate.local", client.currentServerUrl)
+            assertEquals("u9", session.currentUser.value?.id)
+        }
+
+    @Test
+    fun `a wrong password says so and keeps the form as typed`() =
+        rule.test {
+            server.fail(signIn, 401)
+            val vm = atPassword()
+            var closed = 0
+            vm.signIn { closed++ }
+            advanceUntilIdle()
+
+            assertEquals(0, closed)
+            assertNotNull(vm.state.value.errorMessage)
+            assertEquals("alice", vm.state.value.username)
+            assertFalse(vm.state.value.isConnecting)
+            vm.dismissError()
+            assertNull(vm.state.value.errorMessage)
+        }
+
+    @Test
+    fun `choosing a different server goes back to an empty address and forgets the password`() =
+        rule.test {
+            val vm = atPassword()
+            vm.useDifferentServer()
+
+            val state = vm.state.value
+            assertFalse(state.showLogin)
+            assertEquals("", state.serverUrl)
+            assertEquals("", state.password)
+            assertNull(state.normalizedUrl)
+        }
 }

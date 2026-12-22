@@ -7,6 +7,9 @@ import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.model.UserDto
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.util.retryWithBackoff
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,14 +30,20 @@ import kotlinx.coroutines.launch
  */
 class SideMenuViewModel(
     private val rowSettings: HomeRowSettings = ServiceLocator.homeRowSettings,
+    activeServerId: StateFlow<String?> = ServiceLocator.session.activeServerId,
+    currentUser: StateFlow<UserDto?> = ServiceLocator.session.currentUser,
+    isOnline: StateFlow<Boolean> = ServiceLocator.networkMonitor.isOnline,
+    showLists: StateFlow<Boolean> = ServiceLocator.appSettings.showLists,
+    seerrState: StateFlow<SeerrAuthState> = ServiceLocator.seerr.state,
+    isAdmin: StateFlow<Boolean> = ServiceLocator.adminGate.isAdmin,
+    private val client: JellyfinClient = ServiceLocator.client,
 ) : ViewModel() {
     /** Null until the server has answered for the current server/user. */
     private val serverLibraries = MutableStateFlow<List<JellyfinLibrary>?>(null)
 
     init {
-        val session = ServiceLocator.session
         viewModelScope.launch {
-            combine(session.activeServerId, session.currentUser, ServiceLocator.networkMonitor.isOnline) { server, user, online ->
+            combine(activeServerId, currentUser, isOnline) { server, user, online ->
                 Triple(server, user?.id, online)
             }.distinctUntilChanged().collectLatest { (_, _, online) ->
                 if (!online) return@collectLatest
@@ -43,7 +52,7 @@ class SideMenuViewModel(
                 // provisional entries (generic icons) until the server, user
                 // or connectivity happened to change. collectLatest stops the
                 // retries when one of those does change.
-                val libraries = retryWithBackoff { ServiceLocator.client.getUserViews() } ?: return@collectLatest
+                val libraries = retryWithBackoff { client.getUserViews() } ?: return@collectLatest
                 val media = libraries.filter { SideMenu.isMediaLibrary(it.collectionType) }
                 // Same reconcile Home does, so the settings screen lists them too.
                 rowSettings.updateLibraries(media)
@@ -54,17 +63,17 @@ class SideMenuViewModel(
 
     /** Requests while a Seerr account is connected or expired; the Dashboard for administrators. */
     private val conditional =
-        combine(ServiceLocator.seerr.state, ServiceLocator.adminGate.isAdmin) { seerr, admin -> seerr.showsRequestsEntry to admin }
+        combine(seerrState, isAdmin) { seerr, admin -> seerr.showsRequestsEntry to admin }
 
     val items: StateFlow<List<SideMenuItem>> =
         combine(
             rowSettings.rows,
             serverLibraries,
-            ServiceLocator.networkMonitor.isOnline,
-            ServiceLocator.appSettings.showLists,
+            isOnline,
+            showLists,
             conditional,
-        ) { rows, libraries, online, showLists, (showRequests, showDashboard) ->
-            SideMenu.items(rows, libraries ?: provisional(rows), online, showLists, showRequests, showDashboard)
+        ) { rows, libraries, online, lists, (showRequests, showDashboard) ->
+            SideMenu.items(rows, libraries ?: provisional(rows), online, lists, showRequests, showDashboard)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SideMenu.ALWAYS_SHOWN)
 
     private fun provisional(rows: List<HomeRowConfig>): List<JellyfinLibrary> =
