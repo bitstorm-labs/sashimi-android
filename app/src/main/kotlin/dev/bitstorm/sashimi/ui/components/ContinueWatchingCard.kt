@@ -150,7 +150,7 @@ fun ContinueWatchingCard(
     }
 }
 
-private fun displayTitle(item: BaseItemDto): String =
+internal fun displayTitle(item: BaseItemDto): String =
     when (item.type) {
         ItemType.MOVIE, ItemType.VIDEO -> item.name
         ItemType.SERIES -> item.name.cleanedYouTubeTitle()
@@ -158,7 +158,7 @@ private fun displayTitle(item: BaseItemDto): String =
         else -> item.name
     }
 
-private fun episodeInfo(
+internal fun episodeInfo(
     item: BaseItemDto,
     isYouTube: Boolean,
 ): String? {
@@ -170,7 +170,7 @@ private fun episodeInfo(
     return "S$season:E$episode - ${item.name}"
 }
 
-private fun yearText(item: BaseItemDto): String? {
+internal fun yearText(item: BaseItemDto): String? {
     if (item.type == ItemType.EPISODE) return null
     return item.productionYear?.toString()
 }

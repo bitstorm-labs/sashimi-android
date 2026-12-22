@@ -1,0 +1,99 @@
+package dev.bitstorm.sashimi.ui.tv.home
+
+import android.widget.Toast
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.core.detail.ItemContextActions
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.home.HomeViewModel
+import dev.bitstorm.sashimi.ui.home.RemovalNotice
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
+import kotlinx.coroutines.delay
+
+/** Nothing on a TV asks for a refresh, so Home asks for itself, less often than Apple TV: a load here is dozens of requests. */
+private const val REFRESH_MS = 5 * 60_000L
+
+/** Home on a TV: the phone's rows and view model under a hero, driven by a remote. */
+@Composable
+fun TvHomeScreen(
+    onOpenDetail: (itemId: String, libraryName: String?) -> Unit,
+    onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
+) {
+    val home: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
+    val hero: TvHeroViewModel = viewModel { TvHeroViewModel() }
+    val state by home.state.collectAsStateWithLifecycle()
+    val rows by home.rows.collectAsStateWithLifecycle()
+    val recentlyAdded by home.recentlyAdded.collectAsStateWithLifecycle()
+    val lists by home.listRows.collectAsStateWithLifecycle()
+    val titles by hero.titles.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(Unit) { if (state.continueWatching.isEmpty()) home.loadContent() }
+    LifecycleResumeEffect(home) {
+        home.onScreenResumed()
+        onPauseOrDispose {}
+    }
+    // The libraries whose rows Home shows: hiding a row takes its titles out of the hero too.
+    val heroLibraries =
+        remember(rows, state.libraries) {
+            val shown = rows.filter { it.isEnabled }.mapNotNull { it.libraryId }.toSet()
+            state.libraries.filter { it.id in shown }
+        }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(heroLibraries) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                hero.load(heroLibraries)
+                delay(REFRESH_MS)
+                home.loadContent()
+            }
+        }
+    }
+    LaunchedEffect(home) {
+        home.removals.collect { notice ->
+            val text =
+                when (notice) {
+                    is RemovalNotice.Removed -> "Removed from Continue Watching"
+                    RemovalNotice.Failed -> "Couldn't remove it from Continue Watching. Try again."
+                    RemovalNotice.UndoFailed -> return@collect
+                }
+            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val shownRows = remember(rows, state, recentlyAdded, lists) { tvHomeRows(rows, state, recentlyAdded, lists) }
+    val open = rememberTvSlowOpen()
+    val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = home::loadContent)
+    Box(Modifier.fillMaxSize()) {
+        TvHome(
+            rows = shownRows,
+            hero = titles,
+            isLoading = state.isLoading,
+            // Without the libraries there is nothing to show; anything less is said in its own row.
+            error = state.error.takeIf { state.libraries.isEmpty() },
+            onOpen = { onOpenDetail(it.item.id, it.libraryName) },
+            onPlay = { card ->
+                open {
+                    ItemContextActions.playTarget(ServiceLocator.client, card.item)?.let { { onPlay(it.itemId, it.fromBeginning) } }
+                }
+            },
+            onRetry = home::loadContent,
+            menuRows = { row, card ->
+                menu(card.item, if (row.isContinueWatching) ({ home.removeFromContinueWatching(card.item) }) else null)
+            },
+        )
+    }
+}

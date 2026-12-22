@@ -140,7 +140,7 @@ fun ContextMenuBox(
     }
 }
 
-private fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
+internal fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
     when (this) {
         ItemContextAction.PLAY -> "Play" to Icons.Filled.PlayArrow
         ItemContextAction.MARK_WATCHED -> "Mark as Watched" to Icons.Filled.Visibility
@@ -153,7 +153,7 @@ private fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
     }
 
 /** The server entries; a failure is shown, and [onAction] runs afterwards either way. */
-private suspend fun runServerAction(
+internal suspend fun runServerAction(
     action: ItemContextAction,
     item: BaseItemDto,
     onAction: () -> Unit,

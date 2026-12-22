@@ -542,6 +542,8 @@ class JellyfinClient(
         includeWatched: Boolean = false,
         collectionType: String? = null,
         isYouTubeLibrary: Boolean = false,
+        /** /Items/Latest only: false lists new episodes themselves, not the series they belong to. */
+        groupItems: Boolean = true,
     ): List<BaseItemDto> {
         val uid = requireUserId()
 
@@ -581,6 +583,7 @@ class JellyfinClient(
                     "Genres,Taglines,MediaStreams",
                 "EnableImageTypes" to "Primary,Backdrop,Thumb",
             )
+        if (!groupItems) query.add("GroupItems" to "false")
         parentId?.let { query.add("ParentId" to it) }
         val data = execute("GET", "/Users/$uid/Items/Latest", query)
         return decode(data)

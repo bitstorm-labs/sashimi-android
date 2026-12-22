@@ -1,12 +1,14 @@
 package dev.bitstorm.sashimi.ui.tv
 
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -24,9 +26,20 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
+import coil3.ColorImage
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.decode.DataSource
+import coil3.intercept.Interceptor
+import coil3.request.ImageResult
+import coil3.request.SuccessResult
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -51,6 +64,8 @@ class TvComposeRule : TestRule {
      * itself: Instrumentation.setInTouchMode has no effect under Robolectric.
      */
     fun show(content: @Composable () -> Unit) {
+        SingletonImageLoader.setUnsafe(paintedImages())
+        val images = ImageUrlBuilder { server.client }
         compose.setContent {
             val inputMode = LocalInputModeManager.current
             // Listed first, so it runs before any effect of the content asks for focus. Refused
@@ -59,10 +74,32 @@ class TvComposeRule : TestRule {
                 inputModes = inputMode
                 inputMode.requestInputMode(InputMode.Keyboard)
             }
-            SashimiTvTheme { Box(Modifier.fillMaxSize().background(SashimiBackground)) { content() } }
+            SashimiTvTheme {
+                CompositionLocalProvider(LocalImageUrls provides images) {
+                    Box(Modifier.fillMaxSize().background(SashimiBackground)) { content() }
+                }
+            }
         }
         compose.waitForIdle()
     }
+
+    private val server by lazy { HeldServer() }
+
+    /** Every picture is a plain colour of its own, so nothing is fetched and renders still show where pictures go. */
+    private fun paintedImages(): ImageLoader =
+        ImageLoader
+            .Builder(ApplicationProvider.getApplicationContext())
+            .components {
+                add(
+                    object : Interceptor {
+                        override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                            val hue = Math.floorMod(chain.request.data.hashCode(), 360).toFloat()
+                            val color = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.45f))
+                            return SuccessResult(ColorImage(color, 1600, 900), chain.request, DataSource.MEMORY)
+                        }
+                    },
+                )
+            }.build()
 
     private var inputModes: InputModeManager? = null
 
@@ -127,6 +164,17 @@ class TvComposeRule : TestRule {
         val image = node.captureToImage().asAndroidBitmap()
         val accent = SashimiAccent.toArgb()
         return (0 until image.width).any { x -> (0 until image.height).any { y -> image.getPixel(x, y) == accent } }
+    }
+
+    fun hasFocus(): Boolean =
+        compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Whether all of the focused element is in view, not scrolled off the page. */
+    fun focusIsOnScreen(): Boolean {
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
+        // Clipped to what shows; a card grows a little in focus, hence "nearly".
+        val seen = node.boundsInRoot
+        return seen.width >= node.size.width * 0.98f && seen.height >= node.size.height * 0.98f
     }
 
     fun text(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text)

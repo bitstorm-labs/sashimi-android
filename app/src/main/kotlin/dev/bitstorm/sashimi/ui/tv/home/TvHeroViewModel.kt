@@ -1,0 +1,58 @@
+package dev.bitstorm.sashimi.ui.tv.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.home.HeroTitles
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.util.mapBounded
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** One title in the hero, with the library it came from. */
+data class HeroTitle(
+    val item: BaseItemDto,
+    val libraryName: String,
+)
+
+/** The hero's rotation ([HeroTitles]) over the libraries Home shows. */
+class TvHeroViewModel(
+    private val client: JellyfinClient = ServiceLocator.client,
+    private val shuffle: (List<BaseItemDto>) -> List<BaseItemDto> = { it.shuffled() },
+) : ViewModel() {
+    private val _titles = MutableStateFlow<List<HeroTitle>>(emptyList())
+    val titles: StateFlow<List<HeroTitle>> = _titles.asStateFlow()
+
+    private var loading: Job? = null
+
+    /** A library that doesn't answer is missing from this round; if none do, the hero stays as it is. */
+    fun load(libraries: List<JellyfinLibrary>) {
+        loading?.cancel()
+        loading =
+            viewModelScope.launch {
+                val latest =
+                    libraries
+                        .mapBounded { library ->
+                            runCatchingCancellable {
+                                client.getLatestMedia(library.id, limit = LATEST_LIMIT, groupItems = false)
+                            }.getOrNull()?.let { library to it }
+                        }.filterNotNull()
+                if (latest.isEmpty() && libraries.isNotEmpty()) return@launch
+                val names = latest.flatMap { (library, items) -> items.map { it.id to library.name } }.toMap()
+                _titles.value =
+                    HeroTitles
+                        .next(_titles.value.map { it.item }, latest.map { it.second }, shuffle)
+                        .map { HeroTitle(it, names[it.id].orEmpty()) }
+            }
+    }
+
+    private companion object {
+        const val LATEST_LIMIT = 10
+    }
+}

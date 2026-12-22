@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import org.junit.Assert.assertEquals
@@ -80,15 +81,11 @@ class TvFocusTest {
     fun `only the focused card has a ring`() {
         val first = FocusRequester()
         tv.show {
-            TvRow {
-                items(2, key = { it }) { index ->
-                    // The ring is drawn outside the card, so look at a box around it.
-                    Column(Modifier.testTag("box $index").padding(8.dp)) {
-                        NameCard("Card $index", if (index == 0) Modifier.focusRequester(first) else Modifier)
-                    }
-                }
+            TvRow(listOf("0", "1"), key = { it }, focusRequester = first) { index, modifier ->
+                // The ring is drawn outside the card, so look at a box around it.
+                Column(Modifier.testTag("box $index").padding(8.dp)) { NameCard("Card $index", modifier) }
             }
-            LaunchedEffect(Unit) { first.requestFocus() }
+            TvFirstFocus(first)
         }
         assertTrue(ringIsDrawn("box 0"))
         assertFalse(ringIsDrawn("box 1"))
@@ -105,7 +102,7 @@ class TvFocusTest {
         tv.show {
             Column {
                 TvButton("Top", onClick = {}, Modifier.focusRequester(top))
-                TvRow { items(20, key = { it }) { NameCard("Card $it") } }
+                TvRow((0..19).toList(), key = { "$it" }) { index, modifier -> NameCard("Card $index", modifier) }
             }
             LaunchedEffect(Unit) { top.requestFocus() }
         }
@@ -125,8 +122,8 @@ class TvFocusTest {
     fun `the focused card stays in place while the row moves under it`() {
         val first = FocusRequester()
         tv.show {
-            TvRow { items(20, key = { it }) { NameCard("Card $it", if (it == 0) Modifier.focusRequester(first) else Modifier) } }
-            LaunchedEffect(Unit) { first.requestFocus() }
+            TvRow((0..19).toList(), key = { "$it" }, focusRequester = first) { index, modifier -> NameCard("Card $index", modifier) }
+            TvFirstFocus(first)
         }
         val places =
             (4..7).map { index ->
@@ -138,6 +135,32 @@ class TvFocusTest {
                     .positionInRoot.x
             }
         assertEquals(places.toString(), 1, places.map { Math.round(it) }.toSet().size)
+    }
+
+    @Test
+    fun `a card that goes away hands focus to its neighbour, and a refresh leaves focus alone`() {
+        val first = FocusRequester()
+        var names by mutableStateOf(listOf("A", "B", "C", "D"))
+        tv.show {
+            TvRow(names, key = { it }, focusRequester = first) { name, modifier -> NameCard(name, modifier) }
+            TvFirstFocus(first)
+        }
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("B", tv.focusedText())
+
+        names = listOf("New", "A", "B", "C", "D")
+        tv.compose.waitForIdle()
+        assertEquals("a card added in front doesn't move it", "B", tv.focusedText())
+
+        names = names - "B"
+        tv.compose.waitForIdle()
+        assertEquals("C", tv.focusedText())
+
+        // The last card has no one after it, so the one before takes over.
+        tv.press(KEYCODE_DPAD_RIGHT)
+        names = names - "D"
+        tv.compose.waitForIdle()
+        assertEquals("C", tv.focusedText())
     }
 
     @Test

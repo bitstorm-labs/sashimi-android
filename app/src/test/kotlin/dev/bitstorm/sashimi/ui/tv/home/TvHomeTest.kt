@@ -1,0 +1,447 @@
+package dev.bitstorm.sashimi.ui.tv.home
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.MediaStream
+import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
+import dev.bitstorm.sashimi.ui.tv.components.tvItemMenuRows
+import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
+import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
+import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val MINUTE = 600_000_000L
+
+/** Home inside the real side menu, with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvHomeTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private var rows by mutableStateOf<List<TvHomeRow>>(emptyList())
+    private var error by mutableStateOf<String?>(null)
+    private var isLoading by mutableStateOf(false)
+    private var hero by mutableStateOf<List<HeroTitle>>(emptyList())
+    private val opened = mutableListOf<String>()
+    private val played = mutableListOf<String>()
+    private var retries = 0
+    private val chosen = mutableListOf<String>()
+
+    private fun movie(name: String) =
+        TvCardItem(
+            BaseItemDto(
+                id = name,
+                name = name,
+                type = ItemType.MOVIE,
+                productionYear = 2024,
+                communityRating = 7.2,
+                mediaStreams = listOf(MediaStream(type = "Video", width = 3840, height = 2160)),
+            ),
+        )
+
+    private fun episode(
+        show: String,
+        name: String,
+        playedPart: Double,
+    ) = TvCardItem(
+        BaseItemDto(
+            id = name,
+            name = name,
+            type = ItemType.EPISODE,
+            seriesName = show,
+            parentIndexNumber = 2,
+            indexNumber = 4,
+            runTimeTicks = 52 * MINUTE,
+            userData = UserItemDataDto(playbackPositionTicks = (52 * MINUTE * playedPart).toLong()),
+        ),
+    )
+
+    private fun row(
+        title: String,
+        vararg names: String,
+    ) = TvHomeRow(key = title, title = title, cards = names.map { movie(it) })
+
+    private val watching =
+        TvHomeRow(
+            key = "cw",
+            title = "Continue Watching",
+            cards =
+                listOf(
+                    episode("Marrow Bay Radio", "Dead Air After Midnight", 0.4),
+                    episode("Night Desk", "The Quiet Floor", 0.6),
+                    episode("Harbour Nine", "Low Tide", 0.2),
+                ),
+            isContinueWatching = true,
+        )
+
+    private fun show() =
+        tv.show {
+            TvSections(
+                items = listOf(SideMenuItem.Home, SideMenuItem.Settings),
+                account = TvAccount("Alice", emptyList(), null, {}, {}),
+            ) { nav -> Host(nav) }
+        }
+
+    @Composable
+    private fun Host(nav: NavHostController) =
+        NavHost(nav, HomeRoute) {
+            composable<HomeRoute> {
+                TvHome(
+                    rows = rows,
+                    hero = hero,
+                    isLoading = isLoading,
+                    error = error,
+                    onOpen = {
+                        opened += it.item.name
+                        nav.navigate(DetailRoute(it.item.id))
+                    },
+                    onPlay = { played += it.item.name },
+                    onRetry = { retries++ },
+                    menuRows = { row, card ->
+                        tvItemMenuRows(
+                            card.item,
+                            isAdmin = true,
+                            onRemove = if (row.isContinueWatching) ({ remove(card) }) else null,
+                        ) { chosen += it.name }
+                    },
+                )
+            }
+            composable<DetailRoute> { TvComingSoon("Title page") }
+        }
+
+    private fun remove(card: TvCardItem) {
+        rows =
+            rows
+                .map { row -> row.copy(cards = row.cards?.filterNot { it.item.id == card.item.id }) }
+                .filterNot { it.cards?.isEmpty() == true }
+    }
+
+    private fun idle() = tv.compose.waitForIdle()
+
+    private fun focused() = tv.focusedText()
+
+    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
+
+    @Test
+    fun `focus waits for the first row, then starts on its first card`() {
+        rows = listOf(watching.copy(cards = null), row("Movies", "A", "B"))
+        show()
+        // The side menu may have it, as Android gives focus to something at launch; no card may yet.
+        assertFalse("a row above is still loading", tv.hasFocus() && focused() != "Home")
+
+        rows = listOf(watching, row("Movies", "A", "B"))
+        idle()
+        assertFocused("Marrow Bay Radio")
+    }
+
+    @Test
+    fun `rows that load late don't pull a viewer out of the side menu`() {
+        rows = listOf(row("Movies").copy(cards = null))
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", focused())
+
+        rows = listOf(row("Movies", "A", "B"))
+        idle()
+        assertEquals("Home", focused())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("A")
+    }
+
+    @Test
+    fun `each row remembers its card, and a refresh moves nothing`() {
+        rows = listOf(watching, row("Movies", "A", "B", "C"), row("Shows", "D", "E"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        assertFocused("C")
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("D")
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("C")
+
+        rows = listOf(watching, row("Movies", "New", "A", "B", "C"), row("Shows", "D", "E"))
+        idle()
+        assertFocused("C")
+    }
+
+    @Test
+    fun `Back from a title returns to the card that opened it`() {
+        rows = listOf(watching, row("Movies", "A", "B", "C"), row("Shows", "D", "E"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("E"), opened)
+        assertEquals("Title page: coming soon", focused())
+
+        tv.press(KEYCODE_BACK)
+        assertFocused("E")
+    }
+
+    @Test
+    fun `Left into the menu and Right again returns to the same card, from any row`() {
+        rows = listOf(watching, row("Movies", "A", "B", "C"), row("Shows", "D", "E"), row("Kids", "F", "G"))
+        show()
+        for (card in listOf("Night Desk", "B", "E", "G")) {
+            if (card != "Night Desk") tv.press(KEYCODE_DPAD_DOWN)
+            // Left from the second card reaches the first, and again the menu.
+            if (card !in tv.focusedWords()) tv.press(KEYCODE_DPAD_RIGHT)
+            assertFocused(card)
+            tv.press(KEYCODE_DPAD_LEFT, times = 2)
+            assertEquals("Home", focused())
+            tv.press(KEYCODE_DPAD_RIGHT)
+            val first = mapOf("Night Desk" to "Marrow Bay Radio", "B" to "A", "E" to "D", "G" to "F").getValue(card)
+            assertFocused(first)
+        }
+    }
+
+    @Test
+    fun `a card that a refresh moves stays in view with focus`() {
+        val many = (1..12).map { "Film $it" }.toTypedArray()
+        rows = listOf(row("Movies", *many), row("Shows", "D"))
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 9)
+        assertFocused("Film 10")
+        assertTrue(tv.focusIsOnScreen())
+        rows = listOf(row("Movies", "Film 10", *(many.toList() - "Film 10").toTypedArray()), row("Shows", "D"))
+        idle()
+        assertFocused("Film 10")
+        assertTrue("moved to the front", tv.focusIsOnScreen())
+        rows = listOf(row("Movies", *(many.toList() - "Film 10").toTypedArray(), "Film 10"), row("Shows", "D"))
+        idle()
+        assertFocused("Film 10")
+        assertTrue("moved to the end", tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `Continue Watching that fails to load says so, and Try Again hands focus to its cards`() {
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        rows = listOf(failed, row("Movies", "A"))
+        show()
+        tv.text("Couldn't load it.").assertExists()
+        assertEquals("Try Again", focused())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, retries)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("A")
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Try Again", focused())
+
+        rows = listOf(watching.copy(key = "cw"), row("Movies", "A"))
+        idle()
+        assertFocused("Marrow Bay Radio")
+    }
+
+    @Test
+    fun `moving on from Try Again leaves the next row on the card it was left on`() {
+        val films = (1..12).map { "Film $it" }.toTypedArray()
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        rows = listOf(failed, row("Movies", *films))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Film 7")
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Try Again", focused())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Film 7")
+    }
+
+    @Test
+    fun `coming back waits for the row that was in use, when another loads first`() {
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D", "E"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", focused())
+
+        // As after the app was stopped and started again: only what was saved is known.
+        rows = rows.map { it.copy(cards = null) }
+        tv.press(KEYCODE_BACK)
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows").copy(cards = null))
+        idle()
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D", "E"))
+        idle()
+        assertFocused("E")
+    }
+
+    @Test
+    fun `a Play that is slow to find its episode opens once, and only over the page it was pressed on`() {
+        val answers = mutableListOf<CompletableDeferred<Unit>>()
+        lateinit var press: () -> Unit
+        lateinit var leave: () -> Unit
+        var opens = 0
+        val count: () -> Unit = { opens++ }
+        tv.show {
+            val nav = rememberNavController()
+            NavHost(nav, HomeRoute) {
+                composable<HomeRoute> {
+                    val open = rememberTvSlowOpen()
+                    press = {
+                        open {
+                            CompletableDeferred<Unit>().also { answers += it }.await()
+                            count
+                        }
+                    }
+                    leave = { nav.navigate(DetailRoute("x")) }
+                    TvComingSoon("Home")
+                }
+                composable<DetailRoute> { TvComingSoon("Title page") }
+            }
+        }
+
+        fun answer() {
+            tv.compose.runOnUiThread { answers.forEach { it.complete(Unit) } }
+            idle()
+        }
+        tv.compose.runOnUiThread {
+            press()
+            press()
+        }
+        idle()
+        answer()
+        assertEquals("pressed twice", 1, opens)
+
+        tv.compose.runOnUiThread { press() }
+        idle()
+        tv.compose.runOnUiThread { leave() }
+        idle()
+        answer()
+        assertEquals("left before the answer", 1, opens)
+    }
+
+    @Test
+    fun `holding OK opens the item menu, and Back returns to the card`() {
+        rows = listOf(watching, row("Movies", "A", "B"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertEquals("Play", focused())
+        assertEquals(emptyList<String>(), opened + chosen)
+
+        tv.press(KEYCODE_BACK)
+        assertFocused("B")
+    }
+
+    @Test
+    fun `the menu has everything but Download, and choosing closes it`() {
+        rows = listOf(row("Movies", "A", "B"))
+        show()
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        val seen = mutableListOf(focused())
+        while (true) {
+            tv.press(KEYCODE_DPAD_DOWN)
+            if (focused() == seen.last()) break
+            seen += focused()
+        }
+        assertEquals(listOf("Play", "Mark as Watched", "Add to Favorites", "Refresh Metadata"), seen)
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("REFRESH_METADATA"), chosen)
+        assertFocused("A")
+    }
+
+    @Test
+    fun `removing a card moves focus to its neighbour, and the last one to the next row`() {
+        rows = listOf(watching.copy(cards = watching.cards?.take(2)), row("Movies", "A"))
+        show()
+        removeFocused()
+        assertFocused("Night Desk")
+        removeFocused()
+        assertFocused("A")
+    }
+
+    private fun removeFocused() {
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertEquals("Remove from Continue Watching", focused())
+        tv.press(KEYCODE_DPAD_CENTER)
+        idle()
+    }
+
+    @Test
+    fun `Play on a Continue Watching card plays it at once`() {
+        rows = listOf(watching)
+        show()
+        tv.press(KEYCODE_MEDIA_PLAY_PAUSE)
+        assertEquals(listOf("Dead Air After Midnight"), played)
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `an unreachable server says so, with Try Again in focus`() {
+        error = "down"
+        show()
+        assertEquals("Try Again", focused())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, retries)
+        isLoading = true
+        idle()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("one try at a time", 1, retries)
+    }
+
+    @Test
+    fun screenshots() {
+        val overview =
+            "When the late show loses its signal for eleven minutes, June plays back the tape " +
+                "and hears a caller who has not rung in yet."
+        val title = episode("Marrow Bay Radio", "Dead Air After Midnight", 0.0).item
+        hero =
+            listOf(HeroTitle(title.copy(productionYear = 2025, communityRating = 8.1, criticRating = 94, overview = overview), "TV Shows"))
+        rows =
+            listOf(
+                watching,
+                row("Recently Added Movies", "The Glass Orchard", "Paper Comets", "Salt and Thunder", "Tin Moon Mile", "Cinder Season"),
+                row("Recently Added TV Shows", "Kettle & Crow", "Half Acre", "Outer Post", "The Long Shoulder", "Night Desk"),
+            )
+        show()
+        tv.screenshot("home-closed")
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.screenshot("home-open")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        tv.screenshot("home-item-menu")
+    }
+}

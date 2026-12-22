@@ -1,0 +1,67 @@
+package dev.bitstorm.sashimi.ui.tv.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.core.detail.ItemContextAction
+import dev.bitstorm.sashimi.core.detail.ItemContextActions
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.labelAndIcon
+import dev.bitstorm.sashimi.ui.components.runServerAction
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/** Builds a card's menu; the second argument removes it from Continue Watching, where it is on that row. */
+typealias TvItemMenu = (item: BaseItemDto, onRemove: (() -> Unit)?) -> List<TvMenuRow>
+
+/**
+ * The phone's poster menu ([ItemContextActions]) for a remote, without Download.
+ * [onChanged] runs once the server has the change, so the page can show it.
+ */
+@Composable
+fun rememberTvItemMenu(
+    onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
+    onChanged: () -> Unit,
+): TvItemMenu {
+    val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    val context = LocalContext.current.applicationContext
+    val open = rememberTvSlowOpen()
+    return { item, onRemove ->
+        tvItemMenuRows(item, isAdmin, onRemove) { action ->
+            // A change runs in the app's scope: choosing closes the menu, and it must still finish.
+            if (action == ItemContextAction.PLAY) {
+                open { ItemContextActions.playTarget(ServiceLocator.client, item)?.let { { onPlay(it.itemId, it.fromBeginning) } } }
+            } else {
+                ServiceLocator.appScope.launch(Dispatchers.Main) { runServerAction(action, item, onChanged, context) }
+            }
+        }
+    }
+}
+
+internal fun tvItemMenuRows(
+    item: BaseItemDto,
+    isAdmin: Boolean,
+    onRemove: (() -> Unit)?,
+    onAction: (ItemContextAction) -> Unit,
+): List<TvMenuRow> {
+    val actions =
+        ItemContextActions
+            .available(item, online = true, isAdmin = isAdmin, hasDownload = false)
+            .filterNot { it == ItemContextAction.DOWNLOAD }
+    val remove = onRemove?.let { TvMenuRow("Remove from Continue Watching", Icons.Filled.RemoveCircleOutline, onClick = it) }
+    return listOfNotNull(remove) +
+        actions.mapIndexed { index, action ->
+            val (label, icon) = action.labelAndIcon()
+            TvMenuRow(
+                label = label,
+                icon = icon,
+                startsGroup = if (index == 0) remove != null else actions[index - 1].group != action.group,
+                onClick = { onAction(action) },
+            )
+        }
+}

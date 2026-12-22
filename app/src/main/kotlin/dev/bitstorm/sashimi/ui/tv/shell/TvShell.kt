@@ -26,7 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -49,9 +54,15 @@ import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
+import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
+import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
@@ -67,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvArrows
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
+import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
@@ -82,18 +94,27 @@ fun TvShell(
     val activeServerId by session.activeServerId.collectAsStateWithLifecycle()
     var addsServer by rememberSaveable { mutableStateOf(false) }
     val addServer: @Composable () -> Unit = { TvAddServer(onDone = { addsServer = false }) }
-    TvSections(
-        items = SideMenu.onTelevision(items),
-        account =
-            TvAccount(
-                userName = user?.name ?: "Account",
-                servers = servers,
-                activeServerId = activeServerId,
-                onSwitch = session::switchServer,
-                onAdd = { addsServer = true },
-            ),
-        cover = signInAgain ?: addServer.takeIf { addsServer },
-    ) { navController -> TvNavHost(navController) }
+    val showQualityBadges by ServiceLocator.appSettings.showQualityBadges.collectAsStateWithLifecycle()
+    val showReviewRatings by ServiceLocator.appSettings.showReviewRatings.collectAsStateWithLifecycle()
+    val useEpisodeRatings by ServiceLocator.appSettings.useEpisodeRatings.collectAsStateWithLifecycle()
+    CompositionLocalProvider(
+        LocalShowQualityBadges provides showQualityBadges,
+        LocalShowReviewRatings provides showReviewRatings,
+        LocalUseEpisodeRatings provides useEpisodeRatings,
+    ) {
+        TvSections(
+            items = SideMenu.onTelevision(items),
+            account =
+                TvAccount(
+                    userName = user?.name ?: "Account",
+                    servers = servers,
+                    activeServerId = activeServerId,
+                    onSwitch = session::switchServer,
+                    onAdd = { addsServer = true },
+                ),
+            cover = signInAgain ?: addServer.takeIf { addsServer },
+        ) { navController -> TvNavHost(navController) }
+    }
 }
 
 /** Who is signed in where, for the foot of the side menu. */
@@ -126,6 +147,7 @@ internal fun TvSections(
     var menuHasFocus by remember { mutableStateOf(false) }
     var choosesServer by remember { mutableStateOf(false) }
     var entersAtAccount by remember { mutableStateOf(false) }
+    val viewer = remember { ViewerInMenu() }
     // A page opened from a section (a title, the player) has the whole screen.
     val showsMenu = entry == null || section != null
 
@@ -149,6 +171,7 @@ internal fun TvSections(
         entersAtAccount = true
         accountLine.requestFocus()
         entersAtAccount = false
+        viewer.isThere = true
     }
     // Whatever covered the app was opened from the server list, at the foot of the menu.
     val isCovered = cover != null
@@ -160,20 +183,17 @@ internal fun TvSections(
         wasCovered = isCovered
     }
 
-    // Android focuses the first thing it can at launch, which is the menu. Only a viewer
-    // who has pressed something is there on purpose.
-    val hasPressed = remember { booleanArrayOf(false) }
     Box(
         Modifier
             .fillMaxSize()
             .onPreviewKeyEvent {
-                hasPressed[0] = true
+                viewer.onKey(it, menuHasFocus)
                 false
             }
             // Under a cover a screen reader must not wander through the app.
             .then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
-        TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && hasPressed[0]) }) {
+        TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && viewer.isThere) }) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -196,7 +216,10 @@ internal fun TvSections(
                 selected = selectedLine,
                 accountLine = accountLine,
                 entersAtAccount = { entersAtAccount },
-                onOpenChange = { menuHasFocus = it },
+                onOpenChange = {
+                    menuHasFocus = it
+                    viewer.onMenuFocus(it)
+                },
                 onSelect = { chosen -> sections.firstOrNull { it.key == chosen.key }?.let(navController::openSection) },
                 onLeave = { page.requestFocus() },
                 onOpenAccount = { choosesServer = true },
@@ -223,6 +246,33 @@ internal fun TvSections(
                 .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
                 .focusGroup(),
         ) { cover() }
+    }
+}
+
+private val LeavingKeys = setOf(Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/**
+ * Whether the viewer went to the side menu. When nothing on a page has focus, at
+ * launch or while one loads again after Back, Android focuses the first thing it
+ * can, which is the menu: having focus there says nothing by itself.
+ */
+private class ViewerInMenu {
+    var isThere = false
+    private var isPressingLeft = false
+
+    fun onKey(
+        event: KeyEvent,
+        menuHasFocus: Boolean,
+    ) {
+        val isDown = event.type == KeyEventType.KeyDown
+        isPressingLeft = isDown && event.key == Key.DirectionLeft
+        // Right and OK go on to the page: if it is still loading, focus follows once it can.
+        if (isDown && menuHasFocus) isThere = event.key !in LeavingKeys
+    }
+
+    /** Left is the only way in by remote, and focus moves while the key is being handled. */
+    fun onMenuFocus(hasFocus: Boolean) {
+        isThere = hasFocus && isPressingLeft
     }
 }
 
@@ -266,7 +316,16 @@ private fun TvNavHost(navController: NavHostController) =
         enterTransition = { EnterTransition.None },
         exitTransition = { ExitTransition.None },
     ) {
-        composable<HomeRoute> { TvComingSoon("Home") }
+        composable<HomeRoute> {
+            TvHomeScreen(
+                onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
+                onPlay = { id, fromBeginning ->
+                    navController.navigate(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+                },
+            )
+        }
+        composable<DetailRoute> { TvComingSoon("Title page") }
+        composable<PlayerRoute> { TvComingSoon("Player") }
         composable<SearchRoute> { TvComingSoon("Search") }
         composable<WatchlistRoute> { TvComingSoon("Watchlist") }
         composable<LibraryBrowseRoute> { TvComingSoon(it.toRoute<LibraryBrowseRoute>().libraryName) }
