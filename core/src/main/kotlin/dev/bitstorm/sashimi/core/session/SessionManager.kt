@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -74,9 +76,7 @@ class SessionManager(
     val activeServer: ServerConfig?
         get() = _servers.value.firstOrNull { it.id == _activeServerId.value }
 
-    /** Sign-ins started, and which of them saved each server's token. */
-    private var attempts = 0
-    private val savedBy = mutableMapOf<String, Int>()
+    private val signIns = Mutex()
 
     init {
         // Wire the 401 handler: the client fires this with the failing request's
@@ -175,37 +175,47 @@ class SessionManager(
     /**
      * Everything up to a saved session runs on a client of its own, so the shared
      * one keeps serving the live session until this one is ready to replace it (#318).
+     *
+     * One at a time: the server revokes tokens in the order it gets to the requests,
+     * so with two under way there is no telling which token is the live one. A retry
+     * waits for the attempt before it, at most the length of one request.
      */
     private suspend fun signIn(
         serverUrl: String,
         authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
+    ) = signIns.withLock { signInAlone(serverUrl, authenticate) }
+
+    private suspend fun signInAlone(
+        serverUrl: String,
+        authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
-        val attempt = ++attempts
         val candidate = gateway.forSignIn(serverUrl)
         var hadToken = false
         // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
         // device's old token as it issues a new one. Backing out in between would keep the
-        // dead one, and the next request would sign the user out.
-        val (result, existing) =
+        // dead one, and the next request would sign the user out. Hence plain runCatching too.
+        val answer =
             withContext(NonCancellable) {
-                val result = authenticate(candidate)
-                val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
-                hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
-                // A cancelled attempt can be answered after its retry, whose token is the
-                // newer one. When the retry failed there is none, and this one counts.
-                if (existing != null && hadToken && attempt > (savedBy[existing.id] ?: 0)) {
-                    saveToken(result.accessToken, existing.id, attempt)
-                    if (existing.id == _activeServerId.value) restoreActiveClient()
+                runCatching {
+                    val result = authenticate(candidate)
+                    val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
+                    hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
+                    if (existing != null && hadToken) {
+                        saveToken(result.accessToken, existing.id)
+                        if (existing.id == _activeServerId.value) restoreActiveClient()
+                    }
+                    result to existing
                 }
-                result to existing
             }
+        // Before the answer is looked at: whoever cancelled must not be shown its error later.
         currentCoroutineContext().ensureActive()
+        val (result, existing) = answer.getOrThrow()
 
         if (existing != null) {
             // Genuine duplicate: the live session goes on, with the token just saved.
             if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
-            if (!hadToken) saveToken(result.accessToken, existing.id, attempt)
-            activate(existing, tokenStore.get(tokenKey(existing.id)) ?: result.accessToken)
+            if (!hadToken) saveToken(result.accessToken, existing.id)
+            activate(existing, result.accessToken)
             saveServers()
             return
         }
@@ -222,7 +232,7 @@ class SessionManager(
                 userId = result.user.id,
             )
 
-        saveToken(result.accessToken, config.id, attempt)
+        saveToken(result.accessToken, config.id)
         _servers.value = _servers.value + config
         activate(config, result.accessToken)
         saveServers()
@@ -236,10 +246,8 @@ class SessionManager(
     private fun saveToken(
         token: String,
         serverId: String,
-        attempt: Int,
     ) {
         if (!tokenStore.save(token, tokenKey(serverId))) throw SessionError.CredentialStorageFailed
-        savedBy[serverId] = attempt
     }
 
     /** Points the shared client at the active server with its saved token. */
