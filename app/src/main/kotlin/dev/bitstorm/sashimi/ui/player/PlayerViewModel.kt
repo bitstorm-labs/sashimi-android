@@ -339,7 +339,7 @@ class PlayerViewModel(
                 playWhenReady: Boolean,
                 reason: Int,
             ) {
-                // A stream that finished loading, or Play on a headset or the launcher.
+                // Play on a headset or the launcher.
                 if (playWhenReady && isBackgrounded) player.pause()
             }
 
@@ -542,7 +542,8 @@ class PlayerViewModel(
                 (match ?: subTracks.first()).index
             }
         applyTrackSelections()
-        player.playWhenReady = true
+        // Not even for a moment once the viewer has left: asking to play stops other apps' music.
+        player.playWhenReady = !isBackgrounded
 
         // Watching a download while online: report to the server live, as a
         // stream does, so other clients' Continue Watching keeps up. Only
@@ -698,7 +699,7 @@ class PlayerViewModel(
         player.setMediaItem(mediaItem, source.playerStartPositionMs)
         player.prepare()
         applyTrackSelections()
-        player.playWhenReady = true
+        player.playWhenReady = !isBackgrounded
 
         reports.start(
             ProgressReporter(
