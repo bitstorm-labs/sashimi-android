@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,6 +95,7 @@ fun <T> TvRow(
     var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
     val targetKey = if (lastKey in keys) lastKey else keys.getOrNull(lastIndex.coerceAtMost(keys.lastIndex))
+    val state = rememberLazyListState()
     // Noted while composing: once the change is applied, the removed card has taken focus with it.
     val lostItsCard = remember(keys) { hasFocus && lastKey !in keys }
     LaunchedEffect(keys) {
@@ -111,6 +113,7 @@ fun <T> TvRow(
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .focusProperties { onEnter = { target.requestFocus() } }
                 .focusGroup(),
+        state = state,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.Top,
