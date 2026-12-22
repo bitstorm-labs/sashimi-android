@@ -10,15 +10,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoveToInbox
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.SmartDisplay
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -60,7 +50,6 @@ import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
-import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
@@ -632,23 +621,9 @@ private fun AppShell(
                                     }
                                 },
                                 icon = {
-                                    when {
-                                        dest != null -> DestinationIcon(dest)
-                                        item is SideMenuItem.Library -> Icon(libraryIcon(item), contentDescription = item.name)
-                                        item == SideMenuItem.Requests -> Icon(Icons.Filled.MoveToInbox, contentDescription = "Requests")
-                                        item == SideMenuItem.Dashboard -> Icon(Icons.Filled.Speed, contentDescription = "Dashboard")
-                                    }
+                                    if (dest != null) DestinationIcon(dest) else Icon(item.icon, contentDescription = item.label)
                                 },
-                                label = {
-                                    NavLabel(
-                                        when (item) {
-                                            is SideMenuItem.Library -> item.name
-                                            SideMenuItem.Requests -> "Requests"
-                                            SideMenuItem.Dashboard -> "Dashboard"
-                                            else -> dest?.label.orEmpty()
-                                        },
-                                    )
-                                },
+                                label = { NavLabel(item.label) },
                             )
                         }
                     }
@@ -688,30 +663,6 @@ private fun DestinationIcon(dest: Destination) {
         Icon(dest.icon, contentDescription = dest.label)
     }
 }
-
-/** The fixed destination a side-menu item opens; null for a library. */
-private val SideMenuItem.destination: Destination?
-    get() =
-        when (this) {
-            SideMenuItem.Home -> Destination.HOME
-            SideMenuItem.Search -> Destination.SEARCH
-            SideMenuItem.Downloads -> Destination.DOWNLOADS
-            SideMenuItem.Settings -> Destination.SETTINGS
-            SideMenuItem.Lists -> Destination.LISTS
-            SideMenuItem.Watchlist -> Destination.WATCHLIST
-            is SideMenuItem.Library, SideMenuItem.Requests, SideMenuItem.Dashboard -> null
-        }
-
-/** A library's side-menu icon. YouTube libraries report "tvshows", so they match by name (Apple parity). */
-private fun libraryIcon(item: SideMenuItem.Library): ImageVector =
-    when {
-        YouTubeLibrary.matches(item.name) -> Icons.Filled.SmartDisplay
-        item.collectionType == "movies" -> Icons.Filled.Movie
-        item.collectionType == "tvshows" -> Icons.Filled.Tv
-        item.collectionType == "music" -> Icons.Filled.MusicNote
-        item.collectionType == "homevideos" -> Icons.Filled.PhotoLibrary
-        else -> Icons.Filled.VideoLibrary
-    }
 
 /** True when the current destination belongs to [dest]'s tab (incl. pushed children). */
 private fun androidx.navigation.NavDestination?.isOnTab(dest: Destination): Boolean =

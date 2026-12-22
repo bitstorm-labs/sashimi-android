@@ -1,0 +1,350 @@
+package dev.bitstorm.sashimi.ui.tv.shell
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
+import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.RequestsRoute
+import dev.bitstorm.sashimi.ui.nav.SearchRoute
+import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
+import dev.bitstorm.sashimi.ui.nav.SettingsRoute
+import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The side menu and its sections with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSectionsTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private val movies = SideMenuItem.Library("m", "Movies", "movies")
+    private val shows = SideMenuItem.Library("s", "TV Shows", "tvshows")
+    private val items = listOf(SideMenuItem.Home, SideMenuItem.Search, movies, shows, SideMenuItem.Settings)
+    private val opened = mutableListOf<String>()
+    private val switchedTo = mutableListOf<String>()
+    private var added = 0
+    private var isReady by mutableStateOf(true)
+
+    private var activeServer by mutableStateOf("a")
+    private var isCovered by mutableStateOf(false)
+
+    /** Sections named after their route, as the real host shows them; each notes that it opened. */
+    private fun show(items: List<SideMenuItem> = this.items) {
+        shown = items
+        tv.show {
+            val items = shown
+            TvSections(
+                items = items,
+                account =
+                    TvAccount(
+                        userName = "Alice",
+                        servers =
+                            listOf(
+                                ServerConfig("a", "Attic", "http://a.test", "Alice", "1"),
+                                ServerConfig("b", "Barn", "http://b.test", "Alice", "2"),
+                            ),
+                        activeServerId = activeServer,
+                        onSwitch = { switchedTo += it },
+                        onAdd = { added++ },
+                    ),
+                cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
+            ) { nav ->
+                NavHost(nav, HomeRoute) {
+                    composable<HomeRoute> { Section("Home") }
+                    composable<SearchRoute> { Section("Search") }
+                    composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
+                    composable<SettingsRoute> { Section("Settings") }
+                    composable<WatchlistRoute> { Section("Watchlist") }
+                    composable<ListsRoute> { Section("Lists") }
+                    composable<RequestsRoute> { Section("Requests") }
+                    composable<ServerDashboardRoute> { Section("Dashboard") }
+                }
+            }
+        }
+    }
+
+    private var shown by mutableStateOf(items)
+
+    private lateinit var pageLifecycle: Lifecycle
+
+    @Composable
+    private fun Section(name: String) {
+        pageLifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(Unit) { opened += name }
+        if (isReady) TvComingSoon(name)
+    }
+
+    private fun page(name: String) = "$name: coming soon"
+
+    @Test
+    fun `it opens on the page, and Left then Right goes to the menu and back`() {
+        show()
+        assertEquals(page("Home"), tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        assertTrue("the line with focus shows it", tv.focusIsVisible())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Home"), tv.focusedText())
+        assertEquals("no section was reopened on the way", listOf("Home"), opened)
+    }
+
+    @Test
+    fun `a page that loads late takes focus from the menu only if the viewer never went there`() {
+        isReady = false
+        show()
+        // As Android does at launch, before anyone has pressed anything.
+        tv.compose.runOnUiThread {
+            tv.compose.activity.window.decorView
+                .requestFocus()
+        }
+        isReady = true
+        tv.compose.waitForIdle()
+        assertEquals(page("Home"), tv.focusedText())
+    }
+
+    @Test
+    fun `a page that loads late leaves a viewer in the menu alone`() {
+        isReady = false
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        isReady = true
+        tv.compose.waitForIdle()
+        assertEquals("Home", tv.focusedText())
+    }
+
+    @Test
+    fun `moving onto a section opens it, and focus stays in the menu`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertEquals("Movies", tv.focusedText())
+        assertEquals(listOf("Home", "Search", "Movies"), opened)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Movies"), tv.focusedText())
+    }
+
+    @Test
+    fun `entering the menu lands on the section you are in, not the nearest line`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertEquals("Settings", tv.focusedText())
+        // The page's button is level with the top of the menu.
+        tv.press(KEYCODE_DPAD_RIGHT)
+        opened.clear()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Settings", tv.focusedText())
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `OK on a section goes into its page`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(page("Search"), tv.focusedText())
+    }
+
+    @Test
+    fun `Back goes from a section to Home, then leaves the app`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_BACK)
+        assertEquals("Home", opened.last())
+        assertTrue(!tv.compose.activity.isFinishing)
+        tv.press(KEYCODE_BACK)
+        assertTrue(tv.compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `Back inside the menu opens Home and moves to its line`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertEquals("Settings", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals("Home", opened.last())
+        assertEquals("Home", tv.focusedText())
+        assertTrue(tv.focusIsVisible())
+    }
+
+    @Test
+    fun `the menu stays beside a library that has dropped out of it`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("TV Shows"), tv.focusedText())
+
+        // As when the server can't be reached.
+        shown = listOf(SideMenuItem.Home, SideMenuItem.Settings)
+        tv.compose.waitForIdle()
+        assertEquals(page("TV Shows"), tv.focusedText())
+        opened.clear()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("TV Shows", tv.focusedText())
+        assertEquals("arriving opened nothing", emptyList<String>(), opened)
+        tv.press(KEYCODE_DPAD_UP, times = 3)
+        assertEquals("Home", tv.focusedText())
+        assertEquals("Home", opened.last())
+    }
+
+    @Test
+    fun `another active server goes back to Home`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Movies"), tv.focusedText())
+        activeServer = "b"
+        tv.compose.waitForIdle()
+        assertEquals("Home", opened.last())
+        tv.press(KEYCODE_BACK)
+        assertTrue("nothing of the old server is left underneath", tv.compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `cancelling Add Server returns to the page it was opened from`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        isCovered = true
+        tv.compose.waitForIdle()
+        assertEquals(page("Add Server"), tv.focusedText())
+        for (arrow in listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)) {
+            tv.press(arrow)
+            assertEquals("focus can't leave it", page("Add Server"), tv.focusedText())
+        }
+        isCovered = false
+        tv.compose.waitForIdle()
+        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("no page was opened anew", listOf("Home", "Search", "Movies", "TV Shows", "Settings"), opened)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Settings"), tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("the menu's own rule holds again", "Settings", tv.focusedText())
+    }
+
+    @Test
+    fun `what Add Server covers can't be clicked or read out, and rests until it is back`() {
+        show()
+        val search =
+            tv.compose
+                .onNodeWithContentDescription("Search")
+                .fetchSemanticsNode()
+                .boundsInRoot.center
+        assertEquals(Lifecycle.State.RESUMED, pageLifecycle.currentState)
+
+        isCovered = true
+        tv.compose.waitForIdle()
+        assertEquals("no refreshes under it", Lifecycle.State.STARTED, pageLifecycle.currentState)
+        tv.compose.onAllNodesWithContentDescription("Search").assertCountEquals(0)
+        tv.compose.onRoot().performTouchInput { click(search) }
+        tv.compose.waitForIdle()
+        assertEquals(listOf("Home"), opened)
+
+        isCovered = false
+        tv.compose.waitForIdle()
+        assertEquals(Lifecycle.State.RESUMED, pageLifecycle.currentState)
+        tv.compose.onNodeWithContentDescription("Search").assertExists()
+    }
+
+    @Test
+    fun `the server list opens from the foot of the menu, and Back returns there`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("the foot is not a section", "Settings", opened.last())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Attic (Alice)", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals("Alice, switch server", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("b"), switchedTo)
+        assertEquals("Alice, switch server", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        assertEquals("focus stays in the list", "Add Server", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, added)
+    }
+
+    @Test
+    fun `a long menu closes its gaps, then shrinks, and never scrolls`() {
+        assertEquals(27.dp to 8.dp, entrySizes(count = 9, available = 360.dp))
+        val (height, gap) = entrySizes(count = 12, available = 360.dp)
+        assertEquals(27.dp, height)
+        assertTrue(gap < 8.dp && gap > 0.dp)
+        val (small, none) = entrySizes(count = 20, available = 360.dp)
+        assertEquals(18.dp to 0.dp, small to none)
+
+        val many = listOf(SideMenuItem.Home) + (1..20).map { SideMenuItem.Library("$it", "Library $it", "movies") } + SideMenuItem.Settings
+        show(many)
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("one section per press", listOf("Home", "Library 1", "Home"), opened)
+    }
+
+    @Test
+    fun screenshots() {
+        show(
+            listOf(SideMenuItem.Home, SideMenuItem.Search, SideMenuItem.Watchlist, movies, shows) +
+                listOf(SideMenuItem.Library("d", "Documentaries", "movies"), SideMenuItem.Lists) +
+                listOf(SideMenuItem.Requests, SideMenuItem.Dashboard, SideMenuItem.Settings),
+        )
+        tv.screenshot("menu-closed")
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.screenshot("menu-open")
+        tv.press(KEYCODE_DPAD_DOWN, times = 10)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("menu-servers")
+    }
+}

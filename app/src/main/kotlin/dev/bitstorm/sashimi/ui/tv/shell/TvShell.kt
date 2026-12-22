@@ -1,0 +1,342 @@
+package dev.bitstorm.sashimi.ui.tv.shell
+
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.rememberLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
+import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.RequestsRoute
+import dev.bitstorm.sashimi.ui.nav.SearchRoute
+import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
+import dev.bitstorm.sashimi.ui.nav.SettingsRoute
+import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
+import dev.bitstorm.sashimi.ui.shell.icon
+import dev.bitstorm.sashimi.ui.shell.label
+import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
+import dev.bitstorm.sashimi.ui.tv.focus.TvArrows
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
+
+/** The signed-in TV app: the side menu beside whichever section it opened. */
+@Composable
+fun TvShell(
+    session: SessionManager,
+    /** Signing in again to a saved server, over the shell while it is up. */
+    signInAgain: (@Composable () -> Unit)? = null,
+) {
+    val sideMenu: SideMenuViewModel = viewModel()
+    val items by sideMenu.items.collectAsStateWithLifecycle()
+    val user by session.currentUser.collectAsStateWithLifecycle()
+    val servers by session.servers.collectAsStateWithLifecycle()
+    val activeServerId by session.activeServerId.collectAsStateWithLifecycle()
+    var addsServer by rememberSaveable { mutableStateOf(false) }
+    val addServer: @Composable () -> Unit = { TvAddServer(onDone = { addsServer = false }) }
+    TvSections(
+        items = SideMenu.onTelevision(items),
+        account =
+            TvAccount(
+                userName = user?.name ?: "Account",
+                servers = servers,
+                activeServerId = activeServerId,
+                onSwitch = session::switchServer,
+                onAdd = { addsServer = true },
+            ),
+        cover = signInAgain ?: addServer.takeIf { addsServer },
+    ) { navController -> TvNavHost(navController) }
+}
+
+/** Who is signed in where, for the foot of the side menu. */
+class TvAccount(
+    val userName: String,
+    val servers: List<ServerConfig>,
+    val activeServerId: String?,
+    val onSwitch: (serverId: String) -> Unit,
+    val onAdd: () -> Unit,
+)
+
+@Composable
+internal fun TvSections(
+    items: List<SideMenuItem>,
+    account: TvAccount,
+    /** Something with the whole screen for now: signing in to another server. */
+    cover: (@Composable () -> Unit)? = null,
+    host: @Composable (NavHostController) -> Unit,
+) {
+    val navController = rememberNavController()
+    val entry by navController.currentBackStackEntryAsState()
+    // By the page's own type: a library can drop out of the menu while it is open, when
+    // the server stops answering, and its page still needs the menu beside it.
+    val section = entry?.section()
+    val sections = rememberSectionsWith(section, items)
+    val selectedKey = (section ?: SideMenuItem.Home).key
+    val page = remember { FocusRequester() }
+    val selectedLine = remember { FocusRequester() }
+    val accountLine = remember { FocusRequester() }
+    var menuHasFocus by remember { mutableStateOf(false) }
+    var choosesServer by remember { mutableStateOf(false) }
+    var entersAtAccount by remember { mutableStateOf(false) }
+    // A page opened from a section (a title, the player) has the whole screen.
+    val showsMenu = entry == null || section != null
+
+    // Nothing of the old server may stay open, above Home or under it.
+    var shownServer by rememberSaveable { mutableStateOf(account.activeServerId) }
+    LaunchedEffect(account.activeServerId) {
+        if (account.activeServerId == shownServer) return@LaunchedEffect
+        shownServer = account.activeServerId
+        navController.popBackStack(HomeRoute, inclusive = false)
+    }
+    // Back changes the section under a viewer who is in the menu. Moving through the menu
+    // changes it too, but there focus is ahead: only follow what is still open.
+    LaunchedEffect(selectedKey) {
+        val current = navController.currentBackStackEntry?.section()?.key
+        if (menuHasFocus && current == selectedKey) selectedLine.requestFocus()
+    }
+
+    // Back from something opened at the foot of the menu. The menu's own rule sends whoever
+    // enters it to the open section, so it has to know that this is not that.
+    fun focusAccountLine() {
+        entersAtAccount = true
+        accountLine.requestFocus()
+        entersAtAccount = false
+    }
+    // Whatever covered the app was opened from the server list, at the foot of the menu.
+    val isCovered = cover != null
+    var wasCovered by remember { mutableStateOf(false) }
+    LaunchedEffect(isCovered) {
+        if (wasCovered && !isCovered) {
+            focusAccountLine()
+        }
+        wasCovered = isCovered
+    }
+
+    // Android focuses the first thing it can at launch, which is the menu. Only a viewer
+    // who has pressed something is there on purpose.
+    val hasPressed = remember { booleanArrayOf(false) }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent {
+                hasPressed[0] = true
+                false
+            }
+            // Under a cover a screen reader must not wander through the app.
+            .then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier),
+    ) {
+        TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && hasPressed[0]) }) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = if (showsMenu) TvMenuClosedWidth else 0.dp)
+                    .focusRequester(page)
+                    .focusGroup(),
+            ) {
+                // Not resumed under a cover: Home would go on refreshing and turning its hero.
+                val owner = rememberLifecycleOwner(if (isCovered) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) { host(navController) }
+            }
+        }
+        if (showsMenu) {
+            TvSideMenu(
+                entries = sections.map { TvMenuEntry(it.key, it.label, it.icon) },
+                selectedKey = selectedKey,
+                userName = account.userName,
+                version = BuildConfig.VERSION_NAME,
+                isOpen = menuHasFocus || choosesServer,
+                selected = selectedLine,
+                accountLine = accountLine,
+                entersAtAccount = { entersAtAccount },
+                onOpenChange = { menuHasFocus = it },
+                onSelect = { chosen -> sections.firstOrNull { it.key == chosen.key }?.let(navController::openSection) },
+                onLeave = { page.requestFocus() },
+                onOpenAccount = { choosesServer = true },
+            )
+        }
+        if (choosesServer) {
+            ServerMenu(
+                account = account,
+                onClose = {
+                    choosesServer = false
+                    focusAccountLine()
+                },
+                Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(280.dp),
+            )
+        }
+    }
+    if (cover != null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(SashimiBackground)
+                // Takes a pointer's clicks between its buttons, which would reach the app underneath.
+                .pointerInput(Unit) { detectTapGestures {} }
+                .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
+                .focusGroup(),
+        ) { cover() }
+    }
+}
+
+@Composable
+private fun ServerMenu(
+    account: TvAccount,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    val saved =
+        account.servers.map { server ->
+            TvMenuRow(
+                label = "${server.name} (${server.username})",
+                isCurrent = server.id == account.activeServerId,
+                onClick = {
+                    onClose()
+                    account.onSwitch(server.id)
+                },
+            )
+        }
+    TvMenu(
+        "Switch Server",
+        saved +
+            TvMenuRow("Add Server", Icons.Filled.Add, startsGroup = true) {
+                onClose()
+                account.onAdd()
+            },
+        onClose,
+        modifier,
+    )
+}
+
+/** The sections, and later the pages they open. Until its PR lands, a section shows only its name. */
+@Composable
+private fun TvNavHost(navController: NavHostController) =
+    NavHost(
+        navController = navController,
+        startDestination = HomeRoute,
+        modifier = Modifier.fillMaxSize(),
+        // Sections change as focus moves down the menu: a fade would trail behind it.
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+    ) {
+        composable<HomeRoute> { TvComingSoon("Home") }
+        composable<SearchRoute> { TvComingSoon("Search") }
+        composable<WatchlistRoute> { TvComingSoon("Watchlist") }
+        composable<LibraryBrowseRoute> { TvComingSoon(it.toRoute<LibraryBrowseRoute>().libraryName) }
+        composable<ListsRoute> { TvComingSoon("Lists") }
+        composable<RequestsRoute> { TvComingSoon("Requests") }
+        composable<ServerDashboardRoute> { TvComingSoon("Dashboard") }
+        composable<SettingsRoute> { TvComingSoon("Settings") }
+    }
+
+/**
+ * Opens a section on top of Home alone. Home stays underneath, so it keeps its
+ * place, and Back from any section goes there first and then leaves the app.
+ */
+internal fun NavHostController.openSection(item: SideMenuItem) {
+    if (item == SideMenuItem.Home) {
+        popBackStack(HomeRoute, inclusive = false)
+        return
+    }
+    val route = item.route ?: return
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id)
+        launchSingleTop = true
+    }
+}
+
+private val SideMenuItem.route: Any?
+    get() =
+        when (this) {
+            SideMenuItem.Home -> HomeRoute
+            SideMenuItem.Search -> SearchRoute
+            SideMenuItem.Watchlist -> WatchlistRoute
+            is SideMenuItem.Library -> LibraryBrowseRoute(id, name, collectionType)
+            SideMenuItem.Lists -> ListsRoute
+            SideMenuItem.Requests -> RequestsRoute
+            SideMenuItem.Dashboard -> ServerDashboardRoute
+            SideMenuItem.Settings -> SettingsRoute
+            SideMenuItem.Downloads -> null
+        }
+
+private val PlainSections =
+    listOf(
+        SideMenuItem.Home,
+        SideMenuItem.Search,
+        SideMenuItem.Watchlist,
+        SideMenuItem.Lists,
+        SideMenuItem.Requests,
+        SideMenuItem.Dashboard,
+        SideMenuItem.Settings,
+    )
+
+/** The section this back stack entry shows, or null for a page opened from one: a title, the player. */
+private fun NavBackStackEntry.section(): SideMenuItem? {
+    if (destination.hasRoute<LibraryBrowseRoute>()) {
+        val library = toRoute<LibraryBrowseRoute>()
+        return SideMenuItem.Library(library.libraryId, library.libraryName, library.collectionType)
+    }
+    return PlainSections.firstOrNull { item -> item.route?.let { destination.hasRoute(it::class) } == true }
+}
+
+/** The menu's [items], with the open [section] in its old place when it has just dropped out of them. */
+@Composable
+private fun rememberSectionsWith(
+    section: SideMenuItem?,
+    items: List<SideMenuItem>,
+): List<SideMenuItem> {
+    val lastPlace = remember { intArrayOf(items.size) }
+    val place = items.indexOfFirst { it.key == section?.key }
+    if (section == null || place >= 0) {
+        SideEffect { if (place >= 0) lastPlace[0] = place }
+        return items
+    }
+    return items.toMutableList().apply { add(lastPlace[0].coerceAtMost(size), section) }
+}

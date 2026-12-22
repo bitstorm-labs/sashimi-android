@@ -145,6 +145,13 @@ object SideMenu {
     }
 
     /**
+     * [items] as a TV lists them: no Downloads, since a TV downloads nothing.
+     * Only what is shown changes. The saved rows keep their Downloads entry, or
+     * an order saved on a TV would take it off the viewer's phone.
+     */
+    fun onTelevision(items: List<SideMenuItem>): List<SideMenuItem> = items - SideMenuItem.Downloads
+
+    /**
      * The libraries that get a Home row, and so a side-menu entry: media
      * libraries (no playlists, books or channels). Untyped "mixed" folders count.
      */
