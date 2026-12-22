@@ -1,0 +1,206 @@
+package dev.bitstorm.sashimi.ui.tv.auth
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import dev.bitstorm.sashimi.core.network.SignInMessages
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.ui.auth.AuthUiState
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+private const val MESSAGE = "Your session has expired. Please sign in again."
+
+private const val CODE = "482915"
+
+/** The sign-in screen with a remote: what has focus on each step, and where Back goes. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSignInTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private var state by mutableStateOf(AuthUiState())
+    private var phase: QuickConnectSignInPhase by mutableStateOf(QuickConnectSignInPhase.Idle)
+    private val done = mutableListOf<String>()
+
+    private val actions =
+        TvSignInActions(
+            onConnect = { done += "connect" },
+            onCancelAttempt = { done += "cancel attempt" },
+            onSignIn = { done += "sign in" },
+            onStartQuickConnect = { done += "start code" },
+            onCancelQuickConnect = { done += "password instead" },
+            onUseDifferentServer = { done += "different server" },
+            onBackToAddress = { done += "address" },
+        )
+
+    private fun show(
+        state: AuthUiState,
+        phase: QuickConnectSignInPhase = QuickConnectSignInPhase.Idle,
+        message: String? = null,
+        onLeave: (() -> Unit)? = { done += "leave" },
+    ) {
+        this.state = state
+        this.phase = phase
+        tv.show { TvSignIn(this.state, this.phase, actions, message, onLeave) }
+    }
+
+    private val connected = AuthUiState(showLogin = true, normalizedUrl = "http://jellyfin.test", quickConnectOffered = true)
+
+    private fun assertShows(
+        text: String,
+        times: Int = 1,
+    ) = tv.compose.onAllNodesWithText(text).assertCountEquals(times)
+
+    @Test
+    fun `the address has focus first, and Down then OK connects`() {
+        show(AuthUiState(serverUrl = "jellyfin.test"))
+        assertEquals("Server URL", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Connect", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("connect"), done)
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Server URL", tv.focusedText())
+    }
+
+    @Test
+    fun `an empty address can't be sent`() {
+        show(AuthUiState())
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), done)
+    }
+
+    @Test
+    fun `while connecting, focus stays put and Back stops the attempt`() {
+        show(AuthUiState(serverUrl = "jellyfin.test"))
+        tv.press(KEYCODE_DPAD_DOWN)
+        state = state.copy(isConnecting = true)
+        tv.compose.waitForIdle()
+        assertEquals("Connecting…", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        assertEquals(listOf("cancel attempt"), done)
+    }
+
+    @Test
+    fun `the code comes with the other ways in, and focus on the password one`() {
+        show(connected, QuickConnectSignInPhase.Waiting(CODE))
+        assertShows("482 915")
+        assertShows("Sign in to jellyfin.test")
+        assertEquals("Use Username and Password", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Use Different Server", tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("password instead"), done)
+    }
+
+    @Test
+    fun `focus follows the retry button as it comes and goes`() {
+        show(connected, QuickConnectSignInPhase.Waiting(CODE))
+        phase = QuickConnectSignInPhase.Expired
+        tv.compose.waitForIdle()
+        assertShows("Code expired")
+        assertEquals("Get New Code", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("start code"), done)
+        phase = QuickConnectSignInPhase.Requesting
+        tv.compose.waitForIdle()
+        assertEquals("Use Username and Password", tv.focusedText())
+
+        phase = QuickConnectSignInPhase.Failed("No luck")
+        tv.compose.waitForIdle()
+        assertShows("No luck")
+        assertEquals("Try Again", tv.focusedText())
+    }
+
+    @Test
+    fun `every control on the password step can be reached`() {
+        show(connected.copy(username = ""))
+        val seen = mutableListOf(tv.focusedText())
+        repeat(2) {
+            tv.press(KEYCODE_DPAD_DOWN)
+            seen += tv.focusedText()
+        }
+        assertEquals(listOf("Username", "Password", "Sign In"), seen)
+        // Down lands on whichever of the two is nearer; both are in reach.
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Use Quick Connect", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Use Different Server", tv.focusedText())
+    }
+
+    @Test
+    fun `without Quick Connect the password step doesn't offer it`() {
+        show(connected.copy(quickConnectOffered = false, username = "alice"))
+        assertShows("Use Quick Connect", times = 0)
+        // The name is known, so typing starts at the password.
+        assertEquals("Password", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals(listOf("address"), done)
+    }
+
+    @Test
+    fun `Back goes from the password to the code to the address, then leaves`() {
+        show(connected)
+        tv.press(KEYCODE_BACK)
+        phase = QuickConnectSignInPhase.Waiting(CODE)
+        tv.compose.waitForIdle()
+        tv.press(KEYCODE_BACK)
+        state = AuthUiState()
+        phase = QuickConnectSignInPhase.Idle
+        tv.compose.waitForIdle()
+        tv.press(KEYCODE_BACK)
+        assertEquals(listOf("start code", "address", "leave"), done)
+    }
+
+    @Test
+    fun `an expired session says so on every step`() {
+        show(AuthUiState(), message = MESSAGE)
+        assertShows(MESSAGE)
+        state = connected
+        phase = QuickConnectSignInPhase.Waiting(CODE)
+        tv.compose.waitForIdle()
+        assertShows(MESSAGE)
+        phase = QuickConnectSignInPhase.Idle
+        tv.compose.waitForIdle()
+        assertShows(MESSAGE)
+    }
+
+    @Test
+    fun screenshots() {
+        val named = connected.copy(normalizedUrl = "https://jellyfin.example.com")
+        show(AuthUiState())
+        tv.screenshot("signin-server")
+        state = AuthUiState(serverUrl = "jellyfin.example.com", errorMessage = SignInMessages.UNREACHABLE)
+        tv.screenshot("signin-server-error")
+        state = named
+        phase = QuickConnectSignInPhase.Waiting(CODE)
+        tv.screenshot("signin-quick")
+        phase = QuickConnectSignInPhase.Expired
+        tv.screenshot("signin-quick-expired")
+        phase = QuickConnectSignInPhase.Idle
+        tv.screenshot("signin-password")
+    }
+}
