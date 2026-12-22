@@ -1,0 +1,52 @@
+package dev.bitstorm.sashimi.ui.tv.settings
+
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.bitstorm.sashimi.ui.settings.dropdownLabel
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+
+/** One line of a settings section, as data, so that the page is one list however it is built. */
+sealed interface TvSettingRow {
+    val label: String
+
+    data class Switch(
+        override val label: String,
+        val isOn: Boolean,
+        val subtitle: String? = null,
+        val onChange: (Boolean) -> Unit,
+    ) : TvSettingRow
+
+    /** Opens [choices] in a side panel. */
+    data class Choice(
+        override val label: String,
+        /** What is chosen now; null for a row that is about something, such as a server. */
+        val value: String?,
+        val subtitle: String? = null,
+        val isCurrent: Boolean = false,
+        val choices: List<TvMenuRow>,
+    ) : TvSettingRow
+
+    data class Action(
+        override val label: String,
+        val icon: ImageVector? = null,
+        val onClick: () -> Unit,
+    ) : TvSettingRow
+
+    /** Only to read, but it takes focus: a page must scroll to it. */
+    data class Info(
+        override val label: String,
+        val value: String,
+    ) : TvSettingRow
+}
+
+/** A setting with a fixed list of values, as the phone's dropdown offers them. */
+internal fun <T> choice(
+    label: String,
+    options: Map<String, T>,
+    selected: T,
+    onSelect: (T) -> Unit,
+): TvSettingRow.Choice =
+    TvSettingRow.Choice(
+        label = label,
+        value = dropdownLabel(options, selected),
+        choices = options.map { (name, value) -> TvMenuRow(name, isCurrent = value == selected) { onSelect(value) } },
+    )

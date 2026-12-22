@@ -85,6 +85,7 @@ import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 import dev.bitstorm.sashimi.ui.tv.library.TvLibraryScreen
 import dev.bitstorm.sashimi.ui.tv.player.TvPlayerScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
+import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
@@ -119,7 +120,7 @@ fun TvShell(
                     onAdd = { addsServer = true },
                 ),
             cover = signInAgain ?: addServer.takeIf { addsServer },
-        ) { navController -> TvNavHost(navController) }
+        ) { navController -> TvNavHost(navController, session, onAddServer = { addsServer = true }) }
     }
 }
 
@@ -179,12 +180,16 @@ internal fun TvSections(
         entersAtAccount = false
         viewer.isThere = true
     }
-    // Whatever covered the app was opened from the server list, at the foot of the menu.
+    // Focus returns to whatever covered the app: the server list at the foot of the menu, or Settings.
     val isCovered = cover != null
     var wasCovered by remember { mutableStateOf(false) }
+    // Noted while composing, before the cover takes the focus.
+    val cameFromMenu = remember { booleanArrayOf(false) }
+    if (isCovered && !wasCovered) cameFromMenu[0] = cameFromMenu[0] || menuHasFocus
     LaunchedEffect(isCovered) {
         if (wasCovered && !isCovered) {
-            focusAccountLine()
+            if (cameFromMenu[0]) focusAccountLine() else page.requestFocus()
+            cameFromMenu[0] = false
         }
         wasCovered = isCovered
     }
@@ -313,57 +318,60 @@ private fun ServerMenu(
 
 /** The sections, and later the pages they open. Until its PR lands, a section shows only its name. */
 @Composable
-private fun TvNavHost(navController: NavHostController) =
-    NavHost(
-        navController = navController,
-        startDestination = HomeRoute,
-        modifier = Modifier.fillMaxSize(),
-        // Sections change as focus moves down the menu: a fade would trail behind it.
-        enterTransition = { EnterTransition.None },
-        exitTransition = { ExitTransition.None },
-    ) {
-        composable<HomeRoute> {
-            TvHomeScreen(
-                onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
-                onPlay = { id, fromBeginning ->
-                    navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
-                },
-            )
-        }
-        composable<DetailRoute> { entry ->
-            TvDetailScreen(
-                route = entry.toRoute<DetailRoute>(),
-                onBack = { navController.popBackStack() },
-                onOpen = { navController.navigate(it) },
-                onOpenPerson = { navController.navigate(it) },
-                onPlay = navController::play,
-            )
-        }
-        composable<PersonRoute> { TvComingSoon(it.toRoute<PersonRoute>().name) }
-        composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
-        composable<SearchRoute> {
-            TvSearchScreen(
-                onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
-                onPlay = { id, fromBeginning ->
-                    navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
-                },
-            )
-        }
-        composable<WatchlistRoute> { TvComingSoon("Watchlist") }
-        composable<LibraryBrowseRoute> { entry ->
-            TvLibraryScreen(
-                route = entry.toRoute<LibraryBrowseRoute>(),
-                onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
-                onPlay = { id, fromBeginning ->
-                    navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
-                },
-            )
-        }
-        composable<ListsRoute> { TvComingSoon("Lists") }
-        composable<RequestsRoute> { TvComingSoon("Requests") }
-        composable<ServerDashboardRoute> { TvComingSoon("Dashboard") }
-        composable<SettingsRoute> { TvComingSoon("Settings") }
+private fun TvNavHost(
+    navController: NavHostController,
+    session: SessionManager,
+    onAddServer: () -> Unit,
+) = NavHost(
+    navController = navController,
+    startDestination = HomeRoute,
+    modifier = Modifier.fillMaxSize(),
+    // Sections change as focus moves down the menu: a fade would trail behind it.
+    enterTransition = { EnterTransition.None },
+    exitTransition = { ExitTransition.None },
+) {
+    composable<HomeRoute> {
+        TvHomeScreen(
+            onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
+            onPlay = { id, fromBeginning ->
+                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+            },
+        )
     }
+    composable<DetailRoute> { entry ->
+        TvDetailScreen(
+            route = entry.toRoute<DetailRoute>(),
+            onBack = { navController.popBackStack() },
+            onOpen = { navController.navigate(it) },
+            onOpenPerson = { navController.navigate(it) },
+            onPlay = navController::play,
+        )
+    }
+    composable<PersonRoute> { TvComingSoon(it.toRoute<PersonRoute>().name) }
+    composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
+    composable<SearchRoute> {
+        TvSearchScreen(
+            onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
+            onPlay = { id, fromBeginning ->
+                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+            },
+        )
+    }
+    composable<WatchlistRoute> { TvComingSoon("Watchlist") }
+    composable<LibraryBrowseRoute> { entry ->
+        TvLibraryScreen(
+            route = entry.toRoute<LibraryBrowseRoute>(),
+            onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
+            onPlay = { id, fromBeginning ->
+                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+            },
+        )
+    }
+    composable<ListsRoute> { TvComingSoon("Lists") }
+    composable<RequestsRoute> { TvComingSoon("Requests") }
+    composable<ServerDashboardRoute> { TvComingSoon("Dashboard") }
+    composable<SettingsRoute> { TvSettingsScreen(session, onAddServer) }
+}
 
 /**
  * Opens a section on top of Home alone. Home stays underneath, so it keeps its

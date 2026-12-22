@@ -1,0 +1,321 @@
+package dev.bitstorm.sashimi.ui.tv.settings
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
+import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Settings and its menu editor beside the side menu, with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSettingsTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private val done = mutableListOf<String>()
+    private var bitrate by mutableStateOf(0)
+    private var autoPlay by mutableStateOf(true)
+    private var language by mutableStateOf("")
+    private var servers by mutableStateOf(listOf("Attic", "Barn"))
+
+    private val names =
+        listOf("Search", "Watchlist", "Continue Watching", "Movies", "TV Shows", "Documentaries", "Lists", "Requests", "Dashboard")
+    private var editorRows by mutableStateOf(
+        names.map {
+            TvEditorRow(
+                id = it,
+                name = it,
+                isOnHome =
+                    if (it in
+                        setOf("Continue Watching", "Movies", "TV Shows", "Documentaries", "Requests")
+                    ) {
+                        it != "Documentaries"
+                    } else {
+                        null
+                    },
+                isInMenu = if (it == "Continue Watching") null else true,
+            )
+        },
+    )
+
+    private fun rows(section: TvSettingsSection): List<TvSettingRow> =
+        when (section) {
+            TvSettingsSection.SERVERS ->
+                servers.map { name ->
+                    TvSettingRow.Choice(
+                        label = name,
+                        value = null,
+                        subtitle = "Alice",
+                        isCurrent = name == "Attic",
+                        choices = listOf(TvMenuRow("Sign Out and Remove") { servers = servers - name }),
+                    )
+                } + TvSettingRow.Action("Add Server") { done += "add" }
+            TvSettingsSection.PLAYBACK ->
+                listOf(
+                    choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, bitrate) { bitrate = it },
+                    TvSettingRow.Switch("Auto-play next episode", autoPlay) { autoPlay = it },
+                    TvSettingRow.Switch("Auto-skip intro", false) {},
+                    TvSettingRow.Switch("Auto-skip credits", false) {},
+                    TvSettingRow.Switch("Always play original", false) {},
+                    choice("Default View Mode", mapOf("Normal" to 0), 0) {},
+                    choice("Resume threshold", mapOf("30 seconds" to 30), 30) {},
+                    choice("TV Shuffle", mapOf("Random Episode" to 0), 0) {},
+                    TvSettingRow.Switch("Subtitles on by default", true) {},
+                    choice("Preferred audio language", LanguageOptions, language) { language = it },
+                    choice("Preferred subtitle language", LanguageOptions, language) { language = it },
+                )
+            TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("Version", "1.0"), TvSettingRow.Info("Build", "64"))
+            else -> emptyList()
+        }
+
+    private fun show() =
+        tv.show {
+            TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
+                NavHost(nav, HomeRoute) {
+                    composable<HomeRoute> {
+                        TvSettings(::rows, onSignOut = { done += "sign out" }) { modifier ->
+                            TvMenuEditor(
+                                editorRows,
+                                onMove = { id, toId ->
+                                    done += "$id to $toId"
+                                    val moved = editorRows.first { it.id == id }
+                                    val to = editorRows.indexOfFirst { it.id == toId }
+                                    editorRows = (editorRows - moved).toMutableList().apply { add(to, moved) }
+                                },
+                                onToggleHome = { done += "home $it" },
+                                onToggleMenu = { done += "menu $it" },
+                                modifier,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
+
+    private fun openSection(section: TvSettingsSection) {
+        tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
+        assertFocused(section.title)
+    }
+
+    @Test
+    fun `moving onto a section shows it, OK goes in, and Back returns to its line`() {
+        show()
+        assertFocused("Servers")
+        openSection(TvSettingsSection.PLAYBACK)
+        tv.text("Maximum bitrate").assertExists()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Maximum bitrate")
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Auto-play next episode")
+        tv.press(KEYCODE_BACK)
+        assertFocused("Playback")
+        assertFalse(tv.compose.activity.isFinishing)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Auto-play next episode")
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertFocused("Playback")
+    }
+
+    @Test
+    fun `every row can be reached and is in view`() {
+        show()
+        openSection(TvSettingsSection.PLAYBACK)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        for (row in rows(TvSettingsSection.PLAYBACK)) {
+            assertFocused(row.label)
+            assertTrue(row.label, tv.focusIsOnScreen())
+            tv.press(KEYCODE_DPAD_DOWN)
+        }
+        assertFocused("Preferred subtitle language")
+    }
+
+    @Test
+    fun `OK flips a switch, and picking a value closes the panel onto its row`() {
+        show()
+        openSection(TvSettingsSection.PLAYBACK)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFalse(autoPlay)
+        assertFocused("Auto-play next episode")
+
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_CENTER)
+        val options = AppSettings.MAX_BITRATE_OPTIONS.entries.toList()
+        assertFocused(options.first { it.value == 0 }.key)
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertFocused(options.first { it.value == 0 }.key)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(options[1].value, bitrate)
+        assertFocused("Maximum bitrate")
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused(options[1].key)
+        tv.press(KEYCODE_BACK)
+        assertFocused("Maximum bitrate")
+    }
+
+    @Test
+    fun `a long list of choices opens at the current one, in view`() {
+        language = "fi"
+        show()
+        openSection(TvSettingsSection.PLAYBACK)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 9)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Finnish")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `the side menu and back returns to the open section or row`() {
+        show()
+        openSection(TvSettingsSection.PLAYBACK)
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Playback")
+    }
+
+    @Test
+    fun `removing a server leaves focus on what remains`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Barn")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Attic"), servers)
+        assertTrue("on one of the rows left: ${tv.focusedWords()}", tv.focusedWords().any { it == "Attic" || it == "Add Server" })
+    }
+
+    @Test
+    fun `Sign Out asks first, with Cancel in focus`() {
+        show()
+        openSection(TvSettingsSection.SIGN_OUT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Cancel")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Sign Out")
+        assertEquals(emptyList<String>(), done)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("sign out"), done)
+    }
+
+    @Test
+    fun `OK picks a row up, arrows move it, and only OK again saves it`() {
+        show()
+        openSection(TvSettingsSection.HOME)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertFocused("TV Shows")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        assertFocused("TV Shows")
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertFocused("TV Shows")
+        assertEquals("nothing is saved on the way", emptyList<String>(), done)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("TV Shows to Continue Watching"), done)
+        assertFocused("TV Shows")
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Continue Watching")
+    }
+
+    @Test
+    fun `Back puts a picked row back, and the ends stop it`() {
+        show()
+        openSection(TvSettingsSection.HOME)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN, times = 20)
+        assertFocused("Watchlist")
+        assertTrue("followed to the end", tv.focusIsOnScreen())
+        tv.press(KEYCODE_BACK)
+        assertFocused("Watchlist")
+        assertEquals(emptyList<String>(), done)
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Search")
+        tv.press(KEYCODE_BACK)
+        assertFocused("Home & Side Menu")
+    }
+
+    @Test
+    fun `the circles are beside the name, and a place it can't be has none`() {
+        show()
+        openSection(TvSettingsSection.HOME)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Movies on Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("home Movies", "menu Movies"), done)
+        tv.press(KEYCODE_DPAD_LEFT, times = 2)
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Continue Watching")
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        assertEquals("Continue Watching on Home", tv.focusedText())
+    }
+
+    @Test
+    fun `the editor leaves Downloads out, and lists what applies`() {
+        val rows =
+            listOf(HomeRowConfig.continueWatching(), HomeRowConfig.library("m", "Movies").copy(isEnabled = false, showInSideMenu = false))
+        val shown = tvEditorRows(rows, showLists = true, showsRequests = false, isAdmin = false)
+        assertEquals(listOf("Continue Watching", "Movies"), shown.map { it.name })
+        assertEquals(null, shown[0].isInMenu)
+        assertEquals("Only reachable from Search", shown[1].note)
+    }
+
+    @Test
+    fun screenshots() {
+        show()
+        openSection(TvSettingsSection.HOME)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("menu-editor")
+        tv.press(KEYCODE_BACK, times = 2)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.screenshot("settings")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        tv.screenshot("settings-choice")
+    }
+}
