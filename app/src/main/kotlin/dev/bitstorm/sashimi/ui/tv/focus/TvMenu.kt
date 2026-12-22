@@ -92,8 +92,8 @@ fun TvMenu(
         )
         Column(
             Modifier
-                // Arrows stop at the ends; the caller may still move focus away to close it.
-                .focusProperties { onExit = { if (requestedFocusDirection in Arrows) cancelFocusChange() } }
+                // TvArrows stop at the ends; the caller may still move focus away to close it.
+                .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
                 .focusGroup()
                 .heightIn(max = 300.dp)
                 .verticalScroll(rememberScrollState()),
@@ -144,5 +144,5 @@ private fun MenuRow(
     }
 }
 
-private val Arrows = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
+internal val TvArrows = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
 private val DividerColor = Color.White.copy(alpha = 0.13f)
