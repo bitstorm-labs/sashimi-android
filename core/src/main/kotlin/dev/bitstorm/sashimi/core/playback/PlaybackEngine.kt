@@ -264,7 +264,7 @@ class PlaybackEngine(
         bandwidth.limitTo(bandwidthKey(server), bitsPerSecond)
     }
 
-    private suspend fun buildSource(
+    private fun buildSource(
         itemId: String,
         source: MediaSourceInfo,
         playSessionId: String?,
@@ -274,7 +274,7 @@ class PlaybackEngine(
         val (url, method) =
             when (val choice = SourceSelector.choose(source)) {
                 is SourceChoice.Transcode ->
-                    pinPrimaryVariant(client.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.TRANSCODE
+                    (client.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.TRANSCODE
                 is SourceChoice.DirectStream ->
                     (client.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.DIRECT_STREAM
                 SourceChoice.DirectPlay ->
@@ -313,17 +313,6 @@ class PlaybackEngine(
             sourceBitrate = sourceBitrate(source)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             sourceSize = source.size,
         )
-    }
-
-    /**
-     * The primary variant's media playlist when the master carries Jellyfin's
-     * same-bandwidth HDR to SDR fallback variants (see [HlsMultivariant]),
-     * else [url] itself. A master that cannot be read is played as before.
-     */
-    private suspend fun pinPrimaryVariant(url: String): String {
-        if (!HlsMultivariant.isMultivariant(url)) return url
-        val playlist = client.fetchText(url) ?: return url
-        return HlsMultivariant.primaryVariantUrl(playlist, url) ?: url
     }
 
     /**

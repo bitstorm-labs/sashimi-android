@@ -183,24 +183,22 @@ class NegotiationBodyTest {
     }
 
     @Test
-    fun `a transcode whose master carries fallback variants plays the primary variant's media playlist`() =
+    fun `an HDR transcode plays the chosen variant's own playlist, whatever way the server names the range`() =
         runBlocking {
-            val source =
-                engine { r ->
-                    when {
-                        r.url.encodedPath.endsWith("/master.m3u8") -> FALLBACK_MASTER
-                        else -> TRANSCODE_1080
-                    }
-                }.negotiate(itemId = "item-1", maxBitrate = 8_000_000)
-            assertTrue(source.streamUrl, source.streamUrl.startsWith("https://remote.example/videos/item-1/main.m3u8?VideoCodec=h264,hevc"))
-            assertTrue("master was read: $paths", paths.any { it.endsWith("/master.m3u8") })
+            val ranges = listOf(""""VideoRange":"HDR"""", """"VideoRangeType":"DOVIWithHDR10"""", """"VideoRangeType":"HLG"""")
+            for (range in ranges) {
+                val answer = TRANSCODE_1080.replace(""""Type":"Video"""", """"Type":"Video",$range""")
+                val url = engine { answer }.negotiate(itemId = "item-1", maxBitrate = 8_000_000).streamUrl
+                assertTrue("$range: $url", url.startsWith("https://remote.example/videos/item-1/main.m3u8?VideoBitrate=3616000"))
+            }
         }
 
     @Test
-    fun `an unreadable or plain master is played as before`() =
+    fun `an SDR transcode plays the master, and negotiating it asks for no playlist`() =
         runBlocking {
             val source = engine { TRANSCODE_1080 }.negotiate(itemId = "item-1", maxBitrate = 8_000_000)
             assertTrue(source.streamUrl, source.streamUrl.startsWith("https://remote.example/videos/item-1/master.m3u8"))
+            assertEquals(listOf("/Items/item-1/PlaybackInfo"), paths)
         }
 
     @Test
@@ -325,9 +323,6 @@ class NegotiationBodyTest {
         }
 
     private companion object {
-        const val FALLBACK_MASTER =
-            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=46449896,VIDEO-RANGE=PQ\nmain.m3u8?VideoCodec=h264,hevc\n" +
-                "#EXT-X-STREAM-INF:BANDWIDTH=46449896,VIDEO-RANGE=SDR\nmain.m3u8?VideoCodec=h264&AllowVideoStreamCopy=false\n"
         const val DIRECT_PLAY_44 =
             """{"MediaSources":[{"Id":"item-1","Container":"mkv","Bitrate":44268472,"MediaStreams":[]}],""" +
                 """"PlaySessionId":"ps"}"""

@@ -202,14 +202,12 @@ object TranscodeReasons {
  * `main.m3u8`. `main.m3u8` is the variant endpoint for exactly the stream the
  * negotiation chose, with the same query.
  *
- * Applied only to HDR sources, where the extra variants exist; an SDR
- * transcode's master has one variant and is left alone.
- *
- * Defensive today: Android's transcoding profile is h264-only, so an HDR
- * (HEVC/AV1) source is always re-encoded rather than stream-copied, and the
- * server adds no fallback variants (verified: a 4K DV/HDR10+ source's master
- * had one variant). It matters the moment the transcoding codecs widen to
- * allow an HEVC copy, which is when the Apple TV hit the stall loop.
+ * Applied to HDR sources only, by the same `VideoRange` the server itself goes
+ * by: it adds the variants when that says HDR and never otherwise, so an SDR
+ * transcode's master has none and is left alone. Decided from the PlaybackInfo
+ * answer rather than by reading the master first (which `HlsMultivariant` also
+ * did until #347): that cost every SDR transcode a request before it could
+ * start, and could not find anything this rule had not already pinned.
  */
 object HlsVariantPin {
     private val HDR_RANGES = setOf("HDR", "HDR10", "HDR10PLUS", "HLG", "DOVI")
