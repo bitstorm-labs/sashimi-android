@@ -350,6 +350,7 @@ class TvDetailTest {
         tv.hold(KEYCODE_DPAD_CENTER)
         tv.release(KEYCODE_DPAD_CENTER)
         assertFocused("Dead Air After Midnight")
+        tv.compose.onAllNodesWithText("Dead Air After Midnight", useUnmergedTree = true).assertCountEquals(1)
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
         tv.hold(KEYCODE_DPAD_CENTER)
         tv.release(KEYCODE_DPAD_CENTER)
