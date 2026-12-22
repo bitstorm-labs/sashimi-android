@@ -1,0 +1,101 @@
+package dev.bitstorm.sashimi.ui.tv.focus
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+
+private const val FOCUSED_SCALE = 1.05f
+private val RingWidth = 2.dp
+private val GlowRadius = 17.dp
+private val GlowSpread = 3.dp
+private const val GLOW_ALPHA = 0.6f
+
+/** Focused by the remote, or under the pointer of a remote that has one: both look the same. */
+@Composable
+fun MutableInteractionSource.isHighlighted(): Boolean {
+    val focused by collectIsFocusedAsState()
+    val hovered by collectIsHoveredAsState()
+    return focused || hovered
+}
+
+/**
+ * OK, or a pointer's click. Holding either runs [onLongClick], and letting go
+ * after that does not click. No indication: the caller draws the highlight.
+ */
+fun Modifier.tvClickable(
+    interactionSource: MutableInteractionSource,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
+    onClick: () -> Unit,
+): Modifier =
+    combinedClickable(
+        interactionSource = interactionSource,
+        indication = null,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
+        onClick = onClick,
+    )
+
+/** The slight growth of whatever is highlighted, drawn over its neighbours. */
+@Composable
+fun Modifier.tvFocusScale(highlighted: Boolean): Modifier {
+    val scale by animateFloatAsState(if (highlighted) FOCUSED_SCALE else 1f, label = "tvFocusScale")
+    return zIndex(if (highlighted) 1f else 0f).scale(scale)
+}
+
+/** The purple ring and glow, drawn just outside [shape] so nothing inside moves or is covered. */
+fun Modifier.tvFocusRing(
+    highlighted: Boolean,
+    shape: Shape,
+): Modifier {
+    if (!highlighted) return this
+    return dropShadow(shape, Shadow(radius = GlowRadius, spread = GlowSpread, color = SashimiAccent, alpha = GLOW_ALPHA))
+        .drawBehind {
+            val ring = RingWidth.toPx()
+            val outline = shape.createOutline(Size(size.width + ring, size.height + ring), layoutDirection, this)
+            translate(-ring / 2, -ring / 2) { drawOutline(outline, SashimiAccent, style = Stroke(ring)) }
+        }
+}
+
+/**
+ * For anything a held OK opens, such as an item menu. The key is still down when
+ * the menu takes focus, so without this its repeats and its release would press
+ * the first entry. OK does nothing here until it has been pressed afresh.
+ */
+fun Modifier.ignoreHeldOk(): Modifier =
+    composed {
+        var pressedHere by remember { mutableStateOf(false) }
+        onPreviewKeyEvent { event ->
+            if (event.key !in OkKeys) return@onPreviewKeyEvent false
+            if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) pressedHere = true
+            !pressedHere
+        }
+    }
+
+private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
