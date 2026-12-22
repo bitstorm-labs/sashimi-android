@@ -1600,6 +1600,9 @@ class PlayerViewModel(
         dispatchUpNext(UpNextEvent.Pause)
     }
 
+    /** The activity is being built again, for dark mode, a font size or a language. */
+    fun onRebuilding() = onBackgrounded()
+
     fun onForegrounded() {
         isBackgrounded = false
         dispatchUpNext(UpNextEvent.Resume)
