@@ -75,6 +75,7 @@ class TvSettingsTest {
                         subtitle = "Alice",
                         isCurrent = name == "Attic",
                         choices = listOf(TvMenuRow("Sign Out and Remove") { servers = servers - name }),
+                        confirms = mapOf("Sign Out and Remove" to TvConfirm("Remove $name?", "You'll be signed out.", "Remove")),
                     )
                 } + TvSettingRow.Action("Add Server") { done += "add" }
             TvSettingsSection.PLAYBACK ->
@@ -215,8 +216,77 @@ class TvSettingsTest {
         assertFocused("Barn")
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("twice OK only asks", listOf("Attic", "Barn"), servers)
+        assertFocused("Cancel")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Barn")
+
+        tv.press(KEYCODE_DPAD_CENTER, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Attic"), servers)
-        assertTrue("on one of the rows left: ${tv.focusedWords()}", tv.focusedWords().any { it == "Attic" || it == "Add Server" })
+        assertFocused("Add Server")
+    }
+
+    private fun pickUp(name: String) {
+        show()
+        openSection(TvSettingsSection.HOME)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        while (name !in tv.focusedWords()) tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+    }
+
+    private fun remove(name: String) {
+        editorRows = editorRows.filterNot { it.id == name }
+        tv.compose.waitForIdle()
+    }
+
+    @Test
+    fun `a picked row that a refresh removes is let go, and focus stays in the list`() {
+        pickUp("Dashboard")
+        remove("Dashboard")
+        assertFocused("Requests")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("nothing was dropped", emptyList<String>(), done)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Lists")
+    }
+
+    @Test
+    fun `a picked row keeps its neighbours when another goes or comes`() {
+        pickUp("Dashboard")
+        tv.press(KEYCODE_DPAD_UP, times = 3)
+        // Now between Documentaries and Lists, whatever goes from further up.
+        remove("Search")
+        tv.press(KEYCODE_DPAD_CENTER)
+        val names = editorRows.map { it.name }
+        assertEquals("Documentaries", names[names.indexOf("Dashboard") - 1])
+        assertEquals("Lists", names[names.indexOf("Dashboard") + 1])
+    }
+
+    @Test
+    fun `a row that arrives above doesn't shift where a picked one drops`() {
+        pickUp("Movies")
+        tv.press(KEYCODE_DPAD_DOWN)
+        editorRows = listOf(TvEditorRow("new", "Anime", isOnHome = true, isInMenu = true)) + editorRows
+        tv.compose.waitForIdle()
+        assertFocused("Movies")
+        tv.press(KEYCODE_DPAD_CENTER)
+        val names = editorRows.map { it.name }
+        assertEquals("TV Shows", names[names.indexOf("Movies") - 1])
+        assertEquals("Documentaries", names[names.indexOf("Movies") + 1])
+    }
+
+    @Test
+    fun `the last rows can go while the last one is picked up`() {
+        pickUp("Requests")
+        tv.press(KEYCODE_DPAD_DOWN)
+        remove("Dashboard")
+        remove("Lists")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Requests", editorRows.last().name)
+        assertFocused("Requests")
     }
 
     @Test

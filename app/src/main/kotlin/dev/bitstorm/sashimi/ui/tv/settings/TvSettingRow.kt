@@ -23,6 +23,8 @@ sealed interface TvSettingRow {
         val subtitle: String? = null,
         val isCurrent: Boolean = false,
         val choices: List<TvMenuRow>,
+        /** Choices to ask about first, by their label. */
+        val confirms: Map<String, TvConfirm> = emptyMap(),
     ) : TvSettingRow
 
     data class Action(
@@ -37,6 +39,13 @@ sealed interface TvSettingRow {
         val value: String,
     ) : TvSettingRow
 }
+
+/** A question before something that can't be taken back lightly. */
+data class TvConfirm(
+    val title: String,
+    val text: String,
+    val confirmLabel: String,
+)
 
 /** A setting with a fixed list of values, as the phone's dropdown offers them. */
 internal fun <T> choice(
