@@ -4,4 +4,5 @@ package dev.bitstorm.sashimi.core.time
 object Ticks {
     const val PER_MS = 10_000L
     const val PER_SECOND = 10_000_000L
+    const val PER_MINUTE = 600_000_000L
 }

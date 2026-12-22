@@ -36,6 +36,7 @@ import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
 import dev.bitstorm.sashimi.core.remote.RemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteTarget
+import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1377,8 +1378,8 @@ class JellyfinClient(
                     MediaSegmentDto(
                         id = item.id,
                         type = MediaSegmentType.fromNativeType(item.type),
-                        startSeconds = item.startTicks / TICKS_PER_SECOND,
-                        endSeconds = item.endTicks / TICKS_PER_SECOND,
+                        startSeconds = item.startTicks / Ticks.PER_SECOND.toDouble(),
+                        endSeconds = item.endTicks / Ticks.PER_SECOND.toDouble(),
                     )
                 }
             } catch (e: JellyfinError.HttpError) {
@@ -1522,9 +1523,6 @@ class JellyfinClient(
 
         /** Connection setup allowed on top of the probe's own time budget. */
         private const val PROBE_CONNECT_ALLOWANCE_MS = 5_000L
-
-        /** Jellyfin ticks are 100 ns; `Long / Double` keeps the fraction. */
-        private const val TICKS_PER_SECOND = 10_000_000.0
 
         /** A stable per-install device id, generated once and passed in. */
         fun newDeviceId(): String = UUID.randomUUID().toString()

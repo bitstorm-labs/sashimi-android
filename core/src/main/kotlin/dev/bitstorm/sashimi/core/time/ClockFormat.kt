@@ -14,8 +14,6 @@ import java.util.Locale
  * (zero-padded hour, "HH:mm", like sashimi-apple and sashimi-roku's TimeFormat).
  */
 object ClockFormat {
-    private const val TICKS_PER_SECOND = 10_000_000L
-
     private val TWELVE_HOUR = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
     private val TWENTY_FOUR_HOUR = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
@@ -24,6 +22,18 @@ object ClockFormat {
         time: TemporalAccessor,
         use24Hour: Boolean,
     ): String = (if (use24Hour) TWENTY_FOUR_HOUR else TWELVE_HOUR).format(time)
+
+    /** A position or a length: "0:09", "12:04", "1:02:03"; "0:00" for anything below a second. */
+    fun elapsed(
+        seconds: Long,
+        locale: Locale = Locale.US,
+    ): String {
+        val total = seconds.coerceAtLeast(0)
+        val h = total / 3600
+        val m = (total % 3600) / 60
+        val s = total % 60
+        return if (h > 0) String.format(locale, "%d:%02d:%02d", h, m, s) else String.format(locale, "%d:%02d", m, s)
+    }
 
     /**
      * Wall-clock time [durationTicks] after [now], or null for a non-positive
@@ -36,7 +46,7 @@ object ClockFormat {
         zone: ZoneId = ZoneId.systemDefault(),
     ): String? {
         if (durationTicks <= 0) return null
-        val end = now.plusSeconds(durationTicks / TICKS_PER_SECOND).atZone(zone)
+        val end = now.plusSeconds(durationTicks / Ticks.PER_SECOND).atZone(zone)
         return time(end, use24Hour)
     }
 }

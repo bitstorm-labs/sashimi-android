@@ -4,7 +4,6 @@ import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.di.ServiceLocator
 import java.io.File
-import java.util.Locale
 
 /**
  * Resolves Coil image models for downloaded content, preferring locally-cached
@@ -38,17 +37,4 @@ object OfflineImages {
     ): Any? =
         localPoster(key)
             ?: ServiceLocator.serverClients.forRecord(key.serverId)?.imageURL(fallbackImageItemId, "Primary", 400)
-}
-
-/** Human-readable file size (decimal units), matching the iOS ByteCountFormatter .file style. */
-fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 MB"
-    val units = listOf("B", "KB", "MB", "GB", "TB")
-    var value = bytes.toDouble()
-    var unit = 0
-    while (value >= 1000 && unit < units.lastIndex) {
-        value /= 1000
-        unit++
-    }
-    return String.format(Locale.US, if (value >= 100 || unit == 0) "%.0f %s" else "%.1f %s", value, units[unit])
 }

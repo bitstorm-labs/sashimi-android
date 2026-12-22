@@ -45,6 +45,7 @@ import dev.bitstorm.sashimi.core.session.PrefsServerStore
 import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.session.SessionSnapshot
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.settingssync.AppSyncedSettings
 import dev.bitstorm.sashimi.core.settingssync.JellyfinSettingsSyncTransport
@@ -58,6 +59,7 @@ import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -82,6 +84,9 @@ object ServiceLocator {
 
     lateinit var session: SessionManager
         private set
+
+    /** Sign-ins, sign-outs, server and user switches; what the account-bound services below follow. */
+    private lateinit var sessionSnapshots: Flow<SessionSnapshot>
 
     /**
      * Clients for work tied to one saved server: the person filmography, a
@@ -263,6 +268,7 @@ object ServiceLocator {
                 tokenStore = tokenStore,
                 scope = appScope,
             )
+        sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =
             ServerScopedClients(
                 shared = client,
@@ -273,9 +279,7 @@ object ServiceLocator {
                 client.forServer(serverUrl = server.url, accessToken = token, userId = server.userId)
             }
         appScope.launch {
-            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
-                Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collectLatest { (auth, _, _) ->
+            sessionSnapshots.collectLatest { (auth) ->
                 if (auth) refreshAdminGate() else adminGate.signedOut()
             }
         }
@@ -291,9 +295,7 @@ object ServiceLocator {
         // session changes, not only at the next library reconcile. A stashed
         // deep link is dropped on sign-out or an account switch.
         appScope.launch(Dispatchers.Main) {
-            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
-                Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collect {
+            sessionSnapshots.collect {
                 homeRowSettings.accountChanged()
                 pendingLink.accountChanged(accountKey())
             }
@@ -318,9 +320,7 @@ object ServiceLocator {
         // The Requests address the Jellyfin server sets (Sashimi Lists 0.3.0), read
         // for each server and account; none when signed out or the plugin is older.
         appScope.launch(Dispatchers.Main) {
-            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
-                Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collectLatest { (auth, _, _) ->
+            sessionSnapshots.collectLatest { (auth) ->
                 seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }
             }
         }
@@ -388,9 +388,7 @@ object ServiceLocator {
         wrappedHomeRow = WrappedHomeRowMemory(PrefsWrappedHomeRowStore(app), ::accountKey)
         // Main, like the Seerr collector above: the clear runs on the thread the UI reads and refreshes from.
         appScope.launch(Dispatchers.Main) {
-            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
-                Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collectLatest { (auth, _, _) ->
+            sessionSnapshots.collectLatest { (auth) ->
                 wrapped.clear()
                 wrappedHomeRow.accountChanged()
                 if (auth) wrapped.refresh(force = true)
@@ -422,9 +420,7 @@ object ServiceLocator {
             },
         )
         appScope.launch {
-            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
-                Triple(auth, server, user?.id)
-            }.distinctUntilChanged().collectLatest { (auth, _, _) ->
+            sessionSnapshots.collectLatest { (auth) ->
                 if (auth) runCatchingCancellable { settingsSync.reconcile() }
             }
         }

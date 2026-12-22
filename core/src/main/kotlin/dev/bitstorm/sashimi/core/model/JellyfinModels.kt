@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.model
 
+import dev.bitstorm.sashimi.core.time.Ticks
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -131,7 +132,7 @@ data class ChapterInfo(
     @SerialName("ImageTag") val imageTag: String? = null,
 ) {
     val startSeconds: Double
-        get() = startPositionTicks / 10_000_000.0
+        get() = startPositionTicks / Ticks.PER_SECOND.toDouble()
 }
 
 /**

@@ -136,6 +136,13 @@ object ItemContextActions {
         item: BaseItemDto,
     ) = client.setPlaybackPosition(item.id, 0)
 
+    /**
+     * How long to wait after [refreshMetadata] before reading the item again:
+     * the server answers at once and refreshes in the background, with no sign
+     * of when it is done.
+     */
+    const val METADATA_REFRESH_WAIT_MS = 2_000L
+
     /** Admin: a full metadata and image refresh, keeping existing images (as Apple's default). */
     suspend fun refreshMetadata(
         client: JellyfinClient,

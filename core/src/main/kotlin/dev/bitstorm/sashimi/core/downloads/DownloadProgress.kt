@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.time.Ticks
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToLong
@@ -20,8 +21,6 @@ object DownloadProgress {
     /** The most an estimate-based download can read before it completes. */
     const val MAX_ESTIMATED_FRACTION = 0.99
 
-    private const val TICKS_PER_SECOND = 10_000_000L
-
     /**
      * Estimated file size in bytes for a transcoded [quality], or null for
      * Original (which reports its real size) or when the runtime is unknown.
@@ -32,7 +31,7 @@ object DownloadProgress {
         sourceVideoBitrate: Long? = null,
     ): Long? {
         val encode = quality.encode ?: return null
-        val seconds = (runTimeTicks ?: return null) / TICKS_PER_SECOND.toDouble()
+        val seconds = (runTimeTicks ?: return null) / Ticks.PER_SECOND.toDouble()
         if (seconds <= 0) return null
         val video = sourceVideoBitrate?.takeIf { it > 0 }?.coerceAtMost(encode.videoBitrate.toLong()) ?: encode.videoBitrate.toLong()
         val bits = (video + encode.audioBitrate) * seconds
@@ -106,7 +105,7 @@ object DownloadProgress {
             }
         }
 
-    /** Decimal units, matching the app's formatBytes ("182 MB", "1.2 GB"). */
+    /** The one file size: decimal units, matching the iOS ByteCountFormatter .file style ("182 MB", "1.2 GB"). */
     fun formatBytes(bytes: Long): String {
         if (bytes <= 0) return "0 MB"
         val units = listOf("B", "KB", "MB", "GB", "TB")

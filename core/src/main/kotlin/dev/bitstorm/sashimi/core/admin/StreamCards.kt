@@ -39,8 +39,6 @@ data class Pill(
  *   the output range.
  */
 object StreamCards {
-    private const val TICKS_PER_SECOND = 10_000_000.0
-
     // State and title
 
     fun state(session: SessionInfoDto): StreamState =

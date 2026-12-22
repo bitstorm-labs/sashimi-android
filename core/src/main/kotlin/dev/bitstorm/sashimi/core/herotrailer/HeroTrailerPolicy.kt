@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.herotrailer
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.time.Ticks
 
 /**
  * The pure rules behind the detail-screen hero trailer, ported from the Apple
@@ -200,10 +201,8 @@ data class HeroTrailerSource(
         /** The first of a title's local trailers, or null when it has none. */
         fun from(trailers: List<BaseItemDto>): HeroTrailerSource? {
             val first = trailers.firstOrNull() ?: return null
-            return HeroTrailerSource(first.id, first.runTimeTicks?.let { it / TICKS_PER_SECOND })
+            return HeroTrailerSource(first.id, first.runTimeTicks?.let { it / Ticks.PER_SECOND.toDouble() })
         }
-
-        private const val TICKS_PER_SECOND = 10_000_000.0
     }
 }
 

@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.lists
 
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
+import dev.bitstorm.sashimi.core.time.Ticks
 import kotlinx.serialization.Serializable
 
 /**
@@ -144,7 +145,7 @@ object WatchlistV2 {
             if (details.isSeries) {
                 details.seasonCount?.takeIf { it > 0 }?.let { add(if (it == 1) "1 season" else "$it seasons") }
             } else {
-                details.runtimeMinutes?.takeIf { it > 0 }?.let { add(ListSpotlight.runtime(it * 600_000_000L)) }
+                details.runtimeMinutes?.takeIf { it > 0 }?.let { add(ListSpotlight.runtime(it * Ticks.PER_MINUTE)) }
             }
             details.officialRating?.takeIf { it.isNotBlank() }?.let { add(it) }
             details.genres

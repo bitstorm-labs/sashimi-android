@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
@@ -57,7 +58,6 @@ import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
-import dev.bitstorm.sashimi.ui.downloads.formatBytes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -276,8 +276,8 @@ fun SettingsScreen(
                 val free by produceState(0L, downloads.size, completedCount) {
                     value = withContext(Dispatchers.IO) { ServiceLocator.downloadManager.availableDiskSpace() }
                 }
-                InfoRow("Storage used", formatBytes(used))
-                InfoRow("Available space", formatBytes(free))
+                InfoRow("Storage used", DownloadProgress.formatBytes(used))
+                InfoRow("Available space", DownloadProgress.formatBytes(free))
                 TextButton(
                     onClick = { showDeleteAll = true },
                     contentPadding =
