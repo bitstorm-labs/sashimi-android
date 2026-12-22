@@ -5,7 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
 import dev.bitstorm.sashimi.di.ServiceLocator
 
-/** Builds [AuthViewModel] from the process-wide graph (ServiceLocator). [forTelevision] turns Quick Connect on. */
+/** Builds [AuthViewModel] from the process-wide graph (ServiceLocator). [forTelevision] starts with a Quick Connect code. */
 class AuthViewModelFactory(
     private val forTelevision: Boolean = false,
 ) : ViewModelProvider.Factory {
@@ -16,7 +16,7 @@ class AuthViewModelFactory(
         return AuthViewModel(
             client = client,
             session = session,
-            quickConnectService = if (forTelevision) JellyfinQuickConnectSignInService(client, session) else null,
+            quickConnectService = JellyfinQuickConnectSignInService(client, session),
             startsWithQuickConnect = forTelevision,
         ) as T
     }

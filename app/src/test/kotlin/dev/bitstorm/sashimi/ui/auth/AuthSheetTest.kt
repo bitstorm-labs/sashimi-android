@@ -9,8 +9,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.NoTokens
+import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -31,7 +33,11 @@ class AuthSheetTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val viewModel by lazy {
-        val client = HeldServer().client
+        val server = HeldServer()
+        server.json("/QuickConnect/Enabled", "true")
+        server.json("/QuickConnect/Initiate", """{"Secret":"s","Code":"482915"}""")
+        server.json("/QuickConnect/Connect", """{"Secret":"s","Code":"482915"}""")
+        val client = server.client
         val noServers =
             object : ServerStore {
                 override fun loadServers(): List<ServerConfig> = emptyList()
@@ -42,7 +48,8 @@ class AuthSheetTest {
 
                 override fun setActiveServerId(id: String?) = Unit
             }
-        AuthViewModel(client, SessionManager(client, noServers, NoTokens, MainScope()))
+        val session = SessionManager(client, noServers, NoTokens, MainScope())
+        AuthViewModel(client, session, quickConnectService = JellyfinQuickConnectSignInService(client, session))
     }
 
     private var isOpen by mutableStateOf(true)
@@ -65,14 +72,32 @@ class AuthSheetTest {
     @Test
     fun `Cancel forgets the password`() {
         show()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
         assertClosedAndForgotten()
+    }
+
+    private fun pressBack() {
+        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
     }
 
     @Test
     fun `Back forgets the password`() {
         show()
-        compose.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        pressBack()
+        assertClosedAndForgotten()
+    }
+
+    @Test
+    fun `Back on the code returns to the password, then closes`() {
+        show()
+        compose.onNodeWithText("Use Quick Connect").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("482 915").assertExists()
+        pressBack()
+        assertEquals(true, isOpen)
+        compose.onNodeWithText("Username").assertExists()
+        pressBack()
         assertClosedAndForgotten()
     }
 }
