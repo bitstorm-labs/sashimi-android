@@ -45,9 +45,9 @@ fun TvApp(
         when {
             // A signed-in viewer must not see the sign-in screen while the saved session is read from disk.
             isRestoring -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
-            // Switched to a saved server whose session had expired. Back returns to the live one.
+            // [again]: switched to a saved server whose session had expired. Back returns to the live one.
+            isAuthenticated -> home(again?.let { { signInTo(it) } })
             again != null -> signInTo(again)
-            isAuthenticated -> home(null)
             logoutReason == LogoutReason.SESSION_EXPIRED ->
                 SignInAgain(session.activeServer, signInFactory, onLeave = null, onComplete = session::consumeLogoutReason)
             else -> TvSignInScreen(rememberSignIn(signInFactory))
