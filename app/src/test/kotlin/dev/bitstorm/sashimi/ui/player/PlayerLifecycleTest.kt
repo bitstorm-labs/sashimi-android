@@ -46,6 +46,13 @@ class PlayerLifecycleTest {
     }
 
     @Test
+    fun `dark mode switching on during picture-in-picture isn't leaving, and locking the screen is`() {
+        assertEquals(false, hasLeft(inPictureInPicture = true, isChangingConfigurations = true))
+        assertEquals(true, hasLeft(inPictureInPicture = true, isChangingConfigurations = false))
+        assertEquals(true, hasLeft(inPictureInPicture = false, isChangingConfigurations = false))
+    }
+
+    @Test
     fun `starting over happens once, also when Android restores the route`() {
         val seen = mutableListOf<Boolean>()
         val restoration = StateRestorationTester(compose)
