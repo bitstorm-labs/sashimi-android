@@ -166,6 +166,44 @@ class LibraryItemPagerTest {
             assertTrue(ids.containsAll(library))
         }
 
+    /** Titles leave the Unwatched list as they are marked, [marked] of them once the first page is out. */
+    private fun shrinkingServer(marked: List<String>): FakeServer {
+        var unwatched = library
+        return FakeServer { url ->
+            val start = url.queryParameter("StartIndex")!!.toInt()
+            val limit = url.queryParameter("Limit")!!.toInt()
+            val page = itemsJson(unwatched.drop(start).take(limit), unwatched.size)
+            unwatched = unwatched - marked.toSet()
+            page
+        }
+    }
+
+    @Test
+    fun `titles marked while a filtered library loads don't make the next page skip any`() =
+        runTest {
+            val marked = library.take(10)
+            val pages =
+                LibraryItemPager(client(shrinkingServer(marked)), pageSize = 100)
+                    .load(query(LibrarySort.NAME, filter = LibraryFilter.UNWATCHED))
+                    .toList()
+            val ids = pages.last().items.map { it.id }
+            assertEquals("every title, once", library, ids)
+        }
+
+    @Test
+    fun `a filtered library that changed too much to join is read again from the top`() =
+        runTest {
+            val marked = library.take(80)
+            val pages =
+                LibraryItemPager(client(shrinkingServer(marked)), pageSize = 100)
+                    .load(query(LibrarySort.NAME, filter = LibraryFilter.UNWATCHED))
+                    .toList()
+            val ids = pages.last().items.map { it.id }
+            assertEquals(ids.distinct(), ids)
+            assertTrue("nothing left unwatched is missing", ids.containsAll(library - marked.toSet()))
+            assertTrue("the grid never shrinks to a first page on the way", pages.all { it.items.size >= 100 })
+        }
+
     @Test
     fun `no genre means no Genres param`() =
         runTest {

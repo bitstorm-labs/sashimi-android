@@ -100,6 +100,23 @@ class SearchViewModelTest {
         }
 
     @Test
+    fun `a search that hasn't been answered yet is pending from the first key`() =
+        rule.test {
+            val vm = viewModel()
+            assertFalse(vm.state.value.isPending)
+            finds()
+            vm.onSearchTextChange("a")
+            assertTrue("before the search has even started", vm.state.value.isPending)
+            advanceUntilIdle()
+            assertFalse(vm.state.value.isPending)
+            vm.onSearchTextChange("al")
+            assertTrue(vm.state.value.isPending)
+            advanceUntilIdle()
+            vm.onSearchTextChange("")
+            assertFalse(vm.state.value.isPending)
+        }
+
+    @Test
     fun `an answer for text since replaced is dropped`() =
         rule.test {
             val vm = viewModel()

@@ -11,6 +11,8 @@ import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -109,6 +111,7 @@ class TvDetailTest {
             seasons = seasons,
             selectedSeasonId = "s2",
             episodes = episodes(2),
+            episodesSeasonId = "s2",
             nextEpisode = episodes(2)[3],
             similar = similar,
         )
@@ -159,6 +162,7 @@ class TvDetailTest {
             isLoading = false,
             selectedSeasonId = "s2",
             episodes = episodes(2),
+            episodesSeasonId = "s2",
             seriesStatus = "Continuing",
             seriesOfficialRating = "TV-14",
         )
@@ -186,8 +190,10 @@ class TvDetailTest {
             moreRows = { _, prompts ->
                 listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
             },
-            cardRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }) },
+            cardRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }).takeIf { hasCardMenu }.orEmpty() },
         )
+
+    private var hasCardMenu = true
 
     private fun show(state: DetailUiState) {
         this.state = state
@@ -245,7 +251,7 @@ class TvDetailTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("select s3"), done)
         assertFocused("Season 3")
-        state = state.copy(episodes = episodes(3), isLoadingEpisodes = false)
+        state = state.copy(episodes = episodes(3), episodesSeasonId = "s3", isLoadingEpisodes = false)
         idle()
         assertFocused("Season 3")
 
@@ -292,6 +298,63 @@ class TvDetailTest {
         state = state.copy(isLoadingEpisodes = false, nextEpisode = episodes(2)[4])
         idle()
         assertFocused("The Keeper’s Frequency")
+    }
+
+    @Test
+    fun `a season with specials in it refreshes in place too`() {
+        val special = episodes(0).first().copy(id = "special", name = "Pledge Drive")
+        show(seriesState.copy(episodes = listOf(special) + episodes(2)))
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("Dead Air After Midnight")
+        state = state.copy(isLoadingEpisodes = true)
+        idle()
+        assertFocused("Dead Air After Midnight")
+        // Another season's episodes still don't stand in for the one that is loading.
+        state = state.copy(selectedSeasonId = "s3")
+        idle()
+        tv.compose.onAllNodesWithText("Pledge Drive").assertCountEquals(0)
+    }
+
+    @Test
+    fun `a season and an episode that are known late are still reached, however far along`() {
+        val many = (1..20).map { BaseItemDto(id = "s$it", name = "Season $it", type = ItemType.SEASON, indexNumber = it) }
+        val long =
+            (1..20).map {
+                BaseItemDto(
+                    id = "e$it",
+                    name = "Part $it",
+                    type = ItemType.EPISODE,
+                    seasonId = "s15",
+                    parentIndexNumber = 15,
+                    indexNumber = it,
+                )
+            }
+        show(seriesState.copy(seasons = many, selectedSeasonId = null, episodes = long, episodesSeasonId = "s15", nextEpisode = null))
+        state = state.copy(selectedSeasonId = "s15")
+        idle()
+        state = state.copy(nextEpisode = long[14])
+        idle()
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Season 15")
+        assertTrue(tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Part 15")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `holding OK where there is no menu opens nothing`() {
+        hasCardMenu = false
+        show(seriesState)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertFocused("Dead Air After Midnight")
+        tv.compose.onAllNodesWithText("Dead Air After Midnight", useUnmergedTree = true).assertCountEquals(1)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertFocused("Northbound Static")
     }
 
     @Test

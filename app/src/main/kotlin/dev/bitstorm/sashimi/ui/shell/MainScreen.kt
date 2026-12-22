@@ -177,7 +177,6 @@ fun MainScreen(
             viewModel = vm,
             onCancel = {
                 session.clearReauthServer()
-                session.restoreActiveClient()
             },
             onComplete = { session.clearReauthServer() },
         )
@@ -646,7 +645,6 @@ private fun AppShell(
         AuthSheet(
             viewModel = vm,
             onCancel = {
-                session.restoreActiveClient()
                 showAddServer = false
             },
             onComplete = { showAddServer = false },

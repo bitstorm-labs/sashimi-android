@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.tv.player
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,8 +52,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -426,6 +432,8 @@ internal fun BoxScope.TvSkipButton(
     positionMs: () -> Long,
     hasFocus: Boolean,
     isLifted: Boolean,
+    /** From a pointer or a screen reader. */
+    onClick: () -> Unit,
 ) {
     var nowMs by remember(segment.id) { mutableLongStateOf(positionMs()) }
     LaunchedEffect(segment.id) {
@@ -440,6 +448,7 @@ internal fun BoxScope.TvSkipButton(
     val left = SkipCountdown.secondsLeft(segment, seconds)
     val fraction = SkipCountdown.fraction(segment, seconds)
     val description = SkipCountdown.contentDescription(segment.type, left)
+    val click by rememberUpdatedState(onClick)
     Row(
         Modifier
             .align(Alignment.BottomEnd)
@@ -450,8 +459,13 @@ internal fun BoxScope.TvSkipButton(
             .background(SkipBackground)
             .drawBehind { drawRect(SashimiAccent, size = Size(size.width * fraction, size.height)) }
             .border(if (hasFocus) 2.dp else 0.5.dp, Color.White.copy(alpha = if (hasFocus) 1f else 0.3f), CircleShape)
-            .semantics(mergeDescendants = true) { contentDescription = description }
-            .height(38.dp)
+            // Not clickable(): that would let the arrows focus it.
+            .pointerInput(Unit) { detectTapGestures { click() } }
+            .semantics(mergeDescendants = true) {
+                contentDescription = description
+                role = Role.Button
+                onClick { true.also { click() } }
+            }.height(38.dp)
             .padding(horizontal = 17.dp),
         Arrangement.spacedBy(7.dp),
         Alignment.CenterVertically,
