@@ -108,7 +108,7 @@ internal val PlayerMenu.title: String
 private val PlayerMenu.icon: ImageVector
     get() =
         when (this) {
-            PlayerMenu.INFO -> Icons.Filled.Info
+            PlayerMenu.INFO -> Icons.Outlined.Info
             PlayerMenu.SPEED -> Icons.Filled.Speed
             PlayerMenu.SUBTITLES -> Icons.Filled.Subtitles
             PlayerMenu.QUALITY -> Icons.Filled.Settings
