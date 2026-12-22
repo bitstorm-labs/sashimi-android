@@ -190,8 +190,13 @@ object ServiceLocator {
     lateinit var networkMonitor: NetworkMonitor
         private set
 
+    /** Volatile: written on the main thread, read by download workers on theirs. */
+    @Volatile
     lateinit var downloadManager: DownloadManager
         private set
+
+    /** For a download worker, which WorkManager may start before [init] is done. */
+    val downloadManagerOrNull: DownloadManager? get() = if (::downloadManager.isInitialized) downloadManager else null
 
     lateinit var downloadFileManager: DownloadFileManager
         private set

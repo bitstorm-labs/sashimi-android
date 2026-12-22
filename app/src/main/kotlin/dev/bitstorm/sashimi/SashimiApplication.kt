@@ -2,7 +2,9 @@ package dev.bitstorm.sashimi
 
 import android.app.Application
 import androidx.core.content.edit
+import androidx.work.Configuration
 import coil3.imageLoader
+import dev.bitstorm.sashimi.core.downloads.DownloadWorkerFactory
 import dev.bitstorm.sashimi.core.util.ImageCacheEpoch
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -11,7 +13,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class SashimiApplication : Application() {
+class SashimiApplication :
+    Application(),
+    Configuration.Provider {
+    /** Read the first time WorkManager is asked for, which is while [ServiceLocator] builds the download manager. */
+    override val workManagerConfiguration: Configuration
+        get() =
+            Configuration
+                .Builder()
+                .setWorkerFactory(DownloadWorkerFactory { ServiceLocator.downloadManagerOrNull })
+                .build()
+
     override fun onCreate() {
         super.onCreate()
         ServiceLocator.init(this)

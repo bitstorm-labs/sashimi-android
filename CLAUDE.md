@@ -87,7 +87,12 @@ but the `startForeground()` call happens inside **WorkManager's own**
 - Android Lint's `ForegroundServiceType` check **cannot see this**; it only
   inspects `startForeground()` in your own `Service` subclasses.
 
-Missing it crashes every download on Android 14+ with
+`DownloadWorker` is built by `DownloadWorkerFactory`, which WorkManager gets from
+`SashimiApplication.workManagerConfiguration`. WorkManager's startup initializer
+is therefore removed in the manifest; put back, it would win and every download
+would fail (`WorkManagerSetupTest`).
+
+Missing the type crashes every download on Android 14+ with
 `IllegalArgumentException: foregroundServiceType 0x… is not a subset of …0x0`.
 
 ### Jellyfin: `MaxStreamingBitrate` is a ceiling, not a resolution
