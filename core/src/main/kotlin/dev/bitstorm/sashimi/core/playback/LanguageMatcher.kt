@@ -1,13 +1,14 @@
 package dev.bitstorm.sashimi.core.playback
 
-import dev.bitstorm.sashimi.core.model.MediaStream
-
 /**
  * ISO 639-1 / 639-2 tolerant language matching, ported from the Swift
  * `PlaybackSelection.languagesMatch` + `normalizedLanguageCode`. Jellyfin
  * streams tag languages as either alpha-2 ("en") or alpha-3 ("eng"); a user's
  * preferred-language setting may be either. Both sides are normalised to alpha-2
  * so "eng" matches "en".
+ *
+ * Which track to start with is decided elsewhere: [PreferredAudioTrack] for the
+ * audio, [SubtitleDecisions.initialSelection] for the subtitle.
  */
 object LanguageMatcher {
     // 639-2/B and /T three-letter codes → 639-1 two-letter, for the languages a
@@ -66,37 +67,5 @@ object LanguageMatcher {
         val na = normalize(a) ?: return false
         val nb = normalize(b) ?: return false
         return na == nb
-    }
-
-    /**
-     * The subtitle stream index to auto-select, or null for none. Only applies
-     * when [subtitlesEnabled]. Preference order (Swift `preferredSubtitleStream`):
-     * (1) first matching [preferredLanguage]; (2) first with IsDefault; (3) first.
-     */
-    fun preferredSubtitleIndex(
-        subtitleStreams: List<MediaStream>,
-        preferredLanguage: String,
-        subtitlesEnabled: Boolean,
-    ): Int? {
-        if (!subtitlesEnabled || subtitleStreams.isEmpty()) return null
-        val byLanguage =
-            preferredLanguage.takeIf { it.isNotEmpty() }?.let { pref ->
-                subtitleStreams.firstOrNull { matches(it.language, pref) }
-            }
-        val chosen = byLanguage ?: subtitleStreams.firstOrNull { it.isDefault == true } ?: subtitleStreams.firstOrNull()
-        return chosen?.index
-    }
-
-    /**
-     * The audio stream index to auto-select for [preferredLanguage], or null when
-     * no track matches (leave the server/player default). Ported from Swift
-     * `preferredAudioOptionIndex` — first stream whose language matches.
-     */
-    fun preferredAudioIndex(
-        audioStreams: List<MediaStream>,
-        preferredLanguage: String,
-    ): Int? {
-        if (preferredLanguage.isEmpty()) return null
-        return audioStreams.firstOrNull { matches(it.language, preferredLanguage) }?.index
     }
 }
