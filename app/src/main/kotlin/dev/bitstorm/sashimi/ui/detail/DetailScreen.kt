@@ -1,10 +1,8 @@
 package dev.bitstorm.sashimi.ui.detail
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -86,25 +83,19 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
-import coil3.compose.AsyncImagePainter
-import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.detail.DetailRowButton
@@ -122,13 +113,9 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
-import dev.bitstorm.sashimi.core.model.SeriesStatusBadge
-import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.person.CastOrdering
-import dev.bitstorm.sashimi.core.person.ServerMediaGrouping
 import dev.bitstorm.sashimi.core.person.displayRole
-import dev.bitstorm.sashimi.core.playback.AudioLanguageSummary
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -344,26 +331,6 @@ private val LocalListsAvailable = staticCompositionLocalOf { false }
 private val LocalMissingSeasons = androidx.compose.runtime.compositionLocalOf<(() -> Unit)?> { null }
 
 private val LocalDetailSnackbar = staticCompositionLocalOf<SnackbarHostState?> { null }
-
-private fun personRoute(
-    person: PersonInfo,
-    item: BaseItemDto,
-    originServerId: String?,
-): PersonRoute {
-    // Don't list the title the user came from as "something else they're in".
-    // For an episode that is its series (the filmography lists movies and shows).
-    val isTitle = item.type == ItemType.MOVIE || item.type == ItemType.SERIES
-    return PersonRoute(
-        personId = person.id,
-        name = person.name,
-        role = person.role,
-        type = person.type,
-        primaryImageTag = person.primaryImageTag,
-        originServerId = originServerId,
-        excludeItemId = if (isTitle) item.id else item.seriesId,
-        excludeTitleKey = if (isTitle) ServerMediaGrouping.titleKey(item) else null,
-    )
-}
 
 @Composable
 private fun ServerUnavailable(onBack: () -> Unit) {
@@ -587,16 +554,6 @@ private fun BoxScope.ExpandedBackdrop(
 }
 
 /**
- * True when the item has no landscape backdrop, so `ItemImages.detailBackdrop`
- * falls back to its portrait poster.
- */
-private fun isPosterFallback(item: BaseItemDto): Boolean =
-    item.type != ItemType.EPISODE &&
-        item.type != ItemType.SEASON &&
-        item.backdropImageTags?.isNotEmpty() != true &&
-        !(item.parentBackdropImageTags?.isNotEmpty() == true && item.seriesId != null)
-
-/**
  * Fades the hero (picture and trailer together) to transparent: the left edge
  * from transparent to opaque when [fadeLeft], the top edge the same way when
  * [fadeTop], and the bottom edge from opaque to transparent. The right edge never
@@ -700,343 +657,6 @@ private fun DetailContent(
         if (state.isSeries || state.isEpisode) SeasonsSection(state, vm, onOpenDetail, libraryName)
         CastSection(item)
         SimilarSection(state.similar, vm, onOpenDetail)
-    }
-}
-
-@Composable
-private fun TitleBlock(
-    item: BaseItemDto,
-    yt: Boolean,
-    isCompact: Boolean,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        when (item.type) {
-            ItemType.EPISODE -> {
-                val seriesName = item.seriesName
-                // iOS parity: render the parent series' Logo image above the episode
-                // title, falling back to the (cleaned) series name text. YouTube
-                // channel episodes keep the plain text (they have no logo).
-                val seriesId = item.seriesId
-                val seriesNameText: @Composable () -> Unit = {
-                    if (seriesName != null) {
-                        Text(
-                            if (yt) seriesName.cleanedYouTubeTitle() else seriesName,
-                            color = SashimiTextSecondary,
-                            fontSize = 13.sp,
-                        )
-                    }
-                }
-                if (!yt && seriesId != null) {
-                    LogoImage(
-                        logoUrl = LocalImageUrls.current.seriesLogo(item, rememberImageWidth(250.dp)),
-                        fallback = seriesNameText,
-                        modifier = Modifier.heightIn(max = 60.dp).widthIn(max = 250.dp),
-                    )
-                } else {
-                    seriesNameText()
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val s = item.parentIndexNumber
-                    val e = item.indexNumber
-                    if (!yt && s != null && e != null) {
-                        Text("S$s:E$e", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text("•", color = SashimiTextTertiary, fontSize = 22.sp)
-                    }
-                    Text(
-                        item.name,
-                        color = SashimiTextPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            else ->
-                LogoOrTitle(item, yt, isCompact)
-        }
-    }
-}
-
-@Composable
-private fun LogoOrTitle(
-    item: BaseItemDto,
-    yt: Boolean,
-    isCompact: Boolean,
-) {
-    val ytSeries = yt && item.type == ItemType.SERIES
-    // iOS parity: render the item's server Logo image as the title, falling back
-    // to the bold text title on a missing/failed logo. YouTube channels have no
-    // logos, so they show the cleaned channel title: centered under the banner
-    // avatar on compact, and inline beside a small circular avatar on expanded
-    // (iPad seriesHeaderSection).
-    if (ytSeries) {
-        val cleaned = item.name.cleanedYouTubeTitle()
-        if (isCompact) {
-            Text(
-                cleaned,
-                color = SashimiTextPrimary,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                AsyncImage(
-                    model = LocalImageUrls.current.primary(item, rememberImageWidth(50.dp)),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(50.dp).clip(CircleShape).background(SashimiCard),
-                )
-                Text(
-                    cleaned,
-                    color = SashimiTextPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        return
-    }
-    val titleText: @Composable () -> Unit = {
-        Text(
-            item.name,
-            color = SashimiTextPrimary,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-    LogoImage(
-        logoUrl = LocalImageUrls.current.logo(item, rememberImageWidth(300.dp)),
-        fallback = titleText,
-        modifier = Modifier.heightIn(max = 100.dp).widthIn(max = 300.dp),
-    )
-}
-
-/**
- * iOS parity: shows a server Logo image (left-aligned, aspect-fit within the
- * given max bounds) and falls back to [fallback] text when there is no logo URL
- * or Coil fails to load it (e.g. the server has no Logo for this item).
- */
-@Composable
-private fun LogoImage(
-    logoUrl: String?,
-    fallback: @Composable () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (logoUrl == null) {
-        fallback()
-        return
-    }
-    var failed by remember(logoUrl) { mutableStateOf(false) }
-    if (failed) {
-        fallback()
-        return
-    }
-    AsyncImage(
-        model = logoUrl,
-        contentDescription = null,
-        contentScale = ContentScale.Fit,
-        alignment = Alignment.CenterStart,
-        modifier = modifier,
-        onState = { s -> if (s is AsyncImagePainter.State.Error) failed = true },
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun MetadataRow(item: BaseItemDto) {
-    val parts = Formatting.detailMetadata(item)
-    val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
-    val endsAt = item.runTimeTicks?.let { Formatting.endsAt(it, use24Hour) }
-
-    if (parts.isNotEmpty() || endsAt != null) {
-        // FlowRow: at a large font scale a plain Row squeezed "Ends at" into a
-        // one-word-per-line column at the right edge; now it drops to its own line.
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (parts.isNotEmpty()) {
-                Text(parts.joinToString(" • "), color = SashimiTextSecondary, fontSize = 13.sp)
-            }
-            if (endsAt != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (parts.isNotEmpty()) Text("•", color = SashimiTextSecondary, fontSize = 13.sp)
-                    Text(endsAt, color = SashimiAccent, fontSize = 13.sp)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RatingsAndMedia(
-    state: DetailUiState,
-    item: BaseItemDto,
-) {
-    // FlowRow so the chips wrap on a narrow phone instead of squeezing the last one.
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        val community = item.communityRating ?: state.seriesCommunityRating
-        val critic = item.criticRating ?: state.seriesCriticRating
-        // TMDb community rating: the brand logo (colored, untinted) + score. Port
-        // of PhoneDetailView.ratingsRow.
-        if (community != null && community > 0) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.tmdb_logo),
-                    contentDescription = "TMDb",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.height(16.dp),
-                )
-                Text("%.1f".format(community), color = SashimiTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        if (critic != null) {
-            Text("🍅 $critic%", color = SashimiTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-        }
-        if (!state.isSeries) {
-            state.mediaInfo?.let { info ->
-                info.videoResolution?.let { MediaBadge(it) }
-                info.videoCodec?.let { MediaBadge(Formatting.codec(it)) }
-                val ac = info.audioCodec
-                val ch = info.audioChannels
-                if (ac != null && ch != null) AudioBadge(codec = ac, channels = ch)
-                // The language that will play, "+N" other languages (#219).
-                val preferredAudio by ServiceLocator.appSettings.preferredAudioLanguage.collectAsStateWithLifecycle()
-                AudioLanguageSummary.of(info.audioStreams, preferredAudio)?.let { MediaBadge(it.label()) }
-            }
-        }
-        SeriesStatusBadge.from(item, state.seriesStatus)?.let { StatusBadge(it) }
-    }
-}
-
-private val StatusContinuing = Color(0xFF3FBF7F)
-private val StatusEnded = Color(0xFFB8B6C4)
-private val StatusUpcoming = Color(0xFF5CADE6)
-
-/**
- * Show-status badge at the end of the info row (series, season, episode): the word
- * in the status colour on that colour at 14% alpha. A rounded rectangle with the
- * same shape, text size/weight, padding and 1dp white (30%) border as the
- * neighbouring MediaBadge (#195, #222).
- */
-@Composable
-private fun StatusBadge(badge: SeriesStatusBadge) {
-    val color =
-        when (badge.kind) {
-            SeriesStatusBadge.Kind.CONTINUING -> StatusContinuing
-            SeriesStatusBadge.Kind.ENDED -> StatusEnded
-            SeriesStatusBadge.Kind.UPCOMING -> StatusUpcoming
-        }
-    Text(
-        badge.label,
-        color = color,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(color.copy(alpha = 0.14f))
-                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-}
-
-/** Maps an audio codec to its Dolby/DTS wordmark drawable. Port of audioCodecLogoName. */
-private fun audioLogoRes(codec: String): Int? =
-    when (codec.uppercase(java.util.Locale.US)) {
-        "AC3" -> R.drawable.dolby_digital
-        "EAC3" -> R.drawable.dolby_digital_plus
-        "TRUEHD" -> R.drawable.dolby_truehd
-        "DTS", "DCA" -> R.drawable.dts
-        else -> null
-    }
-
-/**
- * Audio pill: the real Dolby/DTS wordmark + channel string where the codec maps,
- * else a plain text badge. Port of PhoneDetailView.audioInfoBadge. The wordmarks
- * are forced white so the black-on-transparent Dolby TrueHD art stays visible on
- * the dark card (iOS renders it untinted and so shows it dark).
- */
-@Composable
-private fun AudioBadge(
-    codec: String,
-    channels: Int,
-) {
-    val logo = audioLogoRes(codec)
-    if (logo == null) {
-        MediaBadge("${Formatting.codec(codec)} ${Formatting.channels(channels)}")
-        return
-    }
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(SashimiCard)
-                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-    ) {
-        Image(
-            painter = painterResource(logo),
-            contentDescription = codec,
-            contentScale = ContentScale.Fit,
-            colorFilter = ColorFilter.tint(Color.White),
-            modifier = Modifier.height(10.dp),
-        )
-        Text(Formatting.channels(channels), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun MediaBadge(text: String) {
-    Text(
-        text,
-        color = Color.White,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.Bold,
-        modifier =
-            Modifier
-                .clip(RoundedCornerShape(4.dp))
-                .background(SashimiCard)
-                .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-    )
-}
-
-@Composable
-private fun GenresCert(item: BaseItemDto) {
-    val cert = item.officialRating
-    val genres = item.genres?.take(3)?.joinToString(" • ")
-    if (cert != null || !genres.isNullOrEmpty()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (cert != null) {
-                Text(
-                    cert,
-                    color = SashimiTextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(SashimiCard).padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-            }
-            if (!genres.isNullOrEmpty()) {
-                Text(genres, color = SashimiTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
     }
 }
 
@@ -1237,26 +857,6 @@ private fun DetailActionOverflow(
         )
     }
 }
-
-private fun playButtonLabel(
-    state: DetailUiState,
-    item: BaseItemDto,
-): String =
-    when {
-        state.isSeries -> {
-            val next = state.nextEpisode
-            if (next != null) {
-                val progress = (next.userData?.playbackPositionTicks ?: 0) > 0
-                val verb = if (progress) "Resume" else "Play"
-                val s = next.parentIndexNumber
-                val e = next.indexNumber
-                if (s != null && e != null) "$verb S$s:E$e" else verb
-            } else {
-                "Play"
-            }
-        }
-        else -> if (state.hasProgress) "Resume" else "Play"
-    }
 
 @Composable
 private fun OverviewSection(item: BaseItemDto) {
@@ -1693,30 +1293,6 @@ private fun SeasonBody(
     }
 }
 
-/** "2026 · TV-MA · [Continuing]" for the season page. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SeasonInfoRow(
-    state: DetailUiState,
-    season: BaseItemDto,
-) {
-    val parts =
-        listOfNotNull(
-            (season.productionYear ?: season.premiereDate?.take(4)?.toIntOrNull())?.toString(),
-            season.officialRating ?: state.seriesOfficialRating,
-        )
-    val badge = SeriesStatusBadge.from(season, state.seriesStatus)
-    if (parts.isEmpty() && badge == null) return
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (parts.isNotEmpty()) Text(parts.joinToString(" · "), color = SashimiTextSecondary, fontSize = 13.sp)
-        badge?.let { StatusBadge(it) }
-    }
-}
-
 @Composable
 private fun EpisodeRow(
     episode: BaseItemDto,
@@ -1885,11 +1461,3 @@ private fun SimilarSection(
 }
 
 private val SimilarCardWidth = 110.dp
-
-/** The window width, for full-width pictures sized before layout. */
-@Composable
-private fun screenWidth(): Dp =
-    with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.width
-            .toDp()
-    }
