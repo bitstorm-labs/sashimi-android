@@ -97,6 +97,7 @@ class TvSectionsTest {
         assertEquals(page("Home"), tv.focusedText())
         tv.press(KEYCODE_DPAD_LEFT)
         assertEquals("Home", tv.focusedText())
+        assertTrue("the line with focus shows it", tv.ringIsOnScreen())
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals(page("Home"), tv.focusedText())
         assertEquals("no section was reopened on the way", listOf("Home"), opened)

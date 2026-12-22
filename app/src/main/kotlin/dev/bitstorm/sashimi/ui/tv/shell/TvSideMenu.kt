@@ -125,7 +125,8 @@ fun TvSideMenu(
         Entries(entries, selectedKey, isOpen, selected, onSelect, onLeave, Modifier.weight(1f))
         Account(userName, isOpen, onOpenAccount, Modifier.focusRequester(accountLine))
         Text(
-            "v$version",
+            // The closed strip has room for "v0.34", not for "v0.34.2".
+            "v" + if (isOpen) version else version.substringBeforeLast('.'),
             Modifier.padding(top = 3.dp),
             color = Color.White.copy(alpha = 0.45f),
             fontSize = 11.sp,
@@ -158,8 +159,11 @@ private fun Entries(
         entries.forEach { entry ->
             val isSelected = entry.key == selectedKey
             val interaction = remember(entry.key) { MutableInteractionSource() }
+            // Asked for even while closed: focus is what opens the menu, and one
+            // that started listening afterwards would miss it.
+            val hasFocus = interaction.isHighlighted()
             MenuLine(
-                highlighted = isOpen && interaction.isHighlighted(),
+                highlighted = isOpen && hasFocus,
                 modifier =
                     Modifier
                         .then(if (isSelected) Modifier.focusRequester(selected) else Modifier)
@@ -197,8 +201,9 @@ private fun Account(
     modifier: Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val hasFocus = interaction.isHighlighted()
     MenuLine(
-        highlighted = isOpen && interaction.isHighlighted(),
+        highlighted = isOpen && hasFocus,
         modifier = modifier.tvClickable(interaction, onClick = onOpenAccount).semantics { contentDescription = "$userName, switch server" },
         height = 32.dp,
     ) {
