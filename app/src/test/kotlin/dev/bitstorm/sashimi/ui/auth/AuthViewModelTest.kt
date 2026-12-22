@@ -240,18 +240,39 @@ class AuthViewModelTest {
         server.json("/QuickConnect/Connect", """{"Secret":"abc123","Code":"482917"}""")
     }
 
+    /** The phone's form: offers Quick Connect, and waits to be asked. */
+    private fun phoneViewModel() =
+        AuthViewModel(client = client, session = session, quickConnectService = JellyfinQuickConnectSignInService(client, session))
+
     @Test
-    fun `the phone form never asks about Quick Connect`() =
+    fun `the phone offers a code and gets one only when asked`() =
         rule.test {
             serverWithQuickConnect(enabled = true)
-            val vm = AuthViewModel(client, session)
+            val vm = phoneViewModel()
             vm.onServerUrlChange("http://candidate.local")
             vm.connect()
             advanceUntilIdle()
 
             assertTrue(vm.state.value.showLogin)
+            assertTrue(vm.state.value.quickConnectOffered)
+            assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+
+            vm.startQuickConnect()
+            runCurrent()
+            assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+            vm.cancelQuickConnect()
+        }
+
+    @Test
+    fun `signing in again offers a code once the server says it can`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = phoneViewModel()
+            vm.prefill("http://candidate.local", "alice")
+            assertTrue("the password can be typed at once", vm.state.value.showLogin)
             assertFalse(vm.state.value.quickConnectOffered)
-            assertEquals(listOf("GET /System/Info/Public"), server.requested.toList())
+            advanceUntilIdle()
+            assertTrue(vm.state.value.quickConnectOffered)
         }
 
     @Test

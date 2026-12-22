@@ -86,6 +86,11 @@ class AuthViewModel(
                 showLogin = true,
             )
         }
+        // The password can be typed meanwhile; the button joins when the server answers.
+        viewModelScope.launch {
+            val offers = quickConnect?.isAvailable(serverUrl) == true
+            _state.update { if (it.normalizedUrl == serverUrl) it.copy(quickConnectOffered = offers) else it }
+        }
     }
 
     /**
