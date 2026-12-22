@@ -547,6 +547,10 @@ class DetailViewModel(
      */
     fun playTargetId(): String? = _state.value.let { DetailActions.playTargetId(it.item, it.nextEpisode, it.episodes) }
 
+    /** What Play starts. */
+    suspend fun playTarget(): ItemContextActions.PlayTarget? =
+        playTargetId()?.let { ItemContextActions.PlayTarget(it, fromBeginning = false) }
+
     /** First local trailer item id for the Trailer button, or null. */
     suspend fun firstLocalTrailerId(): String? = runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }.getOrNull()
 

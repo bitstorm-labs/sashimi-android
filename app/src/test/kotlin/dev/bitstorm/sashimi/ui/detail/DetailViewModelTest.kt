@@ -121,6 +121,32 @@ class DetailViewModelTest {
         }
 
     @Test
+    fun `Play on a show with nothing next starts its first episode over`() =
+        rule.test {
+            show()
+            val watched = StubJellyfin.items(episode("se1").replace("\"IndexNumber\"", "\"UserData\":{\"Played\":true},\"IndexNumber\""))
+            server.answer = { null }
+            server.json("/Shows/s1/Episodes", watched)
+            val vm = loaded("s1")
+            assertNull("a watched show has no next episode", vm.playTargetId())
+
+            val target = vm.playTarget()
+            assertEquals("se1-e1", target?.itemId)
+            assertEquals(true, target?.fromBeginning)
+        }
+
+    @Test
+    fun `Play that finds no episode says so`() =
+        rule.test {
+            show()
+            server.answer = { null }
+            server.fail("/Shows/s1/Episodes")
+            val vm = loaded("s1")
+            assertNull(vm.playTarget())
+            assertNotNull(vm.state.value.error)
+        }
+
+    @Test
     fun `a failed favorite toggle says so`() =
         rule.test {
             movie()

@@ -1386,7 +1386,7 @@ class PlayerViewModel(
         }
     }
 
-    private fun onPlaybackEnded() {
+    internal fun onPlaybackEnded() {
         if (isHandlingEnd) return
         isHandlingEnd = true
         stopProgressLoop()
