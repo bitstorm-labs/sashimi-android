@@ -208,7 +208,27 @@ class JellyfinClient(
     }
 
     /**
-     * Executes a request with the retry + session-expiry semantics ported from
+     * [send], for the calls (nearly all) where any status but a 2xx is a
+     * failure: [JellyfinError.HttpError]. Returns the body.
+     */
+    private suspend fun execute(
+        method: String,
+        path: String,
+        query: List<Pair<String, String>> = emptyList(),
+        jsonBody: String? = null,
+        isAuthRequest: Boolean = false,
+        isSignInStep: Boolean = false,
+    ): String {
+        val response = send(method, path, query, jsonBody, isAuthRequest, isSignInStep)
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            throw JellyfinError.HttpError(response.code())
+        }
+        return response.body()?.string() ?: ""
+    }
+
+    /**
+     * Sends a request with the retry + session-expiry semantics ported from
      * the Swift `request(...)`:
      *  - GET/DELETE are idempotent → retried on 5xx and network errors with
      *    exponential backoff. POST is not (a delivered-but-timed-out
@@ -220,16 +240,18 @@ class JellyfinClient(
      *    the active server) and throw SessionExpired.
      *  - [isSignInStep] uses the sign-in call budget and never retries: a retried
      *    probe would multiply the budget the user is sitting through (#59).
+     *
+     * Any other status is the caller's to judge; the caller closes or reads the body.
      */
-    private suspend fun execute(
+    private suspend fun send(
         method: String,
         path: String,
-        query: List<Pair<String, String>> = emptyList(),
-        jsonBody: String? = null,
+        query: List<Pair<String, String>>,
+        jsonBody: String?,
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
         retryCount: Int = 0,
-    ): String {
+    ): Response<okhttp3.ResponseBody> {
         val url = buildUrl(path, query)
         val auth = authorizationHeader()
         val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
@@ -253,7 +275,7 @@ class JellyfinClient(
             } catch (e: Exception) {
                 if (mayRetry && retryCount < maxRetries) {
                     delay(backoffMillis(retryCount))
-                    return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
+                    return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
                 }
                 throw JellyfinError.NetworkError(e)
             }
@@ -279,15 +301,10 @@ class JellyfinClient(
         if (code in 500..599 && mayRetry && retryCount < maxRetries) {
             response.errorBody()?.close()
             delay(backoffMillis(retryCount))
-            return execute(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
+            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
         }
 
-        if (code !in 200..299) {
-            response.errorBody()?.close()
-            throw JellyfinError.HttpError(code)
-        }
-
-        return response.body()?.string() ?: ""
+        return response
     }
 
     private fun backoffMillis(retryCount: Int): Long = (2.0.pow(retryCount) * 1000).toLong()
@@ -1113,59 +1130,17 @@ class JellyfinClient(
      * 409 names the linked account, 422 is Plex refusing the token). Every
      * status comes back as a [RawReply] except 401/403, which act as in
      * [listsRequest]: a 401 is a dead Jellyfin session, a 403 is [JellyfinError.Forbidden].
-     * A network failure throws [JellyfinError.NetworkError]; GET/DELETE retry as [execute] does.
+     * A network failure throws [JellyfinError.NetworkError]; GET/DELETE retry (see [send]).
      */
     internal suspend fun listsExchange(
         method: String,
         path: String,
         query: List<Pair<String, String>> = emptyList(),
         jsonBody: String? = null,
-        retryCount: Int = 0,
     ): RawReply {
-        val url = buildUrl(path, query)
-        val auth = authorizationHeader()
-        val mayRetry = method == "GET" || method == "DELETE"
-        val response: Response<okhttp3.ResponseBody> =
-            try {
-                when (method) {
-                    "GET" -> api.get(url, auth)
-                    "DELETE" -> api.delete(url, auth)
-                    "POST" ->
-                        if (jsonBody != null) {
-                            api.post(url, auth, jsonBody.toRequestBody(JSON_MEDIA_TYPE))
-                        } else {
-                            api.postEmpty(url, auth)
-                        }
-                    else -> throw JellyfinError.InvalidResponse
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: JellyfinError) {
-                throw e
-            } catch (e: Exception) {
-                if (mayRetry && retryCount < maxRetries) {
-                    delay(backoffMillis(retryCount))
-                    return listsExchange(method, path, query, jsonBody, retryCount + 1)
-                }
-                throw JellyfinError.NetworkError(e)
-            }
-        val code = response.code()
-        if (code == 403) {
-            response.errorBody()?.close()
-            throw JellyfinError.Forbidden
-        }
-        if (code == 401) {
-            response.errorBody()?.close()
-            serverUrl?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/')) }
-            throw JellyfinError.SessionExpired
-        }
-        if (code in 500..599 && mayRetry && retryCount < maxRetries) {
-            response.errorBody()?.close()
-            delay(backoffMillis(retryCount))
-            return listsExchange(method, path, query, jsonBody, retryCount + 1)
-        }
+        val response = send(method, path, query, jsonBody)
         val body = (if (response.isSuccessful) response.body() else response.errorBody())?.string() ?: ""
-        return RawReply(code, body)
+        return RawReply(response.code(), body)
     }
 
     // MARK: - Admin dashboard (verified against Jellyfin 12.2, see plans/sashimi-android)
