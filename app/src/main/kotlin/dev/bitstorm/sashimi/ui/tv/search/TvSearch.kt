@@ -194,7 +194,14 @@ internal fun TvSearch(
                     resultsHaveFocus = it.hasFocus
                     if (it.hasFocus) wasInResults = true
                 },
-        ) { Results(state, rows, actions, results) }
+        ) {
+            // Before retrying: the button goes at once, and Compose would pick a key of its own.
+            val onRetry = {
+                keyboard.requestFocus()
+                actions.onRetry()
+            }
+            Results(state, rows, actions, onRetry, results)
+        }
     }
 }
 
@@ -325,6 +332,7 @@ private fun Results(
     state: SearchUiState,
     rows: List<TvResultRow>,
     actions: TvSearchActions,
+    onRetry: () -> Unit,
     focusRequester: FocusRequester,
 ) {
     val error = state.error
@@ -339,7 +347,7 @@ private fun Results(
                 Alignment.CenterHorizontally,
             ) {
                 Text(error, color = SashimiTextSecondary, fontSize = 16.sp)
-                TvButton("Try Again", actions.onRetry, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Large)
+                TvButton("Try Again", onRetry, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Large)
             }
         rows.isNotEmpty() ->
             // Another search starts at the top, in every row.
