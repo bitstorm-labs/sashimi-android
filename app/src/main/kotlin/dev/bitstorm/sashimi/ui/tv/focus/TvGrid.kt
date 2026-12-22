@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.Dp
+import dev.bitstorm.sashimi.ui.library.scrollToLoaded
 import kotlin.math.roundToInt
 
 /** Which card of a [TvGrid] the viewer is on, kept while a title opened from it is on screen. */
@@ -57,7 +58,7 @@ class TvGridState internal constructor(
 
     /** To the card at [index], wherever it is. False when it isn't there. */
     suspend fun moveTo(index: Int): Boolean {
-        lazy.scrollToItem(index)
+        lazy.scrollToLoaded(index)
         lastKey = ""
         lastIndex = index
         repeat(FRAMES_TO_MOVE) { if (targetIndex != index) withFrameNanos {} }

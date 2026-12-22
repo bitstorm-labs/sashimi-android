@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.tv.library
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
@@ -24,6 +25,15 @@ fun TvLibraryScreen(
     val vm: LibraryBrowseViewModel = viewModel(factory = LibraryBrowseViewModel.Factory(route.libraryId, route.collectionType))
     val state by vm.state.collectAsStateWithLifecycle()
     val open = rememberTvSlowOpen()
+    LifecycleResumeEffect(vm) {
+        vm.onScreenResumed()
+        onPauseOrDispose {}
+    }
+
+    fun openDetail(itemId: String) {
+        vm.onOpened(itemId)
+        onOpenDetail(itemId, route.libraryName)
+    }
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = vm::refreshAfterAction)
     TvLibrary(
         state = state,
@@ -39,10 +49,10 @@ fun TvLibraryScreen(
                     if (YouTubeLibrary.matches(route.libraryName)) {
                         null
                     } else {
-                        { open { vm.shuffleItem()?.let { { onOpenDetail(it.id, route.libraryName) } } } }
+                        { open { vm.shuffleItem()?.let { { openDetail(it.id) } } } }
                     },
                 onRetry = vm::retry,
-                onOpen = { onOpenDetail(it.id, route.libraryName) },
+                onOpen = { openDetail(it.id) },
                 indexForLetter = vm::indexForLetter,
                 menuRows = { menu(it, null) },
             ),
