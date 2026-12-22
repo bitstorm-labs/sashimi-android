@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
@@ -103,7 +104,7 @@ internal fun TvHome(
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
 ) {
-    if (rows.none { !it.cards.isNullOrEmpty() }) {
+    if (rows.none { it.isUsable }) {
         if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || rows.isNotEmpty())
         return
     }
@@ -114,16 +115,26 @@ internal fun TvHome(
     var openMenu by remember { mutableStateOf<OpenMenu?>(null) }
     val target = remember { FocusRequester() }
 
-    val usable = rows.filter { !it.cards.isNullOrEmpty() }
+    val usable = rows.filter { it.isUsable }
     val targetKey = (usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]).key
     // The first time, wait for the rows above to finish loading: one that arrives
-    // later would push the focused row down the page.
-    val ready = lastKey.isNotEmpty() || rows.takeWhile { it.key != targetKey }.none { it.cards == null }
+    // later would push the focused row down the page. Coming back, wait for the row that was in use.
+    val ready =
+        if (lastKey.isEmpty()) {
+            rows.takeWhile { it.key != targetKey }.none { it.cards == null }
+        } else {
+            rows.none { it.key == lastKey && it.cards == null }
+        }
     TvFirstFocus(target, ready)
 
     // The row in use went away (its last card was removed): the one that took its place gets focus.
     val lostItsRow = remember(usable.map { it.key }) { hasFocus && usable.none { it.key == lastKey } }
     LaunchedEffect(targetKey) { if (lostItsRow) target.requestFocusWhenPlaced() }
+
+    // Try Again worked: the cards that took its place get focus.
+    val hasNotice = usable.any { it.key == targetKey && it.notice != null }
+    val recovered = remember(targetKey, hasNotice) { hasFocus && !hasNotice }
+    LaunchedEffect(hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
 
     val rowInUse = rows.indexOfFirst { it.key == targetKey }
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
@@ -137,7 +148,12 @@ internal fun TvHome(
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoView) {
             LazyColumn(
-                Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus },
+                Modifier
+                    .fillMaxSize()
+                    .onFocusChanged { hasFocus = it.hasFocus }
+                    // Back in from the side menu: the row in use, not whichever is nearest the corner.
+                    .focusProperties { onEnter = { target.requestFocus() } }
+                    .focusGroup(),
                 listState,
                 contentPadding = PaddingValues(bottom = TvMargins.Vertical),
             ) {
@@ -151,6 +167,8 @@ internal fun TvHome(
                                 lastKey = row.key
                                 lastIndex = usable.indexOfFirst { it.key == row.key }.coerceAtLeast(0)
                             },
+                            isLoading = isLoading,
+                            onRetry = onRetry,
                             onOpen = onOpen,
                             onPlay = onPlay,
                             onMenu = { card, near -> openMenu = OpenMenu(row, card, near) },
@@ -192,6 +210,8 @@ private fun HomeRow(
     row: TvHomeRow,
     focusRequester: FocusRequester?,
     onFocus: () -> Unit,
+    isLoading: Boolean,
+    onRetry: () -> Unit,
     onOpen: (TvCardItem) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onMenu: (TvCardItem, Rect) -> Unit,
@@ -208,6 +228,10 @@ private fun HomeRow(
         overflow = TextOverflow.Ellipsis,
     )
     Spacer(Modifier.height(if (row.isContinueWatching) 20.dp else 17.dp))
+    if (row.notice != null) {
+        RowNotice(row.notice, isLoading, onRetry, focusRequester)
+        return@Column
+    }
     val cards = row.cards
     if (cards == null) {
         Placeholders(row.isCircular)
@@ -256,6 +280,23 @@ private fun Modifier.beside(near: Rect): Modifier =
             panel.place(x.roundToInt(), y.roundToInt())
         }
     }
+
+/** Where the cards would be, at their height, so the rows below don't move when they come. */
+@Composable
+private fun RowNotice(
+    text: String,
+    isLoading: Boolean,
+    onRetry: () -> Unit,
+    focusRequester: FocusRequester?,
+) = Column(Modifier.padding(PagePadding).height(166.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+    Text(text, color = SashimiTextSecondary, fontSize = 16.sp)
+    TvButton(
+        if (isLoading) "Trying…" else "Try Again",
+        onClick = { if (!isLoading) onRetry() },
+        if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
+        style = TvButtonStyle.Large,
+    )
+}
 
 @Composable
 private fun Placeholders(isCircular: Boolean) =

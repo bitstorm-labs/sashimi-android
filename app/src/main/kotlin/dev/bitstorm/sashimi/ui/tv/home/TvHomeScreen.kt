@@ -82,7 +82,8 @@ fun TvHomeScreen(
             rows = shownRows,
             hero = titles,
             isLoading = state.isLoading,
-            error = state.error,
+            // Without the libraries there is nothing to show; anything less is said in its own row.
+            error = state.error.takeIf { state.libraries.isEmpty() },
             onOpen = { onOpenDetail(it.item.id, it.libraryName) },
             onPlay = { card ->
                 open {
