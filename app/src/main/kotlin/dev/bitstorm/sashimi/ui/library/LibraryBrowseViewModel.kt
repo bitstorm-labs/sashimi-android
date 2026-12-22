@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryItemPager
+import dev.bitstorm.sashimi.core.browse.LibraryPage
 import dev.bitstorm.sashimi.core.browse.LibraryQuery
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.LibrarySortChoice
@@ -14,6 +15,7 @@ import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
 import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
@@ -85,6 +87,15 @@ class LibraryBrowseViewModel(
 
     /** Cards refetched after a long-press action during this load, by id; see [refreshAfterAction]. */
     private val patched = mutableMapOf<String, BaseItemDto>()
+
+    /** Titles found to be gone from the server during this load. */
+    private val removed = mutableSetOf<String>()
+
+    /** The title opened last, until the page is back. */
+    private var openedId: String? = null
+
+    /** How far this load has got, for [retry]. */
+    private var lastPage: LibraryPage? = null
 
     /** The furthest index an alphabet jump wants loaded; the pager reads it before each request. */
     @Volatile private var reach = 0
@@ -161,9 +172,14 @@ class LibraryBrowseViewModel(
     fun refreshAfterAction(item: BaseItemDto) {
         val generation = loadGeneration
         viewModelScope.launch {
-            val fresh = runCatchingCancellable { client.getItem(item.id) }.getOrNull() ?: return@launch
+            val answer = runCatchingCancellable { client.getItem(item.id) }
             // A reload since then owns the list; its pages already carry the change.
             if (generation != loadGeneration) return@launch
+            if ((answer.exceptionOrNull() as? JellyfinError.HttpError)?.statusCode == HTTP_NOT_FOUND) {
+                remove(item.id)
+                return@launch
+            }
+            val fresh = answer.getOrNull() ?: return@launch
             // getItem does not ask for SortName, which the alphabet index reads.
             val patch = fresh.copy(sortName = fresh.sortName ?: item.sortName)
             // Kept for the rest of this load: the pager emits its own
@@ -175,13 +191,31 @@ class LibraryBrowseViewModel(
     }
 
     /** A title was opened from the grid; see [onScreenResumed]. */
-    fun onOpened(itemId: String) = Unit
+    fun onOpened(itemId: String) {
+        openedId = itemId
+    }
 
-    /** Back from a title. */
-    fun onScreenResumed() = Unit
+    /** Back from a title: it may have been watched, marked or deleted there. Only that one is asked for again. */
+    fun onScreenResumed() {
+        val id = openedId ?: return
+        openedId = null
+        _state.value.items
+            .firstOrNull { it.id == id }
+            ?.let(::refreshAfterAction)
+    }
 
-    /** The error state's Try Again. */
-    fun retry() = reload()
+    /** Try Again: from the page that failed, keeping what is on screen. A random order can't be taken up again. */
+    fun retry() {
+        val page = lastPage
+        if (page == null || _state.value.items.isEmpty() || _state.value.sort == LibrarySort.RANDOM) {
+            reload()
+            return
+        }
+        val generation = loadGeneration
+        loadJob?.cancel()
+        _state.update { it.copy(isLoading = true, error = null) }
+        loadJob = viewModelScope.launch { loadItems(generation, from = page) }
+    }
 
     /**
      * The alphabet index's jump: the absolute index of the first item at
@@ -212,6 +246,12 @@ class LibraryBrowseViewModel(
         return index.takeIf { generation == loadGeneration && settled.items.size > index }
     }
 
+    private fun remove(itemId: String) {
+        // Remembered for the rest of this load, as [patched] is: the pager's own list still has it.
+        if (!removed.add(itemId)) return
+        _state.update { s -> s.copy(items = s.items.filterNot { it.id == itemId }, totalCount = (s.totalCount - 1).coerceAtLeast(0)) }
+    }
+
     private fun saveSort() {
         val s = _state.value
         sortStore.save(libraryId, LibrarySortChoice(s.sort, s.direction))
@@ -228,6 +268,8 @@ class LibraryBrowseViewModel(
     private fun reload() {
         // A new load fetches every card afresh, so the patches are spent.
         patched.clear()
+        removed.clear()
+        lastPage = null
         loadGeneration += 1
         val generation = loadGeneration
         loadJob?.cancel()
@@ -236,13 +278,18 @@ class LibraryBrowseViewModel(
         loadJob = viewModelScope.launch { loadItems(generation) }
     }
 
-    private suspend fun loadItems(generation: Int) {
+    private suspend fun loadItems(
+        generation: Int,
+        from: LibraryPage? = null,
+    ) {
         val query = queryFor(_state.value)
         val result =
             runCatchingCancellable {
-                pager.load(query, reach = { reach }).collect { page ->
+                pager.load(query, reach = { reach }, from = from).collect { page ->
                     if (generation != loadGeneration) return@collect
-                    _state.update { it.copy(items = page.items.map { item -> patched[item.id] ?: item }, totalCount = page.totalCount) }
+                    lastPage = page
+                    val items = page.items.filterNot { it.id in removed }.map { patched[it.id] ?: it }
+                    _state.update { it.copy(items = items, totalCount = page.totalCount) }
                 }
             }
         if (generation == loadGeneration) {
@@ -278,5 +325,6 @@ class LibraryBrowseViewModel(
 
     companion object {
         private const val PAGE_SIZE = 100
+        private const val HTTP_NOT_FOUND = 404
     }
 }
