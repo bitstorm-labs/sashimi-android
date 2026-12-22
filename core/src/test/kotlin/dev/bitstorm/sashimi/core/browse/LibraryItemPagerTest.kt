@@ -166,7 +166,7 @@ class LibraryItemPagerTest {
             assertTrue(ids.containsAll(library))
         }
 
-    /** Titles leave the Unwatched list as they are marked, [marked] of them once the first page is out. */
+    /** Titles leave the list, marked or deleted: [marked] of them once the first page is out. */
     private fun shrinkingServer(marked: List<String>): FakeServer {
         var unwatched = library
         return FakeServer { url ->
@@ -188,6 +188,30 @@ class LibraryItemPagerTest {
                     .toList()
             val ids = pages.last().items.map { it.id }
             assertEquals("every title, once", library, ids)
+        }
+
+    @Test
+    fun `a total higher than what the server returns doesn't keep it asking`() =
+        runTest {
+            var asked = 0
+            val server =
+                FakeServer { url ->
+                    check(++asked <= 10) { "still asking" }
+                    val start = url.queryParameter("StartIndex")!!.toInt()
+                    itemsJson(library.drop(start).take(url.queryParameter("Limit")!!.toInt()), library.size + 1)
+                }
+            for (filter in listOf(LibraryFilter.UNWATCHED, LibraryFilter.ALL)) {
+                asked = 0
+                val pages = LibraryItemPager(client(server), pageSize = 100).load(query(LibrarySort.NAME, filter = filter)).toList()
+                assertEquals(library, pages.last().items.map { it.id })
+            }
+        }
+
+    @Test
+    fun `a title deleted while the whole library loads doesn't make the next page skip one`() =
+        runTest {
+            val pages = LibraryItemPager(client(shrinkingServer(library.take(1))), pageSize = 100).load(query(LibrarySort.NAME)).toList()
+            assertEquals(library, pages.last().items.map { it.id })
         }
 
     @Test

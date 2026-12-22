@@ -183,8 +183,25 @@ class LibraryBrowseViewModelTest {
 
             held.release()
             advanceUntilIdle()
-            assertFalse(names[3] in vm.ids())
+            assertEquals("all the others, and no more", names - names[3], vm.ids())
             assertEquals(names.size - 1, vm.state.value.totalCount)
+        }
+
+    @Test
+    fun `a title deleted before Try Again doesn't cost the one after it`() =
+        rule.test {
+            answersPage = { start -> start == 0 }
+            val vm = loaded()
+            vm.onOpened(names[3])
+            deleted = setOf(names[3])
+            server.fail("$itemsPath/${names[3]}", 404)
+            vm.onScreenResumed()
+            advanceUntilIdle()
+
+            answersPage = { true }
+            vm.retry()
+            advanceUntilIdle()
+            assertEquals(names - names[3], vm.ids())
         }
 
     @Test
