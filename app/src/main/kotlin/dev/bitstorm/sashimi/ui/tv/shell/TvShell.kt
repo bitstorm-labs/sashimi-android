@@ -114,8 +114,8 @@ internal fun TvSections(
     val sections = rememberSectionsWith(section, items)
     val selectedKey = (section ?: SideMenuItem.Home).key
     val page = remember { FocusRequester() }
-    val menu = remember { FocusRequester() }
     val selectedLine = remember { FocusRequester() }
+    val accountLine = remember { FocusRequester() }
     var menuHasFocus by remember { mutableStateOf(false) }
     var choosesServer by remember { mutableStateOf(false) }
     var entersAtAccount by remember { mutableStateOf(false) }
@@ -135,13 +135,20 @@ internal fun TvSections(
         val current = navController.currentBackStackEntry?.section()?.key
         if (menuHasFocus && current == selectedKey) selectedLine.requestFocus()
     }
+
+    // Back from something opened at the foot of the menu. The menu's own rule sends whoever
+    // enters it to the open section, so it has to know that this is not that.
+    fun focusAccountLine() {
+        entersAtAccount = true
+        accountLine.requestFocus()
+        entersAtAccount = false
+    }
     // Whatever covered the app was opened from the server list, at the foot of the menu.
     val isCovered = cover != null
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(isCovered) {
         if (wasCovered && !isCovered) {
-            entersAtAccount = true
-            menu.requestFocus()
+            focusAccountLine()
         }
         wasCovered = isCovered
     }
@@ -171,19 +178,13 @@ internal fun TvSections(
                 userName = account.userName,
                 version = BuildConfig.VERSION_NAME,
                 isOpen = menuHasFocus || choosesServer,
-                focusRequester = menu,
                 selected = selectedLine,
-                entersAtAccount = entersAtAccount,
-                onOpenChange = {
-                    menuHasFocus = it
-                    if (it) entersAtAccount = false
-                },
+                accountLine = accountLine,
+                entersAtAccount = { entersAtAccount },
+                onOpenChange = { menuHasFocus = it },
                 onSelect = { chosen -> sections.firstOrNull { it.key == chosen.key }?.let(navController::openSection) },
                 onLeave = { page.requestFocus() },
-                onOpenAccount = {
-                    choosesServer = true
-                    entersAtAccount = true
-                },
+                onOpenAccount = { choosesServer = true },
             )
         }
         if (choosesServer) {
@@ -191,7 +192,7 @@ internal fun TvSections(
                 account = account,
                 onClose = {
                     choosesServer = false
-                    menu.requestFocus()
+                    focusAccountLine()
                 },
                 Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(280.dp),
             )
