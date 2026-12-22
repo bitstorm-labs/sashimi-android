@@ -123,11 +123,15 @@ class TvComposeRule : TestRule {
         send(keyCode, KeyEvent.ACTION_DOWN)
         for (count in 1..repeats) {
             compose.mainClock.advanceTimeBy(REPEAT_MS)
+            eventMs += REPEAT_MS
             send(keyCode, KeyEvent.ACTION_DOWN, count)
         }
     }
 
     fun release(keyCode: Int) = send(keyCode, KeyEvent.ACTION_UP)
+
+    /** When the next key event happens, for a screen that measures a hold. */
+    private var eventMs = 1_000L
 
     /** Through the activity, as a real remote's keys arrive, not at a chosen node. */
     private fun send(
@@ -136,7 +140,7 @@ class TvComposeRule : TestRule {
         repeatCount: Int = 0,
     ) {
         compose.runOnUiThread { inputModes?.takeIf { it.inputMode == InputMode.Touch }?.requestInputMode(InputMode.Keyboard) }
-        compose.runOnUiThread { compose.activity.dispatchKeyEvent(NativeKeyEvent(0, 0, action, keyCode, repeatCount)) }
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(NativeKeyEvent(eventMs, eventMs, action, keyCode, repeatCount)) }
         compose.waitForIdle()
     }
 

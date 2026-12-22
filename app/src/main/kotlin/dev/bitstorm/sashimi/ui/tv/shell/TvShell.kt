@@ -65,6 +65,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
+import dev.bitstorm.sashimi.ui.tv.player.TvPlayerScreen
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
@@ -233,7 +234,7 @@ private fun TvNavHost(navController: NavHostController) =
             )
         }
         composable<PersonRoute> { TvComingSoon(it.toRoute<PersonRoute>().name) }
-        composable<PlayerRoute> { TvComingSoon("Player") }
+        composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
         composable<SearchRoute> { TvComingSoon("Search") }
         composable<WatchlistRoute> { TvComingSoon("Watchlist") }
         composable<LibraryBrowseRoute> { TvComingSoon(it.toRoute<LibraryBrowseRoute>().libraryName) }

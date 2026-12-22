@@ -1,0 +1,465 @@
+package dev.bitstorm.sashimi.ui.tv.player
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PauseCircle
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.MediaSegmentDto
+import dev.bitstorm.sashimi.core.playback.PlayerControlsLevel
+import dev.bitstorm.sashimi.core.playback.PlayerMenu
+import dev.bitstorm.sashimi.core.playback.SkipCountdown
+import dev.bitstorm.sashimi.core.playback.StreamMethod
+import dev.bitstorm.sashimi.core.time.ClockFormat
+import dev.bitstorm.sashimi.core.time.Ticks
+import dev.bitstorm.sashimi.ui.detail.LogoImage
+import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCaution
+import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.focus.TvPanelColor
+import dev.bitstorm.sashimi.ui.tv.focus.TvRow
+import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
+import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
+import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import kotlinx.coroutines.delay
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+private const val POLL_MS = 500L
+private const val SKIP_POLL_MS = 200L
+private val Digits = TextStyle(fontFeatureSettings = "tnum")
+
+internal val PlayerMenu.title: String
+    get() =
+        when (this) {
+            PlayerMenu.INFO -> "Info"
+            PlayerMenu.SPEED -> "Speed"
+            PlayerMenu.SUBTITLES -> "Subtitles"
+            PlayerMenu.QUALITY -> "Quality"
+            PlayerMenu.VIEW_MODE -> "View Mode"
+            PlayerMenu.AUDIO -> "Audio"
+        }
+
+private val PlayerMenu.icon: ImageVector
+    get() =
+        when (this) {
+            PlayerMenu.INFO -> Icons.Filled.Info
+            PlayerMenu.SPEED -> Icons.Filled.Speed
+            PlayerMenu.SUBTITLES -> Icons.Filled.Subtitles
+            PlayerMenu.QUALITY -> Icons.Filled.Settings
+            PlayerMenu.VIEW_MODE -> Icons.Filled.AspectRatio
+            PlayerMenu.AUDIO -> Icons.AutoMirrored.Filled.VolumeUp
+        }
+
+/** The title above, the buttons and progress bar below. */
+@Composable
+internal fun TvPlayerControls(
+    state: PlayerUiState,
+    item: BaseItemDto?,
+    level: PlayerControlsLevel,
+    clock: TvPlayerClock,
+    use24Hour: Boolean,
+    buttonsFocus: FocusRequester,
+    onMenu: (PlayerMenu) -> Unit,
+    scrubPicture: @Composable BoxScope.(positionMs: Long) -> Unit,
+) {
+    var positionMs by remember { mutableLongStateOf(clock.positionMs()) }
+    var durationMs by remember { mutableLongStateOf(clock.durationMs()) }
+    LaunchedEffect(clock) {
+        while (true) {
+            positionMs = clock.positionMs()
+            durationMs = clock.durationMs()
+            delay(POLL_MS)
+        }
+    }
+    val scrub = level as? PlayerControlsLevel.Scrubbing
+    Box(Modifier.fillMaxSize()) {
+        TitleBar(state, item, positionMs, durationMs, use24Hour)
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(210.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
+        )
+        if (scrub == null) MenuButtons((level as? PlayerControlsLevel.Buttons)?.open, buttonsFocus, onMenu)
+        ProgressBar(scrub?.headMs ?: positionMs, durationMs, hasFocus = level !is PlayerControlsLevel.Buttons)
+        if (scrub != null) {
+            ScrubPreview(scrub.headMs, durationMs, scrubPicture)
+        } else {
+            Times(positionMs, durationMs, isPaused = state.showPlayButton)
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.TitleBar(
+    state: PlayerUiState,
+    item: BaseItemDto?,
+    positionMs: Long,
+    durationMs: Long,
+    use24Hour: Boolean,
+) = Row(
+    Modifier
+        .align(Alignment.TopCenter)
+        .fillMaxWidth()
+        .background(Color.Black.copy(alpha = 0.45f))
+        .padding(start = TvMargins.Side, end = TvMargins.Side, top = TvMargins.Vertical, bottom = 12.dp),
+    Arrangement.SpaceBetween,
+    Alignment.CenterVertically,
+) {
+    val isEpisode = item?.type == ItemType.EPISODE
+    Column(Modifier.weight(1f).padding(end = 24.dp), Arrangement.spacedBy(6.dp)) {
+        val images = LocalImageUrls.current
+        val width = rememberImageWidth(220.dp)
+        val logo = item?.let { if (isEpisode) images.seriesLogo(it, width) else images.logo(it, width) }
+        LogoImage(logo, fallback = { Title(state.title) }, Modifier.heightIn(max = 48.dp).widthIn(max = 220.dp))
+        // A film's year is with the other facts.
+        if (isEpisode) state.subtitle?.let { Title(it) }
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+            val facts = tvPlayerFacts(state, item, positionMs, durationMs, use24Hour)
+            Fact(facts.joinToString(" · "))
+            state.streamInfo?.let { stream ->
+                if (facts.isNotEmpty()) Fact("·")
+                Box(Modifier.size(6.5.dp).background(stream.method.color, CircleShape))
+                Fact(stream.label)
+            }
+        }
+    }
+    Text(
+        ClockFormat.time(Instant.now().atZone(ZoneId.systemDefault()), use24Hour),
+        fontSize = 21.sp,
+        fontWeight = FontWeight.SemiBold,
+        style = Digits,
+    )
+}
+
+/** "October 14, 2025", "1080p", "Finishes at 9:28 PM". */
+internal fun tvPlayerFacts(
+    state: PlayerUiState,
+    item: BaseItemDto?,
+    positionMs: Long,
+    durationMs: Long,
+    use24Hour: Boolean,
+    now: Instant = Instant.now(),
+    zone: ZoneId = ZoneId.systemDefault(),
+): List<String> {
+    // Played at 1.5x, what is left takes less time.
+    val leftMs = ((durationMs - positionMs) / state.speed).toLong()
+    return listOfNotNull(
+        if (item?.type == ItemType.EPISODE) Formatting.premiereDateLong(item.premiereDate) else item?.productionYear?.toString(),
+        state.videoHeight.takeIf { it > 0 }?.let { pictureSize(state.videoWidth, it) },
+        ClockFormat.endTime(leftMs * Ticks.PER_MS, use24Hour, now, zone)?.takeIf { durationMs > 0 }?.let { "Finishes at $it" },
+    )
+}
+
+/** By width first: a wide film is fewer than 1080 lines tall and still 1080p. */
+private fun pictureSize(
+    width: Int,
+    height: Int,
+): String =
+    when {
+        width >= 3200 || height >= 2160 -> "4K"
+        width >= 1800 || height >= 1080 -> "1080p"
+        width >= 1200 || height >= 720 -> "720p"
+        else -> "${height}p"
+    }
+
+private val StreamMethod.color: Color
+    get() =
+        when (this) {
+            StreamMethod.DIRECT_PLAY -> SashimiSuccess
+            StreamMethod.DIRECT_STREAM -> SashimiCaution
+            StreamMethod.TRANSCODE -> SashimiWarning
+        }
+
+@Composable
+private fun Title(text: String) =
+    Text(text, fontSize = 18.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+@Composable
+private fun Fact(text: String) =
+    Text(text, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+
+@Composable
+private fun BoxScope.MenuButtons(
+    open: PlayerMenu?,
+    focusRequester: FocusRequester,
+    onMenu: (PlayerMenu) -> Unit,
+) = Box(Modifier.align(Alignment.BottomEnd).padding(end = TvMargins.Side - 6.dp, bottom = 97.dp).width(ButtonsWidth)) {
+    TvRow(
+        items = PlayerMenu.entries,
+        key = { it.name },
+        focusRequester = focusRequester,
+        contentPadding = PaddingValues(6.dp),
+        spacing = 9.dp,
+    ) { menu, modifier ->
+        val interaction = remember { MutableInteractionSource() }
+        val highlighted = interaction.isHighlighted()
+        Box(
+            modifier
+                .tvFocusScale(highlighted)
+                .tvFocusRing(highlighted, CircleShape)
+                .size(38.dp)
+                .background(if (menu == open) OpenButton else ClosedButton, CircleShape)
+                .tvClickable(interaction) { onMenu(menu) },
+            Alignment.Center,
+        ) { Icon(menu.icon, contentDescription = menu.title, Modifier.size(19.dp), tint = Color.White) }
+    }
+}
+
+private val ButtonsWidth = (38 * 6 + 9 * 5 + 12).dp
+private val ClosedButton = Color(0xB83C3C44)
+private val OpenButton = Color(0x9EB4B4BE)
+
+@Composable
+private fun BoxScope.ProgressBar(
+    positionMs: Long,
+    durationMs: Long,
+    hasFocus: Boolean,
+) {
+    val fraction = fraction(positionMs, durationMs)
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .padding(horizontal = TvMargins.Side)
+            .padding(bottom = 81.dp)
+            .fillMaxWidth()
+            .height(16.dp),
+        Alignment.CenterStart,
+    ) {
+        val shape = RoundedCornerShape(3.dp)
+        Box(Modifier.fillMaxWidth().height(if (hasFocus) 6.dp else 4.dp).background(Color.White.copy(alpha = 0.3f), shape)) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White, shape))
+        }
+        if (hasFocus) {
+            Box(
+                Modifier
+                    .centredAt(fraction, keepInside = false)
+                    .tvFocusRing(true, CircleShape)
+                    .size(16.dp)
+                    .background(Color.White, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Times(
+    positionMs: Long,
+    durationMs: Long,
+    isPaused: Boolean,
+) = Box(
+    Modifier
+        .align(Alignment.BottomCenter)
+        .padding(horizontal = TvMargins.Side)
+        .padding(bottom = 58.dp)
+        .fillMaxWidth(),
+) {
+    Row(
+        Modifier.centredAt(fraction(positionMs, durationMs), keepInside = true),
+        Arrangement.spacedBy(5.dp),
+        Alignment.CenterVertically,
+    ) {
+        Time(ClockFormat.elapsed(positionMs / 1_000))
+        val icon = if (isPaused) Icons.Filled.PlayCircle else Icons.Filled.PauseCircle
+        Icon(icon, contentDescription = if (isPaused) "Paused" else "Playing", Modifier.size(16.dp))
+    }
+    if (durationMs > 0) {
+        Box(Modifier.align(Alignment.CenterEnd)) { Time("−" + ClockFormat.elapsed((durationMs - positionMs) / 1_000)) }
+    }
+}
+
+@Composable
+private fun Time(text: String) = Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = Digits, maxLines = 1)
+
+/** Where the viewer would land: a picture when there is one, and the time either way. */
+@Composable
+private fun BoxScope.ScrubPreview(
+    headMs: Long,
+    durationMs: Long,
+    picture: @Composable BoxScope.(positionMs: Long) -> Unit,
+) = Box(
+    Modifier
+        .align(Alignment.BottomCenter)
+        .padding(horizontal = TvMargins.Side)
+        .padding(bottom = 105.dp)
+        .fillMaxWidth(),
+) {
+    val shape = RoundedCornerShape(5.dp)
+    Box(
+        Modifier
+            .centredAt(fraction(headMs, durationMs), keepInside = true)
+            .size(224.dp, 126.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.6f))
+            .border(1.5.dp, Color.White, shape),
+        Alignment.BottomCenter,
+    ) {
+        picture(headMs)
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f)))),
+        )
+        Text(
+            ClockFormat.elapsed(headMs / 1_000),
+            Modifier.padding(bottom = 6.dp),
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = Digits,
+        )
+    }
+}
+
+private fun fraction(
+    positionMs: Long,
+    durationMs: Long,
+): Float = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
+
+/** Centred on a point along the bar; [keepInside] stops it running past the ends. */
+private fun Modifier.centredAt(
+    fraction: Float,
+    keepInside: Boolean,
+): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, placeable.height) {
+            val centred = (constraints.maxWidth * fraction - placeable.width / 2f).roundToInt()
+            val last = (constraints.maxWidth - placeable.width).coerceAtLeast(0)
+            placeable.place(if (keepInside) centred.coerceIn(0, last) else centred, 0)
+        }
+    }
+
+/** What the picture is and what it is about. Nothing to choose, so focus stays on its button. */
+@Composable
+internal fun TvPlayerInfo(
+    state: PlayerUiState,
+    item: BaseItemDto?,
+    modifier: Modifier,
+) = Column(
+    modifier.background(TvPanelColor, RoundedCornerShape(12.dp)).padding(16.dp),
+    Arrangement.spacedBy(8.dp),
+) {
+    Text(state.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    item?.overview?.let(Formatting::stripUrls)?.takeIf { it.isNotBlank() }?.let {
+        Text(it, color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+    }
+    val stream = state.streamInfo?.let { info -> listOfNotNull(info.label, info.detail).joinToString(" · ") }
+    listOfNotNull(stream, state.activeQuality).forEach { Text(it, color = SashimiTextSecondary, fontSize = 12.sp) }
+}
+
+/**
+ * Skip Intro or Skip Credits, filling up as the segment plays. It has no focus
+ * of its own: OK reaches it through the state machine, so it can never take
+ * focus from an open menu. The white ring says when OK would press it.
+ */
+@Composable
+internal fun BoxScope.TvSkipButton(
+    segment: MediaSegmentDto,
+    positionMs: () -> Long,
+    hasFocus: Boolean,
+    isLifted: Boolean,
+) {
+    var nowMs by remember(segment.id) { mutableLongStateOf(positionMs()) }
+    LaunchedEffect(segment.id) {
+        while (true) {
+            nowMs = positionMs()
+            delay(SKIP_POLL_MS)
+        }
+    }
+    // Clear of the buttons row and the times while the controls show.
+    val lift: Dp by animateDpAsState(if (isLifted) 96.dp else 0.dp, label = "skipLift")
+    val seconds = nowMs / 1_000.0
+    val left = SkipCountdown.secondsLeft(segment, seconds)
+    val fraction = SkipCountdown.fraction(segment, seconds)
+    val description = SkipCountdown.contentDescription(segment.type, left)
+    Row(
+        Modifier
+            .align(Alignment.BottomEnd)
+            .padding(end = 55.dp, bottom = 55.dp)
+            .offset(y = -lift)
+            .scale(if (hasFocus) 1.05f else 1f)
+            .clip(CircleShape)
+            .background(SkipBackground)
+            .drawBehind { drawRect(SashimiAccent, size = Size(size.width * fraction, size.height)) }
+            .border(if (hasFocus) 2.dp else 0.5.dp, Color.White.copy(alpha = if (hasFocus) 1f else 0.3f), CircleShape)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .height(38.dp)
+            .padding(horizontal = 17.dp),
+        Arrangement.spacedBy(7.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.SkipNext, contentDescription = null, Modifier.size(20.dp))
+        Text(SkipCountdown.label(segment.type), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(SkipCountdown.clock(left), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, style = Digits)
+    }
+}
+
+private val SkipBackground = Color(0xD914121C)

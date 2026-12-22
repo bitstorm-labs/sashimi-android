@@ -86,6 +86,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -117,6 +118,8 @@ internal fun UpNextScreen(
     onCancel: () -> Unit,
     onReplay: () -> Unit,
     onDone: () -> Unit,
+    /** A TV needs wider ones. */
+    sideMargin: Dp = 24.dp,
 ) {
     val state = upNext.state
     val still = reduceMotion()
@@ -140,7 +143,7 @@ internal fun UpNextScreen(
             visibleState = visible,
             enter = if (still) EnterTransition.None else fadeIn(tween(350)) + scaleIn(tween(350), initialScale = 0.96f),
         ) {
-            Content(upNext, still, onPlay, onSkip, onCancel, onReplay, onDone)
+            Content(upNext, still, sideMargin, onPlay, onSkip, onCancel, onReplay, onDone)
         }
     }
 }
@@ -182,6 +185,7 @@ private fun Backdrop(
 private fun Content(
     upNext: UpNextUi,
     still: Boolean,
+    sideMargin: Dp,
     onPlay: () -> Unit,
     onSkip: () -> Unit,
     onCancel: () -> Unit,
@@ -193,7 +197,7 @@ private fun Content(
         Modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = sideMargin, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         // Side by side wherever there is the width for it (landscape, tablets,

@@ -134,7 +134,21 @@ class PlayerRemoteTest {
 
     @Test
     fun `the long wait before the first repeat does not jump`() {
-        assertEquals(bar.press(hold(100)), bar.press(hold(500)))
+        assertEquals(bar.press(hold(100)), bar.press(hold(500).copy(isFirst = true)))
+    }
+
+    @Test
+    fun `a remote that repeats slowly still crosses a title in the same time`() {
+        val fast = (1..8).fold(scrub) { state, _ -> state.press(hold(50)).state }
+        val slow = (1..2).fold(scrub) { state, _ -> state.press(hold(200)).state }
+        assertEquals(fast, slow)
+        assertEquals("a stall doesn't jump", bar.press(hold(500)), bar.press(hold(5_000)))
+    }
+
+    @Test
+    fun `a change made elsewhere shows the bar, and never closes what is open`() {
+        assertEquals(bar, hidden.shown())
+        for (state in listOf(bar, scrub, row, menu)) assertEquals(state, state.shown())
     }
 
     @Test

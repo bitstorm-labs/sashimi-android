@@ -244,9 +244,15 @@ class PlayerViewModel(
     /** Scrub-thumbnail geometry for the current item, or null (show nothing). */
     val trickplay: StateFlow<TrickplayTrack?> = _trickplay.asStateFlow()
 
+    private val _item = MutableStateFlow<BaseItemDto?>(null)
+
+    /** What is playing, for a screen that shows more of it than [PlayerUiState]'s title. */
+    val item: StateFlow<BaseItemDto?> = _item.asStateFlow()
+
     private var currentItem: BaseItemDto? = null
         set(value) {
             field = value
+            _item.value = value
             // Every item change (initial load, local playback, auto-play-next)
             // re-resolves the scrub thumbnails; null when it has none.
             _trickplay.value = value?.let { TrickplayMath.select(it.id, it.trickplay, preferredMediaSourceId = it.id) }
