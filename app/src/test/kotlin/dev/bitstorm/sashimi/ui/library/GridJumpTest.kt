@@ -38,8 +38,10 @@ class GridJumpTest {
         lateinit var scope: CoroutineScope
         compose.setContent {
             scope = rememberCoroutineScope()
+            // Read here, as a page reads its state: the grid gets it only when this is composed again.
+            val shown = count
             LazyVerticalGrid(GridCells.Fixed(3), Modifier.size(300.dp), grid) {
-                items(count) { Box(Modifier.height(100.dp)) }
+                items(shown) { Box(Modifier.height(100.dp)) }
             }
         }
         compose.runOnIdle {
