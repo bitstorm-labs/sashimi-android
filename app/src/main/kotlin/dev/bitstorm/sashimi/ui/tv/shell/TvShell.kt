@@ -26,7 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -165,6 +170,7 @@ internal fun TvSections(
         entersAtAccount = true
         accountLine.requestFocus()
         entersAtAccount = false
+        viewer.isThere = true
     }
     // Whatever covered the app was opened from the server list, at the foot of the menu.
     val isCovered = cover != null
@@ -176,20 +182,18 @@ internal fun TvSections(
         wasCovered = isCovered
     }
 
-    // Android focuses the first thing it can at launch, which is the menu. Only a viewer
-    // who has pressed something is there on purpose.
-    val hasPressed = remember { booleanArrayOf(false) }
+    val viewer = remember { ViewerInMenu() }
     Box(
         Modifier
             .fillMaxSize()
             .onPreviewKeyEvent {
-                hasPressed[0] = true
+                viewer.onKey(it, menuHasFocus)
                 false
             }
             // Under a cover a screen reader must not wander through the app.
             .then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
-        TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && hasPressed[0]) }) {
+        TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && viewer.isThere) }) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -212,7 +216,10 @@ internal fun TvSections(
                 selected = selectedLine,
                 accountLine = accountLine,
                 entersAtAccount = { entersAtAccount },
-                onOpenChange = { menuHasFocus = it },
+                onOpenChange = {
+                    menuHasFocus = it
+                    viewer.onMenuFocus(it)
+                },
                 onSelect = { chosen -> sections.firstOrNull { it.key == chosen.key }?.let(navController::openSection) },
                 onLeave = { page.requestFocus() },
                 onOpenAccount = { choosesServer = true },
@@ -239,6 +246,30 @@ internal fun TvSections(
                 .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
                 .focusGroup(),
         ) { cover() }
+    }
+}
+
+/**
+ * Whether the viewer went to the side menu. When nothing on a page has focus, at
+ * launch or while one loads again after Back, Android focuses the first thing it
+ * can, which is the menu: having focus there says nothing by itself.
+ */
+private class ViewerInMenu {
+    var isThere = false
+    private var isPressingLeft = false
+
+    fun onKey(
+        event: KeyEvent,
+        menuHasFocus: Boolean,
+    ) {
+        val isDown = event.type == KeyEventType.KeyDown
+        isPressingLeft = isDown && event.key == Key.DirectionLeft
+        if (isDown && menuHasFocus) isThere = true
+    }
+
+    /** Left is the only way in by remote, and focus moves while the key is being handled. */
+    fun onMenuFocus(hasFocus: Boolean) {
+        isThere = hasFocus && isPressingLeft
     }
 }
 
