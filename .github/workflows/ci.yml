@@ -85,6 +85,8 @@ jobs:
       # What users would get: size, permissions, features and launcher entries,
       # read from the APK itself. Compare with main's run to see what a PR changes.
       - name: Report the release APK
+        # Names a shell to get pipefail: a failing report must not hide behind tee.
+        shell: bash
         run: bash .github/scripts/release-apk-report.sh app/build/outputs/apk/release/*.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload debug APK
