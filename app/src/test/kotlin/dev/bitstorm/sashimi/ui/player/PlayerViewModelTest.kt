@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
+import android.media.AudioManager
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.Player
@@ -214,6 +215,9 @@ class PlayerViewModelTest {
         vm.onBackgrounded()
         until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
         assertFalse(vm.player.playWhenReady)
+        // Starting and then pausing is not enough: that already stops another app's music.
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        assertNull("sound was never asked for", audio.lastAudioFocusRequest)
 
         // The media session stays reachable: Play on the launcher or a headset.
         vm.player.play()
