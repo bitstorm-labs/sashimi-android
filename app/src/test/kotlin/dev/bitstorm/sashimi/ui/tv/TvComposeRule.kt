@@ -1,0 +1,96 @@
+package dev.bitstorm.sashimi.ui.tv
+
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.NativeKeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.ext.junit.rules.ActivityScenarioRule
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+
+/**
+ * Drives Compose with a remote. Compose gives most controls no focus in touch
+ * mode, which is how tests start, so [show] leaves it first: otherwise a
+ * focus test could pass or fail for the wrong reason.
+ */
+class TvComposeRule : TestRule {
+    val compose: AndroidComposeTestRule<ActivityScenarioRule<ComponentActivity>, ComponentActivity> =
+        createAndroidComposeRule<ComponentActivity>()
+
+    override fun apply(
+        base: Statement,
+        description: Description,
+    ): Statement = compose.apply(base, description)
+
+    /**
+     * Shows [content] in the TV theme, out of touch mode. Asked of the view
+     * itself: Instrumentation.setInTouchMode has no effect under Robolectric.
+     */
+    fun show(content: @Composable () -> Unit) {
+        compose.setContent {
+            val inputMode = LocalInputModeManager.current
+            // Listed first, so it runs before any effect of the content asks for focus.
+            LaunchedEffect(Unit) { check(inputMode.requestInputMode(InputMode.Keyboard)) }
+            SashimiTvTheme(content)
+        }
+        compose.waitForIdle()
+    }
+
+    /** One short press. */
+    fun press(
+        keyCode: Int,
+        times: Int = 1,
+    ) = repeat(times) {
+        send(keyCode, KeyEvent.ACTION_DOWN)
+        send(keyCode, KeyEvent.ACTION_UP)
+    }
+
+    /**
+     * Holds a key as Android reports it: a press, then repeats until [release].
+     * Time passes on Compose's own clock.
+     */
+    fun hold(
+        keyCode: Int,
+        repeats: Int = 20,
+    ) {
+        send(keyCode, KeyEvent.ACTION_DOWN)
+        for (count in 1..repeats) {
+            compose.mainClock.advanceTimeBy(REPEAT_MS)
+            send(keyCode, KeyEvent.ACTION_DOWN, count)
+        }
+    }
+
+    fun release(keyCode: Int) = send(keyCode, KeyEvent.ACTION_UP)
+
+    /** Through the activity, as a real remote's keys arrive, not at a chosen node. */
+    private fun send(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int = 0,
+    ) {
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(NativeKeyEvent(0, 0, action, keyCode, repeatCount)) }
+        compose.waitForIdle()
+    }
+
+    /** The text of the one focused element. */
+    fun focusedText(): String {
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
+        return node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+    }
+
+    fun text(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text)
+
+    private companion object {
+        const val REPEAT_MS = 50L
+    }
+}

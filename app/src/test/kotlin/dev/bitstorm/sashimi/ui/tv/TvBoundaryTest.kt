@@ -1,0 +1,50 @@
+package dev.bitstorm.sashimi.ui.tv
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Phone and TV share ViewModels and small pieces, never screens: the phone app
+ * doesn't know about `ui.tv`, and `ui.tv` doesn't draw a phone screen. Kept, it
+ * lets the TV code move to a module of its own later.
+ */
+class TvBoundaryTest {
+    private val sources =
+        listOf("src/main/kotlin", "app/src/main/kotlin")
+            .map(::File)
+            .first { it.exists() }
+            .walk()
+            .filter { it.extension == "kt" }
+            .toList()
+
+    private fun File.isTv() = invariantSeparatorsPath.contains("/ui/tv/")
+
+    @Test
+    fun `phone code does not use the TV package`() {
+        val users = sources.filter { !it.isTv() && it.readText().contains("sashimi.ui.tv.") }
+        assertEquals(emptyList<File>(), users)
+    }
+
+    @Test
+    fun `TV code does not use phone screens`() {
+        val phoneScreen = Regex("""sashimi\.(?!ui\.tv\.)[\w.]*\b(MainActivity|\w+Screen)\b""")
+        val tv = sources.filter { it.isTv() }
+        assertTrue("found no TV sources to check", tv.isNotEmpty())
+        val uses =
+            tv.flatMap { file ->
+                phoneScreen
+                    .findAll(file.readText())
+                    .map { it.groupValues[1] }
+                    .filter { it !in SHARED_SCREENS }
+                    .map { "${file.name}: $it" }
+            }
+        assertEquals(emptyList<String>(), uses)
+    }
+
+    private companion object {
+        /** Already built for a remote (see the plan's screen table). */
+        val SHARED_SCREENS = setOf("UpNextScreen", "WrappedStoryScreen")
+    }
+}

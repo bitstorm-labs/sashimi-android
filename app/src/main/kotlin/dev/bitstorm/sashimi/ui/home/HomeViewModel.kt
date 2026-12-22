@@ -394,6 +394,9 @@ class HomeViewModel(
     }
 
     fun undoRemoval(receipt: ContinueWatchingHides.Receipt) {
+        // The removal's own reload may still be running; until it ends the card
+        // counts as removed, and the reload below would leave it out again.
+        pendingRemovals.update { it - receipt.item.id }
         appScope.launch {
             val restored = runCatchingCancellable { hides.undo(client, receipt) }
             if (restored.isFailure) _removals.tryEmit(RemovalNotice.UndoFailed)

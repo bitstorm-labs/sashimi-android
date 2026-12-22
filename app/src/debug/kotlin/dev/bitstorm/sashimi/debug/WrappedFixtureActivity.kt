@@ -32,9 +32,9 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
+import dev.bitstorm.sashimi.ui.util.isTelevision
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryScreen
-import dev.bitstorm.sashimi.ui.wrapped.isTelevision
 
 /**
  * Debug only. Plays the Wrapped story from `assets/wrapped/<fixture>.json` with no server, so
