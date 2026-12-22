@@ -388,7 +388,7 @@ class AuthViewModelTest {
     fun `choosing the password or another server stops the code`() =
         rule.test {
             serverWithQuickConnect(enabled = true)
-            val leave = listOf(AuthViewModel::cancelQuickConnect, AuthViewModel::useDifferentServer)
+            val leave = listOf(AuthViewModel::cancelQuickConnect, AuthViewModel::useDifferentServer, AuthViewModel::reset)
             for (leaveCode in leave) {
                 val vm = tvViewModel()
                 vm.onServerUrlChange("http://candidate.local")
