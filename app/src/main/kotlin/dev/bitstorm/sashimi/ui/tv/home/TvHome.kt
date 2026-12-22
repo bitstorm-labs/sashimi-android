@@ -197,7 +197,7 @@ private fun HomeRow(
     onMenu: (TvCardItem, Rect) -> Unit,
     /** The card whose menu is open: it stays highlighted while the menu has focus. */
     heldId: String?,
-) = Column(Modifier.padding(bottom = 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
+) = Column(Modifier.padding(bottom = if (row.isContinueWatching) 26.dp else 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
     Text(
         row.title,
         Modifier.padding(PagePadding),
@@ -207,7 +207,7 @@ private fun HomeRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    Spacer(Modifier.height(17.dp))
+    Spacer(Modifier.height(if (row.isContinueWatching) 20.dp else 17.dp))
     val cards = row.cards
     if (cards == null) {
         Placeholders(row.isCircular)

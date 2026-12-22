@@ -150,7 +150,7 @@ class TvHomeTest {
 
     private fun focused() = tv.focusedText()
 
-    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${focused()}", focused().contains(name))
+    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
 
     @Test
     fun `focus waits for the first row, then starts on its first card`() {

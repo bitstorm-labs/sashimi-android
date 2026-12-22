@@ -116,7 +116,7 @@ private fun MenuRow(
     val highlighted = interaction.isHighlighted()
     Row(
         modifier
-            .padding(horizontal = 1.dp, vertical = 2.dp)
+            .padding(horizontal = 1.dp, vertical = 1.dp)
             .fillMaxWidth()
             .then(
                 if (highlighted) {
@@ -133,10 +133,13 @@ private fun MenuRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (hasTicks) {
-            if (row.isCurrent) Icon(Icons.Filled.Check, contentDescription = null, Modifier.size(16.dp)) else Spacer(Modifier.width(16.dp))
+        // One column for ticks and icons, so the words line up.
+        val icon = if (row.isCurrent) Icons.Filled.Check else row.icon
+        if (icon != null) {
+            Icon(icon, contentDescription = null, Modifier.size(17.dp))
+        } else if (hasTicks) {
+            Spacer(Modifier.width(17.dp))
         }
-        row.icon?.let { Icon(it, contentDescription = null, Modifier.size(17.dp)) }
         Text(row.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

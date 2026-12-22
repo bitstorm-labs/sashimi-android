@@ -4,10 +4,15 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.NativeKeyEvent
@@ -31,6 +36,8 @@ import coil3.intercept.Interceptor
 import coil3.request.ImageResult
 import coil3.request.SuccessResult
 import dev.bitstorm.sashimi.HeldServer
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import org.junit.rules.TestRule
@@ -67,7 +74,11 @@ class TvComposeRule : TestRule {
                 inputModes = inputMode
                 inputMode.requestInputMode(InputMode.Keyboard)
             }
-            SashimiTvTheme { CompositionLocalProvider(LocalImageUrls provides images, content = content) }
+            SashimiTvTheme {
+                CompositionLocalProvider(LocalImageUrls provides images) {
+                    Box(Modifier.fillMaxSize().background(SashimiBackground)) { content() }
+                }
+            }
         }
         compose.waitForIdle()
     }
@@ -131,9 +142,28 @@ class TvComposeRule : TestRule {
 
     /** The label of the one focused element: its description, or else its text. */
     fun focusedText(): String {
+        val (descriptions, texts) = focusedLabels()
+        return descriptions.ifEmpty { texts }.joinToString(" ")
+    }
+
+    /** Everything the focused element says, for a card whose badges speak too. */
+    fun focusedWords(): List<String> = focusedLabels().let { (descriptions, texts) -> descriptions + texts }
+
+    private fun focusedLabels(): Pair<List<String>, List<String>> {
         val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
-        return node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
-            ?: node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        return node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() to
+            node.config
+                .getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+    }
+
+    /** Whether the focused element draws the ring's colour inside its own bounds: focus nobody can see is no focus. */
+    fun focusIsVisible(): Boolean {
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+        val image = node.captureToImage().asAndroidBitmap()
+        val accent = SashimiAccent.toArgb()
+        return (0 until image.width).any { x -> (0 until image.height).any { y -> image.getPixel(x, y) == accent } }
     }
 
     fun hasFocus(): Boolean =
