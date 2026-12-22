@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Prints what a release APK declares, as Markdown: size, permissions, features,
+# and activities with their launcher entries. Usage: release-apk-report.sh <apk>
+set -euo pipefail
+
+apk="$1"
+aapt="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)"
+badging="$("$aapt" dump badging "$apk")"
+manifest="$("$aapt" dump xmltree "$apk" --file AndroidManifest.xml)"
+
+echo "### Release APK"
+echo
+echo "- Size: $(wc -c <"$apk" | tr -d ' ') bytes"
+echo "- Manifest: $(shasum -a 256 <<<"$manifest" | cut -c1-16) (first 16 of its SHA-256)"
+echo
+echo '```'
+grep -E '^(uses-permission|uses-feature|uses-implied-feature|launchable-activity|leanback-launchable-activity)' <<<"$badging" | sort
+echo "activities:"
+awk '/^ *E: /{tag=$2} /android:name\(/ && tag ~ /^activity/ {match($0, /"[^"]+"/); print "  " substr($0, RSTART+1, RLENGTH-2); tag=""}' <<<"$manifest"
+echo '```'

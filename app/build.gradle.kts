@@ -128,12 +128,18 @@ dependencies {
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.androidx.work.testing)
     testImplementation(libs.kotlinx.coroutines.test)
+    // Compose UI tests on Robolectric: the TV focus tests press D-pad keys. The
+    // manifest artifact declares the empty activity they run in, debug builds only.
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(platform(libs.androidx.compose.bom))
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-// MainActivityLaunchModeTest reads the source manifest; declare it so a manifest
-// edit re-runs the tests instead of reusing an up-to-date result.
+// Some tests read the source manifests; declare them so a manifest edit re-runs
+// the tests instead of reusing an up-to-date result.
 tasks.withType<Test>().configureEach {
-    inputs.file("src/main/AndroidManifest.xml")
+    inputs.files("src/main/AndroidManifest.xml", "src/debug/AndroidManifest.xml")
 }
 
 kotlin {
