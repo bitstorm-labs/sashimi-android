@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -44,7 +45,7 @@ class GridJumpTest {
         compose.runOnIdle {
             // As the view model does: the items are in the state, and the grid has not drawn them yet.
             count = 1_000
-            scope.launch { grid.scrollToLoaded(600) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { grid.scrollToLoaded(600) }
         }
         compose.waitForIdle()
         assertEquals(600, grid.firstVisibleItemIndex)

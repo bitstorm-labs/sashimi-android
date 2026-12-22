@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Activity
+import android.os.Build
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -52,7 +54,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -87,9 +88,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
@@ -144,16 +142,19 @@ fun PlayerScreen(
         return
     }
     val app = rememberActivity().application
+    var startOver by rememberStartOver(startFromBeginning)
     val vm: PlayerViewModel =
         viewModel(
             key = "player-${serverId ?: "active"}-$itemId-${trailerItemId ?: ""}",
-            factory = PlayerViewModel.Factory(app, client, itemId, startFromBeginning, trailerItemId, downloadServerId),
+            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadServerId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.playbackEnded) {
         if (state.playbackEnded) onExit()
     }
+    val hasStarted = !state.isLoading && state.error == null
+    LaunchedEffect(hasStarted) { if (hasStarted) startOver = false }
 
     // Stop from the server dashboard (#161) leaves exactly as the close button
     // does: popping the route clears the VM, whose onCleared saves the position
@@ -166,33 +167,18 @@ fun PlayerScreen(
         exit()
     }
 
-    // Nothing else stops playback when the app leaves the foreground: the player
-    // is owned by the VM and released only in onCleared(), which back-navigation
-    // triggers but backgrounding does not. Without this, pressing Home left the
-    // decoder running and audio playing indefinitely -- and there is no
-    // MediaSessionService (the MediaSession lives only as long as this route), so
-    // no notification and no way to stop it short of relaunching or
-    // force-stopping the app. Background playback would be a product decision.
-    //
-    // ON_STOP is the right signal rather than ON_PAUSE: a PiP window keeps the
-    // activity STARTED, so PiP playback keeps running while a genuine background
-    // transition pauses. The isInPictureInPictureMode check is belt-and-braces
-    // for OEMs that stop the activity anyway.
     val playerActivity = rememberActivity()
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP && !playerActivity.isInPictureInPictureMode) {
-                    vm.player.pause()
-                    // The Up Next countdown must not play the next episode to nobody.
-                    vm.onBackgrounded()
-                }
-                if (event == Lifecycle.Event.ON_START) vm.onForegrounded()
+    WhileOutOfSight(
+        onLeft = {
+            // Expected when the screen is locked. On its own it would mean a phone that stops the
+            // app under a visible window, where this pauses what is being watched.
+            if (playerActivity.isInPictureInPictureMode) {
+                Log.w("Player", "Stopped in picture-in-picture (${Build.MODEL}, API ${Build.VERSION.SDK_INT})")
             }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+            vm.onBackgrounded()
+        },
+        onBack = vm::onForegrounded,
+    )
 
     // In PiP the window is thumbnail-sized; full-screen chrome over it is noise.
     val inPip by (playerActivity as? MainActivity)?.isInPip?.collectAsStateWithLifecycle()
