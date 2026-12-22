@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -210,6 +211,9 @@ private fun EditorRow(
     Row(
         Modifier
             .bringIntoViewRequester(view)
+            // A row that lacks a circle ends early: Right there must not slip to another row's.
+            .focusProperties { onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() } }
+            .focusGroup()
             .tvRowHighlight(highlighted || isPicked)
             .fillMaxWidth()
             .height(RowHeight)
