@@ -253,6 +253,8 @@ internal fun TvSections(
     }
 }
 
+private val LeavingKeys = setOf(Key.DirectionRight, Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
 /**
  * Whether the viewer went to the side menu. When nothing on a page has focus, at
  * launch or while one loads again after Back, Android focuses the first thing it
@@ -268,7 +270,8 @@ private class ViewerInMenu {
     ) {
         val isDown = event.type == KeyEventType.KeyDown
         isPressingLeft = isDown && event.key == Key.DirectionLeft
-        if (isDown && menuHasFocus) isThere = true
+        // Right and OK go on to the page: if it is still loading, focus follows once it can.
+        if (isDown && menuHasFocus) isThere = event.key !in LeavingKeys
     }
 
     /** Left is the only way in by remote, and focus moves while the key is being handled. */
