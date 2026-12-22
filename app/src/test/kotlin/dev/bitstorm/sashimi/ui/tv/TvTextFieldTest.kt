@@ -1,0 +1,151 @@
+package dev.bitstorm.sashimi.ui.tv
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_ENTER
+import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
+import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.input.ImeAction
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.ui.auth.AuthUiState
+import dev.bitstorm.sashimi.ui.tv.auth.TvSignIn
+import dev.bitstorm.sashimi.ui.tv.auth.TvSignInActions
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import kotlinx.coroutines.awaitCancellation
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** When the TV's own keyboard opens. */
+@OptIn(ExperimentalComposeUiApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+class TvTextFieldTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    /** Typing sessions open now. Android shows its keyboard for as long as there is one. */
+    private var sessions = 0
+
+    private val keyboard =
+        object : PlatformTextInputInterceptor {
+            override suspend fun interceptStartInputMethod(
+                request: PlatformTextInputMethodRequest,
+                nextHandler: PlatformTextInputSession,
+            ): Nothing {
+                sessions++
+                try {
+                    awaitCancellation()
+                } finally {
+                    sessions--
+                }
+            }
+        }
+
+    private var submitted = 0
+
+    private fun showField() {
+        val field = FocusRequester()
+        tv.show {
+            InterceptPlatformTextInput(keyboard) {
+                var text by remember { mutableStateOf("") }
+                Column {
+                    TvTextField(
+                        "Server URL",
+                        text,
+                        { text = it },
+                        Modifier.focusRequester(field),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { submitted++ }),
+                    )
+                    TvButton("Connect", onClick = {})
+                }
+                LaunchedEffect(Unit) { field.requestFocus() }
+            }
+        }
+    }
+
+    @Test
+    fun `the keyboard stays away on focus, opens on OK, and closes on leaving`() {
+        showField()
+        assertEquals("Server URL", tv.focusedText())
+        assertEquals("moving onto the field", 0, sessions)
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("OK", 1, sessions)
+
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Connect", tv.focusedText())
+        assertEquals("leaving", 0, sessions)
+
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Server URL", tv.focusedText())
+        assertEquals("coming back", 0, sessions)
+    }
+
+    @Test
+    fun `a pointer's click opens the keyboard`() {
+        showField()
+        tv.compose.onNodeWithContentDescription("Server URL").performClick()
+        tv.compose.waitForIdle()
+        assertEquals(1, sessions)
+    }
+
+    @Test
+    fun `Enter opens the keyboard like OK, and submits once typing`() {
+        for (key in listOf(KEYCODE_ENTER, KEYCODE_NUMPAD_ENTER)) {
+            if (key == KEYCODE_ENTER) showField() else tv.press(KEYCODE_DPAD_DOWN).also { tv.press(KEYCODE_DPAD_UP) }
+            submitted = 0
+            assertEquals(0, sessions)
+
+            tv.hold(key, repeats = 5)
+            tv.release(key)
+            assertEquals("Enter", 1, sessions)
+            assertEquals("holding it doesn't submit an empty field", 0, submitted)
+
+            tv.press(key)
+            assertEquals("Enter while typing", 1, submitted)
+        }
+    }
+
+    @Test
+    fun `Next on the username goes on typing in the password`() {
+        tv.show {
+            InterceptPlatformTextInput(keyboard) {
+                TvSignIn(
+                    AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com"),
+                    QuickConnectSignInPhase.Idle,
+                    TvSignInActions(),
+                )
+            }
+        }
+        assertEquals("Username", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_ENTER)
+        assertEquals("Password", tv.focusedText())
+        assertEquals("the keyboard is up for it", 1, sessions)
+    }
+}

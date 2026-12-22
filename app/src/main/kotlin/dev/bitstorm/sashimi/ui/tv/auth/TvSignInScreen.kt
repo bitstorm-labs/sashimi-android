@@ -1,0 +1,327 @@
+package dev.bitstorm.sashimi.ui.tv.auth
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.ui.auth.AuthUiState
+import dev.bitstorm.sashimi.ui.auth.AuthViewModel
+import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.theme.SashimiCaution
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
+import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
+
+private val FormWidth = 410.dp
+
+/** What the sign-in screen can do, so it can be tested without a server. */
+class TvSignInActions(
+    val onServerUrlChange: (String) -> Unit = {},
+    val onUsernameChange: (String) -> Unit = {},
+    val onPasswordChange: (String) -> Unit = {},
+    val onConnect: () -> Unit = {},
+    val onCancelAttempt: () -> Unit = {},
+    val onSignIn: () -> Unit = {},
+    val onStartQuickConnect: () -> Unit = {},
+    val onCancelQuickConnect: () -> Unit = {},
+    val onUseDifferentServer: () -> Unit = {},
+    val onBackToAddress: () -> Unit = {},
+)
+
+/**
+ * Signing in with a remote, a step at a time: the server's address, then a Quick
+ * Connect code when the server allows it, then a username and password. Back
+ * undoes one step; [onLeave] is Back on the first one (null leaves it to the system).
+ */
+@Composable
+fun TvSignInScreen(
+    viewModel: AuthViewModel,
+    message: String? = null,
+    onLeave: (() -> Unit)? = null,
+    onComplete: () -> Unit = {},
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val phase by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
+    LaunchedEffect(phase) { if (phase == QuickConnectSignInPhase.SignedIn) onComplete() }
+    val actions =
+        remember(viewModel, onComplete) {
+            TvSignInActions(
+                onServerUrlChange = viewModel::onServerUrlChange,
+                onUsernameChange = viewModel::onUsernameChange,
+                onPasswordChange = viewModel::onPasswordChange,
+                onConnect = viewModel::connect,
+                onCancelAttempt = viewModel::cancelAttempt,
+                onSignIn = { viewModel.signIn(onComplete) },
+                onStartQuickConnect = viewModel::startQuickConnect,
+                onCancelQuickConnect = viewModel::cancelQuickConnect,
+                onUseDifferentServer = viewModel::useDifferentServer,
+                onBackToAddress = viewModel::backToAddress,
+            )
+        }
+    TvSignIn(state, phase, actions, message, onLeave)
+}
+
+@Composable
+internal fun TvSignIn(
+    state: AuthUiState,
+    phase: QuickConnectSignInPhase,
+    actions: TvSignInActions,
+    message: String? = null,
+    onLeave: (() -> Unit)? = null,
+) {
+    val showsCode = state.showLogin && phase != QuickConnectSignInPhase.Idle
+    BackHandler(enabled = onLeave != null || state.showLogin || state.isConnecting) {
+        when {
+            state.isConnecting -> actions.onCancelAttempt()
+            showsCode || (state.showLogin && !state.quickConnectOffered) -> actions.onBackToAddress()
+            state.showLogin -> actions.onStartQuickConnect()
+            else -> onLeave?.invoke()
+        }
+    }
+    when {
+        !state.showLogin -> ServerStep(state, actions, message)
+        showsCode -> QuickConnectStep(state, phase, actions, message)
+        else -> PasswordStep(state, actions, message)
+    }
+}
+
+@Composable
+private fun SignInPage(
+    subtitle: String,
+    topPadding: Dp,
+    message: String?,
+    content: @Composable ColumnScope.() -> Unit,
+) = Column(
+    Modifier.fillMaxSize().background(SashimiBackground).padding(top = topPadding),
+    horizontalAlignment = Alignment.CenterHorizontally,
+) {
+    Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
+    Text(subtitle, Modifier.padding(top = 6.dp), color = SubtitleColor, fontSize = 17.sp)
+    if (message != null) Text(message, Modifier.padding(top = 8.dp), color = SashimiCaution, fontSize = 14.sp)
+    content()
+}
+
+@Composable
+private fun ServerStep(
+    state: AuthUiState,
+    actions: TvSignInActions,
+    message: String?,
+) = SignInPage("Enter your Jellyfin server address", topPadding = 100.dp, message) {
+    val address = remember { FocusRequester() }
+    LaunchedEffect(Unit) { address.requestFocus() }
+    Column(Modifier.padding(top = 28.dp).width(FormWidth)) {
+        TvTextField(
+            label = "Server URL",
+            value = state.serverUrl,
+            onValueChange = actions.onServerUrlChange,
+            modifier = Modifier.focusRequester(address),
+            placeholder = "jellyfin.example.com",
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { actions.onConnect() }),
+        )
+        Spacer(Modifier.height(20.dp))
+        SubmitButton("Connect", "Connecting…", ready = state.serverUrl.isNotBlank(), state, actions.onConnect)
+    }
+    ErrorLine(state.errorMessage)
+}
+
+@Composable
+private fun PasswordStep(
+    state: AuthUiState,
+    actions: TvSignInActions,
+    message: String?,
+) = SignInPage(signInTo(state), topPadding = 55.dp, message) {
+    val username = remember { FocusRequester() }
+    val password = remember { TvTextFieldState() }
+    // A known name (signing in again) leaves only the password to type.
+    LaunchedEffect(Unit) { (if (state.username.isEmpty()) username else password.focusRequester).requestFocus() }
+    Column(Modifier.padding(top = 24.dp).width(FormWidth)) {
+        TvTextField(
+            label = "Username",
+            value = state.username,
+            onValueChange = actions.onUsernameChange,
+            modifier = Modifier.focusRequester(username),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions =
+                KeyboardActions(onNext = { password.edit() }),
+        )
+        Spacer(Modifier.height(15.dp))
+        TvTextField(
+            label = "Password",
+            value = state.password,
+            onValueChange = actions.onPasswordChange,
+            state = password,
+            isPassword = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { actions.onSignIn() }),
+        )
+        if (isUnencryptedServerUrl(state.normalizedUrl)) {
+            Text(
+                "This server uses http://, so your password is sent unencrypted.",
+                Modifier.padding(top = 6.dp),
+                color = SashimiTextSecondary,
+                fontSize = 12.sp,
+            )
+        }
+        Spacer(Modifier.height(22.dp))
+        SubmitButton("Sign In", "Signing in…", ready = state.username.isNotEmpty(), state, actions.onSignIn)
+    }
+    ErrorLine(state.errorMessage)
+    Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (state.quickConnectOffered) {
+            TvButton("Use Quick Connect", onClick = actions.onStartQuickConnect, style = TvButtonStyle.Large)
+        }
+        TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
+    }
+}
+
+@Composable
+private fun QuickConnectStep(
+    state: AuthUiState,
+    phase: QuickConnectSignInPhase,
+    actions: TvSignInActions,
+    message: String?,
+) = SignInPage(signInTo(state), topPadding = 60.dp, message) {
+    Text("Quick Connect", Modifier.padding(top = 28.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    val retry =
+        when (phase) {
+            QuickConnectSignInPhase.Expired -> "Get New Code"
+            is QuickConnectSignInPhase.Failed -> "Try Again"
+            else -> null
+        }
+    // A fixed height, so the buttons stay put while the words above them change.
+    Column(
+        Modifier.height(190.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        when (phase) {
+            is QuickConnectSignInPhase.Waiting -> WaitingForApproval(phase.code)
+            QuickConnectSignInPhase.Expired -> Ended("Code expired", SashimiCaution)
+            is QuickConnectSignInPhase.Failed -> Ended(phase.message, MaterialTheme.colorScheme.error)
+            QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress("Signing in…")
+            QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress("Getting a code…")
+        }
+    }
+    val first = remember { FocusRequester() }
+    // The retry button comes and goes: take focus with it, so there is always one to press.
+    LaunchedEffect(retry != null) { first.requestFocus() }
+    Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (retry != null) {
+            TvButton(retry, actions.onStartQuickConnect, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        }
+        TvButton(
+            "Use Username and Password",
+            onClick = actions.onCancelQuickConnect,
+            modifier = if (retry == null) Modifier.focusRequester(first) else Modifier,
+            style = TvButtonStyle.Large,
+        )
+        TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
+    }
+}
+
+@Composable
+private fun WaitingForApproval(code: String) {
+    Text(
+        QuickConnectSignIn.spaced(code),
+        // Read out digit by digit, not as a number in the hundreds of thousands.
+        Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+        fontSize = 75.sp,
+        lineHeight = 85.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 7.sp,
+    )
+    Text(
+        "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
+            "In the Sashimi phone app: Settings › Sign In a TV.",
+        Modifier.padding(top = 11.dp, bottom = 18.dp),
+        color = SashimiTextSecondary,
+        fontSize = 16.sp,
+        lineHeight = 23.sp,
+        textAlign = TextAlign.Center,
+    )
+    Progress("Waiting for approval…")
+}
+
+@Composable
+private fun Progress(text: String) =
+    Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
+        CircularProgressIndicator(Modifier.size(20.dp), color = ProgressColor, strokeWidth = 2.5.dp)
+        Text(text, color = SashimiTextSecondary, fontSize = 15.sp)
+    }
+
+@Composable
+private fun Ended(
+    text: String,
+    color: Color,
+) = Text(text, Modifier.width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
+
+@Composable
+private fun ErrorLine(text: String?) {
+    if (text != null) {
+        Text(
+            text,
+            Modifier.padding(top = 12.dp).width(FormWidth),
+            color = MaterialTheme.colorScheme.error,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Keeps focus while it can't be pressed: a disabled control would drop it and leave the remote with nothing. */
+@Composable
+private fun SubmitButton(
+    text: String,
+    busyText: String,
+    ready: Boolean,
+    state: AuthUiState,
+    onClick: () -> Unit,
+) = TvButton(
+    text = if (state.isConnecting) busyText else text,
+    onClick = { if (ready && !state.isConnecting) onClick() },
+    modifier = Modifier.width(FormWidth),
+    style = if (ready && !state.isConnecting) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
+)
+
+private fun signInTo(state: AuthUiState): String = "Sign in to " + state.normalizedUrl.orEmpty().substringAfter("://")
+
+private val SubtitleColor = Color(0xFFB4B4BA)
+private val ProgressColor = Color(0xFFB28EDE)
