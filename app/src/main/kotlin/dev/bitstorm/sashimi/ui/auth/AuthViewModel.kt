@@ -100,6 +100,12 @@ class AuthViewModel(
         connect()
     }
 
+    /** A step back to the address, to correct it. */
+    fun backToAddress() {
+        quickConnect?.cancel()
+        _state.update { it.copy(showLogin = false, normalizedUrl = null, password = "", errorMessage = null) }
+    }
+
     fun useDifferentServer() {
         quickConnect?.cancel()
         _state.update {
