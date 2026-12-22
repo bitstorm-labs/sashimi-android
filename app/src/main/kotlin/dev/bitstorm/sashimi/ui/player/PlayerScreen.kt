@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Activity
+import android.os.Build
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -165,8 +167,18 @@ fun PlayerScreen(
         exit()
     }
 
-    WhileOutOfSight(onLeft = vm::onBackgrounded, onBack = vm::onForegrounded)
     val playerActivity = rememberActivity()
+    WhileOutOfSight(
+        onLeft = {
+            // Expected when the screen is locked. On its own it would mean a phone that stops the
+            // app under a visible window, where this pauses what is being watched.
+            if (playerActivity.isInPictureInPictureMode) {
+                Log.w("Player", "Stopped in picture-in-picture (${Build.MODEL}, API ${Build.VERSION.SDK_INT})")
+            }
+            vm.onBackgrounded()
+        },
+        onBack = vm::onForegrounded,
+    )
 
     // In PiP the window is thumbnail-sized; full-screen chrome over it is noise.
     val inPip by (playerActivity as? MainActivity)?.isInPip?.collectAsStateWithLifecycle()
