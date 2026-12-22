@@ -23,6 +23,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.OptimisticToggle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +108,15 @@ class DetailViewModel(
      */
     private var loadJob: Job? = null
 
+    /**
+     * The seasons, episodes and badges have been loaded once (or the page is
+     * the download's, which has all it will get). Until then a load that is
+     * replaced by a refresh leaves them owing.
+     */
+    private var contentLoaded = false
+
+    private val watchedToggle = OptimisticToggle()
+
     /** The in-flight season fetch, so a slower earlier tap cannot win. */
     private var episodesJob: Job? = null
 
@@ -124,7 +134,8 @@ class DetailViewModel(
         loadJob?.cancel()
         // A refresh (the page is already showing) and a first load fail
         // differently: see below.
-        val isRefresh = _state.value.item != null
+        val shown = _state.value.item
+        val watchedMark = watchedToggle.mark()
         loadJob =
             viewModelScope.launch {
                 val result = runCatchingCancellable { client.getItem(itemId) }
@@ -133,28 +144,46 @@ class DetailViewModel(
                     // A refresh that fails keeps the page as it is: it is still
                     // right as far as anyone knows, and a snackbar over it, or a
                     // swap to the download's stripped-down page, says otherwise.
-                    if (isRefresh) return@launch
+                    if (shown != null) {
+                        // But it must be a whole page: this refresh cancelled the
+                        // load, or the season's fetch, that was still filling it in.
+                        if (!contentLoaded || _state.value.isLoadingEpisodes) fillIn(shown, generation)
+                        return@launch
+                    }
                     // Rebuild from the download store only when the server could
                     // not be reached. A server that answered with an error (a 5xx,
                     // a removed item) is not "offline": the download's page would
                     // hide the error behind no cast and a stale watched state.
-                    if (isUnreachable(result.exceptionOrNull()) && loadOffline()) return@launch
+                    if (isUnreachable(result.exceptionOrNull()) && loadOffline()) {
+                        contentLoaded = true
+                        return@launch
+                    }
                     _state.update { it.copy(isLoading = false, error = "Could not load item.") }
                     return@launch
                 }
+                // Asked for before the viewer marked it: the mark on screen is newer.
+                val keepWatched = watchedToggle.changedSince(watchedMark)
                 _state.update {
                     it.copy(
                         item = fresh,
                         isLoading = false,
-                        isWatched = fresh.userData?.played == true,
-                        hasProgress = fresh.progressPercent > 0,
+                        isWatched = if (keepWatched) it.isWatched else fresh.userData?.played == true,
+                        hasProgress = if (keepWatched) it.hasProgress else fresh.progressPercent > 0,
                     )
                 }
-                // Its own coroutine: the row is extra and must never hold up the
-                // seasons, episodes or media badges below (nor wait for them).
-                viewModelScope.launch { loadSimilar(fresh, generation) }
-                loadContent(fresh)
+                fillIn(fresh, generation)
             }
+    }
+
+    private suspend fun fillIn(
+        item: BaseItemDto,
+        generation: Int,
+    ) {
+        // Its own coroutine: the row is extra and must never hold up the
+        // seasons, episodes or media badges below (nor wait for them).
+        viewModelScope.launch { loadSimilar(item, generation) }
+        loadContent(item)
+        contentLoaded = true
     }
 
     private suspend fun loadSimilar(
@@ -395,16 +424,12 @@ class DetailViewModel(
         _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false, contentError = null) }
     }
 
-    /** Counts watched toggles, so only the newest one's answer is written. */
-    private var watchedToggles = 0
-
     /** Optimistic watched toggle. Port of toggleWatched. */
     fun toggleWatched() {
         val item = _state.value.item ?: return
         val newState = !_state.value.isWatched
         val hadProgress = _state.value.hasProgress
-        watchedToggles += 1
-        val toggle = watchedToggles
+        val tap = watchedToggle.tapped()
         _state.update {
             it.copy(
                 isWatched = newState,
@@ -418,9 +443,9 @@ class DetailViewModel(
                 runCatchingCancellable {
                     if (newState) client.markPlayed(item.id) else client.markUnplayed(item.id)
                 }.isSuccess
-            if (toggle != watchedToggles) return@launch
-            // Written again on success too: a refresh asked for before the tap
-            // can answer after it, with the state from before.
+            if (!watchedToggle.finished(tap)) return@launch
+            // Written on success too, for the episode rows: a list asked for
+            // before the tap can land after it, with the state from before.
             val now = if (ok) newState else !newState
             _state.update {
                 it.copy(

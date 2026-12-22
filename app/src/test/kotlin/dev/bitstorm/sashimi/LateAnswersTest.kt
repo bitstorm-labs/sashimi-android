@@ -162,6 +162,116 @@ class LateAnswersTest {
         }
 
     @Test
+    fun `marking watched stands when the server takes it before answering an older refresh`() =
+        runTest(main) {
+            movie(played = false)
+            json("POST /Users/$me/PlayedItems/m1", "{}")
+            val vm = detail()
+            advanceUntilIdle()
+
+            val refresh = unanswered { vm.reload() }
+            vm.toggleWatched()
+            advanceUntilIdle()
+            answer(refresh)
+
+            assertTrue(vm.state.value.isWatched)
+            assertFalse(vm.state.value.hasProgress)
+
+            // A refresh sent after the mark is the server's word again.
+            vm.reload()
+            advanceUntilIdle()
+            assertFalse(vm.state.value.isWatched)
+        }
+
+    @Test
+    fun `a refresh sent while the mark is on its way does not undo it either`() =
+        runTest(main) {
+            movie(played = false)
+            json("POST /Users/$me/PlayedItems/m1", "{}")
+            val vm = detail()
+            advanceUntilIdle()
+
+            val mark = unanswered { vm.toggleWatched() }
+            val refresh = unanswered { vm.reload() }
+            answer(mark)
+            answer(refresh)
+
+            assertTrue(vm.state.value.isWatched)
+        }
+
+    private fun show() {
+        json("/Users/$me/Items/m1", """{"Id":"m1","Name":"Show","Type":"Series"}""")
+        json("/Shows/NextUp", StubJellyfin.items())
+        val seasons = listOf(1, 2).map { """{"Id":"se$it","Name":"Season $it","Type":"Season","IndexNumber":$it}""" }
+        json("/Shows/m1/Seasons", StubJellyfin.items(*seasons.toTypedArray()))
+        json("/Shows/m1/Episodes", StubJellyfin.items("""{"Id":"e1","Name":"Pilot","Type":"Episode","SeasonId":"se1"}"""))
+        json("/Items/m1/Similar", StubJellyfin.items("""{"Id":"other","Name":"Other","Type":"Series"}"""))
+    }
+
+    @Test
+    fun `a failed refresh that replaced the first load still fills the page in`() =
+        runTest(main) {
+            show()
+            lateinit var vm: DetailViewModel
+            val item = unanswered { vm = detail() }
+            // The item is in; its seasons and the rest are asked for and held.
+            val content = unanswered { item.forEach(Runnable::run) }
+            assertEquals(
+                "Show",
+                vm.state.value.item
+                    ?.name,
+            )
+
+            stub.routes["/Users/$me/Items/m1"] = 404 to ""
+            vm.reload()
+            advanceUntilIdle()
+            answer(content)
+
+            val state = vm.state.value
+            assertEquals(listOf("se1", "se2"), state.seasons.map { it.id })
+            assertEquals(listOf("e1"), state.episodes.map { it.id })
+            assertEquals(listOf("other"), state.similar.map { it.id })
+            assertFalse(state.isLoadingEpisodes)
+        }
+
+    @Test
+    fun `a failed refresh that cancelled a season's fetch loads that season`() =
+        runTest(main) {
+            show()
+            val vm = detail()
+            advanceUntilIdle()
+            json("/Shows/m1/Episodes", StubJellyfin.items("""{"Id":"e2","Name":"Two","Type":"Episode","SeasonId":"se2"}"""))
+            val season = unanswered { vm.selectSeason("se2") }
+
+            stub.routes["/Users/$me/Items/m1"] = 404 to ""
+            vm.reload()
+            advanceUntilIdle()
+            answer(season)
+
+            assertEquals("se2", vm.state.value.selectedSeasonId)
+            assertEquals(
+                listOf("e2"),
+                vm.state.value.episodes
+                    .map { it.id },
+            )
+            assertFalse(vm.state.value.isLoadingEpisodes)
+        }
+
+    @Test
+    fun `a failed refresh of a whole page asks for nothing more`() =
+        runTest(main) {
+            show()
+            val vm = detail()
+            advanceUntilIdle()
+            stub.routes["/Users/$me/Items/m1"] = 404 to ""
+            val before = stub.requested.size
+            vm.reload()
+            advanceUntilIdle()
+
+            assertEquals(listOf("GET /Users/$me/Items/m1"), stub.requested.drop(before))
+        }
+
+    @Test
     fun `a refused mark-watched gives the Resume button back`() =
         runTest(main) {
             movie(played = false, position = 500)
@@ -312,6 +422,23 @@ class LateAnswersTest {
                 vm.state.value.list
                     ?.name,
             )
+        }
+
+    @Test
+    fun `subscribing stands when an older load answers after it`() =
+        runTest(main) {
+            playlists("a")
+            json("POST $prefs", "")
+            val vm = ListDetailViewModel("a", SharedListsService(client))
+            advanceUntilIdle()
+            vm.onScreenResumed() // the first resume is the opening load's
+            val refresh = unanswered { vm.onScreenResumed() }
+
+            vm.toggleSubscribe()
+            advanceUntilIdle()
+            answer(refresh)
+
+            assertTrue(vm.state.value.subscribed)
         }
 
     @Test

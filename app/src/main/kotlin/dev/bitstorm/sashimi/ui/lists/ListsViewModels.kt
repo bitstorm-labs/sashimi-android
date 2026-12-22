@@ -18,6 +18,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.OptimisticToggle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -197,12 +198,15 @@ class ListDetailViewModel(
     /** The opening load (which marks what is new) has not finished; the load that replaces it does its part. */
     private var opening = false
 
+    private val subscribeToggle = OptimisticToggle()
+
     init {
         load(markSeen = true)
     }
 
     private fun load(markSeen: Boolean) {
         if (markSeen) opening = true
+        val subscribeMark = subscribeToggle.mark()
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
@@ -228,7 +232,14 @@ class ListDetailViewModel(
                         _state.value.newIds
                     }
                 _state.update {
-                    it.copy(isLoading = false, list = list, error = null, subscribed = sub != null, newIds = newIds)
+                    it.copy(
+                        isLoading = false,
+                        list = list,
+                        error = null,
+                        // Asked for before the viewer tapped Subscribe: the switch on screen is newer.
+                        subscribed = if (subscribeToggle.changedSince(subscribeMark)) it.subscribed else sub != null,
+                        newIds = newIds,
+                    )
                 }
                 spotlight.sync(list.displayIds) { it }
                 // Opening a subscribed list means what it shows now has been seen.
@@ -251,15 +262,15 @@ class ListDetailViewModel(
     }
 
     fun toggleSubscribe() {
+        if (_state.value.list == null) return
         val subscribed = _state.value.subscribed
+        val tap = subscribeToggle.tapped()
         _state.update { it.copy(subscribed = !subscribed) }
         mutate(reload = false) { list ->
-            try {
-                if (subscribed) service.unsubscribe(list.id) else service.subscribe(list)
-            } catch (e: Exception) {
-                _state.update { it.copy(subscribed = subscribed) }
-                throw e
-            }
+            val result = runCatchingCancellable { if (subscribed) service.unsubscribe(list.id) else service.subscribe(list) }
+            val isNewest = subscribeToggle.finished(tap)
+            if (result.isFailure && isNewest) _state.update { it.copy(subscribed = subscribed) }
+            result.getOrThrow()
         }
     }
 
