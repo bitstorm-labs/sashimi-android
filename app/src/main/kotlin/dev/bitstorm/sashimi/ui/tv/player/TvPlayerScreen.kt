@@ -12,11 +12,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -27,9 +27,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
@@ -50,6 +47,8 @@ import dev.bitstorm.sashimi.ui.player.SpeedOptions
 import dev.bitstorm.sashimi.ui.player.TrickplayCell
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.ViewModeResize
+import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
+import dev.bitstorm.sashimi.ui.player.rememberStartOver
 import dev.bitstorm.sashimi.ui.player.rememberTrickplaySheet
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -75,6 +74,7 @@ fun TvPlayerScreen(
         return
     }
     val app = LocalContext.current.applicationContext as Application
+    var startOver by rememberStartOver(route.startFromBeginning)
     val vm: PlayerViewModel =
         viewModel(
             factory =
@@ -82,7 +82,7 @@ fun TvPlayerScreen(
                     app,
                     client,
                     route.itemId,
-                    route.startFromBeginning,
+                    startOver,
                     route.trailerItemId,
                     route.downloadServerId,
                     offersDownloads = false,
@@ -100,6 +100,8 @@ fun TvPlayerScreen(
     // Every way into the player ends up here, a deep link included.
     LaunchedEffect(Unit) { DetailAmbience.stopForPlayback() }
     LaunchedEffect(state.playbackEnded) { if (state.playbackEnded) onExit() }
+    val hasStarted = !state.isLoading && state.error == null
+    LaunchedEffect(hasStarted) { if (hasStarted) startOver = false }
     if (route.serverId == null) StopFromServer(ServiceLocator.remoteControl.commands, onExit)
     WhileOutOfSight(onLeft = vm::onBackgrounded, onBack = vm::onForegrounded)
 
@@ -234,24 +236,6 @@ internal fun StopFromServer(
     LaunchedEffect(commands) {
         commands.first { it == RemoteCommand.Stop }
         exit()
-    }
-}
-
-/** The player belongs to the view model, so leaving the app doesn't stop it by itself. */
-@Composable
-internal fun WhileOutOfSight(
-    onLeft: () -> Unit,
-    onBack: () -> Unit,
-) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) onLeft()
-                if (event == Lifecycle.Event.ON_START) onBack()
-            }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
     }
 }
 
