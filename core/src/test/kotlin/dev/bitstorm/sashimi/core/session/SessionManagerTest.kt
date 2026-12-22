@@ -94,6 +94,8 @@ private class FakeGateway : JellyfinAuthGateway {
         )
     }
 
+    override suspend fun authenticateWithQuickConnect(secret: String): AuthenticationResult = authenticate("", "")
+
     override suspend fun getPublicSystemInfo(): PublicSystemInfo = PublicSystemInfo(serverName = "Test Server")
 }
 

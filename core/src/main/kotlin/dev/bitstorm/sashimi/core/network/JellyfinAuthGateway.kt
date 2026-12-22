@@ -32,5 +32,7 @@ interface JellyfinAuthGateway {
         password: String,
     ): AuthenticationResult
 
+    suspend fun authenticateWithQuickConnect(secret: String): AuthenticationResult
+
     suspend fun getPublicSystemInfo(): PublicSystemInfo
 }
