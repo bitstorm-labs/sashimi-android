@@ -147,6 +147,7 @@ internal fun TvSections(
     var menuHasFocus by remember { mutableStateOf(false) }
     var choosesServer by remember { mutableStateOf(false) }
     var entersAtAccount by remember { mutableStateOf(false) }
+    val viewer = remember { ViewerInMenu() }
     // A page opened from a section (a title, the player) has the whole screen.
     val showsMenu = entry == null || section != null
 
@@ -182,7 +183,6 @@ internal fun TvSections(
         wasCovered = isCovered
     }
 
-    val viewer = remember { ViewerInMenu() }
     Box(
         Modifier
             .fillMaxSize()
