@@ -8,6 +8,7 @@ import dev.bitstorm.sashimi.core.network.signInFailureMessage
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInService
+import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -69,6 +70,21 @@ class AuthViewModel(
         attempt?.cancel()
         attempt = null
         _state.update { it.copy(isConnecting = false, errorMessage = null) }
+    }
+
+    /** The form was closed: this outlives it, and would open again as it was left, password included. */
+    fun reset() {
+        cancelAttempt()
+        quickConnect?.cancel()
+        _state.value = AuthUiState()
+    }
+
+    /** After an expired session: the same server and name again, so only the password is left to type. */
+    fun prefillExpired() {
+        if (session.logoutReason.value != LogoutReason.SESSION_EXPIRED) return
+        // Only an untouched form: this runs again whenever the screen is rebuilt.
+        if (_state.value != AuthUiState()) return
+        session.activeServer?.let { prefill(serverUrl = it.url, username = it.username) }
     }
 
     /** Jump straight to the password step for a re-auth (prefilled server + user). */
@@ -181,7 +197,9 @@ class AuthViewModel(
             viewModelScope.launch {
                 try {
                     session.login(serverUrl = url, username = username, password = password)
-                    _state.update { it.copy(isConnecting = false) }
+                    // This outlives the screen: kept, the form came back after a sign-out, or on
+                    // the next Add Server, with this password still typed in.
+                    _state.value = AuthUiState()
                     onComplete()
                 } catch (e: CancellationException) {
                     throw e // cancelAttempt() already reset the form
