@@ -343,6 +343,17 @@ class TvDetailTest {
     }
 
     @Test
+    fun `Play on a season asks for its episode while there are none on the page`() {
+        show(seasonState.copy(episodes = emptyList(), isLoadingEpisodes = true))
+        assertFocused("Play")
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = seasonState.copy(episodes = emptyList(), contentError = "Couldn't load the episodes.")
+        idle()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("play", "play"), done)
+    }
+
+    @Test
     fun `holding OK where there is no menu opens nothing`() {
         hasCardMenu = false
         show(seriesState)
