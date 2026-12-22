@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.tv
 
 import android.app.Application
 import android.view.KeyEvent.KEYCODE_BACK
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.viewmodel.initializer
@@ -83,6 +84,8 @@ class TvAppTest {
 
     private val session = SessionManager(server.client, saved, tokens, CoroutineScope(Dispatchers.Unconfined))
 
+    private var timesOpened = 0
+
     private fun show() {
         val factory =
             viewModelFactory {
@@ -95,7 +98,13 @@ class TvAppTest {
                     )
                 }
             }
-        tv.show { TvApp(session, factory) { TvButton("Signed in", onClick = {}) } }
+        tv.show {
+            TvApp(session, factory) { signInAgain ->
+                LaunchedEffect(Unit) { timesOpened++ }
+                TvButton("Signed in", onClick = {})
+                signInAgain?.invoke()
+            }
+        }
     }
 
     private fun assertShows(
@@ -151,5 +160,6 @@ class TvAppTest {
         assertNull(session.reauthServer.value)
         assertShows("Signed in")
         assertEquals("a", session.activeServerId.value)
+        assertEquals("the app stayed as it was underneath", 1, timesOpened)
     }
 }

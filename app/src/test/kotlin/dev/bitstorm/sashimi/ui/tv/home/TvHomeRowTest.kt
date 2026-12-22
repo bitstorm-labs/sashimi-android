@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.tv.home
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
 import org.junit.Assert.assertEquals
@@ -35,6 +36,20 @@ class TvHomeRowTest {
     fun `a loading row holds its place, an empty one goes`() {
         assertNull(rows(listOf(movies)).single().cards)
         assertTrue(rows(listOf(movies, HomeRowConfig.continueWatching()), mapOf("m" to RecentlyAddedData())).isEmpty())
+    }
+
+    @Test
+    fun `Continue Watching says when it failed, unless it still has cards to show`() {
+        val configs = listOf(HomeRowConfig.continueWatching(), movies)
+        val failed = HomeUiState(error = "Couldn't load it.", libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
+        val shown = tvHomeRows(configs, failed, emptyMap(), emptyMap()).first()
+        assertEquals("Couldn't load it.", shown.notice)
+
+        val kept = tvHomeRows(configs, failed.copy(continueWatching = listOf(item)), emptyMap(), emptyMap()).first()
+        assertNull(kept.notice)
+        // The whole page says that the server can't be reached; one row needn't.
+        val unreachable = tvHomeRows(configs, HomeUiState(error = "down"), emptyMap(), emptyMap())
+        assertEquals(listOf("Recently Added Movies"), unreachable.map { it.title })
     }
 
     @Test

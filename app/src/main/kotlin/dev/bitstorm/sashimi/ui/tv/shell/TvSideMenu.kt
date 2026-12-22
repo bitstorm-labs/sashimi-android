@@ -91,6 +91,8 @@ fun TvSideMenu(
     version: String,
     isOpen: Boolean,
     focusRequester: FocusRequester,
+    /** The line of the open section. */
+    selected: FocusRequester,
     /** Focus is on its way back from the server list, so it belongs at the foot. */
     entersAtAccount: Boolean,
     onOpenChange: (Boolean) -> Unit,
@@ -99,7 +101,6 @@ fun TvSideMenu(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val selected = remember { FocusRequester() }
     val accountLine = remember { FocusRequester() }
     val width by animateDpAsState(if (isOpen) OpenWidth else TvMenuClosedWidth, label = "menuWidth")
     Column(

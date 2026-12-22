@@ -67,7 +67,7 @@ fun TvCard(
         val ring =
             when {
                 highlighted -> Modifier.tvFocusRing(true, shape)
-                isMarked -> Modifier.tvRing(shape, Color.White)
+                isMarked -> Modifier.tvRing(shape, Color.White, glowRadius = 5.dp)
                 else -> Modifier
             }
         Box(Modifier.size(artSize).then(ring)) {

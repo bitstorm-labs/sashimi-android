@@ -52,9 +52,14 @@ class TvSectionsTest {
     private var added = 0
     private var isReady by mutableStateOf(true)
 
+    private var activeServer by mutableStateOf("a")
+    private var isCovered by mutableStateOf(false)
+
     /** Sections named after their route, as the real host shows them; each notes that it opened. */
-    private fun show(items: List<SideMenuItem> = this.items) =
+    private fun show(items: List<SideMenuItem> = this.items) {
+        shown = items
         tv.show {
+            val items = shown
             TvSections(
                 items = items,
                 account =
@@ -65,10 +70,11 @@ class TvSectionsTest {
                                 ServerConfig("a", "Attic", "http://a.test", "Alice", "1"),
                                 ServerConfig("b", "Barn", "http://b.test", "Alice", "2"),
                             ),
-                        activeServerId = "a",
+                        activeServerId = activeServer,
                         onSwitch = { switchedTo += it },
                         onAdd = { added++ },
                     ),
+                cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
@@ -82,6 +88,9 @@ class TvSectionsTest {
                 }
             }
         }
+    }
+
+    private var shown by mutableStateOf(items)
 
     @Composable
     private fun Section(name: String) {
@@ -173,6 +182,73 @@ class TvSectionsTest {
         assertTrue(!tv.compose.activity.isFinishing)
         tv.press(KEYCODE_BACK)
         assertTrue(tv.compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `Back inside the menu opens Home and moves to its line`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertEquals("Settings", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals("Home", opened.last())
+        assertEquals("Home", tv.focusedText())
+        assertTrue(tv.focusIsVisible())
+    }
+
+    @Test
+    fun `the menu stays beside a library that has dropped out of it`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("TV Shows"), tv.focusedText())
+
+        // As when the server can't be reached.
+        shown = listOf(SideMenuItem.Home, SideMenuItem.Settings)
+        tv.compose.waitForIdle()
+        assertEquals(page("TV Shows"), tv.focusedText())
+        opened.clear()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("TV Shows", tv.focusedText())
+        assertEquals("arriving opened nothing", emptyList<String>(), opened)
+        tv.press(KEYCODE_DPAD_UP, times = 3)
+        assertEquals("Home", tv.focusedText())
+        assertEquals("Home", opened.last())
+    }
+
+    @Test
+    fun `another active server goes back to Home`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Movies"), tv.focusedText())
+        activeServer = "b"
+        tv.compose.waitForIdle()
+        assertEquals("Home", opened.last())
+        tv.press(KEYCODE_BACK)
+        assertTrue("nothing of the old server is left underneath", tv.compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `cancelling Add Server returns to the page it was opened from`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        isCovered = true
+        tv.compose.waitForIdle()
+        assertEquals(page("Add Server"), tv.focusedText())
+        for (arrow in listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)) {
+            tv.press(arrow)
+            assertEquals("focus can't leave it", page("Add Server"), tv.focusedText())
+        }
+        isCovered = false
+        tv.compose.waitForIdle()
+        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("no page was opened anew", listOf("Home", "Search", "Movies", "TV Shows", "Settings"), opened)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Settings"), tv.focusedText())
     }
 
     @Test

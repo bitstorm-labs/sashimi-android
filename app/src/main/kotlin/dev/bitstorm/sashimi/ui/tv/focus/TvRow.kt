@@ -5,6 +5,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -16,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,6 +27,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import kotlin.math.roundToInt
 
 private const val PIVOT = 0.3f
 private const val CARDS_BEFORE_START = 3
@@ -46,6 +49,19 @@ object TvBringIntoViewSpec : BringIntoViewSpec {
         val start = if (size <= containerSize && containerSize - pivot < size) containerSize - size else pivot
         return offset - start
     }
+}
+
+/** Scrolls to the card at [index] if any of it is out of view, to where moving there by remote would put it. */
+private suspend fun LazyListState.bringIntoView(index: Int) {
+    // The new order is laid out in the frame after it is composed.
+    withFrameNanos {}
+    val info = layoutInfo
+    val card = info.visibleItemsInfo.firstOrNull { it.index == index }
+    val isInView = card != null && card.offset >= info.viewportStartOffset && card.offset + card.size <= info.viewportEndOffset
+    if (isInView) return
+    // Offsets count from the end of the padding, the pivot from the row's edge.
+    val pivot = (info.viewportSize.width * PIVOT).roundToInt() - info.beforeContentPadding
+    scrollToItem(index, -pivot)
 }
 
 /** For a page that places its rows itself: focus never scrolls it. */
@@ -92,7 +108,11 @@ fun <T> TvRow(
     // Noted while composing: once the change is applied, the removed card has taken focus with it.
     val lostItsCard = remember(keys) { hasFocus && lastKey !in keys }
     LaunchedEffect(keys) {
-        if (lastKey in keys) lastIndex = keys.indexOf(lastKey)
+        if (lastKey in keys && keys.indexOf(lastKey) != lastIndex) {
+            // A refresh moved it, and the row stays where the cards around it went.
+            lastIndex = keys.indexOf(lastKey)
+            state.bringIntoView(lastIndex)
+        }
         if (lostItsCard) target.requestFocusWhenPlaced()
     }
     LazyRow(

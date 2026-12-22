@@ -114,8 +114,10 @@ class DownloadManager(
             rows.filter { DownloadPolicy.needsRedownload(it, fixed) }.map { it.key }.toSet()
         }.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
+    /** Done once [recover] has ended, however it ended; [performDownload] waits for it. */
+    private val recovery: Job = scope.launch { recover() }
+
     init {
-        scope.launch { recover() }
         // Sync stashed offline progress once a session actually exists, and
         // again whenever connectivity returns.
         scope.launch {
@@ -311,7 +313,8 @@ class DownloadManager(
 
     /**
      * Re-run any orphaned in-flight rows after a process restart, bring
-     * schema-3 directories into the current layout, then sweep orphans.
+     * schema-3 directories into the current layout, then sweep orphans. Must
+     * never wait for a download: they wait for this (see [performDownload]).
      */
     private suspend fun recover() {
         val rows = repository.all()
@@ -430,10 +433,16 @@ class DownloadManager(
         /** WorkManager's run attempt: 0 for the first run, more after a retry. */
         attempt: Int = 0,
         onProgress: suspend (title: String, percent: Int) -> Unit = { _, _ -> },
-    ): androidx.work.ListenableWorker.Result =
+    ): androidx.work.ListenableWorker.Result {
+        // WorkManager may have started the process for this download, with
+        // recovery still working from the rows it read first: a result written
+        // now would be put back in the queue, and the download started again.
+        // Before the lock, so that a cancel never waits for recovery.
+        recovery.join()
         // Held for the whole transfer: a cancel waits for it before wiping the
         // files, and a re-queued download cannot write the same partial at once.
-        transferLock(key).withLock { transfer(key, isStopped, attempt, onProgress) }
+        return transferLock(key).withLock { transfer(key, isStopped, attempt, onProgress) }
+    }
 
     private suspend fun transfer(
         key: DownloadKey,
