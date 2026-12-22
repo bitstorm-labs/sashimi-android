@@ -23,6 +23,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -51,11 +53,15 @@ class DownloadTransferTest {
     private lateinit var repository: DownloadRepository
     private lateinit var files: DownloadFileManager
     private lateinit var manager: DownloadManager
+    private val root = File(context.filesDir, "downloads")
     private val ledger = InMemoryTierEncodeLedger()
     private val key = DownloadKey("server-a", "item-1")
 
     /** Path to response, for everything the download touches. */
     private val routes = mutableMapOf<String, () -> MockResponse>()
+
+    /** As [routes], for an answer that depends on the request; asked first. */
+    private val ranged = mutableMapOf<String, (RecordedRequest) -> MockResponse>()
 
     @Before
     fun setUp() {
@@ -65,7 +71,9 @@ class DownloadTransferTest {
         server.dispatcher =
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse =
-                    routes[request.requestUrl!!.encodedPath]?.invoke() ?: MockResponse().setResponseCode(404)
+                    ranged[request.requestUrl!!.encodedPath]?.invoke(request)
+                        ?: routes[request.requestUrl!!.encodedPath]?.invoke()
+                        ?: MockResponse().setResponseCode(404)
             }
         server.start()
         val client = JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") }
@@ -76,7 +84,7 @@ class DownloadTransferTest {
                 .build()
         repository = DownloadRepository(db.downloadDao())
         files = DownloadFileManager(context)
-        files.deleteAll()
+        root.deleteRecursively()
         manager =
             DownloadManager(
                 context = context,
@@ -95,7 +103,7 @@ class DownloadTransferTest {
         scope.cancel()
         server.shutdown()
         db.close()
-        files.deleteAll()
+        root.deleteRecursively()
     }
 
     /** A FAILED row is never promoted, so no WorkManager worker races the test's own call. */
@@ -199,6 +207,200 @@ class DownloadTransferTest {
             assertNull(repository.get(key))
             assertFalse(key in ledger.keys.value)
             assertFalse(File(File(context.filesDir, "downloads"), DownloadLayout.itemPath(key)).exists())
+        }
+
+    @Test
+    fun `delete all while a download saves its artwork leaves no files behind`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            routes["/Videos/item-1/stream.mp4"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            // Held after the video is in place: the worker is past its last check for a cancel.
+            val savingArtwork = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            routes["/Items/item-1/Images/Primary"] = {
+                savingArtwork.countDown()
+                release.await(20, TimeUnit.SECONDS)
+                MockResponse().setBody(Buffer().write(ByteArray(100)))
+            }
+            routes["/Items/item-1/Images/Backdrop"] = { MockResponse().setBody(Buffer().write(ByteArray(100))) }
+
+            val transfer = scope.async { download() }
+            assertTrue(savingArtwork.await(20, TimeUnit.SECONDS))
+            val deleted = manager.deleteAll()
+            // The list and the space are cleared without waiting for the worker.
+            withTimeout(10_000) { while (repository.get(key) != null || files.totalSize() > 0) delay(10) }
+            release.countDown()
+            transfer.await()
+            withTimeout(10_000) { deleted.join() }
+
+            assertEquals(0L, files.totalSize())
+            assertNull(repository.get(key))
+            assertFalse(key in ledger.keys.value)
+        }
+
+    @Test
+    fun `delete all takes finished downloads and directories no row owns`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            files.videoFile(key, "video.mp4").writeBytes(ByteArray(10))
+            files.videoFile(DownloadKey("server-b", "orphan"), "video.mp4").writeBytes(ByteArray(10))
+            File(root, "legacy-item").apply { mkdirs() }.resolve("video.mp4").writeBytes(ByteArray(10))
+
+            withTimeout(10_000) { manager.deleteAll().join() }
+
+            assertEquals(0L, files.totalSize())
+            assertTrue(repository.all().isEmpty())
+        }
+
+    /** Holds a download at its first byte, cancels it, queues it again, then lets the old run go on with [answer]. */
+    private suspend fun requeuedMidRun(answer: () -> MockResponse): DownloadedItemEntity {
+        insertRow(DownloadQuality.ORIGINAL)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        routes["/Items/item-1/Download"] = {
+            started.countDown()
+            release.await(20, TimeUnit.SECONDS)
+            answer()
+        }
+        val transfer = scope.async { download() }
+        assertTrue(started.await(20, TimeUnit.SECONDS))
+        val cancelled = manager.cancel(key)
+        withTimeout(10_000) { while (repository.get(key) != null) delay(10) }
+        repository.upsert(queuedAgain)
+
+        release.countDown()
+        transfer.await()
+        val row = repository.get(key)!!
+        withTimeout(10_000) { cancelled.join() }
+        return row
+    }
+
+    /** The newer row. FAILED so that it is never promoted: nothing but the old run can change it. */
+    private val queuedAgain =
+        DownloadedItemEntity(
+            itemId = key.itemId,
+            name = "Movie",
+            itemType = "Movie",
+            status = DownloadStatus.FAILED.wireName,
+            errorMessage = "the new run's own",
+            quality = DownloadQuality.ORIGINAL.wireName,
+            dateAdded = 2,
+            serverId = key.serverId,
+        )
+
+    @Test
+    fun `a cancelled run still going does not mark the download queued again as its own`() =
+        runBlocking {
+            assertEquals(queuedAgain, requeuedMidRun { MockResponse().setBody(Buffer().write(ByteArray(300_000))) })
+            assertNull(files.localFile(key, "video.mp4"))
+        }
+
+    @Test
+    fun `a cancelled run that fails does not fail the download queued again`() =
+        runBlocking {
+            assertEquals(queuedAgain, requeuedMidRun { MockResponse().setResponseCode(403) })
+        }
+
+    @Test
+    fun `a title queued again at another quality does not resume onto the cancelled run's bytes`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            // Some bytes, then a pause: the old run is mid-read when it is cancelled.
+            routes["/Videos/item-1/stream.mp4"] = {
+                MockResponse().setBody(Buffer().write(ByteArray(256 * 1024) { 1 })).throttleBody(64 * 1024, 2, TimeUnit.SECONDS)
+            }
+            val transfer = scope.async { download() }
+            val partial = File(root, "${DownloadLayout.itemPath(key)}/${DownloadFileManager.PARTIAL_NAME}")
+            withTimeout(10_000) { while (partial.length() == 0L) delay(10) }
+            val cancelled = manager.cancel(key)
+            withTimeout(10_000) { while (repository.get(key) != null) delay(10) }
+            repository.upsert(queuedAgain)
+            transfer.await()
+            withTimeout(10_000) { cancelled.join() }
+
+            val original = ByteArray(200_000) { (it * 31 / 7).toByte() }
+            var range: String? = null
+            ranged["/Items/item-1/Download"] = { request ->
+                range = request.getHeader("Range")
+                val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+                MockResponse()
+                    .setResponseCode(if (from > 0) 206 else 200)
+                    .setBody(Buffer().write(original.copyOfRange(from, original.size)))
+            }
+            download()
+
+            assertEquals(DownloadStatus.COMPLETED, repository.get(key)!!.downloadStatus)
+            assertNull(range)
+            assertArrayEquals(original, files.localFile(key, "video.mp4")!!.readBytes())
+        }
+
+    @Test
+    fun `a cancelled run saving its artwork does not finish the download queued again`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            val savingArtwork = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            routes["/Items/item-1/Images/Primary"] = {
+                savingArtwork.countDown()
+                release.await(20, TimeUnit.SECONDS)
+                MockResponse().setResponseCode(404)
+            }
+            val transfer = scope.async { download() }
+            assertTrue(savingArtwork.await(20, TimeUnit.SECONDS))
+            val cancelled = manager.cancel(key)
+            withTimeout(10_000) { while (repository.get(key) != null) delay(10) }
+            repository.upsert(queuedAgain)
+
+            release.countDown()
+            transfer.await()
+            withTimeout(10_000) { cancelled.join() }
+
+            assertEquals(queuedAgain, repository.get(key))
+        }
+
+    @Test
+    fun `a cancelled run that cannot save its file does not fail the download queued again`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            routes["/Videos/item-1/stream.mp4"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            // A directory in the video's place: the finished file cannot be moved there.
+            files.videoFile(key, "video.mp4").resolve("in-the-way").mkdirs()
+            // Queued again between the run's last check and the move.
+            val requeues =
+                object : InMemoryTierEncodeLedger() {
+                    override fun mark(key: DownloadKey) {
+                        super.mark(key)
+                        runBlocking { repository.upsert(queuedAgain) }
+                    }
+                }
+            val old =
+                DownloadManager(
+                    context,
+                    repository,
+                    files,
+                    { JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") } },
+                    NetworkMonitor(context),
+                    MutableStateFlow(false),
+                    scope,
+                    requeues,
+                )
+
+            withTimeout(30_000) { old.performDownload(key, { false }) }
+
+            assertEquals(queuedAgain, repository.get(key))
+        }
+
+    @Test
+    fun `an empty answer is a failure, not a finished download with nothing in it`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            routes["/Videos/item-1/stream.mp4"] = { MockResponse() }
+
+            download()
+
+            assertEquals(DownloadStatus.FAILED, repository.get(key)!!.downloadStatus)
+            assertNull(files.localFile(key, "video.mp4"))
         }
 
     private suspend fun pendingPosition(ticks: Long) =

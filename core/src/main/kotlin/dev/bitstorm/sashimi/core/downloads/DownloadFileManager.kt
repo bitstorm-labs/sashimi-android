@@ -69,10 +69,6 @@ class DownloadFileManager(
         if (itemId != DownloadLayout.SERVERS_DIR && dir.isDirectory) dir.deleteRecursively()
     }
 
-    fun deleteAll() {
-        root.deleteRecursively()
-    }
-
     /** Recursive size of everything downloaded for one item (Swift itemSize). */
     fun itemSize(key: DownloadKey): Long {
         val current = File(root, DownloadLayout.itemPath(key))
