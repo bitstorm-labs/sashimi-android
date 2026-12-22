@@ -252,6 +252,15 @@ class TvLibraryTest {
     }
 
     @Test
+    fun `deleting the only title moves focus to the filter`() {
+        show(loaded.copy(items = films.take(1), totalCount = 1, filter = LibraryFilter.FAVORITES))
+        assertFocused("Aa")
+        state = state.copy(items = emptyList(), totalCount = 0)
+        idle()
+        assertEquals("Filter: Favorites", tv.focusedText())
+    }
+
+    @Test
     fun `holding OK opens the menu and choosing returns to the poster`() {
         show()
         tv.press(KEYCODE_DPAD_RIGHT)
