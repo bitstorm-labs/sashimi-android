@@ -80,6 +80,8 @@ class SearchViewModel(
             }
     }
 
+    fun editSearchText(edit: (String) -> String) = onSearchTextChange(edit(_state.value.searchText))
+
     /** Tapping a recent-search chip re-runs it immediately. */
     fun applyRecentSearch(query: String) = onSearchTextChange(query)
 

@@ -144,7 +144,7 @@ internal fun TvSearch(
             .background(SashimiBackground)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) goesToResults = false
-                event.typeInto(state.searchText, actions.onTextChange)
+                event.typeInto(state.searchText) { text -> actions.onEdit { text } }
             }.focusProperties { onEnter = { (if (wasInResults && showsResults) results else keyboard).requestFocus() } }
             .focusGroup(),
     ) {
@@ -156,7 +156,7 @@ internal fun TvSearch(
         ) {
             Field(state.searchText)
             Spacer(Modifier.height(13.dp))
-            TvKeyboard(state.searchText, actions.onTextChange, keyboard)
+            TvKeyboard(state.searchText, { text -> actions.onEdit { text } }, keyboard)
             if (state.searchText.isEmpty() && recent.isNotEmpty()) {
                 Recent(
                     recent.take(RECENT_SHOWN),
@@ -164,7 +164,7 @@ internal fun TvSearch(
                         // The list goes away as soon as there is something to search for.
                         keyboard.requestFocus()
                         goesToResults = true
-                        actions.onTextChange(it)
+                        actions.onEdit { _ -> it }
                     },
                     onClear = {
                         keyboard.requestFocus()
