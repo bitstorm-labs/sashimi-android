@@ -189,14 +189,16 @@ class SessionManager(
                 _isAuthenticated.value &&
                     _activeServerId.value == existing.id &&
                     tokenStore.get(tokenKey(existing.id)) != null
-            if (hasLiveSession) {
-                // Genuine duplicate: signIn() restores the active client
-                // (authenticate() repointed it) on the way out.
-                throw SessionError.DuplicateServer
-            }
+            // Kept even for a duplicate: since 10.9 the server revokes this device's old
+            // token when it issues a new one, so the old one is dead either way.
             if (!tokenStore.save(result.accessToken, tokenKey(existing.id))) {
                 gateway.clearCredentials()
                 throw SessionError.CredentialStorageFailed
+            }
+            if (hasLiveSession) {
+                // Genuine duplicate: signIn() points the shared client back at the
+                // active session, with the token just saved, on the way out.
+                throw SessionError.DuplicateServer
             }
             _activeServerId.value = existing.id
             saveServers()

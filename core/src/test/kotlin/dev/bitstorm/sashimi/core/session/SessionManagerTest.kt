@@ -215,6 +215,30 @@ class SessionManagerTest {
         }
 
     @Test
+    fun `adding the server you are signed in to keeps you signed in, on the token it just issued`() =
+        runTest {
+            val signIns: List<suspend (SessionManager) -> Unit> =
+                listOf(
+                    { it.login("https://media.example.com", "alice", "pw") },
+                    { it.loginWithQuickConnect("https://media.example.com", "secret") },
+                )
+            for (again in signIns) {
+                val (sm, gateway, stores) = manager()
+                sm.login("https://media.example.com", "alice", "pw")
+                val key = "accessToken.${sm.activeServerId.value}"
+
+                // The server issues a new token and revokes the old one.
+                gateway.authToken = "token-new"
+                val ex = runCatching { again(sm) }.exceptionOrNull()
+
+                assertTrue(ex is SessionError.DuplicateServer)
+                assertEquals("token-new", stores.second.get(key))
+                assertEquals("token-new", gateway.currentToken)
+                assertTrue(sm.isAuthenticated.value)
+            }
+        }
+
+    @Test
     fun `login fails visibly when token store rejects the write`() =
         runTest {
             val tokenStore = FakeTokenStore().apply { saveSucceeds = false }
