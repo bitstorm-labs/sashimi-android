@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,23 +80,21 @@ internal fun TvLibrary(
     val grid = rememberTvGridState(state.sort, state.direction, state.filter, state.genre)
     val pills = remember { TvPillsFocus() }
     val scope = rememberCoroutineScope()
-    // Coming back from a title, or in from the side menu, returns to where the viewer was.
+    // The button the viewer is using: coming back from a title, or in from the side menu,
+    // returns to it. Null while focus is only waiting there for the titles to load.
     var lastPill by rememberSaveable { mutableStateOf<TvLibraryPill?>(null) }
     var openPill by remember { mutableStateOf<TvLibraryPill?>(null) }
     var held by remember { mutableStateOf<HeldCard?>(null) }
-    // A load the viewer asked for from the middle of the page (Try Again, Clear Filter) ends on the posters.
-    var returnsToGrid by remember { mutableStateOf(false) }
     val hasItems = state.items.isNotEmpty()
 
     TvFirstFocus(
         first = lastPill?.let(pills::of) ?: grid.focusRequester,
         ready = hasItems,
-        unless = { pills.hasFocus && !returnsToGrid },
+        unless = { pills.hasFocus && lastPill != null },
     )
-    LaunchedEffect(hasItems) { if (hasItems) returnsToGrid = false }
 
+    /** From the middle of the page (Try Again, Clear Filter): focus waits above, and ends on the posters. */
     fun reloadFromPage(load: () -> Unit) {
-        returnsToGrid = true
         lastPill = null
         pills.of(TvLibraryPill.FILTER).requestFocus()
         load()
@@ -157,7 +154,8 @@ internal fun TvLibrary(
             focus = pills,
             open = openPill,
             hasShuffle = actions.onShuffle != null,
-            onFocus = { lastPill = it },
+            onFocus = { if (lastPill != null) lastPill = it },
+            onUse = { lastPill = it },
             onPress = { pill ->
                 when (pill) {
                     TvLibraryPill.SORT, TvLibraryPill.FILTER -> openPill = pill

@@ -30,6 +30,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
@@ -78,6 +81,8 @@ internal fun TvLibraryPills(
     open: TvLibraryPill?,
     hasShuffle: Boolean,
     onFocus: (TvLibraryPill) -> Unit,
+    /** A key was pressed on it. */
+    onUse: (TvLibraryPill) -> Unit,
     onPress: (TvLibraryPill) -> Unit,
     modifier: Modifier = Modifier,
 ) = Row(
@@ -101,7 +106,10 @@ internal fun TvLibraryPills(
                 .onGloballyPositioned { focus.place(pill, it.positionInParent().x) }
                 .focusRequester(focus.of(pill))
                 .onFocusChanged { if (it.isFocused) onFocus(pill) }
-                .tvFocusRing(highlighted, shape)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) onUse(pill)
+                    false
+                }.tvFocusRing(highlighted, shape)
                 .background(SashimiCard, shape)
                 .background(if (highlighted) SashimiAccent.copy(alpha = 0.24f) else Color.Transparent, shape)
                 .tvClickable(interaction) { onPress(pill) }
