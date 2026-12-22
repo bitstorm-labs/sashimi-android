@@ -2,11 +2,16 @@ package dev.bitstorm.sashimi.ui.auth
 
 import dev.bitstorm.sashimi.NoTokens
 import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
@@ -29,16 +34,18 @@ class AuthViewModelTest {
     private val server get() = rule.server
     private val client get() = rule.server.client
 
+    private var saved = emptyList<ServerConfig>()
+
     private val session by lazy {
         SessionManager(
             gateway = client,
             serverStore =
                 object : ServerStore {
-                    override fun loadServers(): List<ServerConfig> = emptyList()
+                    override fun loadServers(): List<ServerConfig> = saved
 
                     override fun saveServers(servers: List<ServerConfig>) = Unit
 
-                    override fun getActiveServerId(): String? = null
+                    override fun getActiveServerId(): String? = saved.firstOrNull()?.id
 
                     override fun setActiveServerId(id: String?) = Unit
                 },
@@ -189,6 +196,63 @@ class AuthViewModelTest {
         }
 
     @Test
+    fun `after a sign-in the form starts over, with no password left in it`() =
+        rule.test {
+            server.json(signIn, """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9","ServerId":"s"}""")
+            val vm = atPassword()
+            vm.signIn {}
+            advanceUntilIdle()
+
+            assertEquals(AuthUiState(), vm.state.value)
+        }
+
+    @Test
+    fun `closing the form forgets what was typed and stops the attempt`() =
+        rule.test {
+            val vm = atPassword()
+            vm.reset()
+            assertEquals(AuthUiState(), vm.state.value)
+
+            var probing = true
+            val slow =
+                viewModel {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        probing = false
+                    }
+                }
+            slow.onServerUrlChange("http://candidate.local")
+            slow.connect()
+            runCurrent()
+            slow.reset()
+            advanceUntilIdle()
+            assertFalse("the attempt is over", probing)
+            assertEquals(AuthUiState(), slow.state.value)
+        }
+
+    @Test
+    fun `an expired session asks for the password of the same server and user`() =
+        rule.test {
+            saved = listOf(ServerConfig("a", "A", "http://a.local", "alice", "u1"))
+            session.restoreSession()
+            val vm = viewModel()
+            vm.prefillExpired()
+            assertEquals("not signed out by an expiry", AuthUiState(), vm.state.value)
+
+            session.logout(LogoutReason.SESSION_EXPIRED)
+            vm.prefillExpired()
+            val expected =
+                AuthUiState(serverUrl = "http://a.local", normalizedUrl = "http://a.local", username = "alice", showLogin = true)
+            assertEquals(expected, vm.state.value)
+
+            vm.useDifferentServer()
+            vm.onServerUrlChange("http://b.local")
+            vm.prefillExpired()
+            assertEquals("what the user typed since stays", "http://b.local", vm.state.value.serverUrl)
+        }
+
+    @Test
     fun `a wrong password says so and keeps the form as typed`() =
         rule.test {
             server.fail(signIn, 401)
@@ -216,5 +280,128 @@ class AuthViewModelTest {
             assertEquals("", state.serverUrl)
             assertEquals("", state.password)
             assertNull(state.normalizedUrl)
+        }
+
+    @Test
+    fun `a step back to the address keeps it, to be corrected, and forgets the password`() =
+        rule.test {
+            val vm = viewModel()
+            vm.onServerUrlChange("candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+            vm.onPasswordChange("pw")
+            vm.backToAddress()
+
+            assertEquals(AuthUiState(serverUrl = "candidate.local"), vm.state.value)
+        }
+
+    // MARK: - Quick Connect
+
+    /** The TV's form: offers Quick Connect, and starts with it. */
+    private fun tvViewModel() =
+        AuthViewModel(
+            client = client,
+            session = session,
+            quickConnectService = JellyfinQuickConnectSignInService(client, session),
+            startsWithQuickConnect = true,
+        )
+
+    private fun serverWithQuickConnect(enabled: Boolean) {
+        server.json("/System/Info/Public", """{"ServerName":"Other"}""")
+        server.json("/QuickConnect/Enabled", "$enabled")
+        server.json("/QuickConnect/Initiate", """{"Secret":"abc123","Code":"482917"}""")
+        server.json("/QuickConnect/Connect", """{"Secret":"abc123","Code":"482917"}""")
+    }
+
+    /** The phone's form: offers Quick Connect, and waits to be asked. */
+    private fun phoneViewModel() =
+        AuthViewModel(client = client, session = session, quickConnectService = JellyfinQuickConnectSignInService(client, session))
+
+    @Test
+    fun `the phone offers a code and gets one only when asked`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = phoneViewModel()
+            vm.onServerUrlChange("http://candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.showLogin)
+            assertTrue(vm.state.value.quickConnectOffered)
+            assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+
+            vm.startQuickConnect()
+            runCurrent()
+            assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+            vm.cancelQuickConnect()
+        }
+
+    @Test
+    fun `signing in again offers a code once the server says it can`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = phoneViewModel()
+            vm.prefill("http://candidate.local", "alice")
+            assertTrue("the password can be typed at once", vm.state.value.showLogin)
+            assertFalse(vm.state.value.quickConnectOffered)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.quickConnectOffered)
+        }
+
+    @Test
+    fun `on TV a saved server is asked again and shows a code, and approving it signs in`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = tvViewModel()
+            vm.signInAgain("http://candidate.local", "alice")
+            runCurrent()
+
+            assertEquals("alice", vm.state.value.username)
+            assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+            assertEquals("the live session is left alone", "http://stub.local", client.currentServerUrl)
+
+            server.json("/QuickConnect/Connect", """{"Secret":"abc123","Code":"482917","Authenticated":true}""")
+            server.json("/Users/AuthenticateWithQuickConnect", """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9"}""")
+            advanceTimeBy(QuickConnectSignIn.POLL_INTERVAL_MILLIS)
+            runCurrent()
+
+            assertEquals(QuickConnectSignInPhase.SignedIn, vm.quickConnectPhase.value)
+            assertEquals("nothing typed before is left for the next sign-in", AuthUiState(), vm.state.value)
+            assertEquals("u9", session.currentUser.value?.id)
+        }
+
+    @Test
+    fun `on TV a server with Quick Connect off goes to the password`() =
+        rule.test {
+            serverWithQuickConnect(enabled = false)
+            val vm = tvViewModel()
+            vm.onServerUrlChange("http://candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.showLogin)
+            assertFalse(vm.state.value.quickConnectOffered)
+            assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+        }
+
+    @Test
+    fun `choosing the password or another server stops the code`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val leave = listOf(AuthViewModel::cancelQuickConnect, AuthViewModel::useDifferentServer, AuthViewModel::reset)
+            for (leaveCode in leave) {
+                val vm = tvViewModel()
+                vm.onServerUrlChange("http://candidate.local")
+                vm.connect()
+                runCurrent()
+                assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+                leaveCode(vm)
+                val asked = server.requested.size
+                advanceTimeBy(QuickConnectSignIn.POLL_INTERVAL_MILLIS * 5)
+                runCurrent()
+
+                assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+                assertEquals(asked, server.requested.size)
+            }
         }
 }

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,10 +16,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 
@@ -45,6 +50,15 @@ fun AuthScreen(
     banner: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val quickConnect by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
+    val showsCode = state.showLogin && quickConnect != QuickConnectSignInPhase.Idle
+    LaunchedEffect(quickConnect) { if (quickConnect == QuickConnectSignInPhase.SignedIn) onComplete() }
+    // The view model outlives this screen: without this a code would go on being checked
+    // behind a closed sheet, and the next sign-in would open on this one's last step.
+    DisposableEffect(viewModel) { onDispose { viewModel.cancelQuickConnect() } }
+
+    // One step back, as Cancel does there, rather than out of the sheet or the app.
+    BackHandler(enabled = showsCode, onBack = viewModel::cancelQuickConnect)
 
     Column(
         modifier =
@@ -71,7 +85,12 @@ fun AuthScreen(
         }
 
         Text(
-            text = if (state.showLogin) "Sign In" else "Connect to Server",
+            text =
+                when {
+                    showsCode -> "Quick Connect"
+                    state.showLogin -> "Sign In"
+                    else -> "Connect to Server"
+                },
             style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
         )
 
@@ -84,6 +103,13 @@ fun AuthScreen(
                 onCancelAttempt = viewModel::cancelAttempt,
                 modifier = fieldModifier,
             )
+        } else if (showsCode) {
+            QuickConnectEntry(
+                phase = quickConnect,
+                onNewCode = viewModel::startQuickConnect,
+                onCancel = viewModel::cancelQuickConnect,
+                modifier = fieldModifier,
+            )
         } else {
             LoginEntry(
                 username = state.username,
@@ -93,6 +119,7 @@ fun AuthScreen(
                 onUsernameChange = viewModel::onUsernameChange,
                 onPasswordChange = viewModel::onPasswordChange,
                 onSignIn = { viewModel.signIn(onComplete) },
+                onUseQuickConnect = if (state.quickConnectOffered) viewModel::startQuickConnect else null,
                 onUseDifferentServer = viewModel::useDifferentServer,
                 onCancelAttempt = viewModel::cancelAttempt,
                 modifier = fieldModifier,
@@ -101,7 +128,7 @@ fun AuthScreen(
 
         // Hidden mid-attempt so there is only ever one Cancel on screen: the
         // attempt's own, which stops the request rather than closing the sheet.
-        if (onCancel != null && !state.isConnecting) {
+        if (onCancel != null && !state.isConnecting && !showsCode) {
             TextButton(onClick = onCancel, modifier = Modifier.padding(top = 8.dp)) {
                 Text("Cancel")
             }
@@ -171,6 +198,8 @@ private fun LoginEntry(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSignIn: () -> Unit,
+    /** Null when the server has Quick Connect off. */
+    onUseQuickConnect: (() -> Unit)?,
     onUseDifferentServer: () -> Unit,
     onCancelAttempt: () -> Unit,
     modifier: Modifier,
@@ -220,6 +249,9 @@ private fun LoginEntry(
     if (isConnecting) {
         CancelAttemptButton(onCancelAttempt, modifier)
     } else {
+        if (onUseQuickConnect != null) {
+            OutlinedButton(onClick = onUseQuickConnect, modifier = modifier.padding(top = 8.dp)) { Text("Use Quick Connect") }
+        }
         TextButton(
             onClick = onUseDifferentServer,
             modifier = modifier.padding(top = 4.dp),

@@ -28,11 +28,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
-import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 
 /** Artwork with words under it. The ring goes round the artwork; the whole card grows. */
 @Composable
@@ -61,33 +62,58 @@ fun TvCard(
     }
 }
 
-/** A pill button. [prominent] is the white one: Play, Resume. */
+/** How a [TvButton] looks before focus. */
+enum class TvButtonStyle(
+    val container: Color,
+    val content: Color,
+    val height: Dp,
+    val startPadding: Dp,
+    val endPadding: Dp,
+    val fontSize: TextUnit,
+    val iconSize: Dp,
+) {
+    /** The row of actions on a title. */
+    Normal(SashimiCard, Color.White, 29.dp, 9.dp, 11.dp, 14.sp, 16.dp),
+
+    /** The white one in that row: Play, Resume. */
+    Prominent(Color.White, Color.Black, 29.dp, 10.dp, 14.dp, 14.sp, 18.dp),
+
+    /** On a page with little else, such as sign-in. */
+    Large(SashimiCard, Color.White, 36.dp, 18.dp, 18.dp, 15.sp, 18.dp),
+
+    /** Sends a form, as wide as its fields. */
+    Submit(Color(0xFF3A3A42), Color.White, 38.dp, 18.dp, 18.dp, 16.sp, 18.dp),
+
+    /** [Submit] while the form can't be sent. */
+    SubmitOff(Color(0xFF3A3A42), Color(0xFFA9A9B0), 38.dp, 18.dp, 18.dp, 16.sp, 18.dp),
+}
+
+/** A pill button. */
 @Composable
 fun TvButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    prominent: Boolean = false,
+    style: TvButtonStyle = TvButtonStyle.Normal,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(50)
-    val contentColor = if (prominent) Color.Black else SashimiTextPrimary
     Row(
         modifier
             .tvFocusScale(highlighted)
             .tvFocusRing(highlighted, shape)
             .clip(shape)
-            .background(if (prominent) Color.White else SashimiCard)
+            .background(style.container)
             .tvClickable(interaction, onClick = onClick)
             .semantics { role = Role.Button }
-            .height(29.dp)
-            .padding(start = 10.dp, end = if (prominent) 14.dp else 11.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.5.dp),
+            .height(style.height)
+            .padding(start = style.startPadding, end = style.endPadding),
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(if (prominent) 18.dp else 16.dp), tint = contentColor)
-        Text(text, color = contentColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(style.iconSize), tint = style.content)
+        Text(text, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
