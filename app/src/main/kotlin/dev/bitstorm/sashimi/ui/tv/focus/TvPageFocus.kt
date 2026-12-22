@@ -6,14 +6,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.focus.FocusRequester
 
-private val LocalMenuHasFocus = staticCompositionLocalOf { { false } }
+private val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
 
-/** Tells the pages in [content] whether focus is in the menu beside them. */
+/** Tells the pages in [content] whether the viewer has gone to the menu beside them. */
 @Composable
 fun TvPageFocus(
-    menuHasFocus: () -> Boolean,
+    isElsewhere: () -> Boolean,
     content: @Composable () -> Unit,
-) = CompositionLocalProvider(LocalMenuHasFocus provides menuHasFocus, content = content)
+) = CompositionLocalProvider(LocalViewerIsElsewhere provides isElsewhere, content = content)
 
 /**
  * Gives a page its first focus once [ready], when there is something to focus.
@@ -25,6 +25,6 @@ fun TvFirstFocus(
     first: FocusRequester,
     ready: Boolean = true,
 ) {
-    val menuHasFocus = LocalMenuHasFocus.current
-    LaunchedEffect(ready) { if (ready && !menuHasFocus()) first.requestFocus() }
+    val isElsewhere = LocalViewerIsElsewhere.current
+    LaunchedEffect(ready) { if (ready && !isElsewhere()) first.requestFocus() }
 }
