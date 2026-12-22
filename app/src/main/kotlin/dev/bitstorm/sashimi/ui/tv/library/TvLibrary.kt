@@ -129,12 +129,7 @@ internal fun TvLibrary(
                     rowSpacing = 20.dp,
                     footer =
                         state.incompleteNotice?.let { notice ->
-                            // It goes on from here, so focus stays among the posters: the button is about to go.
-                            val onRetry = {
-                                grid.requestFocus()
-                                actions.onRetry()
-                            }
-                            ({ Notice(notice, "Try Again", onRetry, Modifier.fillMaxWidth()) })
+                            { Notice(notice, "Try Again", { reloadFromPage(actions.onRetry) }, Modifier.fillMaxWidth()) }
                         },
                 ) { item, modifier ->
                     val place = remember { arrayOf(Rect.Zero) }
