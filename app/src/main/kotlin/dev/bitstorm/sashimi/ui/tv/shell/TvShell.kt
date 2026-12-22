@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -123,8 +124,16 @@ internal fun TvSections(
     // A page opened from a section (a title, the player) has the whole screen.
     val showsMenu = entry == null || selectedKey != null
 
-    Box(Modifier.fillMaxSize()) {
-        TvPageFocus(menuHasFocus = { menuHasFocus || choosesServer }) {
+    // Android focuses the first thing it can at launch, which is the menu. Only a viewer
+    // who has pressed something is there on purpose.
+    val hasPressed = remember { booleanArrayOf(false) }
+    Box(
+        Modifier.fillMaxSize().onPreviewKeyEvent {
+            hasPressed[0] = true
+            false
+        },
+    ) {
+        TvPageFocus(isElsewhere = { choosesServer || (menuHasFocus && hasPressed[0]) }) {
             Box(
                 Modifier
                     .fillMaxSize()

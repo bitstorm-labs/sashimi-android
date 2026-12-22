@@ -156,7 +156,8 @@ class TvHomeTest {
     fun `focus waits for the first row, then starts on its first card`() {
         rows = listOf(watching.copy(cards = null), row("Movies", "A", "B"))
         show()
-        assertFalse("a row above is still loading", tv.hasFocus())
+        // The side menu may have it, as Android gives focus to something at launch; no card may yet.
+        assertFalse("a row above is still loading", tv.hasFocus() && focused() != "Home")
 
         rows = listOf(watching, row("Movies", "A", "B"))
         idle()

@@ -9,6 +9,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -47,6 +50,7 @@ class TvSectionsTest {
     private val opened = mutableListOf<String>()
     private val switchedTo = mutableListOf<String>()
     private var added = 0
+    private var isReady by mutableStateOf(true)
 
     /** Sections named after their route, as the real host shows them; each notes that it opened. */
     private fun show(items: List<SideMenuItem> = this.items) =
@@ -82,7 +86,7 @@ class TvSectionsTest {
     @Composable
     private fun Section(name: String) {
         LaunchedEffect(Unit) { opened += name }
-        TvComingSoon(name)
+        if (isReady) TvComingSoon(name)
     }
 
     private fun page(name: String) = "$name: coming soon"
@@ -96,6 +100,31 @@ class TvSectionsTest {
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals(page("Home"), tv.focusedText())
         assertEquals("no section was reopened on the way", listOf("Home"), opened)
+    }
+
+    @Test
+    fun `a page that loads late takes focus from the menu only if the viewer never went there`() {
+        isReady = false
+        show()
+        // As Android does at launch, before anyone has pressed anything.
+        tv.compose.runOnUiThread {
+            tv.compose.activity.window.decorView
+                .requestFocus()
+        }
+        isReady = true
+        tv.compose.waitForIdle()
+        assertEquals(page("Home"), tv.focusedText())
+    }
+
+    @Test
+    fun `a page that loads late leaves a viewer in the menu alone`() {
+        isReady = false
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        isReady = true
+        tv.compose.waitForIdle()
+        assertEquals("Home", tv.focusedText())
     }
 
     @Test
