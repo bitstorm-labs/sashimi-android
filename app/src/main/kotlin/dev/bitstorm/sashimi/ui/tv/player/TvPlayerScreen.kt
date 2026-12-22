@@ -85,6 +85,7 @@ fun TvPlayerScreen(
                     route.startFromBeginning,
                     route.trailerItemId,
                     route.downloadServerId,
+                    offersDownloads = false,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()

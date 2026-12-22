@@ -172,6 +172,8 @@ class PlayerViewModel(
     /** Told while any player is open, so it deletes nothing being watched. */
     private val keepNextSync: KeepNextEpisodesSync,
     private val continueWatchingHides: ContinueWatchingHides,
+    /** A TV has none, so it must not suggest one. */
+    private val offersDownloads: Boolean = true,
 ) : AndroidViewModel(app) {
     /** Artwork for the system media surfaces, from the item's own server. */
     private val images = ImageUrlBuilder { client }
@@ -449,7 +451,7 @@ class PlayerViewModel(
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = "Can't connect to server. Download this item to watch offline.",
+                            error = if (offersDownloads) "Can't connect to server. Download this item to watch offline." else CONNECT_FAILED_MESSAGE,
                             errorRetryable = true,
                         )
                     }
@@ -1713,6 +1715,7 @@ class PlayerViewModel(
         private val startFromBeginning: Boolean,
         private val trailerItemId: String?,
         private val downloadServerId: String?,
+        private val offersDownloads: Boolean = true,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
@@ -1730,6 +1733,7 @@ class PlayerViewModel(
                 remotePresence = ServiceLocator.remotePresence,
                 keepNextSync = ServiceLocator.keepNextSync,
                 continueWatchingHides = ServiceLocator.continueWatchingHides,
+                offersDownloads = offersDownloads,
             ) as T
     }
 
@@ -1738,6 +1742,7 @@ class PlayerViewModel(
         private const val CONNECT_WATCHDOG_MS = 5_000L
         const val SEEK_INCREMENT_MS = 10_000L
 
+        const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 
         // Media-session artwork (notification / lock screen); the system scales it.

@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +38,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +58,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import kotlinx.coroutines.delay
 
@@ -100,11 +106,14 @@ internal fun TvPlayer(
     val buttons = remember { FocusRequester() }
     // An error or Up Next has buttons of its own and takes every key.
     val isInCharge = state.error == null && state.upNext == null
-    val shown = remote.copy(skipOffered = state.skipSegment != null && isInCharge)
+
+    // Read afresh for each key: two can come before the screen is drawn again.
+    fun current() = remote.copy(skipOffered = state.skipSegment != null && isInCharge)
+    val shown = current()
     val showsControls = shown.level != PlayerControlsLevel.Hidden && isInCharge && !state.isLoading
 
     fun handle(input: PlayerRemoteInput) {
-        val step = shown.handle(input, clock.positionMs(), clock.durationMs())
+        val step = current().handle(input, clock.positionMs(), clock.durationMs())
         remote = step.state
         when (val effect = step.effect) {
             PlayerRemoteEffect.None -> Unit
@@ -120,6 +129,16 @@ internal fun TvPlayer(
         }
     }
 
+    // What was open belongs to the episode it was opened over.
+    LaunchedEffect(item?.id, state.upNext != null) { remote = PlayerRemoteState() }
+
+    fun onPointerMoved() {
+        keysPressed++
+        remote = remote.shown()
+    }
+
+    /** On the picture: out of an open menu or the buttons, and otherwise as OK does. */
+    fun onPictureClicked() = handle(if (remote.level is PlayerControlsLevel.Buttons) PlayerRemoteInput.Back else PlayerRemoteInput.Ok)
     BackHandler {
         keysPressed++
         if (isInCharge && !state.isLoading) handle(PlayerRemoteInput.Back) else actions.onExit()
@@ -154,15 +173,33 @@ internal fun TvPlayer(
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) keysPressed++
-                if (!isInCharge || state.isLoading) return@onPreviewKeyEvent false
-                val key = event.remoteKey(shown.level) ?: return@onPreviewKeyEvent false
+                if (!isInCharge) {
+                    return@onPreviewKeyEvent event.playsOn {
+                        if (state.upNext !=
+                            null
+                        ) {
+                            actions.onPlayNext()
+                        } else if (state.errorRetryable) {
+                            actions.onRetry()
+                        }
+                    }
+                }
+                if (state.isLoading) return@onPreviewKeyEvent false
+                val key = event.remoteKey(current().level) ?: return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 reader.read(key, event.type == KeyEventType.KeyDown, native.repeatCount, native.eventTime)?.let(::handle)
                 true
-            },
+            }.onPointer { if (isInCharge && !state.isLoading) onPointerMoved() },
     ) {
         video()
-        Box(Modifier.fillMaxSize().focusRequester(base).focusable())
+        val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onClicked() } }
+                .focusRequester(base)
+                .focusable(),
+        )
         if (state.isLoading) Loading(state.switchingTo)
         AnimatedVisibility(showsControls, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
             TvPlayerControls(
@@ -172,19 +209,68 @@ internal fun TvPlayer(
                 clock = clock,
                 use24Hour = use24Hour,
                 buttonsFocus = buttons,
-                onMenu = { menu -> remote = shown.selectMenu(menu, hasRows = menu == PlayerMenu.INFO || menuRows(menu).isNotEmpty()) },
+                onMenu = { menu ->
+                    // A pointer presses a button without going up to the row first.
+                    val row =
+                        if (remote.level is PlayerControlsLevel.Buttons) {
+                            remote
+                        } else {
+                            remote.copy(
+                                level = PlayerControlsLevel.Buttons(),
+                            )
+                        }
+                    remote = row.selectMenu(menu, hasRows = menu == PlayerMenu.INFO || menuRows(menu).isNotEmpty())
+                },
                 scrubPicture = scrubPicture,
             )
         }
         if (openMenu != null && showsControls) {
-            OpenMenu(openMenu, state, item, menuRows(openMenu)) { remote = shown.closeMenu() }
+            OpenMenu(openMenu, state, item, menuRows(openMenu)) { remote = remote.closeMenu() }
         }
         state.skipSegment?.takeIf { isInCharge && !state.isLoading }?.let { segment ->
-            TvSkipButton(segment, clock.positionMs, hasFocus = shown.skipHasFocus, isLifted = showsControls)
+            TvSkipButton(
+                segment,
+                clock.positionMs,
+                hasFocus = shown.skipHasFocus,
+                isLifted = showsControls,
+                onClick = actions.onSkipSegment,
+            )
         }
         state.notice?.takeIf { isInCharge }?.let { Notice(it) }
-        state.error?.let { PlayerError(it, state.errorRetryable, actions) }
-        upNext()
+        // OK can still be held from skipping the credits that ended the episode.
+        state.error?.let { Box(Modifier.fillMaxSize().ignoreHeldOk()) { PlayerError(it, state.errorRetryable, actions) } }
+        if (state.upNext != null) Box(Modifier.fillMaxSize().ignoreHeldOk()) { upNext() }
+    }
+}
+
+private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
+private val MediaKeys =
+    PlayKeys +
+        setOf(Key.MediaPause, Key.MediaStop, Key.MediaRewind, Key.MediaFastForward, Key.MediaNext, Key.MediaPrevious) +
+        setOf(Key.MediaSkipForward, Key.MediaSkipBackward, Key.MediaStepForward, Key.MediaStepBackward)
+
+/**
+ * On Up Next and errors the item underneath is over, but the `MediaSession` would
+ * start it again: Play means the button that has the focus there, and the other
+ * media keys mean nothing.
+ */
+private fun KeyEvent.playsOn(onPlay: () -> Unit): Boolean {
+    if (key !in MediaKeys) return false
+    if (key in PlayKeys && type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0) onPlay()
+    return true
+}
+
+/** Any movement or press of a pointer, before whatever is under it sees it. */
+@Composable
+private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
+    val moved by rememberUpdatedState(onMoved)
+    return pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.type == PointerEventType.Move || event.type == PointerEventType.Press) moved()
+            }
+        }
     }
 }
 
@@ -192,7 +278,7 @@ internal fun TvPlayer(
  * The key this screen acts on itself, or null to leave it to focus or to the
  * `MediaSession`. In the buttons row only Down is ours, and in a menu nothing is.
  * Media keys go to the session, except while scrubbing: there Play/Pause also
- * means "from here", which the session knows nothing about.
+ * means "from here", and Rewind and Fast Forward move the point, not the video.
  */
 private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {
     val remoteKey =
@@ -205,9 +291,18 @@ private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {
             Key.MediaPlayPause, Key.MediaPlay -> RemoteKey.PLAY_PAUSE
             else -> null
         }
+    val isBack = key == Key.MediaRewind || key == Key.MediaSkipBackward
+    val isForward = key == Key.MediaFastForward || key == Key.MediaSkipForward
     return when (level) {
         is PlayerControlsLevel.Buttons -> remoteKey.takeIf { it == RemoteKey.DOWN && level.open == null }
-        is PlayerControlsLevel.Scrubbing -> remoteKey
+        is PlayerControlsLevel.Scrubbing ->
+            if (isBack) {
+                RemoteKey.LEFT
+            } else if (isForward) {
+                RemoteKey.RIGHT
+            } else {
+                remoteKey
+            }
         else -> remoteKey.takeIf { it != RemoteKey.PLAY_PAUSE }
     }
 }
