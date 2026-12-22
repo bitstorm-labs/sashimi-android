@@ -265,6 +265,7 @@ class PlayerViewModel(
     private var progressJob: Job? = null
     private var tickJob: Job? = null
     private var watchdogJob: Job? = null
+    private var initialLoad: Job? = null
     private var isHandlingEnd = false
 
     // MARK: Up Next
@@ -273,6 +274,9 @@ class PlayerViewModel(
 
     /** Artwork per episode id, resolved alongside each lookup so Skip never shows a blank card. */
     private val upNextArtwork = mutableMapOf<String, Any?>()
+
+    /** The app is out of sight, and not in picture-in-picture. */
+    private var isBackgrounded = false
 
     /** The activity is in picture-in-picture; set by the screen. */
     private var inPip = false
@@ -331,6 +335,14 @@ class PlayerViewModel(
 
     private val playerListener =
         object : Player.Listener {
+            override fun onPlayWhenReadyChanged(
+                playWhenReady: Boolean,
+                reason: Int,
+            ) {
+                // A stream that finished loading, or Play on a headset or the launcher.
+                if (playWhenReady && isBackgrounded) player.pause()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 remotePresence.setPlaying(this@PlayerViewModel, isPlaying)
                 // Immediate progress report on any play/pause transition (Swift rateObserver).
@@ -378,7 +390,7 @@ class PlayerViewModel(
         // Keep-next syncs wait while any player is open (trailers included).
         keepNextSync.playerOpened(this)
         player.addListener(playerListener)
-        viewModelScope.launch { loadInitial() }
+        initialLoad = viewModelScope.launch { loadInitial() }
         startTickLoop()
     }
 
@@ -429,7 +441,11 @@ class PlayerViewModel(
                 delay(CONNECT_WATCHDOG_MS)
                 if (_state.value.isLoading && currentSource == null) {
                     _state.update {
-                        it.copy(isLoading = false, error = "Can't connect to server. Download this item to watch offline.")
+                        it.copy(
+                            isLoading = false,
+                            error = "Can't connect to server. Download this item to watch offline.",
+                            errorRetryable = true,
+                        )
                     }
                 }
             }
@@ -1027,10 +1043,12 @@ class PlayerViewModel(
     /** The Retry button on an error: start again at the same place, with a fresh recovery budget. */
     fun retryPlayback() {
         recovery.reset()
+        // It may still be waiting for a slow server, and would start a second stream beside this one.
+        initialLoad?.cancel()
         val item = currentItem
         if (item == null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
-            viewModelScope.launch { loadInitial() }
+            initialLoad = viewModelScope.launch { loadInitial() }
             return
         }
         val local = localKey
@@ -1466,6 +1484,8 @@ class PlayerViewModel(
     ) {
         upNextArtwork[next.id] = artworkFor(next)
         _state.update { it.copy(upNext = UpNextUi(UpNext.start(next, autoPlay), upNextArtwork[next.id])) }
+        // The lookup took a moment, and the viewer may have left meanwhile.
+        if (isBackgrounded) dispatchUpNext(UpNextEvent.Pause)
         lookUpFollowing(next)
         upNextTicker?.cancel()
         upNextTicker =
@@ -1572,10 +1592,17 @@ class PlayerViewModel(
         renegotiate { prepare(item, startTicks = 0, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
     }
 
-    /** The app left the foreground (not for PiP): hold the countdown. */
-    fun onBackgrounded() = dispatchUpNext(UpNextEvent.Pause)
+    /** The app left the foreground (not for PiP): nothing plays or counts down until it is back. */
+    fun onBackgrounded() {
+        isBackgrounded = true
+        player.pause()
+        dispatchUpNext(UpNextEvent.Pause)
+    }
 
-    fun onForegrounded() = dispatchUpNext(UpNextEvent.Resume)
+    fun onForegrounded() {
+        isBackgrounded = false
+        dispatchUpNext(UpNextEvent.Resume)
+    }
 
     fun setInPip(value: Boolean) {
         inPip = value
