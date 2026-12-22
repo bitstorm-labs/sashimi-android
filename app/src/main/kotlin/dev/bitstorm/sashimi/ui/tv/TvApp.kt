@@ -75,4 +75,4 @@ private fun SignInAgain(
 
 /** Lives only while a sign-in screen shows, so the next one never finds this one's password or finished code. */
 @Composable
-private fun rememberSignIn(): AuthViewModel = viewModel(rememberViewModelStoreOwner(), factory = AuthViewModelFactory(forTelevision = true))
+private fun rememberSignIn(factory: ViewModelProvider.Factory): AuthViewModel = viewModel(rememberViewModelStoreOwner(), factory = factory)
