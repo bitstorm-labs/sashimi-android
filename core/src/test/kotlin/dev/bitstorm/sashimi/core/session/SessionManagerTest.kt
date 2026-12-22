@@ -4,11 +4,11 @@ import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.PublicSystemInfo
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -75,6 +75,8 @@ private class FakeGateway : JellyfinAuthGateway {
     /** When set, the answer to a sign-in waits on it. */
     var authGate: CompletableDeferred<Unit>? = null
 
+    var authCalls = 0
+
     /** Every server signed in to, or tried. */
     val signInUrls = mutableListOf<String>()
 
@@ -106,6 +108,7 @@ private class FakeGateway : JellyfinAuthGateway {
         username: String,
         password: String,
     ): AuthenticationResult {
+        authCalls++
         // As set when the request went out: a test may script the next one before this is answered.
         val gate = authGate
         val failure = authFailure
@@ -306,56 +309,71 @@ class SessionManagerTest {
             assertTrue(sm.isAuthenticated.value)
         }
 
-    /** A sign-in to the saved server that was cancelled, still waiting on [answer] for its token. */
-    private fun TestScope.cancelledSignIn(
-        sm: SessionManager,
-        gateway: FakeGateway,
-        token: String,
-        answer: CompletableDeferred<Unit>,
-    ): Job {
-        gateway.authGate = answer
-        gateway.authToken = token
-        val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
-        runCurrent()
-        attempt.cancel()
-        gateway.authGate = null
-        return attempt
-    }
-
     @Test
-    fun `a cancelled attempt answered after its retry doesn't replace the retry's token`() =
+    fun `a retry asks only once the cancelled attempt before it is over, so the last token saved is the live one`() =
         runTest {
             val (sm, gateway, stores) = manager()
             sm.login("https://media.example.com", "alice", "pw")
             val key = "accessToken.${sm.activeServerId.value}"
             val late = CompletableDeferred<Unit>()
-            val first = cancelledSignIn(sm, gateway, "token-first", late)
-
+            gateway.authGate = late
+            gateway.authToken = "token-first"
+            val first = launch { sm.login("https://media.example.com", "alice", "pw") }
+            runCurrent()
+            first.cancel()
+            gateway.authGate = null
             gateway.authToken = "token-retry"
-            runCatching { sm.login("https://media.example.com", "alice", "pw") }
-            late.complete(Unit)
-            first.join()
+            val asked = gateway.authCalls
+            val retry = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
+            runCurrent()
+            // The server revokes in the order it gets to them, which is not always the order they were sent.
+            assertEquals("the retry waits", asked, gateway.authCalls)
 
+            late.complete(Unit)
+            retry.join()
             assertEquals("token-retry", stores.second.get(key))
             assertEquals("token-retry", gateway.currentToken)
         }
 
     @Test
-    fun `a cancelled attempt's token is kept when its retry fails, since it replaced the saved one`() =
+    fun `a retry cancelled while it waits never asks`() =
         runTest {
-            val (sm, gateway, stores) = manager()
-            sm.login("https://media.example.com", "alice", "pw")
-            val key = "accessToken.${sm.activeServerId.value}"
+            val (sm, gateway, _) = manager()
             val late = CompletableDeferred<Unit>()
-            val first = cancelledSignIn(sm, gateway, "token-first", late)
-
-            gateway.authFailure = IllegalStateException("401")
-            runCatching { sm.login("https://media.example.com", "alice", "wrong") }
+            gateway.authGate = late
+            val first = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
+            runCurrent()
+            val retry = launch { sm.login("https://media.example.com", "alice", "pw") }
+            runCurrent()
+            retry.cancel()
             late.complete(Unit)
             first.join()
+            retry.join()
+            assertEquals(1, gateway.authCalls)
+        }
 
-            assertEquals("token-first", stores.second.get(key))
-            assertEquals("token-first", gateway.currentToken)
+    @Test
+    fun `an attempt that fails after it was cancelled ends as cancelled, not with an error to show`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            val late = CompletableDeferred<Unit>()
+            gateway.authGate = late
+            gateway.authFailure = IllegalStateException("wrong password")
+            var ending: Throwable? = null
+            val attempt =
+                launch {
+                    try {
+                        sm.login("https://media.example.com", "alice", "wrong")
+                    } catch (e: Throwable) {
+                        ending = e
+                        throw e
+                    }
+                }
+            runCurrent()
+            attempt.cancel()
+            late.complete(Unit)
+            attempt.join()
+            assertTrue("$ending", ending is CancellationException)
         }
 
     /** The server the shared client points at, noted each time the active server changes. */
