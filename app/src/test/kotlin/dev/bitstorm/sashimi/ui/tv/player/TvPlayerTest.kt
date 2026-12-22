@@ -48,6 +48,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
+import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import kotlinx.coroutines.flow.MutableSharedFlow
