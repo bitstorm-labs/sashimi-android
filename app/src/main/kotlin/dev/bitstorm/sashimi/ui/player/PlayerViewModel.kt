@@ -24,7 +24,9 @@ import androidx.media3.session.MediaSession
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadLookup
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
+import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
+import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemImages
@@ -166,6 +168,9 @@ class PlayerViewModel(
     private val activeServerId: () -> String?,
     /** Told while this player plays, so the server can still reach it with Stop (#161). */
     private val remotePresence: RemoteControlPresence,
+    /** Told while any player is open, so it deletes nothing being watched. */
+    private val keepNextSync: KeepNextEpisodesSync,
+    private val continueWatchingHides: ContinueWatchingHides,
 ) : AndroidViewModel(app) {
     /** Artwork for the system media surfaces, from the item's own server. */
     private val images = ImageUrlBuilder { client }
@@ -379,7 +384,7 @@ class PlayerViewModel(
 
     init {
         // Keep-next syncs wait while any player is open (trailers included).
-        ServiceLocator.keepNextSync.playerOpened(this)
+        keepNextSync.playerOpened(this)
         player.addListener(playerListener)
         viewModelScope.launch { loadInitial() }
         startTickLoop()
@@ -546,8 +551,7 @@ class PlayerViewModel(
                 ),
                 startTicks,
             )
-            // Watching a series here brings it back if it was removed from Continue Watching.
-            runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
+            bringBackToContinueWatching(item)
         } else {
             reports.retire(startTicks)
         }
@@ -698,10 +702,6 @@ class PlayerViewModel(
             ),
             startTicks,
         )
-        // Watching a series here brings it back if it was removed from Continue Watching.
-        runCatchingCancellable { ServiceLocator.continueWatchingHides.onPlaybackStarted(client, item) }
-
-        loadSegments(item)
         startProgressLoop()
 
         _state.update {
@@ -736,6 +736,13 @@ class PlayerViewModel(
                 selectedQuality = quality,
             )
         }
+        bringBackToContinueWatching(item)
+        loadSegments(item)
+    }
+
+    /** Watching a series here brings it back if it was removed from Continue Watching. */
+    private fun bringBackToContinueWatching(item: BaseItemDto) {
+        viewModelScope.launch { runCatchingCancellable { continueWatchingHides.onPlaybackStarted(client, item) } }
     }
 
     /**
@@ -1372,12 +1379,24 @@ class PlayerViewModel(
         reports.progress(posTicks, isPaused = !player.isPlaying)
     }
 
-    private suspend fun loadSegments(item: BaseItemDto) {
+    private var segmentsJob: Job? = null
+
+    /**
+     * Looks up [item]'s intro and credits beside playback, never as part of
+     * starting it. Awaited there, a server slow to answer kept the spinner over
+     * a picture already playing, and a stream that failed meanwhile was left
+     * dead: [recover] takes a prepare still running for a step in flight.
+     */
+    private fun loadSegments(item: BaseItemDto) {
+        segmentsJob?.cancel()
         segmentTracker = null
         _state.update { it.copy(skipSegment = null) }
         if (item.type != ItemType.EPISODE) return
-        val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
-        segmentTracker = SegmentSkipTracker(segments)
+        segmentsJob =
+            viewModelScope.launch {
+                val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
+                segmentTracker = SegmentSkipTracker(segments)
+            }
     }
 
     private fun checkSegments() {
@@ -1642,7 +1661,7 @@ class PlayerViewModel(
         super.onCleared()
         remotePresence.setPlaying(this, false)
         // A closed player may have finished an episode a kept show can now drop.
-        ServiceLocator.keepNextSync.playerClosed(this)
+        keepNextSync.playerClosed(this)
         watchdogJob?.cancel()
         // After the end (the Up Next screen, or a credit skip that ended the
         // item early) the item is finished. Reporting the credits position here
@@ -1705,6 +1724,8 @@ class PlayerViewModel(
                 downloadServerId = downloadServerId,
                 activeServerId = { ServiceLocator.session.activeServerId.value },
                 remotePresence = ServiceLocator.remotePresence,
+                keepNextSync = ServiceLocator.keepNextSync,
+                continueWatchingHides = ServiceLocator.continueWatchingHides,
             ) as T
     }
 
