@@ -44,11 +44,15 @@ fun TvCard(
     shape: Shape = RoundedCornerShape(6.dp),
     onLongClick: (() -> Unit)? = null,
     onLongClickLabel: String? = null,
+    /** Its menu is open: stays highlighted though the menu has focus. */
+    isHeld: Boolean = false,
     art: @Composable BoxScope.() -> Unit,
+    /** Over the artwork but not clipped to [shape]: a round picture would cut its badges off. */
+    overlay: @Composable BoxScope.() -> Unit = {},
     caption: @Composable ColumnScope.() -> Unit = {},
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val highlighted = interaction.isHighlighted()
+    val highlighted = interaction.isHighlighted() || isHeld
     Column(
         modifier
             .tvFocusScale(highlighted)
@@ -57,6 +61,7 @@ fun TvCard(
     ) {
         Box(Modifier.size(artSize).tvFocusRing(highlighted, shape)) {
             Box(Modifier.fillMaxSize().clip(shape).background(SashimiCard), content = art)
+            overlay()
         }
         caption()
     }

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 
 private val LocalMenuHasFocus = staticCompositionLocalOf { { false } }
@@ -26,5 +28,18 @@ fun TvFirstFocus(
     ready: Boolean = true,
 ) {
     val menuHasFocus = LocalMenuHasFocus.current
-    LaunchedEffect(ready) { if (ready && !menuHasFocus()) first.requestFocus() }
+    LaunchedEffect(ready) { if (ready) first.requestFocusWhenPlaced(unless = menuHasFocus) }
 }
+
+/**
+ * Focuses something that may still be on its way: a lazy list places its items a
+ * frame after they are asked for, and until then there is nothing to focus.
+ */
+suspend fun FocusRequester.requestFocusWhenPlaced(unless: () -> Boolean = { false }) {
+    repeat(FRAMES_TO_WAIT) {
+        if (unless() || requestFocus(FocusDirection.Enter)) return
+        withFrameNanos {}
+    }
+}
+
+private const val FRAMES_TO_WAIT = 10

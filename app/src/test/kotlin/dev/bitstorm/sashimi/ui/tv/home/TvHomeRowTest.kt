@@ -1,0 +1,61 @@
+package dev.bitstorm.sashimi.ui.tv.home
+
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.ui.home.HomeUiState
+import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TvHomeRowTest {
+    private val movies = HomeRowConfig.library("m", "Movies")
+    private val videos = HomeRowConfig.library("y", "YouTube - Videos")
+
+    private fun rows(
+        configs: List<HomeRowConfig>,
+        added: Map<String, RecentlyAddedData> = emptyMap(),
+        watching: List<BaseItemDto> = emptyList(),
+    ) = tvHomeRows(configs, HomeUiState(continueWatching = watching), added, emptyMap())
+
+    private val item = BaseItemDto(id = "1", name = "One", type = ItemType.MOVIE)
+
+    @Test
+    fun `rows keep the viewer's order, and a hidden one is left out`() {
+        val added = mapOf("m" to RecentlyAddedData(listOf(item)), "y" to RecentlyAddedData(listOf(item)))
+        val shown = rows(listOf(videos, HomeRowConfig.continueWatching(), movies), added, watching = listOf(item))
+        assertEquals(listOf("Recently Added YouTube", "Continue Watching", "Recently Added Movies"), shown.map { it.title })
+        val hidden = rows(listOf(videos.copy(isEnabled = false), movies), added)
+        assertEquals(listOf("Recently Added Movies"), hidden.map { it.title })
+    }
+
+    @Test
+    fun `a loading row holds its place, an empty one goes`() {
+        assertNull(rows(listOf(movies)).single().cards)
+        assertTrue(rows(listOf(movies, HomeRowConfig.continueWatching()), mapOf("m" to RecentlyAddedData())).isEmpty())
+    }
+
+    @Test
+    fun `a series shows how many episodes are new, and a channel is round`() {
+        val series = BaseItemDto(id = "s", name = "Show", type = ItemType.SERIES)
+        val shown = rows(listOf(videos), mapOf("y" to RecentlyAddedData(listOf(series), mapOf("s" to 3))))
+        val card =
+            shown
+                .single()
+                .cards
+                .orEmpty()
+                .single()
+        assertEquals(3, card.newCount)
+        assertTrue(card.isCircular)
+    }
+
+    @Test
+    fun `the hero names an episode, and a video by its title alone`() {
+        val episode = BaseItemDto(id = "e", name = "Dead Air", type = ItemType.EPISODE, parentIndexNumber = 2, indexNumber = 4)
+        assertEquals("S2 E4 • Dead Air", heroEpisodeLine(episode, isYouTube = false))
+        assertEquals("Dead Air", heroEpisodeLine(episode, isYouTube = true))
+        assertNull(heroEpisodeLine(item, isYouTube = false))
+    }
+}

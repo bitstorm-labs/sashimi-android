@@ -1,0 +1,307 @@
+package dev.bitstorm.sashimi.ui.tv.home
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.TvContinueWatchingCard
+import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
+import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
+import dev.bitstorm.sashimi.ui.tv.focus.TvRow
+import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import kotlin.math.roundToInt
+
+/** The first row starts just under the hero's faded edge. */
+private val FirstRowTop = 242.5.dp
+
+/** Any other row in use has its title here, with the next row in view below. */
+private val RowTop = 33.dp
+private val PagePadding = PaddingValues(start = 20.dp, end = TvMargins.Side)
+private const val PLACEHOLDERS = 6
+
+/** What a held OK opened: the card, its row, and where the card is. */
+private class OpenMenu(
+    val row: TvHomeRow,
+    val card: TvCardItem,
+    val near: Rect,
+)
+
+/** Home's layout and focus, over plain state. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TvHome(
+    rows: List<TvHomeRow>,
+    hero: List<HeroTitle>,
+    isLoading: Boolean,
+    error: String?,
+    onOpen: (TvCardItem) -> Unit,
+    onPlay: (TvCardItem) -> Unit,
+    onRetry: () -> Unit,
+    menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
+) {
+    if (rows.none { !it.cards.isNullOrEmpty() }) {
+        if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || rows.isNotEmpty())
+        return
+    }
+    val listState = rememberLazyListState()
+    var lastKey by rememberSaveable { mutableStateOf("") }
+    var lastIndex by rememberSaveable { mutableIntStateOf(0) }
+    var hasFocus by remember { mutableStateOf(false) }
+    var openMenu by remember { mutableStateOf<OpenMenu?>(null) }
+    val target = remember { FocusRequester() }
+
+    val usable = rows.filter { !it.cards.isNullOrEmpty() }
+    val targetKey = (usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]).key
+    // The first time, wait for the rows above to finish loading: one that arrives
+    // later would push the focused row down the page.
+    val ready = lastKey.isNotEmpty() || rows.takeWhile { it.key != targetKey }.none { it.cards == null }
+    TvFirstFocus(target, ready)
+
+    // The row in use went away (its last card was removed): the one that took its place gets focus.
+    val lostItsRow = remember(usable.map { it.key }) { hasFocus && usable.none { it.key == lastKey } }
+    LaunchedEffect(targetKey) { if (lostItsRow) target.requestFocusWhenPlaced() }
+
+    val rowInUse = rows.indexOfFirst { it.key == targetKey }
+    val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
+    LaunchedEffect(rowInUse) {
+        if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
+    }
+
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SashimiBackground, Color.Black)))) {
+        val dim by animateFloatAsState(if (rowInUse == 0) 0f else 1f, label = "heroDim")
+        TvHero(hero)
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
+        CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoView) {
+            LazyColumn(
+                Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus },
+                listState,
+                contentPadding = PaddingValues(bottom = TvMargins.Vertical),
+            ) {
+                item(key = "hero") { Spacer(Modifier.height(FirstRowTop)) }
+                items(rows, key = { it.key }) { row ->
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
+                        HomeRow(
+                            row = row,
+                            focusRequester = if (row.key == targetKey) target else null,
+                            onFocus = {
+                                lastKey = row.key
+                                lastIndex = usable.indexOfFirst { it.key == row.key }.coerceAtLeast(0)
+                            },
+                            onOpen = onOpen,
+                            onPlay = onPlay,
+                            onMenu = { card, near -> openMenu = OpenMenu(row, card, near) },
+                            heldId =
+                                openMenu
+                                    ?.takeIf { it.row.key == row.key }
+                                    ?.card
+                                    ?.item
+                                    ?.id,
+                        )
+                    }
+                }
+            }
+        }
+        openMenu?.let { menu ->
+            val close = {
+                openMenu = null
+                target.requestFocus()
+                Unit
+            }
+            TvMenu(
+                title = menu.card.item.name,
+                rows =
+                    menuRows(menu.row, menu.card).map { row ->
+                        row.copy(onClick = {
+                            close()
+                            row.onClick()
+                        })
+                    },
+                onDismiss = close,
+                modifier = Modifier.beside(menu.near),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeRow(
+    row: TvHomeRow,
+    focusRequester: FocusRequester?,
+    onFocus: () -> Unit,
+    onOpen: (TvCardItem) -> Unit,
+    onPlay: (TvCardItem) -> Unit,
+    onMenu: (TvCardItem, Rect) -> Unit,
+    /** The card whose menu is open: it stays highlighted while the menu has focus. */
+    heldId: String?,
+) = Column(Modifier.padding(bottom = 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
+    Text(
+        row.title,
+        Modifier.padding(PagePadding),
+        fontSize = 20.sp,
+        lineHeight = 24.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(Modifier.height(17.dp))
+    val cards = row.cards
+    if (cards == null) {
+        Placeholders(row.isCircular)
+        return@Column
+    }
+    TvRow(
+        items = cards,
+        key = { it.item.id },
+        focusRequester = focusRequester ?: remember { FocusRequester() },
+        contentPadding = PagePadding,
+    ) { card, modifier ->
+        // Read only when the menu opens, so moving through a row doesn't recompose for it.
+        val place = remember { arrayOf(Rect.Zero) }
+        val placed = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() }
+        val open = { onOpen(card) }
+        val hold = { onMenu(card, place[0]) }
+        if (row.isContinueWatching) {
+            TvContinueWatchingCard(card, open, placed.playKey { onPlay(card) }, hold, isHeld = card.item.id == heldId)
+        } else {
+            TvPosterCard(card, open, placed, hold, isHeld = card.item.id == heldId)
+        }
+    }
+}
+
+/** Play/Pause on a card plays it at once, skipping its page. */
+private fun Modifier.playKey(onPlay: () -> Unit): Modifier =
+    onPreviewKeyEvent { event ->
+        val isPlay = event.key == Key.MediaPlayPause || event.key == Key.MediaPlay
+        if (isPlay && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onPlay()
+        isPlay
+    }
+
+/** Next to the card it belongs to, on whichever side has room, and inside the screen's margins. */
+private fun Modifier.beside(near: Rect): Modifier =
+    layout { measurable, constraints ->
+        val panel = measurable.measure(Constraints(maxWidth = 235.dp.roundToPx(), maxHeight = constraints.maxHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            // [near] is on the whole screen; this page starts to the right of the side menu.
+            val page = coordinates?.positionInRoot() ?: Offset.Zero
+            val gap = 12.dp.toPx()
+            val right = near.right - page.x + gap
+            val fits = right + panel.width <= constraints.maxWidth - TvMargins.Side.toPx()
+            val x = if (fits) right else near.left - page.x - gap - panel.width
+            val top = TvMargins.Vertical.toPx()
+            val y = (near.top - page.y + 11.dp.toPx()).coerceIn(top, maxOf(top, constraints.maxHeight - top - panel.height))
+            panel.place(x.roundToInt(), y.roundToInt())
+        }
+    }
+
+@Composable
+private fun Placeholders(isCircular: Boolean) =
+    Row(Modifier.padding(PagePadding), Arrangement.spacedBy(20.dp)) {
+        repeat(PLACEHOLDERS) {
+            Column {
+                val art = if (isCircular) Modifier.size(110.dp) else Modifier.size(110.dp, 165.dp)
+                Box(art.background(SashimiCard, if (isCircular) CircleShape else RoundedCornerShape(6.dp)))
+                Spacer(Modifier.height(21.dp))
+            }
+        }
+    }
+
+@Composable
+private fun EmptyHome(isLoading: Boolean) =
+    Box(Modifier.fillMaxSize().focusGroup(), Alignment.Center) {
+        if (isLoading) {
+            CircularProgressIndicator(color = SashimiAccent)
+        } else {
+            Text("Start watching something to see it here.", color = SashimiTextSecondary, fontSize = 16.sp)
+        }
+    }
+
+/** In place of the phone's offline library, which a TV has no downloads for. */
+@Composable
+private fun Unreachable(
+    isLoading: Boolean,
+    onRetry: () -> Unit,
+) = Column(
+    Modifier.fillMaxSize(),
+    Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
+    Alignment.CenterHorizontally,
+) {
+    val retry = remember { FocusRequester() }
+    TvFirstFocus(retry)
+    Text("Can't reach your server", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "Check that it's running and that this TV is on the right network.",
+        color = SashimiTextSecondary,
+        fontSize = 16.sp,
+        textAlign = TextAlign.Center,
+    )
+    TvButton(
+        if (isLoading) "Trying…" else "Try Again",
+        onClick = { if (!isLoading) onRetry() },
+        Modifier.focusRequester(retry),
+        style = TvButtonStyle.Large,
+    )
+}

@@ -34,8 +34,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
-private val WatchedGreen = Color(red = 0.29f, green = 0.73f, blue = 0.47f)
-private val NewBadgeBlue = Color(red = 0.29f, green = 0.55f, blue = 0.73f)
+internal val WatchedGreen = Color(red = 0.29f, green = 0.73f, blue = 0.47f)
+internal val NewBadgeBlue = Color(red = 0.29f, green = 0.55f, blue = 0.73f)
 
 /**
  * Poster card shared by Recently Added, See All, Library grid, and Search. Port
@@ -142,7 +142,7 @@ fun PosterCard(
     }
 }
 
-private fun cardTitle(item: BaseItemDto): String =
+internal fun cardTitle(item: BaseItemDto): String =
     when (item.type) {
         ItemType.MOVIE -> item.name
         ItemType.SERIES -> item.name.cleanedYouTubeTitle()
