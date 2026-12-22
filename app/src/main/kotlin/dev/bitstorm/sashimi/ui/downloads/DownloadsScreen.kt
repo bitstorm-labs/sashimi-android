@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.downloads.ActiveDownloadText
+import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.LiveTransfer
@@ -235,9 +236,9 @@ private fun StorageSummary(
     completedCount: Int,
 ) {
     Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
-        Text("${formatBytes(freeBytes)} available", color = SashimiTextSecondary, fontSize = 13.sp)
+        Text("${DownloadProgress.formatBytes(freeBytes)} available", color = SashimiTextSecondary, fontSize = 13.sp)
         if (completedCount > 0) {
-            Text("$completedCount items · ${formatBytes(usedBytes)}", color = SashimiTextTertiary, fontSize = 12.sp)
+            Text("$completedCount items · ${DownloadProgress.formatBytes(usedBytes)}", color = SashimiTextTertiary, fontSize = 12.sp)
         }
     }
 }
@@ -370,7 +371,7 @@ private fun CompletedRow(
     RowScaffold(
         row = row,
         subtitle = {
-            Text(formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
+            Text(DownloadProgress.formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
             if (lowQuality) {
                 Text(
                     if (onRedownload != null) "Low quality file · Re-download" else "Low quality file",

@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
+import dev.bitstorm.sashimi.core.time.Ticks
+
 /**
  * Converts between the player's stream timeline and absolute positions in the
  * item.
@@ -17,8 +19,6 @@ package dev.bitstorm.sashimi.core.playback
  * server, discarding 85 minutes of progress for every client.
  */
 object ResumeTimeline {
-    private const val TICKS_PER_MS = 10_000L
-
     /**
      * Where the player should start on the stream's own timeline.
      *
@@ -28,13 +28,13 @@ object ResumeTimeline {
     fun playerStartMs(
         isTranscoding: Boolean,
         resumeTicks: Long,
-    ): Long = if (isTranscoding && resumeTicks > 0) 0L else (resumeTicks / TICKS_PER_MS).coerceAtLeast(0)
+    ): Long = if (isTranscoding && resumeTicks > 0) 0L else (resumeTicks / Ticks.PER_MS).coerceAtLeast(0)
 
     /** How far into the item the stream's timeline zero actually sits. */
     fun timelineOffsetMs(
         isTranscoding: Boolean,
         resumeTicks: Long,
-    ): Long = if (isTranscoding && resumeTicks > 0) resumeTicks / TICKS_PER_MS else 0L
+    ): Long = if (isTranscoding && resumeTicks > 0) resumeTicks / Ticks.PER_MS else 0L
 
     /** Player timeline position -> absolute position in the item. */
     fun absoluteMs(

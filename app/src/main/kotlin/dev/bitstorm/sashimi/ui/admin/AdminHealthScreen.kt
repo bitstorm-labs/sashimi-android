@@ -31,8 +31,8 @@ import dev.bitstorm.sashimi.core.admin.HealthSnapshot
 import dev.bitstorm.sashimi.core.admin.LibraryScan
 import dev.bitstorm.sashimi.core.admin.RelativeTime
 import dev.bitstorm.sashimi.core.admin.StorageRow
+import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.ui.components.BackTopBar
-import dev.bitstorm.sashimi.ui.downloads.formatBytes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import java.time.Instant
 import kotlin.math.roundToInt
@@ -115,7 +115,7 @@ private fun StorageLine(row: StorageRow) {
         DotRow(
             dot = null,
             text = row.label,
-            trailing = "${(fraction * 100).roundToInt()}% · ${formatBytes(row.totalBytes - row.usedBytes)} free",
+            trailing = "${(fraction * 100).roundToInt()}% · ${DownloadProgress.formatBytes(row.totalBytes - row.usedBytes)} free",
             textColor = if (row.isWarning) WarningColor else androidx.compose.ui.graphics.Color.Unspecified,
         )
         LinearProgressIndicator(

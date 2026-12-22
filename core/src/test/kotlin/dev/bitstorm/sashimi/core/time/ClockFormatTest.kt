@@ -48,4 +48,14 @@ class ClockFormatTest {
         assertNull(ClockFormat.endTime(0, false))
         assertNull(ClockFormat.endTime(-5, true))
     }
+
+    @Test
+    fun `elapsed shows hours only when there are any`() {
+        assertEquals("0:00", ClockFormat.elapsed(0))
+        assertEquals("0:00", ClockFormat.elapsed(-5))
+        assertEquals("0:09", ClockFormat.elapsed(9))
+        assertEquals("59:59", ClockFormat.elapsed(3_599))
+        assertEquals("1:00:00", ClockFormat.elapsed(3_600))
+        assertEquals("12:03:04", ClockFormat.elapsed(43_384))
+    }
 }

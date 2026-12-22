@@ -478,9 +478,4 @@ class PlaybackEngine(
         val linkKind: LinkKind,
         val sustainedBitrate: Int?,
     )
-
-    companion object {
-        /** Ticks per millisecond (100-ns ticks → ms). */
-        const val TICKS_PER_MS = 10_000L
-    }
 }

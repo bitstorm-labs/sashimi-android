@@ -1,8 +1,6 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -106,13 +104,16 @@ import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
+import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.util.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import java.util.Locale
 
 private val SpeedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
@@ -220,7 +221,7 @@ fun PlayerScreen(
     // Auto-hide the overlay 5s after it is shown (while playing).
     LaunchedEffect(overlayVisible, showSettings) {
         if (overlayVisible && !showSettings) {
-            delay(5_000)
+            delay(OVERLAY_HIDE_MS)
             overlayVisible = false
         }
     }
@@ -452,7 +453,7 @@ private fun PlayPauseButton(vm: PlayerViewModel) {
     LaunchedEffect(Unit) {
         while (true) {
             isPlaying = vm.player.isPlaying
-            delay(200)
+            delay(PLAY_STATE_POLL_MS)
         }
     }
     IconButton(onClick = { if (vm.player.isPlaying) vm.player.pause() else vm.player.play() }) {
@@ -485,7 +486,7 @@ private fun Scrubber(
                 positionMs = vm.absolutePositionMs
                 durationMs = vm.absoluteDurationMs
             }
-            delay(500)
+            delay(SCRUBBER_POLL_MS)
         }
     }
 
@@ -514,8 +515,8 @@ private fun Scrubber(
                 ),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatTime(if (scrubbing) scrubValue.toLong() else positionMs), color = Color.White, fontSize = 12.sp)
-            Text(formatTime(durationMs), color = Color.White, fontSize = 12.sp)
+            Text(elapsed(if (scrubbing) scrubValue.toLong() else positionMs), color = Color.White, fontSize = 12.sp)
+            Text(elapsed(durationMs), color = Color.White, fontSize = 12.sp)
         }
     }
 }
@@ -749,30 +750,15 @@ private fun ChoiceChip(
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
 
-private fun formatTime(ms: Long): String {
-    if (ms <= 0) return "0:00"
-    val totalSeconds = ms / 1000
-    val h = totalSeconds / 3600
-    val m = (totalSeconds % 3600) / 60
-    val s = totalSeconds % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
+/** The scrubber's times, in the device's own digits. */
+private fun elapsed(ms: Long): String = ClockFormat.elapsed(ms / MS_PER_SECOND, Locale.getDefault())
 
 // MARK: - Activity helpers (PiP)
 
 @Composable
 private fun rememberActivity(): Activity {
     val context = androidx.compose.ui.platform.LocalContext.current
-    return remember(context) { context.findActivity() }
-}
-
-private fun Context.findActivity(): Activity {
-    var ctx = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
-    }
-    error("PlayerScreen must be hosted in an Activity")
+    return remember(context) { checkNotNull(context.findActivity()) { "PlayerScreen must be hosted in an Activity" } }
 }
 
 /**
@@ -800,3 +786,10 @@ private fun PlayerServerUnavailable(onExit: () -> Unit) {
         )
     }
 }
+
+private const val MS_PER_SECOND = 1_000L
+
+/** How long the controls stay up once shown, while playing. */
+private const val OVERLAY_HIDE_MS = 5_000L
+private const val PLAY_STATE_POLL_MS = 200L
+private const val SCRUBBER_POLL_MS = 500L

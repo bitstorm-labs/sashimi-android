@@ -37,6 +37,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
 import dev.bitstorm.sashimi.core.downloads.key
+import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -191,7 +192,7 @@ private fun ContinueCard(
     row: DownloadedItemEntity,
     onClick: () -> Unit,
 ) {
-    val remaining = ((row.runTimeTicks ?: 0) - row.localPositionTicks).coerceAtLeast(0) / 600_000_000
+    val remaining = ((row.runTimeTicks ?: 0) - row.localPositionTicks).coerceAtLeast(0) / Ticks.PER_MINUTE
     val progress =
         row.runTimeTicks?.takeIf { it > 0 }?.let { (row.localPositionTicks.toFloat() / it).coerceIn(0f, 1f) } ?: 0f
     Column(Modifier.width(240.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(4.dp)) {

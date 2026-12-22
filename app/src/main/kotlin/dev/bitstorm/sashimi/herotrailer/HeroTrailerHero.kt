@@ -1,8 +1,5 @@
 package dev.bitstorm.sashimi.herotrailer
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import android.view.LayoutInflater
 import android.widget.FrameLayout
 import androidx.compose.animation.core.animateFloatAsState
@@ -23,6 +20,7 @@ import androidx.media3.ui.PlayerView
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.findActivity
 import java.util.UUID
 
 /**
@@ -115,10 +113,3 @@ fun HeroTrailerBackdrop(
         image(Modifier.graphicsLayer { alpha = imageAlpha })
     }
 }
-
-private tailrec fun Context.findActivity(): Activity? =
-    when (this) {
-        is Activity -> this
-        is ContextWrapper -> baseContext.findActivity()
-        else -> null
-    }

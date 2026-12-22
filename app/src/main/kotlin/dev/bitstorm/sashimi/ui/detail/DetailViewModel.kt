@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.detail.DetailActions
+import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadSource
@@ -23,6 +24,7 @@ import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -529,7 +531,7 @@ class DetailViewModel(
                 _state.update { it.copy(error = "Failed to refresh metadata.") }
                 return@launch
             }
-            kotlinx.coroutines.delay(2000)
+            delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
             runCatchingCancellable { client.getItem(item.id) }.getOrNull()?.let { fresh ->
                 _state.update { it.copy(item = fresh) }
             }

@@ -163,9 +163,7 @@ private suspend fun runServerAction(
     if (failure != null) {
         withContext(Dispatchers.Main) { Toast.makeText(context, failure, Toast.LENGTH_SHORT).show() }
     } else if (action == ItemContextAction.REFRESH_METADATA) {
-        // The server refreshes in the background; give it a moment
-        // before the host reloads, as the detail page does.
-        delay(2000)
+        delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
     }
     onAction()
 }

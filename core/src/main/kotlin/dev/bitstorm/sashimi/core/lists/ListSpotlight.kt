@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleSource
+import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 
@@ -84,7 +85,6 @@ data class MissingSpotlight(
  * the list's posters run below it.
  */
 object ListSpotlight {
-    private const val TICKS_PER_MINUTE = 600_000_000L
     private const val GENRES = 2
 
     fun info(item: BaseItemDto): SpotlightInfo {
@@ -159,7 +159,7 @@ object ListSpotlight {
     }
 
     /** "3h 13m", or "50 min" under an hour. */
-    fun runtime(ticks: Long): String = runtimeMinutes(ticks / TICKS_PER_MINUTE)
+    fun runtime(ticks: Long): String = runtimeMinutes(ticks / Ticks.PER_MINUTE)
 
     private fun runtimeMinutes(minutes: Long): String = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
 

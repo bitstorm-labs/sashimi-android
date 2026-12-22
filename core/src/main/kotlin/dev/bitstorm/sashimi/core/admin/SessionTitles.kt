@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
 import java.util.Locale
 
@@ -46,13 +47,7 @@ object SessionTitles {
         return if (runtimeTicks != null && runtimeTicks > 0) "$pos / ${clock(runtimeTicks)}" else pos
     }
 
-    private fun clock(ticks: Long): String {
-        val total = (ticks / Ticks.PER_SECOND).coerceAtLeast(0)
-        val h = total / 3600
-        val m = (total % 3600) / 60
-        val s = total % 60
-        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
-    }
+    private fun clock(ticks: Long): String = ClockFormat.elapsed(ticks / Ticks.PER_SECOND)
 
     /** The Details sheet, as label/value pairs. Nothing here is secret: no ids, tokens or addresses. */
     fun details(session: SessionInfoDto): List<Pair<String, String>> =

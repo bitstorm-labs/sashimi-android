@@ -133,9 +133,13 @@ class RequestsViewModel(
         }
         searchJob =
             viewModelScope.launch {
-                delay(350)
+                delay(SEARCH_DEBOUNCE_MS)
                 search.search(query, emptyList())
             }
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 350L
     }
 }
 
