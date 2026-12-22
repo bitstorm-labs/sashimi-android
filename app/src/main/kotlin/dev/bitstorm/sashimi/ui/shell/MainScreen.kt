@@ -36,8 +36,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -59,6 +57,7 @@ import dev.bitstorm.sashimi.ui.admin.AdminActivityScreen
 import dev.bitstorm.sashimi.ui.admin.AdminHealthScreen
 import dev.bitstorm.sashimi.ui.admin.ServerDashboardScreen
 import dev.bitstorm.sashimi.ui.auth.AuthScreen
+import dev.bitstorm.sashimi.ui.auth.AuthSheet
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
@@ -153,6 +152,7 @@ fun MainScreen(
                     } else {
                         null
                     }
+                LaunchedEffect(logoutReason) { vm.prefillExpired() }
                 AuthScreen(viewModel = vm, banner = banner, onComplete = { session.consumeLogoutReason() })
             } else {
                 // Above the shell, so a server message also shows over the player.
@@ -173,21 +173,14 @@ fun MainScreen(
         LaunchedEffect(server.id) {
             vm.prefill(serverUrl = server.url, username = server.username)
         }
-        FullScreenSheet(
-            onDismiss = {
+        AuthSheet(
+            viewModel = vm,
+            onCancel = {
                 session.clearReauthServer()
                 session.restoreActiveClient()
             },
-        ) {
-            AuthScreen(
-                viewModel = vm,
-                onCancel = {
-                    session.clearReauthServer()
-                    session.restoreActiveClient()
-                },
-                onComplete = { session.clearReauthServer() },
-            )
-        }
+            onComplete = { session.clearReauthServer() },
+        )
     }
 }
 
@@ -650,21 +643,14 @@ private fun AppShell(
 
     if (showAddServer) {
         val vm: AuthViewModel = viewModel(key = "add-server", factory = AuthViewModelFactory())
-        FullScreenSheet(
-            onDismiss = {
+        AuthSheet(
+            viewModel = vm,
+            onCancel = {
                 session.restoreActiveClient()
                 showAddServer = false
             },
-        ) {
-            AuthScreen(
-                viewModel = vm,
-                onCancel = {
-                    session.restoreActiveClient()
-                    showAddServer = false
-                },
-                onComplete = { showAddServer = false },
-            )
-        }
+            onComplete = { showAddServer = false },
+        )
     }
 }
 
@@ -691,24 +677,6 @@ private fun androidx.navigation.NavDestination?.isOnTab(dest: Destination): Bool
             Destination.SETTINGS -> navDest.hasRoute(SettingsRoute::class)
         }
     } == true
-
-@Composable
-private fun FullScreenSheet(
-    onDismiss: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background,
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) { content() }
-        }
-    }
-}
 
 /**
  * Tab label that stays on one line. A system font scale above 1.2 is capped here
