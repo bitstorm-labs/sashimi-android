@@ -98,4 +98,4 @@ fun Modifier.ignoreHeldOk(): Modifier =
         }
     }
 
-private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

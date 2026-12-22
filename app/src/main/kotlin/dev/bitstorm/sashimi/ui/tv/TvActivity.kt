@@ -22,8 +22,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 
@@ -34,13 +36,13 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SashimiTvTheme { TvPlaceholder() } }
+        setContent { SashimiTvTheme { TvApp(ServiceLocator.session) { TvPlaceholder() } } }
     }
 }
 
 private const val PLACEHOLDER_CARDS = 12
 
-/** Stands in until the sign-in screens: enough to try the focus pieces with a remote. */
+/** Stands in for Home: enough to try the focus pieces with a remote. */
 @Composable
 internal fun TvPlaceholder() {
     val first = remember { FocusRequester() }
@@ -52,7 +54,7 @@ internal fun TvPlaceholder() {
     ) {
         Text(last, Modifier.padding(horizontal = TvMargins.Side), fontSize = 20.sp)
         Row(Modifier.padding(horizontal = TvMargins.Side), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            TvButton("Play", onClick = { last = "Play" }, Modifier.focusRequester(first), prominent = true)
+            TvButton("Play", onClick = { last = "Play" }, Modifier.focusRequester(first), style = TvButtonStyle.Prominent)
             TvButton("Add to List", onClick = { last = "Add to List" })
         }
         TvRow {

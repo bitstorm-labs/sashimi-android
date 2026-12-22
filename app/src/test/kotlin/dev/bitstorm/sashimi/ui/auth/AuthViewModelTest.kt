@@ -2,12 +2,16 @@ package dev.bitstorm.sashimi.ui.auth
 
 import dev.bitstorm.sashimi.NoTokens
 import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
@@ -276,5 +280,106 @@ class AuthViewModelTest {
             assertEquals("", state.serverUrl)
             assertEquals("", state.password)
             assertNull(state.normalizedUrl)
+        }
+
+    @Test
+    fun `a step back to the address keeps it, to be corrected, and forgets the password`() =
+        rule.test {
+            val vm = viewModel()
+            vm.onServerUrlChange("candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+            vm.onPasswordChange("pw")
+            vm.backToAddress()
+
+            assertEquals(AuthUiState(serverUrl = "candidate.local"), vm.state.value)
+        }
+
+    // MARK: - Quick Connect
+
+    /** The TV's form: offers Quick Connect, and starts with it. */
+    private fun tvViewModel() =
+        AuthViewModel(
+            client = client,
+            session = session,
+            quickConnectService = JellyfinQuickConnectSignInService(client, session),
+            startsWithQuickConnect = true,
+        )
+
+    private fun serverWithQuickConnect(enabled: Boolean) {
+        server.json("/System/Info/Public", """{"ServerName":"Other"}""")
+        server.json("/QuickConnect/Enabled", "$enabled")
+        server.json("/QuickConnect/Initiate", """{"Secret":"abc123","Code":"482917"}""")
+        server.json("/QuickConnect/Connect", """{"Secret":"abc123","Code":"482917"}""")
+    }
+
+    @Test
+    fun `the phone form never asks about Quick Connect`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = AuthViewModel(client, session)
+            vm.onServerUrlChange("http://candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.showLogin)
+            assertFalse(vm.state.value.quickConnectOffered)
+            assertEquals(listOf("GET /System/Info/Public"), server.requested.toList())
+        }
+
+    @Test
+    fun `on TV a saved server is asked again and shows a code, and approving it signs in`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val vm = tvViewModel()
+            vm.signInAgain("http://candidate.local", "alice")
+            runCurrent()
+
+            assertEquals("alice", vm.state.value.username)
+            assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+            assertEquals("the live session is left alone", "http://stub.local", client.currentServerUrl)
+
+            server.json("/QuickConnect/Connect", """{"Secret":"abc123","Code":"482917","Authenticated":true}""")
+            server.json("/Users/AuthenticateWithQuickConnect", """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9"}""")
+            advanceTimeBy(QuickConnectSignIn.POLL_INTERVAL_MILLIS)
+            runCurrent()
+
+            assertEquals(QuickConnectSignInPhase.SignedIn, vm.quickConnectPhase.value)
+            assertEquals("u9", session.currentUser.value?.id)
+        }
+
+    @Test
+    fun `on TV a server with Quick Connect off goes to the password`() =
+        rule.test {
+            serverWithQuickConnect(enabled = false)
+            val vm = tvViewModel()
+            vm.onServerUrlChange("http://candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+
+            assertTrue(vm.state.value.showLogin)
+            assertFalse(vm.state.value.quickConnectOffered)
+            assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+        }
+
+    @Test
+    fun `choosing the password or another server stops the code`() =
+        rule.test {
+            serverWithQuickConnect(enabled = true)
+            val leave = listOf(AuthViewModel::cancelQuickConnect, AuthViewModel::useDifferentServer, AuthViewModel::reset)
+            for (leaveCode in leave) {
+                val vm = tvViewModel()
+                vm.onServerUrlChange("http://candidate.local")
+                vm.connect()
+                runCurrent()
+                assertEquals(QuickConnectSignInPhase.Waiting("482917"), vm.quickConnectPhase.value)
+                leaveCode(vm)
+                val asked = server.requested.size
+                advanceTimeBy(QuickConnectSignIn.POLL_INTERVAL_MILLIS * 5)
+                runCurrent()
+
+                assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+                assertEquals(asked, server.requested.size)
+            }
         }
 }
