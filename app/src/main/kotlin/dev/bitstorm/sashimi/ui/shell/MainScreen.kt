@@ -187,14 +187,12 @@ fun MainScreen(
         FullScreenSheet(
             onDismiss = {
                 session.clearReauthServer()
-                session.restoreActiveClient()
             },
         ) {
             AuthScreen(
                 viewModel = vm,
                 onCancel = {
                     session.clearReauthServer()
-                    session.restoreActiveClient()
                 },
                 onComplete = { session.clearReauthServer() },
             )
@@ -677,14 +675,12 @@ private fun AppShell(
         val vm: AuthViewModel = viewModel(key = "add-server", factory = AuthViewModelFactory())
         FullScreenSheet(
             onDismiss = {
-                session.restoreActiveClient()
                 showAddServer = false
             },
         ) {
             AuthScreen(
                 viewModel = vm,
                 onCancel = {
-                    session.restoreActiveClient()
                     showAddServer = false
                 },
                 onComplete = { showAddServer = false },

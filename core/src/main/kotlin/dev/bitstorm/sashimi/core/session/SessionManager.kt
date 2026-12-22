@@ -5,10 +5,14 @@ import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -150,56 +154,44 @@ class SessionManager(
         serverUrl: String,
         username: String,
         password: String,
-    ) = signIn(serverUrl) { gateway.authenticate(username, password) }
+    ) = signIn(serverUrl) { it.authenticate(username, password) }
 
     /** [login], with an approved Quick Connect request in place of the password. */
     suspend fun loginWithQuickConnect(
         serverUrl: String,
         secret: String,
-    ) = signIn(serverUrl) { gateway.authenticateWithQuickConnect(secret) }
+    ) = signIn(serverUrl) { it.authenticateWithQuickConnect(secret) }
 
+    /**
+     * Everything up to a saved session runs on a client of its own, so the shared
+     * one keeps serving the live session until this one is ready to replace it (#318).
+     */
     private suspend fun signIn(
         serverUrl: String,
-        authenticate: suspend () -> AuthenticationResult,
+        authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
-        try {
-            signInInternal(serverUrl, authenticate)
-        } catch (e: Throwable) {
-            // The shared client was repointed at the candidate server (and
-            // possibly cleared). Any failure, a cancelled attempt included,
-            // hands it back to the active session here rather than relying on
-            // every caller to call restoreActiveClient() (#318). A no-op when
-            // nothing is signed in.
-            restoreActiveClient()
-            throw e
-        }
-    }
+        val candidate = gateway.forSignIn(serverUrl)
+        var hadToken = false
+        // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
+        // device's old token as it issues a new one. Backing out in between would keep the
+        // dead one, and the next request would sign the user out.
+        val (result, existing) =
+            withContext(NonCancellable) {
+                val result = authenticate(candidate)
+                val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
+                hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
+                if (existing != null && hadToken) {
+                    saveToken(result.accessToken, existing.id)
+                    if (existing.id == _activeServerId.value) restoreActiveClient()
+                }
+                result to existing
+            }
+        currentCoroutineContext().ensureActive()
 
-    private suspend fun signInInternal(
-        serverUrl: String,
-        authenticate: suspend () -> AuthenticationResult,
-    ) {
-        gateway.configure(serverUrl = serverUrl)
-
-        val result = authenticate()
-
-        val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
         if (existing != null) {
-            val hasLiveSession =
-                _isAuthenticated.value &&
-                    _activeServerId.value == existing.id &&
-                    tokenStore.get(tokenKey(existing.id)) != null
-            // Kept even for a duplicate: since 10.9 the server revokes this device's old
-            // token when it issues a new one, so the old one is dead either way.
-            if (!tokenStore.save(result.accessToken, tokenKey(existing.id))) {
-                gateway.clearCredentials()
-                throw SessionError.CredentialStorageFailed
-            }
-            if (hasLiveSession) {
-                // Genuine duplicate: signIn() points the shared client back at the
-                // active session, with the token just saved, on the way out.
-                throw SessionError.DuplicateServer
-            }
+            // Genuine duplicate: the live session goes on, with the token just saved.
+            if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
+            if (!hadToken) saveToken(result.accessToken, existing.id)
             _activeServerId.value = existing.id
             saveServers()
             activate(existing, result.accessToken)
@@ -207,7 +199,7 @@ class SessionManager(
         }
 
         var serverName = hostOf(serverUrl) ?: "Jellyfin"
-        runCatchingCancellable { gateway.getPublicSystemInfo() }.getOrNull()?.serverName?.let { serverName = it }
+        runCatchingCancellable { candidate.getPublicSystemInfo() }.getOrNull()?.serverName?.let { serverName = it }
 
         val config =
             ServerConfig(
@@ -218,30 +210,27 @@ class SessionManager(
                 userId = result.user.id,
             )
 
-        // Persist the token first: if the store rejects it, fail the login
-        // visibly rather than leaving a session that vanishes on next launch.
-        if (!tokenStore.save(result.accessToken, tokenKey(config.id))) {
-            gateway.clearCredentials()
-            throw SessionError.CredentialStorageFailed
-        }
-
+        saveToken(result.accessToken, config.id)
         _servers.value = _servers.value + config
         _activeServerId.value = config.id
         saveServers()
-
-        _serverUrl.value = serverUrl
+        activate(config, result.accessToken)
+        // activate() knows only what is saved; the server's answer has the picture too.
         _currentUser.value = result.user
         _logoutReason.value = null
         _reauthServer.value = null
-        _isAuthenticated.value = true
     }
 
-    /**
-     * Re-point the shared client at the active server + token. Call after an Add
-     * Server probe (which repoints the client at the candidate server) so the
-     * live session keeps working when the sheet closes.
-     */
-    fun restoreActiveClient() {
+    /** Before anything else: a rejected write fails the sign-in visibly, not as a session that vanishes on next launch. */
+    private fun saveToken(
+        token: String,
+        serverId: String,
+    ) {
+        if (!tokenStore.save(token, tokenKey(serverId))) throw SessionError.CredentialStorageFailed
+    }
+
+    /** Points the shared client at the active server with its saved token. */
+    private fun restoreActiveClient() {
         val server = activeServer ?: return
         val token = tokenStore.get(tokenKey(server.id)) ?: return
         gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)

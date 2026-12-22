@@ -27,6 +27,9 @@ interface JellyfinAuthGateway {
 
     fun clearCredentials()
 
+    /** A client with no session, for signing in to [serverUrl] without touching this one. */
+    fun forSignIn(serverUrl: String): JellyfinAuthGateway
+
     suspend fun authenticate(
         username: String,
         password: String,

@@ -4,8 +4,12 @@ import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.PublicSystemInfo
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,6 +68,12 @@ private class FakeGateway : JellyfinAuthGateway {
     var clearCredentialsCalls = 0
     var currentToken: String? = null
 
+    /** When set, the answer to a sign-in waits on it. */
+    var authGate: CompletableDeferred<Unit>? = null
+
+    /** Every server signed in to, or tried. */
+    val signInUrls = mutableListOf<String>()
+
     /** Thrown by [authenticate] when set: a wrong password or an unreachable server. */
     var authFailure: Exception? = null
 
@@ -82,10 +92,17 @@ private class FakeGateway : JellyfinAuthGateway {
         currentToken = null
     }
 
+    /** The answers are this fake's own; what matters is that [configure] is never part of it. */
+    override fun forSignIn(serverUrl: String): JellyfinAuthGateway {
+        signInUrls += serverUrl
+        return this
+    }
+
     override suspend fun authenticate(
         username: String,
         password: String,
     ): AuthenticationResult {
+        authGate?.await()
         authFailure?.let { throw it }
         return AuthenticationResult(
             user = UserDto(id = authUserId, name = authUserName),
@@ -99,6 +116,7 @@ private class FakeGateway : JellyfinAuthGateway {
     override suspend fun getPublicSystemInfo(): PublicSystemInfo = PublicSystemInfo(serverName = "Test Server")
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SessionManagerTest {
     private val scope = CoroutineScope(Dispatchers.Unconfined)
 
@@ -239,6 +257,67 @@ class SessionManagerTest {
         }
 
     @Test
+    fun `while a sign-in is under way the live session keeps its server and token`() =
+        runTest {
+            val (sm, gateway, _) = twoServers(mapOf("a" to "tok-a"))
+            sm.restoreSession()
+            val answer = CompletableDeferred<Unit>()
+            gateway.authGate = answer
+            val attempt = launch { sm.login("https://candidate.example.com", "carol", "pw") }
+            runCurrent()
+
+            assertEquals(listOf("https://candidate.example.com"), gateway.signInUrls)
+            assertEquals("https://a.example.com", gateway.currentServerUrl)
+            assertEquals("tok-a", gateway.currentToken)
+
+            answer.complete(Unit)
+            attempt.join()
+            assertEquals("https://candidate.example.com", gateway.currentServerUrl)
+        }
+
+    @Test
+    fun `backing out as the server issues a new token keeps the new one, and stays signed in`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            val key = "accessToken.${sm.activeServerId.value}"
+            val answer = CompletableDeferred<Unit>()
+            gateway.authGate = answer
+            gateway.authToken = "token-new"
+            val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
+            runCurrent()
+
+            attempt.cancel()
+            answer.complete(Unit)
+            attempt.join()
+
+            assertTrue(attempt.isCancelled)
+            assertEquals("token-new", stores.second.get(key))
+            assertEquals("token-new", gateway.currentToken)
+            assertTrue(sm.isAuthenticated.value)
+        }
+
+    @Test
+    fun `backing out of adding a new server adds nothing`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a"))
+            sm.restoreSession()
+            val answer = CompletableDeferred<Unit>()
+            gateway.authGate = answer
+            val attempt = launch { sm.login("https://candidate.example.com", "carol", "pw") }
+            runCurrent()
+
+            attempt.cancel()
+            answer.complete(Unit)
+            attempt.join()
+
+            assertEquals(listOf("a", "b"), sm.servers.value.map { it.id })
+            assertEquals("a", sm.activeServerId.value)
+            assertEquals(setOf("accessToken.a"), stores.second.tokens.keys)
+            assertEquals("tok-a", gateway.currentToken)
+        }
+
+    @Test
     fun `login fails visibly when token store rejects the write`() =
         runTest {
             val tokenStore = FakeTokenStore().apply { saveSucceeds = false }
@@ -249,7 +328,7 @@ class SessionManagerTest {
             assertTrue(ex is SessionError.CredentialStorageFailed)
             assertFalse(sm.isAuthenticated.value)
             assertEquals(0, sm.servers.value.size)
-            assertTrue(gateway.clearCredentialsCalls > 0)
+            assertNull(gateway.currentToken)
         }
 
     @Test
@@ -412,8 +491,6 @@ class SessionManagerTest {
             val ex = runCatching { sm.login("https://candidate.example.com", "carol", "wrong") }.exceptionOrNull()
 
             assertTrue(ex is IllegalStateException)
-            // Without the restore in login() itself, the live session stayed
-            // pointed at the candidate with no token until a caller remembered.
             assertEquals("https://a.example.com", gateway.currentServerUrl)
             assertEquals("tok-a", gateway.currentToken)
             assertTrue(sm.isAuthenticated.value)

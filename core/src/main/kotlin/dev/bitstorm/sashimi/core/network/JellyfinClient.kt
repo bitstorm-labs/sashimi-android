@@ -296,7 +296,9 @@ class JellyfinClient(
         if (code == 401 || code == 403) {
             response.errorBody()?.close()
             if (isAuthRequest) throw JellyfinError.InvalidCredentials
-            serverUrl?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/')) }
+            // An answer about a token replaced while the request was out says nothing
+            // about the session there is now.
+            if (auth == authorizationHeader()) serverUrl?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/')) }
             throw JellyfinError.SessionExpired
         }
 
@@ -812,6 +814,8 @@ class JellyfinClient(
      * talking to the probe URL with no token (#318).
      */
     fun forProbe(serverUrl: String): JellyfinClient = sibling().also { it.configure(serverUrl = serverUrl) }
+
+    override fun forSignIn(serverUrl: String): JellyfinAuthGateway = forProbe(serverUrl)
 
     private fun sibling(): JellyfinClient =
         JellyfinClient(
