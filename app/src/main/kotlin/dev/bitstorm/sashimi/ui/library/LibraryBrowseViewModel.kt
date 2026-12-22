@@ -174,6 +174,12 @@ class LibraryBrowseViewModel(
         }
     }
 
+    /** A title was opened from the grid; see [onScreenResumed]. */
+    fun onOpened(itemId: String) = Unit
+
+    /** Back from a title. */
+    fun onScreenResumed() = Unit
+
     /** The error state's Try Again. */
     fun retry() = reload()
 

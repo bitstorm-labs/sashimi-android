@@ -28,7 +28,10 @@ data class SearchUiState(
      * a dead server told the user the title did not exist.
      */
     val error: String? = null,
-)
+) {
+    /** The answer for [searchText] is still to come, so nothing may be said about it yet. */
+    val isPending: Boolean get() = isSearching
+}
 
 /**
  * Search state: 300ms-debounced query + a 1.5s-debounced history commit that
