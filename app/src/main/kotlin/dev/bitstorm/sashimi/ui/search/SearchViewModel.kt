@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -63,7 +64,12 @@ class SearchViewModel(
         historyJob =
             viewModelScope.launch {
                 delay(HISTORY_DEBOUNCE_MS)
-                if (text.isNotEmpty() && _state.value.searchText == text && _state.value.results.isNotEmpty()) {
+                // This query's own answer. On a slow server the search is still
+                // running here, with the previous query's results on screen: they
+                // put a query that then found nothing in the history, and a
+                // query with none before it was never recorded at all.
+                val answered = _state.first { it.searchText != text || !it.isSearching }
+                if (text.isNotEmpty() && answered.searchText == text && answered.results.isNotEmpty()) {
                     recentSearchStore.add(text)
                 }
             }
