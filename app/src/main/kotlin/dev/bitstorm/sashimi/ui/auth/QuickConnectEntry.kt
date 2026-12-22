@@ -8,14 +8,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,49 +40,57 @@ internal fun QuickConnectEntry(
     verticalArrangement = Arrangement.spacedBy(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
-    when (phase) {
-        is QuickConnectSignInPhase.Waiting -> {
-            SelectionContainer {
-                Text(
-                    QuickConnectSignIn.spaced(phase.code),
-                    // Read out digit by digit, not as a number in the hundreds of thousands.
-                    Modifier.semantics { contentDescription = phase.code.toList().joinToString(" ") },
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp,
-                )
-            }
+    if (phase is QuickConnectSignInPhase.Waiting) {
+        SelectionContainer {
             Text(
-                "On a device that's already signed in, open Jellyfin › Profile › Quick Connect " +
-                    "(in Sashimi: Settings › Sign In a TV) and enter this code.",
-                color = SashimiTextSecondary,
-                style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
+                QuickConnectSignIn.spaced(phase.code),
+                // Read out digit by digit, not as a number in the hundreds of thousands.
+                Modifier.semantics { contentDescription = phase.code.toList().joinToString(" ") },
+                fontSize = 44.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 4.sp,
             )
-            Progress("Waiting for approval…")
         }
-        QuickConnectSignInPhase.Expired -> Ended("Code expired", SashimiCaution, "Get New Code", onNewCode)
-        is QuickConnectSignInPhase.Failed -> Ended(phase.message, MaterialTheme.colorScheme.error, "Try Again", onNewCode)
-        QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress("Signing in…")
-        QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress("Getting a code…")
+        Text(
+            "On a device that's already signed in, open Jellyfin › Profile › Quick Connect " +
+                "(in Sashimi: Settings › Sign In a TV) and enter this code.",
+            color = SashimiTextSecondary,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+    }
+    Status(phase)
+    when (phase) {
+        QuickConnectSignInPhase.Expired -> Button(onClick = onNewCode) { Text("Get New Code") }
+        is QuickConnectSignInPhase.Failed -> Button(onClick = onNewCode) { Text("Try Again") }
+        else -> Unit
     }
     TextButton(onClick = onCancel) { Text("Cancel") }
 }
 
+/** One text throughout, so that a screen reader hears each change of it. */
 @Composable
-private fun Progress(text: String) =
+private fun Status(phase: QuickConnectSignInPhase) {
+    val ended = phase == QuickConnectSignInPhase.Expired || phase is QuickConnectSignInPhase.Failed
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-        Text(text, color = SashimiTextSecondary)
+        if (!ended) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+        Text(
+            when (phase) {
+                is QuickConnectSignInPhase.Waiting -> "Waiting for approval…"
+                QuickConnectSignInPhase.Expired -> "Code expired"
+                is QuickConnectSignInPhase.Failed -> phase.message
+                QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
+                QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
+            },
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            color =
+                when (phase) {
+                    QuickConnectSignInPhase.Expired -> SashimiCaution
+                    is QuickConnectSignInPhase.Failed -> MaterialTheme.colorScheme.error
+                    else -> SashimiTextSecondary
+                },
+            style = if (ended) MaterialTheme.typography.titleMedium else LocalTextStyle.current,
+            textAlign = TextAlign.Center,
+        )
     }
-
-@Composable
-private fun Ended(
-    message: String,
-    color: Color,
-    action: String,
-    onAction: () -> Unit,
-) {
-    Text(message, color = color, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-    Button(onClick = onAction) { Text(action) }
 }

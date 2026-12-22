@@ -57,6 +57,13 @@ class AuthViewModel(
     /** The connect or sign-in attempt in flight, so the user can cancel it. */
     private var attempt: Job? = null
 
+    init {
+        // As after a password: this outlives the screen, and what was typed before would come back.
+        viewModelScope.launch {
+            quickConnectPhase.collect { if (it == QuickConnectSignInPhase.SignedIn) _state.value = AuthUiState() }
+        }
+    }
+
     fun onServerUrlChange(value: String) = _state.update { it.copy(serverUrl = value) }
 
     fun onUsernameChange(value: String) = _state.update { it.copy(username = value) }

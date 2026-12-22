@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,9 @@ fun AuthScreen(
     // The view model outlives this screen: without this a code would go on being checked
     // behind a closed sheet, and the next sign-in would open on this one's last step.
     DisposableEffect(viewModel) { onDispose { viewModel.cancelQuickConnect() } }
+
+    // One step back, as Cancel does there, rather than out of the sheet or the app.
+    BackHandler(enabled = showsCode, onBack = viewModel::cancelQuickConnect)
 
     Column(
         modifier =
