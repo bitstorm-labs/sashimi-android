@@ -121,10 +121,10 @@ class TvComposeRule : TestRule {
                 .map { it.text }
     }
 
-    /** Whether the focus ring's colour is on screen anywhere: focus nobody can see is no focus. */
-    fun ringIsOnScreen(): Boolean {
-        compose.waitForIdle()
-        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+    /** Whether the focused element draws the ring's colour inside its own bounds: focus nobody can see is no focus. */
+    fun focusIsVisible(): Boolean {
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+        val image = node.captureToImage().asAndroidBitmap()
         val accent = SashimiAccent.toArgb()
         return (0 until image.width).any { x -> (0 until image.height).any { y -> image.getPixel(x, y) == accent } }
     }
