@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -33,16 +34,18 @@ class AuthViewModelTest {
     private val server get() = rule.server
     private val client get() = rule.server.client
 
+    private var saved = emptyList<ServerConfig>()
+
     private val session by lazy {
         SessionManager(
             gateway = client,
             serverStore =
                 object : ServerStore {
-                    override fun loadServers(): List<ServerConfig> = emptyList()
+                    override fun loadServers(): List<ServerConfig> = saved
 
                     override fun saveServers(servers: List<ServerConfig>) = Unit
 
-                    override fun getActiveServerId(): String? = null
+                    override fun getActiveServerId(): String? = saved.firstOrNull()?.id
 
                     override fun setActiveServerId(id: String?) = Unit
                 },
@@ -193,6 +196,63 @@ class AuthViewModelTest {
         }
 
     @Test
+    fun `after a sign-in the form starts over, with no password left in it`() =
+        rule.test {
+            server.json(signIn, """{"User":{"Id":"u9","Name":"alice"},"AccessToken":"t9","ServerId":"s"}""")
+            val vm = atPassword()
+            vm.signIn {}
+            advanceUntilIdle()
+
+            assertEquals(AuthUiState(), vm.state.value)
+        }
+
+    @Test
+    fun `closing the form forgets what was typed and stops the attempt`() =
+        rule.test {
+            val vm = atPassword()
+            vm.reset()
+            assertEquals(AuthUiState(), vm.state.value)
+
+            var probing = true
+            val slow =
+                viewModel {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        probing = false
+                    }
+                }
+            slow.onServerUrlChange("http://candidate.local")
+            slow.connect()
+            runCurrent()
+            slow.reset()
+            advanceUntilIdle()
+            assertFalse("the attempt is over", probing)
+            assertEquals(AuthUiState(), slow.state.value)
+        }
+
+    @Test
+    fun `an expired session asks for the password of the same server and user`() =
+        rule.test {
+            saved = listOf(ServerConfig("a", "A", "http://a.local", "alice", "u1"))
+            session.restoreSession()
+            val vm = viewModel()
+            vm.prefillExpired()
+            assertEquals("not signed out by an expiry", AuthUiState(), vm.state.value)
+
+            session.logout(LogoutReason.SESSION_EXPIRED)
+            vm.prefillExpired()
+            val expected =
+                AuthUiState(serverUrl = "http://a.local", normalizedUrl = "http://a.local", username = "alice", showLogin = true)
+            assertEquals(expected, vm.state.value)
+
+            vm.useDifferentServer()
+            vm.onServerUrlChange("http://b.local")
+            vm.prefillExpired()
+            assertEquals("what the user typed since stays", "http://b.local", vm.state.value.serverUrl)
+        }
+
+    @Test
     fun `a wrong password says so and keeps the form as typed`() =
         rule.test {
             server.fail(signIn, 401)
@@ -306,6 +366,7 @@ class AuthViewModelTest {
             runCurrent()
 
             assertEquals(QuickConnectSignInPhase.SignedIn, vm.quickConnectPhase.value)
+            assertEquals("nothing typed before is left for the next sign-in", AuthUiState(), vm.state.value)
             assertEquals("u9", session.currentUser.value?.id)
         }
 

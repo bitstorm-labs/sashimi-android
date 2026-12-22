@@ -8,7 +8,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +28,7 @@ import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,7 +90,21 @@ class AuthScreenQuickConnectTest {
         compose.onNodeWithText("482 915").assertIsDisplayed()
         screenshot("phone-quick-connect")
 
+        val status = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+        compose.onNode(status).assertTextEquals("Waiting for approval…")
+
         compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Username").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Back on the code returns to the password instead of leaving the app`() {
+        show(quickConnect = true)
+        compose.onNodeWithText("Use Quick Connect").performClick()
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertFalse(compose.activity.isFinishing)
         compose.onNodeWithText("Username").assertIsDisplayed()
     }
 
