@@ -153,13 +153,16 @@ class SeerrSession(
     }
 
     /**
-     * Only while signed out: a session belongs to the server that issued it.
+     * Only while signed out, and not during a sign-in: a session belongs to the server that issued it.
      * While the server sets the address this one is stored for later and
      * changes nothing now.
      */
     fun setServerAddress(text: String): Boolean {
         if (isActive) return false
         val url = normalizedServerUrl(text) ?: return false
+        // A sign-in under way owns the state and only resets it for its own address:
+        // moved from under it, the screen would stay on "signing in".
+        if (_state.value == SeerrAuthState.SigningIn && !isServerSet && url != _serverUrl.value) return false
         if (url != storedUrl) {
             storedUrl = url
             settings.putString(KEY_SERVER, url)
@@ -279,6 +282,8 @@ class SeerrSession(
             } catch (_: Exception) {
                 return
             }
+        // The address changed while this server answered: its name and rules aren't the other one's.
+        if (server != _serverUrl.value) return
         public.applicationTitle?.takeIf { it.isNotEmpty() }?.let {
             _applicationTitle.value = it
             settings.putString(KEY_TITLE, it)
@@ -305,19 +310,32 @@ class SeerrSession(
             val client = clientFactory(server, null)
             val result = client.signInLocal(email.trim(), password)
             if (!signedIn(server, result.user, result.cookie, client)) {
-                if (server == _serverUrl.value) {
-                    _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
-                }
+                signInEnded(server, previous)
                 return
             }
             refreshPublicSettings()
         } catch (e: CancellationException) {
-            _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
+            signInEnded(server, previous)
             throw e
         } catch (e: Exception) {
-            _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
-            _errorMessage.value = e.message
+            _errorMessage.value = if (signInEnded(server, previous)) e.message else ADDRESS_CHANGED
         }
+    }
+
+    /**
+     * A sign-in to [server] ended without an account: back to signed out (or
+     * expired, if it was). False, changing nothing, when the state is no longer
+     * this sign-in's to reset: the address in use changed while it ran and that
+     * server's own session may be restored by now, or the sign-in itself went
+     * through and only the settings read after it was cancelled.
+     */
+    private fun signInEnded(
+        server: String,
+        previous: SeerrAuthState = SeerrAuthState.NotConfigured,
+    ): Boolean {
+        if (server != _serverUrl.value || _state.value != SeerrAuthState.SigningIn) return false
+        _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
+        return true
     }
 
     /** Step 1 of Plex sign-in: a PIN (strong for the web page the phone opens). */
@@ -399,15 +417,18 @@ class SeerrSession(
             val client = clientFactory(server, null)
             val result = client.signInWithPlex(token)
             if (!signedIn(server, result.user, result.cookie, client)) {
-                if (server == _serverUrl.value) _state.value = SeerrAuthState.NotConfigured
+                signInEnded(server)
                 return
             }
             refreshPublicSettings()
         } catch (e: CancellationException) {
-            _state.value = SeerrAuthState.NotConfigured
+            signInEnded(server)
             throw e
         } catch (e: Exception) {
-            _state.value = SeerrAuthState.NotConfigured
+            if (!signInEnded(server)) {
+                _errorMessage.value = ADDRESS_CHANGED
+                return
+            }
             _errorMessage.value =
                 if (e ==
                     SeerrError.InvalidCredentials
