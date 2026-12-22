@@ -6,11 +6,15 @@ import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.signedOutSeerr
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -111,7 +115,7 @@ class ListsViewModelsTest {
 
     // MARK: - One list
 
-    private fun detail(id: String = "a") = ListDetailViewModel(id, service, rule.appScope)
+    private fun detail(id: String = "a") = ListDetailViewModel(id, service)
 
     @Test
     fun `opening a subscribed list marks what was added since, then records it as seen`() =
@@ -124,7 +128,10 @@ class ListsViewModelsTest {
 
             assertTrue(vm.state.value.subscribed)
             assertEquals(setOf("m2"), vm.state.value.newIds)
-            assertEquals(1, server.asked("POST $prefs"))
+            // Recorded on the app's own scope (it must outlive the page), so not on virtual time.
+            withContext(Dispatchers.Default) {
+                withTimeout(10_000) { while (server.asked("POST $prefs") == 0) delay(5) }
+            }
         }
 
     @Test

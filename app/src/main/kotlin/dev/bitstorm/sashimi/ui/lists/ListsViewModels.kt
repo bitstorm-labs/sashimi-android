@@ -18,7 +18,6 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -161,8 +160,6 @@ data class ListDetailUiState(
 class ListDetailViewModel(
     private val listId: String,
     private val service: SharedListsService = ServiceLocator.sharedLists,
-    /** Outlives the page: what was seen is recorded even if the viewer leaves at once. */
-    private val appScope: CoroutineScope = ServiceLocator.appScope,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ListDetailUiState())
     val state: StateFlow<ListDetailUiState> = _state.asStateFlow()
@@ -220,7 +217,7 @@ class ListDetailViewModel(
             spotlight.sync(list.displayIds) { it }
             // Opening a subscribed list means what it shows now has been seen.
             if (markSeen && sub != null && newIds.isNotEmpty()) {
-                appScope.launch { runCatchingCancellable { service.markSeen(list) } }
+                ServiceLocator.appScope.launch { runCatchingCancellable { service.markSeen(list) } }
             }
         }
     }
