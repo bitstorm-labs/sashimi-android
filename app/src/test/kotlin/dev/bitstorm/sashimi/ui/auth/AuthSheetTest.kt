@@ -72,7 +72,7 @@ class AuthSheetTest {
     @Test
     fun `Cancel forgets the password`() {
         show()
-        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
         assertClosedAndForgotten()
     }
 
