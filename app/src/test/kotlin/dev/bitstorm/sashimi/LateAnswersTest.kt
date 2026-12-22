@@ -258,6 +258,67 @@ class LateAnswersTest {
         }
 
     @Test
+    fun `a server that goes away during a season's fetch costs the page only that season's list`() =
+        runTest(main) {
+            show()
+            json("/Shows/NextUp", StubJellyfin.items("""{"Id":"e1","Name":"Pilot","Type":"Episode","SeriesId":"m1","SeasonId":"se1"}"""))
+            val vm = detail()
+            advanceUntilIdle()
+            assertEquals("e1", vm.playTargetId())
+            val before = vm.state.value
+            assertEquals(listOf("other"), before.similar.map { it.id })
+            val season = unanswered { vm.selectSeason("se2") }
+
+            stub.routes.clear()
+            vm.reload()
+            advanceUntilIdle()
+            answer(season)
+
+            val after = vm.state.value
+            assertEquals("e1", vm.playTargetId())
+            assertEquals(before.similar, after.similar)
+            assertEquals(before.seasons, after.seasons)
+            assertEquals("se2", after.selectedSeasonId)
+            assertFalse(after.isLoadingEpisodes)
+        }
+
+    @Test
+    fun `a season tapped while a refresh runs is fetched once, though the refresh fails`() =
+        runTest(main) {
+            show()
+            val vm = detail()
+            advanceUntilIdle()
+            stub.routes["/Users/$me/Items/m1"] = 404 to ""
+            val before = stub.requested.size
+            val refresh = unanswered { vm.reload() }
+            val season = unanswered { vm.selectSeason("se2") }
+            answer(refresh)
+            answer(season)
+
+            assertEquals(1, stub.requested.drop(before).count { it == "GET /Shows/m1/Episodes" })
+            assertFalse(vm.state.value.isLoadingEpisodes)
+        }
+
+    @Test
+    fun `marking the show stands when an earlier season mark's refresh answers after it`() =
+        runTest(main) {
+            show()
+            json("/Users/$me/Items/m1", """{"Id":"m1","Name":"Show","Type":"Series","UserData":{"Played":false}}""")
+            json("POST /Users/$me/PlayedItems/se1", "{}")
+            json("POST /Users/$me/PlayedItems/m1", "{}")
+            val vm = detail()
+            advanceUntilIdle()
+
+            val seasonMark = unanswered { vm.setSeasonPlayed("se1", played = true) }
+            val refresh = unanswered { seasonMark.forEach(Runnable::run) }
+            vm.toggleWatched()
+            advanceUntilIdle()
+            answer(refresh)
+
+            assertTrue(vm.state.value.isWatched)
+        }
+
+    @Test
     fun `a failed refresh of a whole page asks for nothing more`() =
         runTest(main) {
             show()

@@ -145,9 +145,16 @@ class DetailViewModel(
                     // right as far as anyone knows, and a snackbar over it, or a
                     // swap to the download's stripped-down page, says otherwise.
                     if (shown != null) {
-                        // But it must be a whole page: this refresh cancelled the
-                        // load, or the season's fetch, that was still filling it in.
-                        if (!contentLoaded || _state.value.isLoadingEpisodes) fillIn(shown, generation)
+                        // But it must be a whole page. This refresh cancelled the load
+                        // that was still filling it in: finish that. On a page that was
+                        // whole, only a season's fetch can be missing; filling all of it
+                        // in again would lose the Play target, the badges and More Like
+                        // This to a server that is failing.
+                        if (!contentLoaded) {
+                            fillIn(shown, generation)
+                        } else if (_state.value.isLoadingEpisodes && episodesJob?.isActive != true) {
+                            _state.value.selectedSeasonId?.let(::selectSeason)
+                        }
                         return@launch
                     }
                     // Rebuild from the download store only when the server could
@@ -489,16 +496,19 @@ class DetailViewModel(
         seriesId: String,
     ) {
         val generation = loadGeneration
+        val watchedMark = watchedToggle.mark()
         val fresh = runCatchingCancellable { client.getItem(itemId) }.getOrNull()
         val seasons = runCatchingCancellable { client.getSeasons(seriesId) }.getOrNull()
         // A season page plays from its own episode list, not the series' Next Up.
         val next = if (_state.value.isSeason) null else NextEpisodeLookup.find(client, seriesId)
         if (generation != loadGeneration) return
+        // As in load(): the viewer may have marked the page itself meanwhile.
+        val watchedFrom = fresh?.takeUnless { watchedToggle.changedSince(watchedMark) }
         _state.update {
             it.copy(
                 item = fresh ?: it.item,
-                isWatched = fresh?.userData?.played ?: it.isWatched,
-                hasProgress = fresh?.let { f -> f.progressPercent > 0 } ?: it.hasProgress,
+                isWatched = watchedFrom?.userData?.played ?: it.isWatched,
+                hasProgress = watchedFrom?.let { f -> f.progressPercent > 0 } ?: it.hasProgress,
                 seasons = seasons ?: it.seasons,
                 nextEpisode = next,
             )
