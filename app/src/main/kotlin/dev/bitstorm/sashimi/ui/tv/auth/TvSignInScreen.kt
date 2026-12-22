@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +47,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 
 private val FormWidth = 410.dp
 
@@ -169,10 +169,9 @@ private fun PasswordStep(
     message: String?,
 ) = SignInPage(signInTo(state), topPadding = 55.dp, message) {
     val username = remember { FocusRequester() }
-    val password = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
+    val password = remember { TvTextFieldState() }
     // A known name (signing in again) leaves only the password to type.
-    LaunchedEffect(Unit) { (if (state.username.isEmpty()) username else password).requestFocus() }
+    LaunchedEffect(Unit) { (if (state.username.isEmpty()) username else password.focusRequester).requestFocus() }
     Column(Modifier.padding(top = 24.dp).width(FormWidth)) {
         TvTextField(
             label = "Username",
@@ -181,19 +180,14 @@ private fun PasswordStep(
             modifier = Modifier.focusRequester(username),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             keyboardActions =
-                KeyboardActions(
-                    onNext = {
-                        password.requestFocus()
-                        keyboard?.show()
-                    },
-                ),
+                KeyboardActions(onNext = { password.edit() }),
         )
         Spacer(Modifier.height(15.dp))
         TvTextField(
             label = "Password",
             value = state.password,
             onValueChange = actions.onPasswordChange,
-            modifier = Modifier.focusRequester(password),
+            state = password,
             isPassword = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
             keyboardActions = KeyboardActions(onGo = { actions.onSignIn() }),
