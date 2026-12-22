@@ -57,6 +57,19 @@ class SideMenuTest {
     }
 
     @Test
+    fun `a TV lists everything but Downloads, online or not`() {
+        val rows = listOf(row(movies), HomeRowConfig.continueWatching())
+        assertEquals(
+            listOf("home", "search", "watchlist", "library:movies", "settings"),
+            keys(SideMenu.onTelevision(SideMenu.items(rows, listOf(movies)))),
+        )
+        assertEquals(
+            listOf("home", "settings"),
+            keys(SideMenu.onTelevision(SideMenu.items(rows, listOf(movies), online = false))),
+        )
+    }
+
+    @Test
     fun `Home and Settings are always there, even with everything else hidden`() {
         val rows =
             listOf(row(movies, menu = false), row(tv, menu = false)) +

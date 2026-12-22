@@ -1,0 +1,207 @@
+package dev.bitstorm.sashimi.ui.tv.shell
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
+import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.RequestsRoute
+import dev.bitstorm.sashimi.ui.nav.SearchRoute
+import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
+import dev.bitstorm.sashimi.ui.nav.SettingsRoute
+import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The side menu and its sections with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvSectionsTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private val movies = SideMenuItem.Library("m", "Movies", "movies")
+    private val shows = SideMenuItem.Library("s", "TV Shows", "tvshows")
+    private val items = listOf(SideMenuItem.Home, SideMenuItem.Search, movies, shows, SideMenuItem.Settings)
+    private val opened = mutableListOf<String>()
+    private val switchedTo = mutableListOf<String>()
+    private var added = 0
+
+    /** Sections named after their route, as the real host shows them; each notes that it opened. */
+    private fun show(items: List<SideMenuItem> = this.items) =
+        tv.show {
+            TvSections(
+                items = items,
+                account =
+                    TvAccount(
+                        userName = "Alice",
+                        servers =
+                            listOf(
+                                ServerConfig("a", "Attic", "http://a.test", "Alice", "1"),
+                                ServerConfig("b", "Barn", "http://b.test", "Alice", "2"),
+                            ),
+                        activeServerId = "a",
+                        onSwitch = { switchedTo += it },
+                        onAdd = { added++ },
+                    ),
+            ) { nav ->
+                NavHost(nav, HomeRoute) {
+                    composable<HomeRoute> { Section("Home") }
+                    composable<SearchRoute> { Section("Search") }
+                    composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
+                    composable<SettingsRoute> { Section("Settings") }
+                    composable<WatchlistRoute> { Section("Watchlist") }
+                    composable<ListsRoute> { Section("Lists") }
+                    composable<RequestsRoute> { Section("Requests") }
+                    composable<ServerDashboardRoute> { Section("Dashboard") }
+                }
+            }
+        }
+
+    @Composable
+    private fun Section(name: String) {
+        LaunchedEffect(Unit) { opened += name }
+        TvComingSoon(name)
+    }
+
+    private fun page(name: String) = "$name: coming soon"
+
+    @Test
+    fun `it opens on the page, and Left then Right goes to the menu and back`() {
+        show()
+        assertEquals(page("Home"), tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Home"), tv.focusedText())
+        assertEquals("no section was reopened on the way", listOf("Home"), opened)
+    }
+
+    @Test
+    fun `moving onto a section opens it, and focus stays in the menu`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertEquals("Movies", tv.focusedText())
+        assertEquals(listOf("Home", "Search", "Movies"), opened)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Movies"), tv.focusedText())
+    }
+
+    @Test
+    fun `entering the menu lands on the section you are in, not the nearest line`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertEquals("Settings", tv.focusedText())
+        // The page's button is level with the top of the menu.
+        tv.press(KEYCODE_DPAD_RIGHT)
+        opened.clear()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Settings", tv.focusedText())
+        assertEquals(emptyList<String>(), opened)
+    }
+
+    @Test
+    fun `OK on a section goes into its page`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(page("Search"), tv.focusedText())
+    }
+
+    @Test
+    fun `Back goes from a section to Home, then leaves the app`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_BACK)
+        assertEquals("Home", opened.last())
+        assertTrue(!tv.compose.activity.isFinishing)
+        tv.press(KEYCODE_BACK)
+        assertTrue(tv.compose.activity.isFinishing)
+    }
+
+    @Test
+    fun `the server list opens from the foot of the menu, and Back returns there`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("the foot is not a section", "Settings", opened.last())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Attic (Alice)", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals("Alice, switch server", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("b"), switchedTo)
+        assertEquals("Alice, switch server", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        assertEquals("focus stays in the list", "Add Server", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, added)
+    }
+
+    @Test
+    fun `a long menu closes its gaps, then shrinks, and never scrolls`() {
+        assertEquals(27.dp to 8.dp, entrySizes(count = 9, available = 360.dp))
+        val (height, gap) = entrySizes(count = 12, available = 360.dp)
+        assertEquals(27.dp, height)
+        assertTrue(gap < 8.dp && gap > 0.dp)
+        val (small, none) = entrySizes(count = 20, available = 360.dp)
+        assertEquals(18.dp to 0.dp, small to none)
+
+        val many = listOf(SideMenuItem.Home) + (1..20).map { SideMenuItem.Library("$it", "Library $it", "movies") } + SideMenuItem.Settings
+        show(many)
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("one section per press", listOf("Home", "Library 1", "Home"), opened)
+    }
+
+    @Test
+    fun screenshots() {
+        show(
+            listOf(SideMenuItem.Home, SideMenuItem.Search, SideMenuItem.Watchlist, movies, shows) +
+                listOf(SideMenuItem.Library("d", "Documentaries", "movies"), SideMenuItem.Lists) +
+                listOf(SideMenuItem.Requests, SideMenuItem.Dashboard, SideMenuItem.Settings),
+        )
+        tv.screenshot("menu-closed")
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.screenshot("menu-open")
+        tv.press(KEYCODE_DPAD_DOWN, times = 10)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("menu-servers")
+    }
+}
