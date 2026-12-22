@@ -194,7 +194,7 @@ internal fun TvLibrary(
             )
         }
         openPill?.let { pill ->
-            val close = {
+            val close: () -> Unit = {
                 openPill = null
                 pills.of(pill).requestFocus()
             }
