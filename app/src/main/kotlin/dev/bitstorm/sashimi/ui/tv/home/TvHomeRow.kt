@@ -15,7 +15,12 @@ data class TvHomeRow(
     val isContinueWatching: Boolean = false,
     /** A YouTube library, whose cards are round. */
     val isCircular: Boolean = false,
-)
+    /** Why there is nothing in it, with Try Again: only Continue Watching says so. */
+    val notice: String? = null,
+) {
+    /** Has something to focus. */
+    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty()
+}
 
 /**
  * The viewer's rows in their own order, as the phone shows them. A loaded row
@@ -31,13 +36,17 @@ fun tvHomeRows(
         .filter { it.isEnabled }
         .mapNotNull { row ->
             when (row.kind) {
-                HomeRowConfig.Kind.CONTINUE_WATCHING ->
+                HomeRowConfig.Kind.CONTINUE_WATCHING -> {
+                    // With no libraries either, the server is gone and the whole page says so.
+                    val failed = state.error.takeIf { state.continueWatching.isEmpty() && state.libraries.isNotEmpty() }
                     TvHomeRow(
                         key = row.id,
                         title = "Continue Watching",
                         cards = state.continueWatching.map { TvCardItem(it, state.continueWatchingLibraryNames[it.id]) },
                         isContinueWatching = true,
+                        notice = failed,
                     )
+                }
                 HomeRowConfig.Kind.LIBRARY -> libraryRow(row, recentlyAdded[row.libraryId])
                 HomeRowConfig.Kind.LIST -> listRow(row, lists[row.listId])
                 HomeRowConfig.Kind.REQUESTS,
@@ -48,7 +57,7 @@ fun tvHomeRows(
                 HomeRowConfig.Kind.DOWNLOADS,
                 -> null
             }
-        }.filterNot { it.cards?.isEmpty() == true }
+        }.filterNot { it.cards?.isEmpty() == true && it.notice == null }
 
 private fun libraryRow(
     row: HomeRowConfig,

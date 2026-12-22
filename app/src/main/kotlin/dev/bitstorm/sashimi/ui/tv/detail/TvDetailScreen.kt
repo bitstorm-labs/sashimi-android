@@ -18,7 +18,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -53,12 +52,12 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
-import kotlinx.coroutines.launch
 
 /** A title's page on a TV: the phone's view model, with a layout for a remote. */
 @Composable
@@ -80,7 +79,7 @@ fun TvDetailScreen(
     val preferredAudio by ServiceLocator.appSettings.preferredAudioLanguage.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val open = rememberTvSlowOpen()
     val context = LocalContext.current
 
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
@@ -118,11 +117,11 @@ fun TvDetailScreen(
             onPlay = { fromBeginning -> vm.playTargetId()?.let { play(it, fromBeginning) } },
             onPlayItem = { play(it.id, fromBeginning = false) },
             onTrailer = {
-                scope.launch {
-                    vm.firstLocalTrailerId()?.let { onPlay(PlayerRoute(itemId = it, trailerItemId = it, serverId = serverId)) }
+                open {
+                    vm.firstLocalTrailerId()?.let { { onPlay(PlayerRoute(itemId = it, trailerItemId = it, serverId = serverId)) } }
                 }
             },
-            onShuffle = { scope.launch { vm.randomEpisode()?.let { onOpen(DetailRoute(it.id, route.libraryName, serverId)) } } },
+            onShuffle = { open { vm.randomEpisode()?.let { { onOpen(DetailRoute(it.id, route.libraryName, serverId)) } } } },
             onToggleWatched = vm::toggleWatched,
             onSetSeasonPlayed = vm::setSeasonPlayed,
             onSelectSeason = vm::selectSeason,

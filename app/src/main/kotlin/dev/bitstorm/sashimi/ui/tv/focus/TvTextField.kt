@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.tv.focus
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -46,9 +51,22 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 private val FieldColor = Color(0xFF2A2A30)
 private val PlaceholderColor = Color(0xFFA9A9B0)
 
+/** Lets a caller move to a field and start typing in it, as the keyboard's Next does. */
+@Stable
+class TvTextFieldState {
+    val focusRequester = FocusRequester()
+    internal var isEditing by mutableStateOf(false)
+
+    fun edit() {
+        focusRequester.requestFocus()
+        isEditing = true
+    }
+}
+
 /**
  * A one-line field for a remote. Moving onto it only focuses it, and OK opens the
- * TV's keyboard: opening it on focus would cover the screen on the way past. Up
+ * TV's keyboard, as does Enter on a keyboard or a pointer's click: opening it on
+ * focus would cover the screen on the way past. Up
  * and Down always leave it, which a text field otherwise keeps for its cursor.
  *
  * It is read-only until OK, since this text field ignores
@@ -64,11 +82,14 @@ fun TvTextField(
     isPassword: Boolean = false,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     keyboardActions: KeyboardActions = KeyboardActions.Default,
+    state: TvTextFieldState = remember { TvTextFieldState() },
 ) {
     val interaction = remember { MutableInteractionSource() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-    var isEditing by remember { mutableStateOf(false) }
+    LaunchedEffect(interaction, state) {
+        interaction.interactions.collect { if (it is PressInteraction.Release) state.isEditing = true }
+    }
     val shape = RoundedCornerShape(7.dp)
     val style = TextStyle(color = SashimiTextPrimary, fontSize = 16.sp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -76,26 +97,27 @@ fun TvTextField(
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            readOnly = !isEditing,
+            readOnly = !state.isEditing,
             modifier =
                 modifier
-                    .onFocusChanged { if (!it.isFocused) isEditing = false }
+                    .focusRequester(state.focusRequester)
+                    .onFocusChanged { if (!it.isFocused) state.isEditing = false }
                     .onPreviewKeyEvent { event ->
                         val isPress = event.type == KeyEventType.KeyDown
+                        // A held key counts once, or the repeats of the Enter that opened the keyboard would submit.
+                        val isFresh = isPress && event.nativeKeyEvent.repeatCount == 0
                         when (event.key) {
                             Key.DirectionUp -> true.also { if (isPress) focusManager.moveFocus(FocusDirection.Up) }
                             Key.DirectionDown -> true.also { if (isPress) focusManager.moveFocus(FocusDirection.Down) }
-                            Key.DirectionCenter -> {
-                                // The second is for a keyboard closed with Back, which leaves the field editable.
-                                if (isPress) {
-                                    if (isEditing) {
-                                        keyboard?.show()
-                                    } else {
-                                        isEditing = true
-                                    }
+                            in OkKeys ->
+                                when {
+                                    !isFresh -> true
+                                    !state.isEditing -> true.also { state.isEditing = true }
+                                    // For a keyboard closed with Back, which leaves the field editable.
+                                    event.key == Key.DirectionCenter -> true.also { keyboard?.show() }
+                                    // Enter while typing submits, which the field does itself.
+                                    else -> false
                                 }
-                                true
-                            }
                             else -> false
                         }
                     }.semantics { contentDescription = label },
@@ -120,7 +142,7 @@ fun TvTextField(
                         val isFocused by interaction.collectIsFocusedAsState()
                         // Beside the cursor, not under it. The field draws no cursor while read-only.
                         Text(placeholder, Modifier.padding(start = if (isFocused) 8.5.dp else 0.dp), PlaceholderColor, style = style)
-                        if (isFocused && !isEditing) Box(Modifier.size(1.5.dp, 21.dp).background(Color.White))
+                        if (isFocused && !state.isEditing) Box(Modifier.size(1.5.dp, 21.dp).background(Color.White))
                     }
                     field()
                 }

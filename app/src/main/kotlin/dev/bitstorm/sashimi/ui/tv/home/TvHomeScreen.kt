@@ -20,9 +20,8 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
-import kotlinx.coroutines.Dispatchers
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Nothing on a TV asks for a refresh, so Home asks for itself, less often than Apple TV: a load here is dozens of requests. */
 private const val REFRESH_MS = 5 * 60_000L
@@ -76,18 +75,19 @@ fun TvHomeScreen(
     }
 
     val shownRows = remember(rows, state, recentlyAdded, lists) { tvHomeRows(rows, state, recentlyAdded, lists) }
+    val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = home::loadContent)
     Box(Modifier.fillMaxSize()) {
         TvHome(
             rows = shownRows,
             hero = titles,
             isLoading = state.isLoading,
-            error = state.error,
+            // Without the libraries there is nothing to show; anything less is said in its own row.
+            error = state.error.takeIf { state.libraries.isEmpty() },
             onOpen = { onOpenDetail(it.item.id, it.libraryName) },
             onPlay = { card ->
-                // Resolved off the screen: it may be gone before the server answers.
-                ServiceLocator.appScope.launch(Dispatchers.Main) {
-                    ItemContextActions.playTarget(ServiceLocator.client, card.item)?.let { onPlay(it.itemId, it.fromBeginning) }
+                open {
+                    ItemContextActions.playTarget(ServiceLocator.client, card.item)?.let { { onPlay(it.itemId, it.fromBeginning) } }
                 }
             },
             onRetry = home::loadContent,

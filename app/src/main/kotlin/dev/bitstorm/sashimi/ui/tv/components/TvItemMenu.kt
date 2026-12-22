@@ -30,15 +30,14 @@ fun rememberTvItemMenu(
 ): TvItemMenu {
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
+    val open = rememberTvSlowOpen()
     return { item, onRemove ->
         tvItemMenuRows(item, isAdmin, onRemove) { action ->
-            // The app's scope: choosing closes the menu, and the change must still finish.
-            ServiceLocator.appScope.launch(Dispatchers.Main) {
-                if (action == ItemContextAction.PLAY) {
-                    ItemContextActions.playTarget(ServiceLocator.client, item)?.let { onPlay(it.itemId, it.fromBeginning) }
-                } else {
-                    runServerAction(action, item, onChanged, context)
-                }
+            // A change runs in the app's scope: choosing closes the menu, and it must still finish.
+            if (action == ItemContextAction.PLAY) {
+                open { ItemContextActions.playTarget(ServiceLocator.client, item)?.let { { onPlay(it.itemId, it.fromBeginning) } } }
+            } else {
+                ServiceLocator.appScope.launch(Dispatchers.Main) { runServerAction(action, item, onChanged, context) }
             }
         }
     }

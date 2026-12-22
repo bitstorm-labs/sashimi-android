@@ -27,6 +27,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -34,7 +35,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 private const val FOCUSED_SCALE = 1.05f
 private val RingWidth = 2.dp
 private val GlowRadius = 17.dp
-private val GlowSpread = 3.dp
+private const val GLOW_SPREAD = 0.18f
 private const val GLOW_ALPHA = 0.6f
 
 /** Focused by the remote, or under the pointer of a remote that has one: both look the same. */
@@ -80,8 +81,9 @@ fun Modifier.tvFocusRing(
 fun Modifier.tvRing(
     shape: Shape,
     color: Color,
+    glowRadius: Dp = GlowRadius,
 ): Modifier =
-    dropShadow(shape, Shadow(radius = GlowRadius, spread = GlowSpread, color = color, alpha = GLOW_ALPHA))
+    dropShadow(shape, Shadow(radius = glowRadius, spread = glowRadius * GLOW_SPREAD, color = color, alpha = GLOW_ALPHA))
         .drawBehind {
             val ring = RingWidth.toPx()
             val outline = shape.createOutline(Size(size.width + ring, size.height + ring), layoutDirection, this)
@@ -103,4 +105,4 @@ fun Modifier.ignoreHeldOk(): Modifier =
         }
     }
 
-private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)

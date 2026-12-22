@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -24,10 +25,12 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.components.tvItemMenuRows
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -207,6 +210,122 @@ class TvHomeTest {
 
         tv.press(KEYCODE_BACK)
         assertFocused("E")
+    }
+
+    @Test
+    fun `Left into the menu and Right again returns to the same card, from any row`() {
+        rows = listOf(watching, row("Movies", "A", "B", "C"), row("Shows", "D", "E"), row("Kids", "F", "G"))
+        show()
+        for (card in listOf("Night Desk", "B", "E", "G")) {
+            if (card != "Night Desk") tv.press(KEYCODE_DPAD_DOWN)
+            // Left from the second card reaches the first, and again the menu.
+            if (card !in tv.focusedWords()) tv.press(KEYCODE_DPAD_RIGHT)
+            assertFocused(card)
+            tv.press(KEYCODE_DPAD_LEFT, times = 2)
+            assertEquals("Home", focused())
+            tv.press(KEYCODE_DPAD_RIGHT)
+            val first = mapOf("Night Desk" to "Marrow Bay Radio", "B" to "A", "E" to "D", "G" to "F").getValue(card)
+            assertFocused(first)
+        }
+    }
+
+    @Test
+    fun `a card that a refresh moves stays in view with focus`() {
+        val many = (1..12).map { "Film $it" }.toTypedArray()
+        rows = listOf(row("Movies", *many), row("Shows", "D"))
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 9)
+        assertFocused("Film 10")
+        assertTrue(tv.focusIsOnScreen())
+        rows = listOf(row("Movies", "Film 10", *(many.toList() - "Film 10").toTypedArray()), row("Shows", "D"))
+        idle()
+        assertFocused("Film 10")
+        assertTrue("moved to the front", tv.focusIsOnScreen())
+        rows = listOf(row("Movies", *(many.toList() - "Film 10").toTypedArray(), "Film 10"), row("Shows", "D"))
+        idle()
+        assertFocused("Film 10")
+        assertTrue("moved to the end", tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `Continue Watching that fails to load says so, and Try Again hands focus to its cards`() {
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        rows = listOf(failed, row("Movies", "A"))
+        show()
+        tv.text("Couldn't load it.").assertExists()
+        assertEquals("Try Again", focused())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, retries)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("A")
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Try Again", focused())
+
+        rows = listOf(watching.copy(key = "cw"), row("Movies", "A"))
+        idle()
+        assertFocused("Marrow Bay Radio")
+    }
+
+    @Test
+    fun `coming back waits for the row that was in use, when another loads first`() {
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D", "E"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", focused())
+
+        // As after the app was stopped and started again: only what was saved is known.
+        rows = rows.map { it.copy(cards = null) }
+        tv.press(KEYCODE_BACK)
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows").copy(cards = null))
+        idle()
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D", "E"))
+        idle()
+        assertFocused("E")
+    }
+
+    @Test
+    fun `a Play that is slow to find its episode opens once, and only over the page it was pressed on`() {
+        val answers = mutableListOf<CompletableDeferred<Unit>>()
+        lateinit var press: () -> Unit
+        lateinit var leave: () -> Unit
+        var opens = 0
+        tv.show {
+            val nav = rememberNavController()
+            NavHost(nav, HomeRoute) {
+                composable<HomeRoute> {
+                    val open = rememberTvSlowOpen()
+                    press = {
+                        open {
+                            CompletableDeferred<Unit>().also { answers += it }.await { opens++ }
+                        }
+                    }
+                    leave = { nav.navigate(DetailRoute("x")) }
+                    TvComingSoon("Home")
+                }
+                composable<DetailRoute> { TvComingSoon("Title page") }
+            }
+        }
+
+        fun answer() {
+            tv.compose.runOnUiThread { answers.forEach { it.complete(Unit) } }
+            idle()
+        }
+        tv.compose.runOnUiThread {
+            press()
+            press()
+        }
+        idle()
+        answer()
+        assertEquals("pressed twice", 1, opens)
+
+        tv.compose.runOnUiThread { press() }
+        idle()
+        tv.compose.runOnUiThread { leave() }
+        idle()
+        answer()
+        assertEquals("left before the answer", 1, opens)
     }
 
     @Test
