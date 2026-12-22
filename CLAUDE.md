@@ -106,9 +106,9 @@ The HLS transcoding profile lists `h264,hevc` (h264 first: that is what the
 server encodes to) so an HEVC source can be copied when only its audio or
 container needs converting. For an HDR copy, Jellyfin's master playlist then
 adds `AllowVideoStreamCopy=false` SDR re-encode variants at the same
-bandwidth; a variant switch restarts ffmpeg and stalls. `PlaybackEngine` pins
-the primary variant's `main.m3u8` (`HlsMultivariant`, #155). Check the master's
-variant list first for any HLS/HDR playback bug.
+bandwidth; a variant switch restarts ffmpeg and stalls. `HlsVariantPin` hands
+the player the chosen variant's `main.m3u8` for every HDR source (#155). Check
+the master's variant list first for any HLS/HDR playback bug.
 
 ### Kotlin `by` delegation skips Java default methods
 
