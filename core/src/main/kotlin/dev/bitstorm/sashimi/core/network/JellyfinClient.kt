@@ -31,6 +31,7 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.NegotiationFlags
 import dev.bitstorm.sashimi.core.playback.PlaybackInfoRequest
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalClient
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectRequest
 import dev.bitstorm.sashimi.core.remote.ClientCapabilitiesDto
 import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
@@ -332,7 +333,23 @@ class JellyfinClient(
                 isAuthRequest = true,
                 isSignInStep = true,
             )
-        val result: AuthenticationResult = decode(data)
+        return adoptSession(decode(data))
+    }
+
+    /** Trades an approved Quick Connect [secret] for a session. A POST, never retried. */
+    override suspend fun authenticateWithQuickConnect(secret: String): AuthenticationResult {
+        val data =
+            execute(
+                method = "POST",
+                path = "/Users/AuthenticateWithQuickConnect",
+                jsonBody = json.encodeToString(mapOf("Secret" to secret)),
+                isAuthRequest = true,
+                isSignInStep = true,
+            )
+        return adoptSession(decode(data))
+    }
+
+    private fun adoptSession(result: AuthenticationResult): AuthenticationResult {
         accessToken = result.accessToken
         userId = result.user.id
         return result
@@ -343,10 +360,10 @@ class JellyfinClient(
         return decode(data)
     }
 
-    // MARK: - Quick Connect (Settings › Sign In a TV)
+    // MARK: - Quick Connect (signing in, and Settings › Sign In a TV)
 
-    // Both are auth requests, so a 401 from a server with Quick Connect turned
-    // off reads as InvalidCredentials instead of expiring the phone's session.
+    // All are auth requests, so a 401 from a server with Quick Connect turned
+    // off reads as InvalidCredentials instead of expiring the live session.
 
     /**
      * Whether the server accepts Quick Connect. Any failure reads as "no": the
@@ -373,6 +390,22 @@ class JellyfinClient(
             query = listOf("code" to code),
             isAuthRequest = true,
         ).trim() == "true"
+
+    /** Asks for a code to show. Call on a [forProbe] client: a device signing in has no token. */
+    suspend fun initiateQuickConnect(): QuickConnectRequest =
+        decode(execute("POST", "/QuickConnect/Initiate", isAuthRequest = true, isSignInStep = true))
+
+    /** One poll of a request, not retried here: the caller polls again anyway. 404 once the server dropped it. */
+    suspend fun quickConnectState(secret: String): QuickConnectRequest =
+        decode(
+            execute(
+                "GET",
+                "/QuickConnect/Connect",
+                query = listOf("secret" to secret),
+                isAuthRequest = true,
+                isSignInStep = true,
+            ),
+        )
 
     // MARK: - Libraries / home rows
 

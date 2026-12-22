@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -149,9 +150,20 @@ class SessionManager(
         serverUrl: String,
         username: String,
         password: String,
+    ) = signIn(serverUrl) { gateway.authenticate(username, password) }
+
+    /** [login], with an approved Quick Connect request in place of the password. */
+    suspend fun loginWithQuickConnect(
+        serverUrl: String,
+        secret: String,
+    ) = signIn(serverUrl) { gateway.authenticateWithQuickConnect(secret) }
+
+    private suspend fun signIn(
+        serverUrl: String,
+        authenticate: suspend () -> AuthenticationResult,
     ) {
         try {
-            loginInternal(serverUrl, username, password)
+            signInInternal(serverUrl, authenticate)
         } catch (e: Throwable) {
             // The shared client was repointed at the candidate server (and
             // possibly cleared). Any failure, a cancelled attempt included,
@@ -163,14 +175,13 @@ class SessionManager(
         }
     }
 
-    private suspend fun loginInternal(
+    private suspend fun signInInternal(
         serverUrl: String,
-        username: String,
-        password: String,
+        authenticate: suspend () -> AuthenticationResult,
     ) {
         gateway.configure(serverUrl = serverUrl)
 
-        val result = gateway.authenticate(username, password)
+        val result = authenticate()
 
         val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
         if (existing != null) {
@@ -179,7 +190,7 @@ class SessionManager(
                     _activeServerId.value == existing.id &&
                     tokenStore.get(tokenKey(existing.id)) != null
             if (hasLiveSession) {
-                // Genuine duplicate: login() restores the active client
+                // Genuine duplicate: signIn() restores the active client
                 // (authenticate() repointed it) on the way out.
                 throw SessionError.DuplicateServer
             }
