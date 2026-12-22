@@ -267,6 +267,21 @@ class TvHomeTest {
     }
 
     @Test
+    fun `moving on from Try Again leaves the next row on the card it was left on`() {
+        val films = (1..12).map { "Film $it" }.toTypedArray()
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        rows = listOf(failed, row("Movies", *films))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Film 7")
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Try Again", focused())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Film 7")
+    }
+
+    @Test
     fun `coming back waits for the row that was in use, when another loads first`() {
         rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D", "E"))
         show()

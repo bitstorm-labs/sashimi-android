@@ -149,6 +149,17 @@ class TvSectionsTest {
     }
 
     @Test
+    fun `Right on a section that is still loading goes to its page once it can`() {
+        isReady = false
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        isReady = true
+        tv.compose.waitForIdle()
+        assertEquals(page("Home"), tv.focusedText())
+    }
+
+    @Test
     fun `moving onto a section opens it, and focus stays in the menu`() {
         show()
         tv.press(KEYCODE_DPAD_LEFT)
