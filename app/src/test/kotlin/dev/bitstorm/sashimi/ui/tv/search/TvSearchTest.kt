@@ -238,6 +238,19 @@ class TvSearchTest {
     }
 
     @Test
+    fun `typing on a real keyboard while on a poster sends focus to the keyboard when the posters change`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Tin Moon Mile")
+        tv.press(KEYCODE_M)
+        assertEquals("am", state.searchText)
+        answer(results = listOf(title("Amber")))
+        assertEquals("F", tv.focusedText())
+    }
+
+    @Test
     fun `nothing is said about a search before it is answered`() {
         show()
         tv.press(KEYCODE_DPAD_CENTER)
