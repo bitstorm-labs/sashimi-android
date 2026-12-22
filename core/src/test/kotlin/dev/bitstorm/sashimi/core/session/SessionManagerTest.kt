@@ -326,11 +326,12 @@ class SessionManagerTest {
             val asked = gateway.authCalls
             val retry = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
             runCurrent()
-            // The server revokes in the order it gets to them, which is not always the order they were sent.
-            assertEquals("the retry waits", asked, gateway.authCalls)
-
+            val askedMeanwhile = gateway.authCalls
+            // Answered before anything is asserted: the first can't be cancelled, so a failure here would wait for it.
             late.complete(Unit)
             retry.join()
+            // The server revokes in the order it gets to them, which is not always the order they were sent.
+            assertEquals("the retry waits", asked, askedMeanwhile)
             assertEquals("token-retry", stores.second.get(key))
             assertEquals("token-retry", gateway.currentToken)
         }
