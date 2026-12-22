@@ -76,7 +76,7 @@ fun TvHomeScreen(
 
     val shownRows = remember(rows, state, recentlyAdded, lists) { tvHomeRows(rows, state, recentlyAdded, lists) }
     val open = rememberTvSlowOpen()
-    val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = home::loadContent)
+    val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
     Box(Modifier.fillMaxSize()) {
         TvHome(
             rows = shownRows,

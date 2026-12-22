@@ -21,12 +21,12 @@ typealias TvItemMenu = (item: BaseItemDto, onRemove: (() -> Unit)?) -> List<TvMe
 
 /**
  * The phone's poster menu ([ItemContextActions]) for a remote, without Download.
- * [onChanged] runs once the server has the change, so the page can show it.
+ * [onChanged] runs with the title once the server has the change, so the page can show it.
  */
 @Composable
 fun rememberTvItemMenu(
     onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
-    onChanged: () -> Unit,
+    onChanged: (BaseItemDto) -> Unit,
 ): TvItemMenu {
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
@@ -37,7 +37,7 @@ fun rememberTvItemMenu(
             if (action == ItemContextAction.PLAY) {
                 open { ItemContextActions.playTarget(ServiceLocator.client, item)?.let { { onPlay(it.itemId, it.fromBeginning) } } }
             } else {
-                ServiceLocator.appScope.launch(Dispatchers.Main) { runServerAction(action, item, onChanged, context) }
+                ServiceLocator.appScope.launch(Dispatchers.Main) { runServerAction(action, item, { onChanged(item) }, context) }
             }
         }
     }

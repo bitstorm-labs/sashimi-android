@@ -1,0 +1,305 @@
+package dev.bitstorm.sashimi.ui.tv.library
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_BACK
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
+import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibrarySort
+import dev.bitstorm.sashimi.core.browse.SortDirection
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.MediaStream
+import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
+import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
+import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
+import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A library beside the side menu, with a remote. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class TvLibraryTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    private val done = mutableListOf<String>()
+
+    /** Four titles to a letter: "Aa", "Ab", "Ac", "Ad", "Ba" and so on. */
+    private val films =
+        ('A'..'Z').flatMap { letter -> listOf('a', 'b', 'c', 'd').map { "$letter$it" } }.mapIndexed { index, name ->
+            BaseItemDto(
+                id = name,
+                name = name,
+                type = ItemType.MOVIE,
+                communityRating = 7.1,
+                mediaStreams = listOf(MediaStream(type = "Video", width = 3840, height = 2160)),
+                userData = UserItemDataDto(played = index % 7 == 3),
+            )
+        }
+
+    private var state by mutableStateOf(LibraryBrowseUiState())
+    private val loaded =
+        LibraryBrowseUiState(isLoading = false, items = films, totalCount = films.size, genres = listOf("Drama", "Mystery"))
+
+    private fun show(state: LibraryBrowseUiState = loaded) {
+        this.state = state
+        tv.show {
+            // In Home's place, so that the menu has something to stand beside.
+            TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
+                NavHost(nav, HomeRoute) {
+                    composable<HomeRoute> { TvLibrary(this@TvLibraryTest.state, "Movies", actions { nav.navigate(DetailRoute(it.id)) }) }
+                    composable<DetailRoute> { TvComingSoon("Title page") }
+                }
+            }
+        }
+    }
+
+    private fun actions(onOpen: (BaseItemDto) -> Unit) =
+        TvLibraryActions(
+            onSort = {
+                done += "sort ${it.label}"
+                state = LibraryBrowseUiState(sort = it)
+            },
+            onToggleDirection = { done += "toggle" },
+            onFilter = {
+                done += "filter ${it.label}"
+                state = state.copy(filter = it, isLoading = true, items = emptyList())
+            },
+            onGenre = { done += "genre $it" },
+            onShuffle = { done += "shuffle" },
+            onRetry = {
+                done += "retry"
+                state = state.copy(isLoading = true, items = emptyList(), error = null)
+            },
+            onOpen = onOpen,
+            indexForLetter = { letter -> films.indexOfFirst { it.name.first() == letter }.takeIf { it >= 0 } },
+            menuRows = { listOf(TvMenuRow("Mark as Watched") { done += "watched ${it.name}" }) },
+        )
+
+    private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
+
+    private fun idle() = tv.compose.waitForIdle()
+
+    @Test
+    fun `it starts on the first title once they load, and Up reaches the buttons`() {
+        show(LibraryBrowseUiState())
+        state = loaded
+        idle()
+        assertFocused("Aa")
+        tv.press(KEYCODE_DPAD_UP)
+        val seen = mutableListOf(tv.focusedText())
+        repeat(3) {
+            tv.press(KEYCODE_DPAD_RIGHT)
+            seen += tv.focusedText()
+        }
+        assertEquals(listOf("Sort: Name", "Ascending", "Filter: All", "Shuffle"), seen)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Aa")
+    }
+
+    @Test
+    fun `the side menu and back returns to the same title`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        assertFocused("Ga")
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Ga")
+    }
+
+    @Test
+    fun `Back from a title returns to its poster`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        assertFocused("Fa")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertFocused("Fa")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `Right reaches the letters at the viewer's own, and OK jumps to a letter's first title`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        assertFocused("Cd")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Letter C", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN, times = 10)
+        assertEquals("Letter M", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Ma")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `a letter whose title is already on screen takes focus there too`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertEquals("Letter B", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Ba")
+    }
+
+    @Test
+    fun `Back and Left leave the letters for the same title, and the ends stop`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        for (key in listOf(KEYCODE_BACK, KEYCODE_DPAD_LEFT)) {
+            assertEquals("Letter B", tv.focusedText())
+            tv.press(KEYCODE_DPAD_UP, times = 5)
+            assertEquals("Numbers and symbols", tv.focusedText())
+            tv.press(key)
+            assertFocused("Bb")
+            tv.press(KEYCODE_DPAD_RIGHT)
+        }
+        assertEquals(emptyList<String>(), done)
+    }
+
+    @Test
+    fun `picking a sort keeps focus on its button while the titles load again`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Sort: Name", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Name", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("sort Date Added"), done)
+        assertEquals("Sort: Date Added", tv.focusedText())
+        state = loaded.copy(sort = LibrarySort.DATE_ADDED)
+        idle()
+        assertEquals("Sort: Date Added", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        assertEquals("Sort: Date Added", tv.focusedText())
+    }
+
+    @Test
+    fun `a filter with no matches can be cleared, and focus ends on the titles`() {
+        show(loaded.copy(items = emptyList(), totalCount = 0, filter = LibraryFilter.FAVORITES, genre = "Drama"))
+        tv.text("Nothing matches the Favorites + Drama filter.").assertExists()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Clear Filter", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("filter All", "genre null"), done)
+        assertTrue("something has focus while it loads", tv.hasFocus())
+        state = loaded
+        idle()
+        assertFocused("Aa")
+    }
+
+    @Test
+    fun `a library that fails to load offers Try Again, also when only the rest failed`() {
+        show(loaded.copy(items = emptyList(), totalCount = 0, error = "Couldn't reach your server."))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Try Again", tv.focusedText())
+        state = loaded.copy(items = films.take(6), error = "Couldn't reach your server.")
+        idle()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertEquals("Try Again", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("retry"), done)
+        state = loaded
+        idle()
+        assertFocused("Aa")
+    }
+
+    @Test
+    fun `holding OK opens the menu and choosing returns to the poster`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertEquals("Mark as Watched", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watched Ab"), done)
+        assertFocused("Ab")
+    }
+
+    @Test
+    fun `a title that a refresh moves stays in view with focus`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 6)
+        val name = films[36].name
+        assertFocused(name)
+        state = loaded.copy(items = listOf(films[36]) + films.filterNot { it.name == name })
+        idle()
+        assertFocused(name)
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `the button says what is filtered`() {
+        assertEquals("All", filterLabel(LibraryFilter.ALL, null))
+        assertEquals("Drama", filterLabel(LibraryFilter.ALL, "Drama"))
+        assertEquals("Unwatched · Drama", filterLabel(LibraryFilter.UNWATCHED, "Drama"))
+    }
+
+    @Test
+    fun `Random has no direction, and a short library no letters`() {
+        show(loaded.copy(sort = LibrarySort.RANDOM, direction = SortDirection.DESCENDING))
+        assertEquals(0, count("Descending"))
+        assertEquals(0, count("Letter M"))
+        state = loaded.copy(items = films.take(20), totalCount = 20)
+        idle()
+        assertEquals(0, count("Letter M"))
+    }
+
+    private fun count(description: String) =
+        tv.compose
+            .onAllNodesWithContentDescription(description)
+            .fetchSemanticsNodes()
+            .size
+
+    @Test
+    fun screenshots() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.screenshot("library")
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_DOWN, times = 11)
+        tv.screenshot("library-letter")
+        tv.press(KEYCODE_BACK)
+        tv.press(KEYCODE_DPAD_UP)
+        while (tv.focusedText() != "Sort: Name") tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.screenshot("library-sort")
+        tv.press(KEYCODE_BACK)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.screenshot("library-filter")
+    }
+}

@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import kotlin.math.roundToInt
 
-private const val PIVOT = 0.3f
+internal const val PIVOT = 0.3f
 private const val CARDS_BEFORE_START = 3
 
 /**

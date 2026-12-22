@@ -111,7 +111,7 @@ fun TvDetailScreen(
     ) = onPlay(PlayerRoute(itemId = itemId, startFromBeginning = fromBeginning, serverId = serverId))
 
     // The card menu speaks to the active server, so another server's cards have none.
-    val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = vm::reload)
+    val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = { vm.reload() })
     val actions =
         TvDetailActions(
             onPlay = { fromBeginning -> vm.playTargetId()?.let { play(it, fromBeginning) } },
