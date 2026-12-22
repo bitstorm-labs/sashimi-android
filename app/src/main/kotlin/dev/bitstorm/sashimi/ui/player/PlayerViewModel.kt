@@ -451,7 +451,7 @@ class PlayerViewModel(
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = if (offersDownloads) "Can't connect to server. Download this item to watch offline." else CONNECT_FAILED_MESSAGE,
+                            error = if (offersDownloads) CONNECT_FAILED_OFFER_MESSAGE else CONNECT_FAILED_MESSAGE,
                             errorRetryable = true,
                         )
                     }
@@ -1742,6 +1742,7 @@ class PlayerViewModel(
         private const val CONNECT_WATCHDOG_MS = 5_000L
         const val SEEK_INCREMENT_MS = 10_000L
 
+        private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
         const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 
