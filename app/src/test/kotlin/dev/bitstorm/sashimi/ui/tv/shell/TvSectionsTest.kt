@@ -12,7 +12,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -92,8 +100,11 @@ class TvSectionsTest {
 
     private var shown by mutableStateOf(items)
 
+    private lateinit var pageLifecycle: Lifecycle
+
     @Composable
     private fun Section(name: String) {
+        pageLifecycle = LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) { opened += name }
         if (isReady) TvComingSoon(name)
     }
@@ -249,6 +260,32 @@ class TvSectionsTest {
         assertEquals("no page was opened anew", listOf("Home", "Search", "Movies", "TV Shows", "Settings"), opened)
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals(page("Settings"), tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("the menu's own rule holds again", "Settings", tv.focusedText())
+    }
+
+    @Test
+    fun `what Add Server covers can't be clicked or read out, and rests until it is back`() {
+        show()
+        val search =
+            tv.compose
+                .onNodeWithContentDescription("Search")
+                .fetchSemanticsNode()
+                .boundsInRoot.center
+        assertEquals(Lifecycle.State.RESUMED, pageLifecycle.currentState)
+
+        isCovered = true
+        tv.compose.waitForIdle()
+        assertEquals("no refreshes under it", Lifecycle.State.STARTED, pageLifecycle.currentState)
+        tv.compose.onAllNodesWithContentDescription("Search").assertCountEquals(0)
+        tv.compose.onRoot().performTouchInput { click(search) }
+        tv.compose.waitForIdle()
+        assertEquals(listOf("Home"), opened)
+
+        isCovered = false
+        tv.compose.waitForIdle()
+        assertEquals(Lifecycle.State.RESUMED, pageLifecycle.currentState)
+        tv.compose.onNodeWithContentDescription("Search").assertExists()
     }
 
     @Test

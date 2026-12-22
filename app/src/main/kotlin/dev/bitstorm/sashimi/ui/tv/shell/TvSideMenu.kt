@@ -90,18 +90,18 @@ fun TvSideMenu(
     userName: String,
     version: String,
     isOpen: Boolean,
-    focusRequester: FocusRequester,
     /** The line of the open section. */
     selected: FocusRequester,
+    /** The line at the foot, which opens the server list. */
+    accountLine: FocusRequester,
     /** Focus is on its way back from the server list, so it belongs at the foot. */
-    entersAtAccount: Boolean,
+    entersAtAccount: () -> Boolean,
     onOpenChange: (Boolean) -> Unit,
     onSelect: (TvMenuEntry) -> Unit,
     onLeave: () -> Unit,
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accountLine = remember { FocusRequester() }
     val width by animateDpAsState(if (isOpen) OpenWidth else TvMenuClosedWidth, label = "menuWidth")
     Column(
         modifier
@@ -116,8 +116,7 @@ fun TvSideMenu(
                 val leaves = event.key == Key.DirectionRight
                 if (leaves && event.type == KeyEventType.KeyDown) onLeave()
                 leaves
-            }.focusRequester(focusRequester)
-            .focusProperties { onEnter = { (if (entersAtAccount) accountLine else selected).requestFocus() } }
+            }.focusProperties { onEnter = { (if (entersAtAccount()) accountLine else selected).requestFocus() } }
             .focusGroup()
             .padding(start = TvMargins.Side, top = TvMargins.Vertical, bottom = TvMargins.Vertical, end = if (isOpen) 14.dp else 0.dp)
             .alpha(if (isOpen) 1f else CLOSED_ALPHA),

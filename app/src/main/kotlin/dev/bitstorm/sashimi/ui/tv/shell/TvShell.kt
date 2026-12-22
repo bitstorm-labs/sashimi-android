@@ -4,6 +4,7 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -26,8 +27,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.rememberLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -131,8 +137,8 @@ internal fun TvSections(
     val sections = rememberSectionsWith(section, items)
     val selectedKey = (section ?: SideMenuItem.Home).key
     val page = remember { FocusRequester() }
-    val menu = remember { FocusRequester() }
     val selectedLine = remember { FocusRequester() }
+    val accountLine = remember { FocusRequester() }
     var menuHasFocus by remember { mutableStateOf(false) }
     var choosesServer by remember { mutableStateOf(false) }
     var entersAtAccount by remember { mutableStateOf(false) }
@@ -152,13 +158,20 @@ internal fun TvSections(
         val current = navController.currentBackStackEntry?.section()?.key
         if (menuHasFocus && current == selectedKey) selectedLine.requestFocus()
     }
+
+    // Back from something opened at the foot of the menu. The menu's own rule sends whoever
+    // enters it to the open section, so it has to know that this is not that.
+    fun focusAccountLine() {
+        entersAtAccount = true
+        accountLine.requestFocus()
+        entersAtAccount = false
+    }
     // Whatever covered the app was opened from the server list, at the foot of the menu.
     val isCovered = cover != null
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(isCovered) {
         if (wasCovered && !isCovered) {
-            entersAtAccount = true
-            menu.requestFocus()
+            focusAccountLine()
         }
         wasCovered = isCovered
     }
@@ -167,10 +180,14 @@ internal fun TvSections(
     // who has pressed something is there on purpose.
     val hasPressed = remember { booleanArrayOf(false) }
     Box(
-        Modifier.fillMaxSize().onPreviewKeyEvent {
-            hasPressed[0] = true
-            false
-        },
+        Modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent {
+                hasPressed[0] = true
+                false
+            }
+            // Under a cover a screen reader must not wander through the app.
+            .then(if (isCovered) Modifier.clearAndSetSemantics {} else Modifier),
     ) {
         TvPageFocus(isElsewhere = { isCovered || choosesServer || (menuHasFocus && hasPressed[0]) }) {
             Box(
@@ -179,7 +196,11 @@ internal fun TvSections(
                     .padding(start = if (showsMenu) TvMenuClosedWidth else 0.dp)
                     .focusRequester(page)
                     .focusGroup(),
-            ) { host(navController) }
+            ) {
+                // Not resumed under a cover: Home would go on refreshing and turning its hero.
+                val owner = rememberLifecycleOwner(if (isCovered) Lifecycle.State.STARTED else Lifecycle.State.RESUMED)
+                CompositionLocalProvider(LocalLifecycleOwner provides owner) { host(navController) }
+            }
         }
         if (showsMenu) {
             TvSideMenu(
@@ -188,19 +209,13 @@ internal fun TvSections(
                 userName = account.userName,
                 version = BuildConfig.VERSION_NAME,
                 isOpen = menuHasFocus || choosesServer,
-                focusRequester = menu,
                 selected = selectedLine,
-                entersAtAccount = entersAtAccount,
-                onOpenChange = {
-                    menuHasFocus = it
-                    if (it) entersAtAccount = false
-                },
+                accountLine = accountLine,
+                entersAtAccount = { entersAtAccount },
+                onOpenChange = { menuHasFocus = it },
                 onSelect = { chosen -> sections.firstOrNull { it.key == chosen.key }?.let(navController::openSection) },
                 onLeave = { page.requestFocus() },
-                onOpenAccount = {
-                    choosesServer = true
-                    entersAtAccount = true
-                },
+                onOpenAccount = { choosesServer = true },
             )
         }
         if (choosesServer) {
@@ -208,20 +223,22 @@ internal fun TvSections(
                 account = account,
                 onClose = {
                     choosesServer = false
-                    menu.requestFocus()
+                    focusAccountLine()
                 },
                 Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(280.dp),
             )
         }
-        if (cover != null) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(SashimiBackground)
-                    .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
-                    .focusGroup(),
-            ) { cover() }
-        }
+    }
+    if (cover != null) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(SashimiBackground)
+                // Takes a pointer's clicks between its buttons, which would reach the app underneath.
+                .pointerInput(Unit) { detectTapGestures {} }
+                .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
+                .focusGroup(),
+        ) { cover() }
     }
 }
 
