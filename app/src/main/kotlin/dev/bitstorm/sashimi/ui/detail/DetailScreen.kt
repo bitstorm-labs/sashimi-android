@@ -241,8 +241,12 @@ fun DetailScreen(
         item?.let { current -> onOpenPerson(personRoute(person, current, serverId ?: activeServerId)) }
     }
 
+    val playLookup = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val onPlayMain: (Boolean) -> Unit = { fromBeginning ->
-        vm.playTargetId()?.let { onPlay(it, fromBeginning) }
+        // One at a time: it may have to ask the server for the episode.
+        if (playLookup[0]?.isActive != true) {
+            playLookup[0] = scope.launch { vm.playTarget()?.let { onPlay(it.itemId, fromBeginning || it.fromBeginning) } }
+        }
     }
     val onTrailer: () -> Unit = {
         scope.launch { vm.firstLocalTrailerId()?.let { onPlayTrailer(it) } }

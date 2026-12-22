@@ -16,6 +16,9 @@ class SessionExpiryTest {
     private var status = 403
     private var expiredFor = mutableListOf<String>()
 
+    /** Runs while a request is out, before its answer. */
+    private var whileOut: () -> Unit = {}
+
     private val client =
         JellyfinClient(
             deviceId = "test",
@@ -24,6 +27,7 @@ class SessionExpiryTest {
                     .Builder()
                     .addInterceptor(
                         Interceptor { chain ->
+                            whileOut()
                             Response
                                 .Builder()
                                 .request(chain.request())
@@ -63,5 +67,18 @@ class SessionExpiryTest {
             val error = runCatching { client.markPlayed("item") }.exceptionOrNull()
             assertEquals(JellyfinError.SessionExpired, error)
             assertEquals(listOf("http://stub.local"), expiredFor)
+        }
+
+    @Test
+    fun `a 401 about a token replaced meanwhile is not a sign-out`() =
+        runTest {
+            status = 401
+            whileOut = { client.configure(serverUrl = "http://stub.local", accessToken = "token-new", userId = "me") }
+            runCatching { client.markPlayed("item") }
+            assertTrue("the new session stays", expiredFor.isEmpty())
+
+            whileOut = {}
+            runCatching { client.markPlayed("item") }
+            assertEquals("its own 401 still counts", listOf("http://stub.local"), expiredFor)
         }
 }

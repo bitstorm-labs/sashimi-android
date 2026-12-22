@@ -115,6 +115,11 @@ fun <T> TvRow(
         }
         if (lostItsCard) target.requestFocusWhenPlaced()
     }
+    // Where to start can be known late, as the selected season is: it must be in view, or there is
+    // nothing there to focus. Once the viewer has been here the row is theirs.
+    LaunchedEffect(targetKey) {
+        if (lastKey.isEmpty() && !hasFocus && targetKey != null) state.bringIntoView(keys.indexOf(targetKey))
+    }
     LazyRow(
         modifier =
             modifier
