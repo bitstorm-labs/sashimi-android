@@ -30,12 +30,16 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -62,8 +66,10 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvChoicePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import kotlinx.coroutines.launch
 
 /** Settings' list on the left. Dashboard, Requests and Plex join with the PRs that build their pages (#164). */
 internal enum class TvSettingsSection(
@@ -96,15 +102,18 @@ internal fun TvSettings(
     var section by rememberSaveable { mutableStateOf(TvSettingsSection.SERVERS) }
     var isInRows by rememberSaveable { mutableStateOf(false) }
     var lastRow by rememberSaveable(section) { mutableStateOf("") }
+    var lastRowIndex by rememberSaveable(section) { mutableIntStateOf(0) }
     var choosing by remember { mutableStateOf<String?>(null) }
     var signsOut by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Pair<TvConfirm, () -> Unit>?>(null) }
+    val scope = rememberCoroutineScope()
     val sectionLine = remember { FocusRequester() }
     val pane = remember { FocusRequester() }
     val rowInUse = remember { FocusRequester() }
     val shown = rows(section)
 
     TvFirstFocus(if (isInRows) pane else sectionLine)
-    BackHandler(enabled = isInRows && choosing == null) { sectionLine.requestFocus() }
+    BackHandler(enabled = isInRows && choosing == null && asking == null) { sectionLine.requestFocus() }
 
     Box(
         Modifier
@@ -150,9 +159,13 @@ internal fun TvSettings(
                     Rows(
                         section.title,
                         shown,
-                        lastRow,
+                        // A row can go while it has focus, as a server that is removed does.
+                        (shown.firstOrNull { it.label == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.label,
                         rowInUse,
-                        onFocus = { lastRow = it },
+                        onFocus = {
+                            lastRow = it
+                            lastRowIndex = shown.indexOfFirst { row -> row.label == it }
+                        },
                         onChoose = { choosing = it },
                         modifier,
                     )
@@ -167,12 +180,39 @@ internal fun TvSettings(
             TvChoicePanel(
                 open.label,
                 open.choices.map { choice ->
+                    val confirm = open.confirms[choice.label]
                     choice.copy(onClick = {
-                        close()
-                        choice.onClick()
+                        if (confirm == null) {
+                            close()
+                            choice.onClick()
+                        } else {
+                            choosing = null
+                            asking = confirm to choice.onClick
+                        }
                     })
                 },
                 close,
+            )
+        }
+        asking?.let { (confirm, onConfirmed) ->
+            // What was asked about may be gone by then, and its neighbour in its place.
+            fun finish() {
+                asking = null
+                scope.launch {
+                    withFrameNanos {}
+                    rowInUse.requestFocusWhenPlaced()
+                }
+            }
+            TvDialog(
+                confirm.title,
+                confirm.text,
+                dismissLabel = "Cancel",
+                onDismiss = ::finish,
+                confirmLabel = confirm.confirmLabel,
+                onConfirm = {
+                    onConfirmed()
+                    finish()
+                },
             )
         }
         if (signsOut) {
@@ -236,16 +276,18 @@ private fun SectionLine(
 private fun Rows(
     title: String,
     rows: List<TvSettingRow>,
-    lastRow: String,
+    target: String?,
     inUse: FocusRequester,
     onFocus: (String) -> Unit,
     onChoose: (String) -> Unit,
     modifier: Modifier,
 ) {
-    // A row can go while it has focus: a server that is removed.
-    val target = rows.firstOrNull { it.label == lastRow }?.label ?: rows.firstOrNull()?.label
+    var hasFocus by remember { mutableStateOf(false) }
+    val lostItsRow = remember(rows.map { it.label }) { hasFocus }
+    LaunchedEffect(rows.map { it.label }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
     Column(
         modifier
+            .onFocusChanged { hasFocus = it.hasFocus }
             .focusProperties { onEnter = { inUse.requestFocus() } }
             .focusGroup()
             .verticalScroll(rememberScrollState())

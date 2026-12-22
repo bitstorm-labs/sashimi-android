@@ -256,7 +256,7 @@ class TvSettingsTest {
     @Test
     fun `a picked row keeps its neighbours when another goes or comes`() {
         pickUp("Dashboard")
-        tv.press(KEYCODE_DPAD_UP, times = 3)
+        tv.press(KEYCODE_DPAD_UP, times = 2)
         // Now between Documentaries and Lists, whatever goes from further up.
         remove("Search")
         tv.press(KEYCODE_DPAD_CENTER)

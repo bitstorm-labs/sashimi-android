@@ -65,6 +65,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
@@ -97,35 +98,54 @@ internal fun TvMenuEditor(
 ) {
     var picked by remember { mutableStateOf<String?>(null) }
 
-    /** Where the picked row would drop, among [rows]. */
+    // Where it would drop: before this row, or at the end. By name, since a sync can add or
+    // remove rows meanwhile; [place] only stands in when that row has gone too.
+    var beforeId by remember { mutableStateOf<String?>(null) }
     var place by remember { mutableIntStateOf(0) }
+    var hasFocus by remember { mutableStateOf(false) }
     var lastId by rememberSaveable { mutableStateOf("") }
+    var lastIndex by rememberSaveable { mutableIntStateOf(0) }
     var lastPart by rememberSaveable { mutableIntStateOf(PART_NAME) }
     val inUse = remember { FocusRequester() }
-    val shown =
-        rows.firstOrNull { it.id == picked }?.let { row -> (rows - row).toMutableList().apply { add(place.coerceIn(0, size), row) } }
-            ?: rows
-    val target = shown.firstOrNull { it.id == lastId } ?: shown.firstOrNull()
+    val pickedRow = rows.firstOrNull { it.id == picked }
+    val others = rows.filterNot { it.id == picked }
 
-    BackHandler(enabled = picked != null) { picked = null }
+    fun placeNow(): Int {
+        if (beforeId == null) return others.size
+        return others.indexOfFirst { it.id == beforeId }.takeIf { it >= 0 } ?: place.coerceIn(0, others.size)
+    }
+    val shown = if (pickedRow == null) rows else others.toMutableList().apply { add(placeNow(), pickedRow) }
+    val target = shown.firstOrNull { it.id == lastId } ?: shown.getOrNull(lastIndex.coerceAtMost(shown.lastIndex))
+
+    LaunchedEffect(pickedRow == null) { if (pickedRow == null) picked = null }
+    // The row in use went away: its neighbour takes the focus.
+    val lostItsRow = remember(rows.map { it.id }) { hasFocus && rows.none { it.id == lastId } }
+    LaunchedEffect(rows.map { it.id }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
+    BackHandler(enabled = pickedRow != null) { picked = null }
+
+    fun moveTo(to: Int) {
+        place = to.coerceIn(0, others.size)
+        beforeId = others.getOrNull(place)?.id
+    }
 
     fun drop() {
-        val id = picked ?: return
-        val toId = rows[place].id
+        val id = pickedRow?.id ?: return
+        val toId = rows[placeNow().coerceAtMost(rows.lastIndex)].id
         picked = null
         if (toId != id) onMove(id, toId)
     }
 
     Column(
         modifier
+            .onFocusChanged { hasFocus = it.hasFocus }
             .focusProperties { onEnter = { inUse.requestFocus() } }
             .focusGroup()
             .onPreviewKeyEvent { event ->
                 // A picked row goes where the arrows say; nothing else may take the focus.
-                if (picked == null || event.key !in Arrows) return@onPreviewKeyEvent false
+                if (pickedRow == null || event.key !in Arrows) return@onPreviewKeyEvent false
                 if (event.type == KeyEventType.KeyDown) {
-                    if (event.key == Key.DirectionUp) place = (place - 1).coerceAtLeast(0)
-                    if (event.key == Key.DirectionDown) place = (place + 1).coerceAtMost(rows.lastIndex)
+                    if (event.key == Key.DirectionUp) moveTo(placeNow() - 1)
+                    if (event.key == Key.DirectionDown) moveTo(placeNow() + 1)
                 }
                 true
             }.verticalScroll(rememberScrollState())
@@ -152,6 +172,7 @@ internal fun TvMenuEditor(
                         .onFocusChanged {
                             if (it.isFocused) {
                                 lastId = row.id
+                                lastIndex = shown.indexOf(row)
                                 lastPart = part
                             }
                         }
@@ -164,6 +185,7 @@ internal fun TvMenuEditor(
                             drop()
                         } else {
                             place = rows.indexOf(row)
+                            beforeId = rows.getOrNull(place + 1)?.id
                             picked = row.id
                         }
                     },

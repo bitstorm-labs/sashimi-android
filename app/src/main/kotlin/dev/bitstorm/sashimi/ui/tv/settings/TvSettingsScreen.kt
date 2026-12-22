@@ -48,6 +48,8 @@ fun TvSettingsScreen(
     )
 }
 
+private const val REMOVE_LABEL = "Sign Out and Remove"
+
 @Composable
 private fun serverRows(
     session: SessionManager,
@@ -72,7 +74,16 @@ private fun serverRows(
             choices =
                 listOfNotNull(
                     TvMenuRow("Switch to This Server") { session.switchServer(server.id) }.takeIf { !isActive },
-                    TvMenuRow("Sign Out and Remove") { session.removeServer(server.id) },
+                    TvMenuRow(REMOVE_LABEL) { session.removeServer(server.id) },
+                ),
+            confirms =
+                mapOf(
+                    REMOVE_LABEL to
+                        TvConfirm(
+                            "Remove ${server.name}?",
+                            "You'll be signed out of ${server.name} as ${server.username} on this device.",
+                            "Remove",
+                        ),
                 ),
         )
     } + TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer)
@@ -96,7 +107,12 @@ private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
         TvSettingRow.Switch("Auto-play next episode", autoPlayNext, onChange = settings::setAutoPlayNextEpisode),
         TvSettingRow.Switch("Auto-skip intro", autoSkipIntro, onChange = settings::setAutoSkipIntro),
         TvSettingRow.Switch("Auto-skip credits", autoSkipCredits, onChange = settings::setAutoSkipCredits),
-        TvSettingRow.Switch("Always play original", forceDirectPlay, onChange = settings::setForceDirectPlay),
+        TvSettingRow.Switch(
+            "Always play original",
+            forceDirectPlay,
+            "Play the untouched file; never convert quality.",
+            settings::setForceDirectPlay,
+        ),
         choice("Default View Mode", ViewModeOptions, viewMode, settings.videoViewModes::setDefault),
         choice("Resume threshold", ResumeThresholdOptions, resumeThreshold, settings::setResumeThresholdSeconds),
         choice("TV Shuffle", TvShuffleOptions, shuffle, settings::setTvShuffleMode),
