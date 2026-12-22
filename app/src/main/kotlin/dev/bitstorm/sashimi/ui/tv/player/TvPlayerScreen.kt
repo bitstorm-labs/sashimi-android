@@ -59,6 +59,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
 /** The player on a TV: the phone's view model, driven by a remote. No picture-in-picture, which Google's TV rules bar. */
@@ -98,8 +99,8 @@ fun TvPlayerScreen(
     // Every way into the player ends up here, a deep link included.
     LaunchedEffect(Unit) { DetailAmbience.stopForPlayback() }
     LaunchedEffect(state.playbackEnded) { if (state.playbackEnded) onExit() }
-    StopFromServer(route.serverId, onExit)
-    PauseWhenLeft(vm)
+    if (route.serverId == null) StopFromServer(ServiceLocator.remoteControl.commands, onExit)
+    WhileOutOfSight(onLeft = vm::onBackgrounded, onBack = vm::onForegrounded)
 
     val clock = remember(vm) { TvPlayerClock({ vm.absolutePositionMs }, { vm.absoluteDurationMs }) }
     val actions =
@@ -110,6 +111,7 @@ fun TvPlayerScreen(
             onPlay = { Util.handlePlayButtonAction(vm.player) },
             onSkipSegment = vm::skipCurrentSegment,
             onRetry = vm::retryPlayback,
+            onPlayNext = vm::playUpNext,
             onExit = onExit,
         )
     val images = remember(client) { ImageUrlBuilder { client } }
@@ -223,32 +225,29 @@ internal fun viewModeRows(
  * must not close the page underneath.
  */
 @Composable
-private fun StopFromServer(
-    serverId: String?,
+internal fun StopFromServer(
+    commands: Flow<RemoteCommand>,
     onExit: () -> Unit,
 ) {
     val exit by rememberUpdatedState(onExit)
-    LaunchedEffect(serverId) {
-        if (serverId != null) return@LaunchedEffect
-        ServiceLocator.remoteControl.commands.first { it == RemoteCommand.Stop }
+    LaunchedEffect(commands) {
+        commands.first { it == RemoteCommand.Stop }
         exit()
     }
 }
 
 /** The player belongs to the view model, so leaving the app doesn't stop it by itself. */
-@OptIn(UnstableApi::class)
 @Composable
-private fun PauseWhenLeft(vm: PlayerViewModel) {
+internal fun WhileOutOfSight(
+    onLeft: () -> Unit,
+    onBack: () -> Unit,
+) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle, vm) {
+    DisposableEffect(lifecycle) {
         val observer =
             LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_STOP) {
-                    vm.player.pause()
-                    // The Up Next countdown must not play the next episode to nobody.
-                    vm.onBackgrounded()
-                }
-                if (event == Lifecycle.Event.ON_START) vm.onForegrounded()
+                if (event == Lifecycle.Event.ON_STOP) onLeft()
+                if (event == Lifecycle.Event.ON_START) onBack()
             }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }

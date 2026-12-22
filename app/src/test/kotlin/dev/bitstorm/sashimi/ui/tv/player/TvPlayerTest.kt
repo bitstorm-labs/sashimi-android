@@ -1,23 +1,38 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD
+import android.view.KeyEvent.KEYCODE_MEDIA_NEXT
 import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
@@ -27,10 +42,15 @@ import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.StreamInfo
 import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.playback.SubtitleTrack
+import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
+import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.UpNextScreen
+import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -73,7 +93,7 @@ class TvPlayerTest {
         ),
     )
 
-    private val item =
+    private var item by mutableStateOf(
         BaseItemDto(
             id = "e",
             name = "Dead Air After Midnight",
@@ -81,7 +101,8 @@ class TvPlayerTest {
             seriesName = "Marrow Bay Radio",
             premiereDate = "2025-10-14T12:00:00Z",
             overview = "June plays back the tape and hears a caller who has not rung in yet.",
-        )
+        ),
+    )
 
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
 
@@ -121,8 +142,21 @@ class TvPlayerTest {
                         onPlay = { done += "play" },
                         onSkipSegment = { done += "skip segment" },
                         onRetry = { done += "retry" },
+                        onPlayNext = { done += "play next" },
                         onExit = { done += "exit" },
                     ),
+                upNext = {
+                    state.upNext?.let {
+                        UpNextScreen(
+                            it,
+                            onPlay = { done += "play next" },
+                            onSkip = { done += "skip next" },
+                            onCancel = { done += "cancel" },
+                            onReplay = { done += "replay" },
+                            onDone = { done += "exit" },
+                        )
+                    }
+                },
                 use24Hour = false,
                 menuRows = ::rows,
                 video = { Box(Modifier.fillMaxSize().background(Color(0xFF4A3050))) },
@@ -304,6 +338,161 @@ class TvPlayerTest {
         tv.compose.waitForIdle()
         tv.press(KEYCODE_DPAD_LEFT)
         assertEquals(listOf("skip -10000"), done)
+    }
+
+    private val upNext =
+        UpNextUi(UpNext.start(BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE), autoPlay = true))
+
+    @Test
+    fun `on Up Next, Play plays it and no other media key reaches the finished episode`() {
+        show()
+        state = state.copy(upNext = upNext)
+        tv.compose.waitForIdle()
+        for (key in listOf(KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_FAST_FORWARD, KEYCODE_MEDIA_NEXT)) {
+            assertTrue("$key is taken", takes(key))
+        }
+        assertEquals(emptyList<String>(), done)
+        assertTrue(takes(KEYCODE_MEDIA_PLAY))
+        assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
+        assertEquals(listOf("play next", "play next"), done)
+    }
+
+    @Test
+    fun `on an error, Play retries`() {
+        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        show()
+        assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
+        assertEquals(listOf("retry"), done)
+        state = state.copy(errorRetryable = false)
+        tv.compose.waitForIdle()
+        assertTrue("nothing to retry, and still not for the player underneath", takes(KEYCODE_MEDIA_PLAY))
+        assertEquals(listOf("retry"), done)
+    }
+
+    /** Whether the screen handled the key; one it leaves goes to the media session. */
+    private fun takes(keyCode: Int): Boolean {
+        var taken = false
+        tv.compose.runOnUiThread {
+            taken = tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+        tv.compose.waitForIdle()
+        return taken
+    }
+
+    @Test
+    fun `an open menu doesn't carry on into the next episode`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("1×")
+        state = state.copy(upNext = upNext)
+        tv.compose.waitForIdle()
+        state = state.copy(upNext = null)
+        item = item.copy(id = "n")
+        tv.compose.waitForIdle()
+        assertFalse(controlsShow())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("toggle", done.last())
+    }
+
+    @Test
+    fun `an unfinished scrub doesn't carry on into the next episode`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        item = item.copy(id = "n")
+        tv.compose.waitForIdle()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("toggle"), done)
+    }
+
+    @Test
+    fun `an OK still held from Skip Credits doesn't press Play on Up Next`() {
+        state = state.copy(skipSegment = intro)
+        show()
+        tv.hold(KEYCODE_DPAD_CENTER, repeats = 2)
+        state = state.copy(skipSegment = null, upNext = upNext)
+        tv.compose.waitForIdle()
+        tv.release(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("skip segment"), done)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("skip segment", "play next"), done)
+    }
+
+    @Test
+    fun `Rewind and Fast Forward move the scrub point, not the video`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 1)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        assertTrue(takes(KEYCODE_MEDIA_FAST_FORWARD))
+        assertTrue(takes(KEYCODE_MEDIA_FAST_FORWARD))
+        assertTrue(takes(KEYCODE_MEDIA_REWIND))
+        assertEquals(emptyList<String>(), done)
+        tv.press(KEYCODE_DPAD_CENTER)
+        val target = done.single().removePrefix("seek ").toLong()
+        assertTrue("$target is ten seconds and a little past $positionMs", target - positionMs in 10_000L..30_000L)
+    }
+
+    @Test
+    fun `two keys in one frame both count`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 1)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.compose.runOnUiThread {
+            repeat(3) {
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_RIGHT))
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_RIGHT))
+            }
+        }
+        tv.press(KEYCODE_DPAD_CENTER)
+        val target = done.single().removePrefix("seek ").toLong()
+        assertTrue("$target is three skips past $positionMs", target - positionMs >= 30_000L)
+    }
+
+    @Test
+    fun `a pointer shows the controls, opens a menu and presses Skip Intro`() {
+        show()
+        tv.compose.onRoot().performMouseInput { moveTo(Offset(400f, 300f)) }
+        tv.compose.waitForIdle()
+        assertTrue(controlsShow())
+        tv.compose.onNodeWithContentDescription("Audio").performMouseInput { click() }
+        tv.compose.waitForIdle()
+        tv.text("Spanish - AAC - Stereo").assertExists()
+        tv.press(KEYCODE_BACK, times = 3)
+        state = state.copy(skipSegment = intro)
+        tv.compose.waitForIdle()
+        tv.compose.onNodeWithContentDescription("Skip Intro", substring = true).performMouseInput { click() }
+        tv.compose.waitForIdle()
+        assertEquals(listOf("skip segment"), done)
+    }
+
+    @Test
+    fun `leaving the app and Stop from the dashboard reach the player`() {
+        val commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 4)
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry(this)
+            }
+        tv.compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        tv.show {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                WhileOutOfSight(onLeft = { done += "left" }, onBack = { done += "back" })
+                StopFromServer(commands) { done += "exit" }
+            }
+        }
+        done.clear()
+        tv.compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.CREATED }
+        tv.compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        assertEquals(listOf("left", "back"), done)
+        commands.tryEmit(RemoteCommand.Stop)
+        commands.tryEmit(RemoteCommand.Stop)
+        tv.compose.waitForIdle()
+        assertEquals("a second Stop must not close the page underneath", listOf("left", "back", "exit"), done)
     }
 
     @Test

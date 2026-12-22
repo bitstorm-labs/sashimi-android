@@ -70,6 +70,8 @@ class TvPlayerActions(
     val onPlay: () -> Unit = {},
     val onSkipSegment: () -> Unit = {},
     val onRetry: () -> Unit = {},
+    /** Play on Up Next. */
+    val onPlayNext: () -> Unit = {},
     val onExit: () -> Unit = {},
 )
 
