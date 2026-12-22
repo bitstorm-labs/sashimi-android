@@ -4,8 +4,12 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.WorkerFactory
-import dev.bitstorm.sashimi.core.downloads.DownloadWorkerFactory
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
+import androidx.work.workDataOf
+import dev.bitstorm.sashimi.core.downloads.DownloadWorker
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -21,10 +25,21 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = android.app.Application::class)
 class WorkManagerSetupTest {
+    /**
+     * Through the started app. A worker that gets no manager answers retry,
+     * silently and forever; with one it finds there is no such download and is done.
+     */
     @Test
-    fun `the app's WorkManager configuration builds download workers`() {
-        val factory: WorkerFactory = SashimiApplication().workManagerConfiguration.workerFactory
-        assertTrue("$factory", factory is DownloadWorkerFactory)
+    @Config(application = SashimiApplication::class)
+    fun `a worker built by the app's own factory reaches the download manager`() {
+        val app: SashimiApplication = ApplicationProvider.getApplicationContext()
+        val worker =
+            TestListenableWorkerBuilder<DownloadWorker>(app)
+                .setWorkerFactory(app.workManagerConfiguration.workerFactory)
+                .setInputData(workDataOf(DownloadWorker.KEY_ITEM_ID to "none", DownloadWorker.KEY_SERVER_ID to "none"))
+                .build()
+
+        assertEquals(ListenableWorker.Result.success(), runBlocking { worker.doWork() })
     }
 
     @Test
