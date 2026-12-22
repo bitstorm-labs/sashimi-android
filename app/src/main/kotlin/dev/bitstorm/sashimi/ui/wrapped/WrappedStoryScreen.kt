@@ -75,6 +75,7 @@ import dev.bitstorm.sashimi.core.wrapped.posterSource
 import dev.bitstorm.sashimi.core.wrapped.wrappedCards
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.isTelevision
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

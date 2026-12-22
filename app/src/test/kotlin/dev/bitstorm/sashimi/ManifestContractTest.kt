@@ -14,8 +14,11 @@ import javax.xml.parsers.DocumentBuilderFactory
  * backup" really are excluded, in both rule formats.
  */
 class ManifestContractTest {
-    private fun parse(relative: String): Document {
-        val file = listOf("src/main/$relative", "app/src/main/$relative").map(::File).first { it.exists() }
+    private fun parse(
+        relative: String,
+        sourceSet: String = "main",
+    ): Document {
+        val file = listOf("src/$sourceSet/$relative", "app/src/$sourceSet/$relative").map(::File).first { it.exists() }
         return DocumentBuilderFactory
             .newInstance()
             .apply { isNamespaceAware = true }
@@ -35,6 +38,27 @@ class ManifestContractTest {
                 .filter { it.getAttributeNS(ANDROID_NS, "exported") == "true" }
                 .map { it.getAttributeNS(ANDROID_NS, "name") }
         assertEquals(listOf(".MainActivity"), exported)
+    }
+
+    /** Remove when the TV app ships (#164, the plan's PR 17). */
+    @Test
+    fun `the TV app is declared in debug builds only`() {
+        fun Document.leanbackLaunchers() = elements("category").filter { it.getAttributeNS(ANDROID_NS, "name") == LEANBACK_LAUNCHER }
+
+        fun Document.names(tag: String) = elements(tag).map { it.getAttributeNS(ANDROID_NS, "name") }
+
+        val main = parse("AndroidManifest.xml")
+        assertTrue(main.leanbackLaunchers().isEmpty())
+        assertEquals(emptyList<String>(), main.names("uses-feature"))
+        assertEquals(listOf(".MainActivity"), main.names("activity"))
+
+        val debug = parse("AndroidManifest.xml", sourceSet = "debug")
+        val launcher =
+            debug
+                .leanbackLaunchers()
+                .single()
+                .parentNode.parentNode as Element
+        assertEquals(".ui.tv.TvActivity", launcher.getAttributeNS(ANDROID_NS, "name"))
     }
 
     @Test
@@ -75,6 +99,7 @@ class ManifestContractTest {
     }
 
     private companion object {
+        const val LEANBACK_LAUNCHER = "android.intent.category.LEANBACK_LAUNCHER"
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     }
 }
