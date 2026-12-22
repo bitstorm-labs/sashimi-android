@@ -56,6 +56,14 @@ class AuthViewModel(
         _state.update { it.copy(isConnecting = false, errorMessage = null) }
     }
 
+    /** The form was closed: this outlives it, and would open again as it was left, password included. */
+    fun reset() {
+    }
+
+    /** After an expired session: the same server and name again, so only the password is left to type. */
+    fun prefillExpired() {
+    }
+
     /** Jump straight to the password step for a re-auth (prefilled server + user). */
     fun prefill(
         serverUrl: String,
