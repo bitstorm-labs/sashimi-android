@@ -169,6 +169,14 @@ class TvComposeRule : TestRule {
     fun hasFocus(): Boolean =
         compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNodes().isNotEmpty()
 
+    /** Whether all of the focused element is in view, not scrolled off the page. */
+    fun focusIsOnScreen(): Boolean {
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
+        // Clipped to what shows; a card grows a little in focus, hence "nearly".
+        val seen = node.boundsInRoot
+        return seen.width >= node.size.width * 0.98f && seen.height >= node.size.height * 0.98f
+    }
+
     fun text(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text)
 
     /** Saves the screen as a PNG for CI to upload: the way to check it against its mockup without a TV. Needs NATIVE graphics. */

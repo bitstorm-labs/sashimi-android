@@ -15,6 +15,8 @@ data class TvHomeRow(
     val isContinueWatching: Boolean = false,
     /** A YouTube library, whose cards are round. */
     val isCircular: Boolean = false,
+    /** Why there is nothing in it, with Try Again: only Continue Watching says so. */
+    val notice: String? = null,
 )
 
 /**
