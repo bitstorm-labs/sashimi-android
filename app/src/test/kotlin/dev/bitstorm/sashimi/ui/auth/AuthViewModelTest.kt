@@ -222,6 +222,19 @@ class AuthViewModelTest {
             assertNull(state.normalizedUrl)
         }
 
+    @Test
+    fun `a step back to the address keeps it, to be corrected, and forgets the password`() =
+        rule.test {
+            val vm = viewModel()
+            vm.onServerUrlChange("candidate.local")
+            vm.connect()
+            advanceUntilIdle()
+            vm.onPasswordChange("pw")
+            vm.backToAddress()
+
+            assertEquals(AuthUiState(serverUrl = "candidate.local"), vm.state.value)
+        }
+
     // MARK: - Quick Connect
 
     /** The TV's form: offers Quick Connect, and starts with it. */

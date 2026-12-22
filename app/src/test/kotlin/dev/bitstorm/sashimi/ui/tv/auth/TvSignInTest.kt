@@ -48,6 +48,7 @@ class TvSignInTest {
             onStartQuickConnect = { done += "start code" },
             onCancelQuickConnect = { done += "password instead" },
             onUseDifferentServer = { done += "different server" },
+            onBackToAddress = { done += "address" },
         )
 
     private fun show(
@@ -157,7 +158,7 @@ class TvSignInTest {
         // The name is known, so typing starts at the password.
         assertEquals("Password", tv.focusedText())
         tv.press(KEYCODE_BACK)
-        assertEquals(listOf("different server"), done)
+        assertEquals(listOf("address"), done)
     }
 
     @Test
@@ -171,7 +172,7 @@ class TvSignInTest {
         phase = QuickConnectSignInPhase.Idle
         tv.compose.waitForIdle()
         tv.press(KEYCODE_BACK)
-        assertEquals(listOf("start code", "different server", "leave"), done)
+        assertEquals(listOf("start code", "address", "leave"), done)
     }
 
     @Test

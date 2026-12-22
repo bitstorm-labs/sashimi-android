@@ -62,6 +62,7 @@ class TvSignInActions(
     val onStartQuickConnect: () -> Unit = {},
     val onCancelQuickConnect: () -> Unit = {},
     val onUseDifferentServer: () -> Unit = {},
+    val onBackToAddress: () -> Unit = {},
 )
 
 /**
@@ -91,6 +92,7 @@ fun TvSignInScreen(
                 onStartQuickConnect = viewModel::startQuickConnect,
                 onCancelQuickConnect = viewModel::cancelQuickConnect,
                 onUseDifferentServer = viewModel::useDifferentServer,
+                onBackToAddress = viewModel::backToAddress,
             )
         }
     TvSignIn(state, phase, actions, message, onLeave)
@@ -108,7 +110,7 @@ internal fun TvSignIn(
     BackHandler(enabled = onLeave != null || state.showLogin || state.isConnecting) {
         when {
             state.isConnecting -> actions.onCancelAttempt()
-            showsCode || (state.showLogin && !state.quickConnectOffered) -> actions.onUseDifferentServer()
+            showsCode || (state.showLogin && !state.quickConnectOffered) -> actions.onBackToAddress()
             state.showLogin -> actions.onStartQuickConnect()
             else -> onLeave?.invoke()
         }
