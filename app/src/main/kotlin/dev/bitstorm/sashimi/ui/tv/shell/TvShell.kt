@@ -57,17 +57,18 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
-fun TvShell(session: SessionManager) {
+fun TvShell(
+    session: SessionManager,
+    /** Signing in again to a saved server, over the shell while it is up. */
+    signInAgain: (@Composable () -> Unit)? = null,
+) {
     val sideMenu: SideMenuViewModel = viewModel()
     val items by sideMenu.items.collectAsStateWithLifecycle()
     val user by session.currentUser.collectAsStateWithLifecycle()
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeServerId by session.activeServerId.collectAsStateWithLifecycle()
     var addsServer by rememberSaveable { mutableStateOf(false) }
-    if (addsServer) {
-        TvAddServer(onDone = { addsServer = false })
-        return
-    }
+    val addServer: @Composable () -> Unit = { TvAddServer(onDone = { addsServer = false }) }
     TvSections(
         items = SideMenu.onTelevision(items),
         account =
@@ -78,6 +79,7 @@ fun TvShell(session: SessionManager) {
                 onSwitch = session::switchServer,
                 onAdd = { addsServer = true },
             ),
+        cover = signInAgain ?: addServer.takeIf { addsServer },
     ) { navController -> TvNavHost(navController) }
 }
 
@@ -94,9 +96,15 @@ class TvAccount(
 internal fun TvSections(
     items: List<SideMenuItem>,
     account: TvAccount,
-    navController: NavHostController = rememberNavController(),
+    /** Something with the whole screen for now: signing in to another server. */
+    cover: (@Composable () -> Unit)? = null,
     host: @Composable (NavHostController) -> Unit,
 ) {
+    if (cover != null) {
+        cover()
+        return
+    }
+    val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val selectedKey = entry?.let { e -> items.firstOrNull { e.shows(it) }?.key }
     val page = remember { FocusRequester() }

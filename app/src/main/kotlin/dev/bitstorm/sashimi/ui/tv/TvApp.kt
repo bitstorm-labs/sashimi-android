@@ -30,26 +30,24 @@ private const val EXPIRED_MESSAGE = "Your session has expired. Please sign in ag
 fun TvApp(
     session: SessionManager,
     signInFactory: ViewModelProvider.Factory = AuthViewModelFactory(forTelevision = true),
-    home: @Composable () -> Unit,
+    /** Given signing in again to a saved server, to show over the app, while one is asked for. */
+    home: @Composable (signInAgain: (@Composable () -> Unit)?) -> Unit,
 ) {
     val isAuthenticated by session.isAuthenticated.collectAsStateWithLifecycle()
     val isRestoring by session.isRestoring.collectAsStateWithLifecycle()
     val reauthServer by session.reauthServer.collectAsStateWithLifecycle()
     val logoutReason by session.logoutReason.collectAsStateWithLifecycle()
     val again = reauthServer
+    val signInTo: @Composable (ServerConfig) -> Unit = {
+        SignInAgain(it, signInFactory, onLeave = session::clearReauthServer, onComplete = session::clearReauthServer)
+    }
     Box(Modifier.fillMaxSize().background(SashimiBackground)) {
         when {
             // A signed-in viewer must not see the sign-in screen while the saved session is read from disk.
             isRestoring -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             // Switched to a saved server whose session had expired. Back returns to the live one.
-            again != null ->
-                SignInAgain(
-                    again,
-                    signInFactory,
-                    onLeave = session::clearReauthServer,
-                    onComplete = session::clearReauthServer,
-                )
-            isAuthenticated -> home()
+            again != null -> signInTo(again)
+            isAuthenticated -> home(null)
             logoutReason == LogoutReason.SESSION_EXPIRED ->
                 SignInAgain(session.activeServer, signInFactory, onLeave = null, onComplete = session::consumeLogoutReason)
             else -> TvSignInScreen(rememberSignIn(signInFactory))

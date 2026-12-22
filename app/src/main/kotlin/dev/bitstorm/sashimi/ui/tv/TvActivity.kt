@@ -14,7 +14,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvShell
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SashimiTvTheme { TvApp(ServiceLocator.session) { TvShell(ServiceLocator.session) } } }
+        setContent { SashimiTvTheme { TvApp(ServiceLocator.session) { TvShell(ServiceLocator.session, signInAgain = it) } } }
     }
 
     // The session socket is wanted while the app is on screen, as on the phone.
