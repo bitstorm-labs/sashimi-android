@@ -10,6 +10,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -18,6 +19,7 @@ class JellyfinClientExecuteTest {
     private class Scripted(
         private val statuses: MutableList<Int>,
         private val body: String = """{"Id":"x","Name":"n","Type":"Movie"}""",
+        private val errorBody: String = "",
     ) : Interceptor {
         val methods = mutableListOf<String>()
         val bodies = mutableListOf<String>()
@@ -33,7 +35,7 @@ class JellyfinClientExecuteTest {
                 .protocol(Protocol.HTTP_1_1)
                 .code(status)
                 .message("stub")
-                .body((if (status in 200..299) body else "").toResponseBody("application/json".toMediaType()))
+                .body((if (status in 200..299) body else errorBody).toResponseBody("application/json".toMediaType()))
                 .build()
         }
     }
@@ -92,4 +94,86 @@ class JellyfinClientExecuteTest {
                 assertNull(expiredFor)
             }
         }
+
+    // MARK: - listsExchange: the same rules, but every other status comes back with its body
+
+    private suspend fun JellyfinClient.exchange(method: String): RawReply =
+        listsExchange(method, "/SashimiLists/Watchlist/Plex", listOf("a" to "b"), """{"x":1}""".takeIf { method == "POST" })
+
+    @Test
+    fun `a list call hands back an error status and its body`() =
+        runTest {
+            for (status in listOf(404, 409, 422)) {
+                val script = Scripted(mutableListOf(status), errorBody = "why $status")
+                assertEquals(RawReply(status, "why $status"), client(script).exchange("POST"))
+                assertEquals(listOf("POST"), script.methods)
+                assertEquals(listOf("""{"x":1}"""), script.bodies)
+            }
+            assertNull(expiredFor)
+        }
+
+    @Test
+    fun `a list GET is retried after a 5xx, and hands back a 5xx that stays`() =
+        runTest {
+            val recovers = Scripted(mutableListOf(503, 200), body = "ok")
+            assertEquals(RawReply(200, "ok"), client(recovers).exchange("GET"))
+            assertEquals(2, recovers.methods.size)
+
+            val stays = Scripted(mutableListOf(503), errorBody = "down")
+            assertEquals(RawReply(503, "down"), client(stays).exchange("GET"))
+            assertEquals(4, stays.methods.size)
+        }
+
+    @Test
+    fun `a list POST that gets a 5xx is not sent again`() =
+        runTest {
+            val script = Scripted(mutableListOf(502, 200), errorBody = "plex is down")
+            assertEquals(RawReply(502, "plex is down"), client(script).exchange("POST"))
+            assertEquals(1, script.methods.size)
+        }
+
+    @Test
+    fun `a list call still treats 401 as a dead session and 403 as forbidden`() =
+        runTest {
+            assertEquals(JellyfinError.Forbidden, failureOf { client(Scripted(mutableListOf(403))).exchange("GET") })
+            assertNull(expiredFor)
+            assertEquals(JellyfinError.SessionExpired, failureOf { client(Scripted(mutableListOf(401))).exchange("GET") })
+            assertEquals("http://stub.local", expiredFor)
+        }
+
+    @Test
+    fun `an ordinary call turns every other status into HttpError`() =
+        runTest {
+            for (status in listOf(404, 409, 422)) {
+                assertEquals(JellyfinError.HttpError(status), failureOf { client(Scripted(mutableListOf(status))).getItem("x") })
+            }
+        }
+
+    @Test
+    fun `a dropped connection is retried for a GET and fails a POST at once, as a network error`() =
+        runTest {
+            var calls = 0
+            val dropping =
+                JellyfinClient(
+                    deviceId = "test",
+                    httpClient =
+                        OkHttpClient
+                            .Builder()
+                            .addInterceptor { _ ->
+                                calls++
+                                throw java.io.IOException("reset")
+                            }.build(),
+                ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1") }
+
+            assertTrue(failureOf { dropping.exchange("GET") } is JellyfinError.NetworkError)
+            assertEquals(4, calls)
+            calls = 0
+            assertTrue(failureOf { dropping.exchange("POST") } is JellyfinError.NetworkError)
+            assertEquals(1, calls)
+            calls = 0
+            assertTrue(failureOf { dropping.getItem("x") } is JellyfinError.NetworkError)
+            assertEquals(4, calls)
+        }
+
+    private suspend fun failureOf(call: suspend () -> Unit): Throwable? = runCatching { call() }.exceptionOrNull()
 }
