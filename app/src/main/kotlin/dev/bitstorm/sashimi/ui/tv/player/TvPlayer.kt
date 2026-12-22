@@ -260,6 +260,9 @@ private fun KeyEvent.playsOn(onPlay: () -> Unit): Boolean {
     return true
 }
 
+/** The first movement onto the screen is an Enter. */
+private val PointerIsUsed = setOf(PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press)
+
 /** Any movement or press of a pointer, before whatever is under it sees it. */
 @Composable
 private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
@@ -268,7 +271,7 @@ private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.type == PointerEventType.Move || event.type == PointerEventType.Press) moved()
+                if (event.type in PointerIsUsed) moved()
             }
         }
     }
