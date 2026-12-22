@@ -5,10 +5,16 @@ import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -70,6 +76,8 @@ class SessionManager(
     val activeServer: ServerConfig?
         get() = _servers.value.firstOrNull { it.id == _activeServerId.value }
 
+    private val signIns = Mutex()
+
     init {
         // Wire the 401 handler: the client fires this with the failing request's
         // server URL; we only expire the session when it targeted the ACTIVE
@@ -108,27 +116,33 @@ class SessionManager(
 
     private suspend fun restoreSessionInternal() {
         _servers.value = serverStore.loadServers()
-        _activeServerId.value = serverStore.getActiveServerId()
+        val savedId = serverStore.getActiveServerId()
 
         // The active server first; when its token is gone (a past expiry) or the
         // id points at a removed server, any other server that is still signed
         // in, rather than the sign-in screen.
-        val (server, token) =
-            (listOfNotNull(activeServer) + _servers.value)
+        val signedIn =
+            _servers.value
+                .sortedByDescending { it.id == savedId }
                 .firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
-                ?: return
-        if (_activeServerId.value != server.id) {
-            _activeServerId.value = server.id
-            saveServers()
+        if (signedIn == null) {
+            _activeServerId.value = savedId
+            return
         }
-        activate(server, token)
+        activate(signedIn.first, signedIn.second)
+        if (signedIn.first.id != savedId) saveServers()
     }
 
+    /**
+     * The client first: Home and the side menu load again as soon as the active
+     * server changes, and would otherwise ask the previous server.
+     */
     private fun activate(
         server: ServerConfig,
         token: String,
     ) {
         gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
+        _activeServerId.value = server.id
         _serverUrl.value = server.url
         _currentUser.value = UserDto(id = server.userId, name = server.username)
         _isAuthenticated.value = true
@@ -150,62 +164,64 @@ class SessionManager(
         serverUrl: String,
         username: String,
         password: String,
-    ) = signIn(serverUrl) { gateway.authenticate(username, password) }
+    ) = signIn(serverUrl) { it.authenticate(username, password) }
 
     /** [login], with an approved Quick Connect request in place of the password. */
     suspend fun loginWithQuickConnect(
         serverUrl: String,
         secret: String,
-    ) = signIn(serverUrl) { gateway.authenticateWithQuickConnect(secret) }
+    ) = signIn(serverUrl) { it.authenticateWithQuickConnect(secret) }
 
+    /**
+     * Everything up to a saved session runs on a client of its own, so the shared
+     * one keeps serving the live session until this one is ready to replace it (#318).
+     *
+     * One at a time: the server revokes tokens in the order it gets to the requests,
+     * so with two under way there is no telling which token is the live one. A retry
+     * waits for the attempt before it, at most the length of one request.
+     */
     private suspend fun signIn(
         serverUrl: String,
-        authenticate: suspend () -> AuthenticationResult,
-    ) {
-        try {
-            signInInternal(serverUrl, authenticate)
-        } catch (e: Throwable) {
-            // The shared client was repointed at the candidate server (and
-            // possibly cleared). Any failure, a cancelled attempt included,
-            // hands it back to the active session here rather than relying on
-            // every caller to call restoreActiveClient() (#318). A no-op when
-            // nothing is signed in.
-            restoreActiveClient()
-            throw e
-        }
-    }
+        authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
+    ) = signIns.withLock { signInAlone(serverUrl, authenticate) }
 
-    private suspend fun signInInternal(
+    private suspend fun signInAlone(
         serverUrl: String,
-        authenticate: suspend () -> AuthenticationResult,
+        authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
-        gateway.configure(serverUrl = serverUrl)
+        val candidate = gateway.forSignIn(serverUrl)
+        var hadToken = false
+        // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
+        // device's old token as it issues a new one. Backing out in between would keep the
+        // dead one, and the next request would sign the user out. Hence plain runCatching too.
+        val answer =
+            withContext(NonCancellable) {
+                runCatching {
+                    val result = authenticate(candidate)
+                    val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
+                    hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
+                    if (existing != null && hadToken) {
+                        saveToken(result.accessToken, existing.id)
+                        if (existing.id == _activeServerId.value) restoreActiveClient()
+                    }
+                    result to existing
+                }
+            }
+        // Before the answer is looked at: whoever cancelled must not be shown its error later.
+        currentCoroutineContext().ensureActive()
+        val (result, existing) = answer.getOrThrow()
 
-        val result = authenticate()
-
-        val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
         if (existing != null) {
-            val hasLiveSession =
-                _isAuthenticated.value &&
-                    _activeServerId.value == existing.id &&
-                    tokenStore.get(tokenKey(existing.id)) != null
-            if (hasLiveSession) {
-                // Genuine duplicate: signIn() restores the active client
-                // (authenticate() repointed it) on the way out.
-                throw SessionError.DuplicateServer
-            }
-            if (!tokenStore.save(result.accessToken, tokenKey(existing.id))) {
-                gateway.clearCredentials()
-                throw SessionError.CredentialStorageFailed
-            }
-            _activeServerId.value = existing.id
-            saveServers()
+            // Genuine duplicate: the live session goes on, with the token just saved.
+            if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
+            if (!hadToken) saveToken(result.accessToken, existing.id)
             activate(existing, result.accessToken)
+            saveServers()
             return
         }
 
         var serverName = hostOf(serverUrl) ?: "Jellyfin"
-        runCatchingCancellable { gateway.getPublicSystemInfo() }.getOrNull()?.serverName?.let { serverName = it }
+        runCatchingCancellable { candidate.getPublicSystemInfo() }.getOrNull()?.serverName?.let { serverName = it }
 
         val config =
             ServerConfig(
@@ -216,30 +232,26 @@ class SessionManager(
                 userId = result.user.id,
             )
 
-        // Persist the token first: if the store rejects it, fail the login
-        // visibly rather than leaving a session that vanishes on next launch.
-        if (!tokenStore.save(result.accessToken, tokenKey(config.id))) {
-            gateway.clearCredentials()
-            throw SessionError.CredentialStorageFailed
-        }
-
+        saveToken(result.accessToken, config.id)
         _servers.value = _servers.value + config
-        _activeServerId.value = config.id
+        activate(config, result.accessToken)
         saveServers()
-
-        _serverUrl.value = serverUrl
+        // activate() knows only what is saved; the server's answer has the picture too.
         _currentUser.value = result.user
         _logoutReason.value = null
         _reauthServer.value = null
-        _isAuthenticated.value = true
     }
 
-    /**
-     * Re-point the shared client at the active server + token. Call after an Add
-     * Server probe (which repoints the client at the candidate server) so the
-     * live session keeps working when the sheet closes.
-     */
-    fun restoreActiveClient() {
+    /** Before anything else: a rejected write fails the sign-in visibly, not as a session that vanishes on next launch. */
+    private fun saveToken(
+        token: String,
+        serverId: String,
+    ) {
+        if (!tokenStore.save(token, tokenKey(serverId))) throw SessionError.CredentialStorageFailed
+    }
+
+    /** Points the shared client at the active server with its saved token. */
+    private fun restoreActiveClient() {
         val server = activeServer ?: return
         val token = tokenStore.get(tokenKey(server.id)) ?: return
         gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
@@ -258,9 +270,8 @@ class SessionManager(
             _reauthServer.value = server
             return
         }
-        _activeServerId.value = id
-        saveServers()
         activate(server, token)
+        saveServers()
     }
 
     /**
@@ -281,9 +292,8 @@ class SessionManager(
             val next = signedIn?.first
             val nextToken = signedIn?.second
             if (next != null && nextToken != null) {
-                _activeServerId.value = next.id
-                saveServers()
                 activate(next, nextToken)
+                saveServers()
             } else {
                 _activeServerId.value = null
                 saveServers()
