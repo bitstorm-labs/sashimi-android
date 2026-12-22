@@ -1,0 +1,130 @@
+package dev.bitstorm.sashimi.ui.shell
+
+import dev.bitstorm.sashimi.StubJellyfin
+import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.home.HomeRowSettings
+import dev.bitstorm.sashimi.core.home.HomeRowStore
+import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.UserDto
+import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** The side menu follows the server, its user and the network, and keeps asking a server that did not answer. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class SideMenuViewModelTest {
+    @get:Rule val rule = ViewModelRule()
+
+    private val server get() = rule.server
+    private val views = "/Users/${StubJellyfin.USER}/Views"
+    private val serverId = MutableStateFlow<String?>("a")
+    private val online = MutableStateFlow(true)
+    private val seerr = MutableStateFlow<SeerrAuthState>(SeerrAuthState.NotConfigured)
+    private val admin = MutableStateFlow(false)
+    private val showLists = MutableStateFlow(false)
+
+    private fun libraries(vararg ids: String) =
+        server.json(
+            views,
+            ids.joinToString(prefix = """{"Items":[""", postfix = "]}") {
+                """{"Id":"$it","Name":"$it","CollectionType":"movies"}"""
+            },
+        )
+
+    private fun viewModel() =
+        SideMenuViewModel(
+            rowSettings =
+                HomeRowSettings(
+                    object : HomeRowStore {
+                        override fun load(): List<HomeRowConfig>? = null
+
+                        override fun save(rows: List<HomeRowConfig>) = Unit
+                    },
+                ),
+            activeServerId = serverId,
+            currentUser = MutableStateFlow(UserDto(id = "u1", name = "alice")),
+            isOnline = online,
+            showLists = showLists,
+            seerrState = seerr,
+            isAdmin = admin,
+            client = server.client,
+        )
+
+    private fun SideMenuViewModel.libraryIds() = items.value.filterIsInstance<SideMenuItem.Library>().map { it.id }
+
+    @Test
+    fun `a server that does not answer at first is asked again until it does`() =
+        rule.test {
+            server.fail(views)
+            val vm = viewModel()
+            runCurrent()
+            assertEquals(emptyList<String>(), vm.libraryIds())
+
+            libraries("films")
+            advanceUntilIdle()
+
+            assertEquals(listOf("films"), vm.libraryIds())
+        }
+
+    @Test
+    fun `switching server lists the new server's libraries, even if the old one answers late`() =
+        rule.test {
+            val slow = server.hold()
+            val vm = viewModel()
+            runCurrent()
+            assertEquals(1, slow.count)
+            server.resume()
+            libraries("new")
+            serverId.value = "b"
+            advanceUntilIdle()
+            libraries("old")
+            slow.release()
+            advanceUntilIdle()
+
+            assertEquals(listOf("new"), vm.libraryIds())
+        }
+
+    @Test
+    fun `offline lists only what works offline, and the libraries come back with the network`() =
+        rule.test {
+            libraries("films")
+            val vm = viewModel()
+            advanceUntilIdle()
+
+            online.value = false
+            advanceUntilIdle()
+            assertEquals(listOf(SideMenuItem.Home, SideMenuItem.Downloads, SideMenuItem.Settings), vm.items.value)
+
+            online.value = true
+            advanceUntilIdle()
+            assertEquals(listOf("films"), vm.libraryIds())
+        }
+
+    @Test
+    fun `Requests, Lists and the Dashboard come and go with the account and the setting`() =
+        rule.test {
+            libraries("films")
+            val vm = viewModel()
+            advanceUntilIdle()
+            val optional = listOf(SideMenuItem.Requests, SideMenuItem.Lists, SideMenuItem.Dashboard)
+            assertTrue(vm.items.value.none { it in optional })
+
+            seerr.value = SeerrAuthState.Expired
+            showLists.value = true
+            admin.value = true
+            advanceUntilIdle()
+            assertTrue(vm.items.value.containsAll(optional))
+
+            admin.value = false
+            advanceUntilIdle()
+            assertFalse(SideMenuItem.Dashboard in vm.items.value)
+        }
+}

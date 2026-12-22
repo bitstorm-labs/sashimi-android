@@ -5,6 +5,7 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.util.Collections
@@ -17,11 +18,14 @@ class StubJellyfin : Interceptor {
     val routes: MutableMap<String, Pair<Int, String>> = Collections.synchronizedMap(mutableMapOf())
     val requested: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** For answers that depend on the query: JSON for this request, or null to use [routes]. */
+    @Volatile var answer: (Request) -> String? = { null }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val path = request.url.encodedPath
         requested += "${request.method} $path"
-        val (status, body) = routes["${request.method} $path"] ?: routes[path] ?: (404 to "")
+        val (status, body) = answer(request)?.let { 200 to it } ?: routes["${request.method} $path"] ?: routes[path] ?: (404 to "")
         return Response
             .Builder()
             .request(request)

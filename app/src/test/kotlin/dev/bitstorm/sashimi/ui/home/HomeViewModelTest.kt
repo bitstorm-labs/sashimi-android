@@ -1,0 +1,313 @@
+package dev.bitstorm.sashimi.ui.home
+
+import dev.bitstorm.sashimi.StubJellyfin
+import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.home.HomeRowSettings
+import dev.bitstorm.sashimi.core.home.HomeRowStore
+import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
+import dev.bitstorm.sashimi.core.lists.SharedListsService
+import dev.bitstorm.sashimi.core.session.SessionIdentity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** Home: outage or empty account, newest load wins (#316), refresh on return, session and network changes, removals. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class HomeViewModelTest {
+    @get:Rule val rule = ViewModelRule()
+
+    private val server get() = rule.server
+    private val sessionChanges = MutableSharedFlow<SessionIdentity>()
+    private val online = MutableStateFlow(true)
+
+    private val viewsPath = "/Users/${StubJellyfin.USER}/Views"
+    private val itemsPath = "/Users/${StubJellyfin.USER}/Items"
+    private val latestPath = "$itemsPath/Latest"
+
+    private fun viewModel() =
+        HomeViewModel(
+            server.client,
+            HomeRowSettings(
+                object : HomeRowStore {
+                    override fun load(): List<HomeRowConfig>? = null
+
+                    override fun save(rows: List<HomeRowConfig>) = Unit
+                },
+            ),
+            ContinueWatchingHides(InMemoryHiddenSeriesStore()),
+            rule.appScope,
+            sessionChanges = sessionChanges,
+            isOnline = online,
+            sharedLists = { SharedListsService(server.client) },
+        )
+
+    private fun views(vararg libs: Pair<String, String>) =
+        libs.joinToString(prefix = """{"Items":[""", postfix = "]}") { (id, type) ->
+            """{"Id":"$id","Name":"$id","CollectionType":"$type"}"""
+        }
+
+    private fun movie(id: String) = """{"Id":"$id","Name":"$id","Type":"Movie","UserData":{"PlaybackPositionTicks":500}}"""
+
+    /** One movie library; [continueWatching] in the row. */
+    private fun home(
+        library: String = "movies",
+        vararg continueWatching: String,
+    ) {
+        server.json(viewsPath, views(library to "movies"))
+        server.json("/ContinueWatching", StubJellyfin.items(*continueWatching.map(::movie).toTypedArray()))
+        server.json(itemsPath, StubJellyfin.items())
+    }
+
+    private fun TestScope.loaded(): HomeViewModel =
+        viewModel().also {
+            it.loadContent()
+            advanceUntilIdle()
+        }
+
+    private fun HomeViewModel.continueWatching() = state.value.continueWatching.map { it.id }
+
+    private fun HomeViewModel.libraries() = state.value.libraries.map { it.id }
+
+    @Test
+    fun `Home starts out loading, so the empty-account message never flashes`() =
+        rule.test { assertTrue(viewModel().state.value.isLoading) }
+
+    @Test
+    fun `a server that does not answer is an error, and an account with nothing in it is not`() =
+        rule.test {
+            server.fail(viewsPath, 503)
+            val vm = loaded()
+            assertNotNull(vm.state.value.error)
+            assertFalse(vm.state.value.isLoading)
+
+            home()
+            vm.loadContent()
+            advanceUntilIdle()
+
+            assertNull(vm.state.value.error)
+            assertEquals(emptyList<String>(), vm.continueWatching())
+            assertEquals(listOf("movies"), vm.libraries())
+        }
+
+    @Test
+    fun `Continue Watching failing on a reload keeps the row and says so`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1"))
+            val vm = loaded()
+
+            server.fail("/ContinueWatching")
+            server.fail(itemsPath)
+            vm.loadContent()
+            advanceUntilIdle()
+
+            assertEquals(listOf("m1"), vm.continueWatching())
+            assertNotNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `an older reload that answers last does not overwrite a newer one`() =
+        rule.test {
+            home("old")
+            val vm = viewModel()
+            val slow = server.hold()
+            vm.loadContent()
+            runCurrent()
+            assertTrue(slow.count > 0)
+
+            server.resume()
+            home("new")
+            // Not loadContent, which cancels the older load outright: a refresh runs beside it.
+            launch { vm.refresh() }
+            advanceUntilIdle()
+            assertEquals(listOf("new"), vm.libraries())
+
+            home("old")
+            slow.release()
+            advanceUntilIdle()
+
+            assertEquals(listOf("new"), vm.libraries())
+            assertNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `returning to Home refreshes Recently Added and its new-episode badges`() =
+        rule.test {
+            fun series(id: String) = """{"Id":"$id","Name":"$id","Type":"Series","UserData":{"UnplayedItemCount":2}}"""
+
+            fun latest(vararg ids: String) {
+                val json = ids.map(::series).toTypedArray()
+                server.json(itemsPath, StubJellyfin.items(*json))
+                server.json(latestPath, json.joinToString(prefix = "[", postfix = "]"))
+                ids.forEach { server.json("$itemsPath/$it", series(it)) }
+            }
+            home()
+            server.json(viewsPath, views("tv" to "tvshows"))
+            latest("s1")
+            val vm = loaded()
+            assertEquals(
+                listOf("s1"),
+                vm.recentlyAdded.value["tv"]
+                    ?.items
+                    ?.map { it.id },
+            )
+
+            latest("s2", "s1")
+            vm.onScreenResumed() // the first resume is the initial load's
+            vm.onScreenResumed() // back from playback
+            advanceUntilIdle()
+
+            assertEquals(mapOf("s2" to 2, "s1" to 2), vm.recentlyAdded.value["tv"]!!.badgeCounts)
+        }
+
+    @Test
+    fun `a failed refresh on return keeps the Recently Added row on screen`() =
+        rule.test {
+            home()
+            server.json(itemsPath, StubJellyfin.items(movie("m1")))
+            server.json(latestPath, "[${movie("m1")}]")
+            val vm = loaded()
+
+            fun row() = vm.recentlyAdded.value["movies"]
+            assertEquals(listOf("m1"), row()?.items?.map { it.id })
+
+            server.fail(itemsPath)
+            server.fail(latestPath)
+            val before = server.requested.size
+            vm.loadContent()
+            advanceUntilIdle()
+
+            assertTrue("the row was asked for again", server.requested.drop(before).any { it.startsWith("GET $itemsPath") })
+            assertEquals(listOf("m1"), row()?.items?.map { it.id })
+            assertEquals(false, row()?.failed)
+        }
+
+    @Test
+    fun `badge counts and library names are looked up a few at a time, not one by one`() =
+        rule.test {
+            val series = List(4) { "s$it" }
+            home()
+            server.json(viewsPath, views("tv" to "tvshows"))
+            val episodes = series.map { """{"Id":"e-$it","Name":"e","Type":"Episode","SeriesId":"$it"}""" }
+            server.json("/ContinueWatching", StubJellyfin.items(*episodes.toTypedArray()))
+            series.forEach { server.json("/Items/$it/Ancestors", """[{"Id":"tv","Name":"TV","Type":"CollectionFolder"}]""") }
+            val vm = viewModel()
+            var peak = 0
+            // Answer in rounds: what is asked before any of a round is answered was in flight together.
+            var round = server.hold()
+            vm.loadContent()
+            runCurrent()
+            while (round.count > 0) {
+                val next = server.hold()
+                val before = server.requested.size
+                round.release()
+                peak = maxOf(peak, server.requested.drop(before).count { it.endsWith("/Ancestors") })
+                runCurrent()
+                round = next
+            }
+            server.resume()
+
+            assertTrue("lookups in flight together: $peak", peak > 1)
+            assertEquals(series.associate { "e-$it" to "TV" }, vm.state.value.continueWatchingLibraryNames)
+        }
+
+    @Test
+    fun `switching server drops the old server's rows before the new ones arrive`() =
+        rule.test {
+            home("old", "m1")
+            val vm = loaded()
+            assertEquals(listOf("m1"), vm.continueWatching())
+
+            home("new", "m2")
+            val answers = server.hold()
+            sessionChanges.emit(SessionIdentity("b", "u2"))
+            runCurrent()
+            assertEquals(emptyList<String>(), vm.continueWatching())
+            assertTrue(vm.state.value.isLoading)
+
+            server.resume()
+            answers.release()
+            advanceUntilIdle()
+            assertEquals(listOf("m2"), vm.continueWatching())
+            assertEquals(setOf("new"), vm.recentlyAdded.value.keys)
+        }
+
+    @Test
+    fun `Home reloads when the network comes back, not when it goes`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1"))
+            val vm = loaded()
+            val asked = server.asked("GET $viewsPath")
+
+            online.value = false
+            advanceUntilIdle()
+            assertEquals(asked, server.asked("GET $viewsPath"))
+
+            home(continueWatching = arrayOf("m2"))
+            online.value = true
+            advanceUntilIdle()
+            assertEquals(listOf("m2"), vm.continueWatching())
+        }
+
+    @Test
+    fun `a removed card goes at once and a load already on its way does not bring it back`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1", "m2"))
+            server.json("POST /UserItems/m1/UserData", "{}")
+            val vm = loaded()
+            val notices = mutableListOf<RemovalNotice>()
+            backgroundScope.launch { vm.removals.collect(notices::add) }
+            runCurrent()
+
+            val held = server.hold()
+            vm.removeFromContinueWatching(
+                vm.state.value.continueWatching
+                    .first(),
+            )
+            assertEquals(listOf("m2"), vm.continueWatching())
+            vm.loadContent()
+            runCurrent()
+            server.resume()
+            // The row is answered as it was before the removal reached the server.
+            held.release()
+            runCurrent()
+            assertEquals(listOf("m2"), vm.continueWatching())
+
+            home(continueWatching = arrayOf("m2"))
+            advanceUntilIdle()
+            assertEquals(listOf("m2"), vm.continueWatching())
+            assertTrue(notices.single() is RemovalNotice.Removed)
+        }
+
+    @Test
+    fun `a removal the server refuses puts the card back and says so`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1", "m2"))
+            val vm = loaded()
+            val notices = mutableListOf<RemovalNotice>()
+            backgroundScope.launch { vm.removals.collect(notices::add) }
+            runCurrent()
+
+            // Unrouted, so the server answers 404 to the position change.
+            vm.removeFromContinueWatching(
+                vm.state.value.continueWatching
+                    .first(),
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf("m1", "m2"), vm.continueWatching())
+            assertEquals(listOf<RemovalNotice>(RemovalNotice.Failed), notices)
+        }
+}
