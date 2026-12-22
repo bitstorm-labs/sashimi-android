@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.PersonInfo
+import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.ui.components.WatchedGreen
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
