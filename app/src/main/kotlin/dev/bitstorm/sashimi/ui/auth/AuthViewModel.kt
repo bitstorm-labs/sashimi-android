@@ -127,7 +127,9 @@ class AuthViewModel(
             viewModelScope.launch {
                 try {
                     session.login(serverUrl = url, username = username, password = password)
-                    _state.update { it.copy(isConnecting = false) }
+                    // This outlives the screen: kept, the form came back after a sign-out, or on
+                    // the next Add Server, with this password still typed in.
+                    _state.value = AuthUiState()
                     onComplete()
                 } catch (e: CancellationException) {
                     throw e // cancelAttempt() already reset the form
