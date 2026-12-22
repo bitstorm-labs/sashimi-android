@@ -24,7 +24,7 @@ fun TvSearchScreen(
         recent = recent,
         actions =
             TvSearchActions(
-                onTextChange = vm::onSearchTextChange,
+                onEdit = vm::editSearchText,
                 onClearRecent = vm::clearRecentSearches,
                 onRetry = vm::retry,
                 onOpen = { onOpenDetail(it.id, null) },
@@ -35,7 +35,8 @@ fun TvSearchScreen(
 
 /** What the page can do, so it can be tested without a server. */
 class TvSearchActions(
-    val onTextChange: (String) -> Unit = {},
+    /** Changes what has been typed, starting from what it is by then: two keys can come before the screen is drawn again. */
+    val onEdit: ((String) -> String) -> Unit = {},
     val onClearRecent: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onOpen: (BaseItemDto) -> Unit = {},

@@ -93,10 +93,14 @@ class TvLibraryTest {
             onShuffle = { done += "shuffle" },
             onRetry = {
                 done += "retry"
-                state = state.copy(isLoading = true, items = emptyList(), error = null)
+                state = state.copy(isLoading = true, error = null)
             },
             onOpen = onOpen,
-            indexForLetter = { letter -> films.indexOfFirst { it.name.first() == letter }.takeIf { it >= 0 } },
+            indexForLetter = { letter ->
+                // As the view model does: the page with that letter is loaded first.
+                state = loaded
+                films.indexOfFirst { it.name.first() == letter }.takeIf { it >= 0 }
+            },
             menuRows = { listOf(TvMenuRow("Mark as Watched") { done += "watched ${it.name}" }) },
         )
 
@@ -230,9 +234,21 @@ class TvLibraryTest {
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("retry"), done)
+        assertFocused("Aa")
         state = loaded
         idle()
         assertFocused("Aa")
+    }
+
+    @Test
+    fun `a letter further on than what has loaded is reached once it has`() {
+        show(loaded.copy(items = films.take(30), isLoading = true))
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        tv.press(KEYCODE_DPAD_DOWN, times = 18)
+        assertEquals("Letter T", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Ta")
+        assertTrue(tv.focusIsOnScreen())
     }
 
     @Test

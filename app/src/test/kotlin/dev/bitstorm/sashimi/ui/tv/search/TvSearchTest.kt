@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.search
 
 import android.app.Application
+import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DEL
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -13,6 +14,8 @@ import android.view.KeyEvent.KEYCODE_M
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.SideMenuItem
@@ -64,9 +67,16 @@ class TvSearchTest {
                             state,
                             recent,
                             TvSearchActions(
-                                onTextChange = { state = SearchUiState(searchText = it, isSearching = it.isNotEmpty()) },
+                                // As the view model does: the last answer stays until the next one.
+                                onEdit = { edit ->
+                                    state =
+                                        state.copy(searchText = edit(state.searchText), isSearching = false, error = null)
+                                },
                                 onClearRecent = { recent = emptyList() },
-                                onRetry = { retries++ },
+                                onRetry = {
+                                    retries++
+                                    state = state.copy(isSearching = true, error = null)
+                                },
                                 onOpen = { nav.navigate(DetailRoute(it.id)) },
                                 menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
                             ),
@@ -81,7 +91,7 @@ class TvSearchTest {
         results: List<BaseItemDto> = found,
         error: String? = null,
     ) {
-        state = state.copy(isSearching = false, results = results, error = error)
+        state = state.copy(isSearching = false, results = results, error = error, answeredQuery = state.searchText)
         tv.compose.waitForIdle()
     }
 
@@ -211,6 +221,68 @@ class TvSearchTest {
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, retries)
+        assertEquals("the button went away", "F", tv.focusedText())
+        answer()
+        assertEquals("F", tv.focusedText())
+    }
+
+    @Test
+    fun `a refresh that fails while the viewer is on a poster sends focus to the keyboard`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Tin Moon Mile")
+        answer(results = emptyList(), error = "Couldn't reach your server.")
+        assertEquals("F", tv.focusedText())
+    }
+
+    @Test
+    fun `nothing is said about a search before it is answered`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.compose.onAllNodesWithText("No results found", substring = true).assertCountEquals(0)
+        answer()
+        tv.text("4 results for “A”").assertExists()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("aa", state.searchText)
+        // The posters are still the last search's, and say so.
+        tv.text("4 results for “A”").assertExists()
+        answer(results = emptyList())
+        tv.text("No results found for “AA”").assertExists()
+    }
+
+    @Test
+    fun `another search's results start at the top again`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Outer Post")
+        tv.press(KEYCODE_DPAD_LEFT, times = 2)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Tin Moon Mile")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
+    fun `two keys in one frame both count`() {
+        show()
+        tv.compose.runOnUiThread {
+            repeat(2) {
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_M))
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_M))
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER))
+                tv.compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_CENTER))
+            }
+        }
+        tv.compose.waitForIdle()
+        assertEquals("mama", state.searchText)
     }
 
     @Test
@@ -218,7 +290,7 @@ class TvSearchTest {
         show()
         tv.press(KEYCODE_DPAD_DOWN, times = 8)
         tv.screenshot("search-recent")
-        state = SearchUiState(searchText = "mo")
+        state = SearchUiState(searchText = "mo", answeredQuery = "mo")
         tv.press(KEYCODE_DPAD_UP)
         answer()
         tv.press(KEYCODE_DPAD_UP, times = 5)
