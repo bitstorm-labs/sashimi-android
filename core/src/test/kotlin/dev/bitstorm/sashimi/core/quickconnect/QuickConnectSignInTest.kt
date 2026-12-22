@@ -239,6 +239,19 @@ class QuickConnectSignInTest {
         }
 
     @Test
+    fun `an approval that expired before the exchange offers a new code`() =
+        runTest {
+            val service = StubSignInService(listOf(approved))
+            service.signInFailure = QuickConnectError.Expired
+            val model = model(service)
+
+            model.start(SERVER)
+            passPolls(1)
+
+            assertEquals(QuickConnectSignInPhase.Expired, model.phase.value)
+        }
+
+    @Test
     fun `a server already added keeps its own message`() =
         runTest {
             val service = StubSignInService(listOf(approved))

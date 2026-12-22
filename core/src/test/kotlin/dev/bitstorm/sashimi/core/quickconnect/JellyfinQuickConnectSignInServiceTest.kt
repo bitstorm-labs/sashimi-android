@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -25,7 +26,7 @@ private const val CANDIDATE = "http://candidate.local"
 private const val PENDING =
     """{"Authenticated":false,"Secret":"abc123","Code":"482917","DeviceId":"d","DateAdded":"2026-10-29T12:00:00Z"}"""
 
-/** Answers from a "host/path" -> (status, body) table and records each request. */
+/** Answers from a "METHOD host/path" -> (status, body) table and records each request. */
 private class TwoServers : Interceptor {
     val routes = mutableMapOf<String, Pair<Int, String>>()
     val requests = mutableListOf<Request>()
@@ -33,7 +34,7 @@ private class TwoServers : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         requests += request
-        val (status, body) = routes[request.url.host + request.url.encodedPath] ?: (404 to "")
+        val (status, body) = routes["${request.method} ${request.url.host}${request.url.encodedPath}"] ?: (404 to "")
         return Response
             .Builder()
             .request(request)
@@ -93,12 +94,13 @@ class JellyfinQuickConnectSignInServiceTest {
         return session to JellyfinQuickConnectSignInService(client, session)
     }
 
+    /** [call] is "METHOD /path" on the candidate server. */
     private fun route(
-        path: String,
+        call: String,
         status: Int,
         body: String = "",
     ) {
-        stub.routes["candidate.local$path"] = status to body
+        stub.routes[call.replace(" ", " candidate.local")] = status to body
     }
 
     private suspend fun failureOf(block: suspend () -> Unit): Throwable? = runCatching { block() }.exceptionOrNull()
@@ -107,9 +109,9 @@ class JellyfinQuickConnectSignInServiceTest {
     fun `asking for a code sends no token, and the live session keeps its server`() =
         runTest {
             val (_, service) = signedInAtHome()
-            route("/QuickConnect/Enabled", 200, "true")
-            route("/QuickConnect/Initiate", 200, PENDING)
-            route("/QuickConnect/Connect", 200, PENDING)
+            route("GET /QuickConnect/Enabled", 200, "true")
+            route("POST /QuickConnect/Initiate", 200, PENDING)
+            route("GET /QuickConnect/Connect", 200, PENDING)
 
             assertTrue(service.isEnabled(CANDIDATE))
             val request = service.initiate(CANDIDATE)
@@ -134,11 +136,11 @@ class JellyfinQuickConnectSignInServiceTest {
         runTest {
             val (session, service) = signedInAtHome()
             route(
-                "/Users/AuthenticateWithQuickConnect",
+                "POST /Users/AuthenticateWithQuickConnect",
                 200,
                 """{"User":{"Id":"user-b","Name":"Bob"},"AccessToken":"new-token"}""",
             )
-            route("/System/Info/Public", 200, """{"ServerName":"Candidate"}""")
+            route("GET /System/Info/Public", 200, """{"ServerName":"Candidate"}""")
 
             service.signIn(CANDIDATE, "abc123")
 
@@ -155,7 +157,7 @@ class JellyfinQuickConnectSignInServiceTest {
     fun `a refused exchange leaves the live session as it was`() =
         runTest {
             val (session, service) = signedInAtHome()
-            route("/Users/AuthenticateWithQuickConnect", 401)
+            route("POST /Users/AuthenticateWithQuickConnect", 401)
 
             val error = failureOf { service.signIn(CANDIDATE, "abc123") }
 
@@ -170,7 +172,7 @@ class JellyfinQuickConnectSignInServiceTest {
     fun `a dropped request reads as expired`() =
         runTest {
             val (_, service) = signedInAtHome()
-            route("/QuickConnect/Connect", 404)
+            route("GET /QuickConnect/Connect", 404)
             assertEquals(QuickConnectError.Expired, failureOf { service.isApproved(CANDIDATE, "abc123") })
         }
 
@@ -179,8 +181,8 @@ class JellyfinQuickConnectSignInServiceTest {
         runTest {
             val (session, service) = signedInAtHome()
             for (status in listOf(404, 401)) {
-                route("/QuickConnect/Initiate", status)
-                route("/QuickConnect/Enabled", status)
+                route("POST /QuickConnect/Initiate", status)
+                route("GET /QuickConnect/Enabled", status)
                 assertFalse(service.isEnabled(CANDIDATE))
                 assertEquals(QuickConnectError.Disabled, failureOf { service.initiate(CANDIDATE) })
             }
@@ -188,10 +190,40 @@ class JellyfinQuickConnectSignInServiceTest {
         }
 
     @Test
+    fun `a server that only takes GET for a code is asked again with GET`() =
+        runTest {
+            val (_, service) = signedInAtHome()
+            route("POST /QuickConnect/Initiate", 405)
+            route("GET /QuickConnect/Initiate", 200, PENDING)
+
+            assertEquals("482917", service.initiate(CANDIDATE).code)
+            assertEquals(listOf("POST", "GET"), stub.requests.map { it.method })
+        }
+
+    @Test
+    fun `any other failure to get a code is not asked again`() =
+        runTest {
+            val (_, service) = signedInAtHome()
+            route("POST /QuickConnect/Initiate", 503)
+            route("GET /QuickConnect/Initiate", 200, PENDING)
+
+            assertEquals(JellyfinError.HttpError(503), failureOf { service.initiate(CANDIDATE) })
+            assertEquals(1, stub.requests.size)
+        }
+
+    @Test
+    fun `an approval the server has already dropped reads as expired`() =
+        runTest {
+            val (_, service) = signedInAtHome()
+            route("POST /Users/AuthenticateWithQuickConnect", 404)
+            assertEquals(QuickConnectError.Expired, failureOf { service.signIn(CANDIDATE, "abc123") })
+        }
+
+    @Test
     fun `one failed poll is one request, since the caller polls again`() =
         runTest {
             val (_, service) = signedInAtHome()
-            route("/QuickConnect/Connect", 503)
+            route("GET /QuickConnect/Connect", 503)
             failureOf { service.isApproved(CANDIDATE, "abc123") }
             assertEquals(1, stub.requests.size)
         }

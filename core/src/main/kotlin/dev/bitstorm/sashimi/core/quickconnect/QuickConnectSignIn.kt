@@ -100,7 +100,12 @@ class JellyfinQuickConnectSignInService(
     override suspend fun signIn(
         serverUrl: String,
         secret: String,
-    ) = session.loginWithQuickConnect(serverUrl, secret)
+    ) = try {
+        session.loginWithQuickConnect(serverUrl, secret)
+    } catch (e: JellyfinError) {
+        // The server drops approved requests as well, after 10 minutes.
+        throw if (e.isNotFound()) QuickConnectError.Expired else e
+    }
 
     private fun JellyfinError.isNotFound() = this is JellyfinError.HttpError && statusCode == 404
 }
@@ -179,7 +184,7 @@ class QuickConnectSignIn(
                 _phase.value = QuickConnectSignInPhase.Waiting(request.code)
                 awaitApproval(serverUrl, request.secret)
                 coroutineContext.ensureActive()
-                // Not retried when it fails: the server drops an approved request soon after.
+                // Not retried when it fails: the reason is shown, with a way to start over.
                 _phase.value = QuickConnectSignInPhase.SigningIn
                 service.signIn(serverUrl, request.secret)
                 QuickConnectSignInPhase.SignedIn

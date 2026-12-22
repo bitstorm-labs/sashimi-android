@@ -391,9 +391,21 @@ class JellyfinClient(
             isAuthRequest = true,
         ).trim() == "true"
 
-    /** Asks for a code to show. Call on a [forProbe] client: a device signing in has no token. */
-    suspend fun initiateQuickConnect(): QuickConnectRequest =
-        decode(execute("POST", "/QuickConnect/Initiate", isAuthRequest = true, isSignInStep = true))
+    /**
+     * Asks for a code to show. Call on a [forProbe] client: a device signing in
+     * has no token. Jellyfin 10.8 only answers GET here and newer servers are
+     * dropping it, so POST goes first and a 405 tries the other.
+     */
+    suspend fun initiateQuickConnect(): QuickConnectRequest {
+        suspend fun ask(method: String) = execute(method, "/QuickConnect/Initiate", isAuthRequest = true, isSignInStep = true)
+        val data =
+            try {
+                ask("POST")
+            } catch (e: JellyfinError.HttpError) {
+                if (e.statusCode == 405) ask("GET") else throw e
+            }
+        return decode(data)
+    }
 
     /** One poll of a request, not retried here: the caller polls again anyway. 404 once the server dropped it. */
     suspend fun quickConnectState(secret: String): QuickConnectRequest =
