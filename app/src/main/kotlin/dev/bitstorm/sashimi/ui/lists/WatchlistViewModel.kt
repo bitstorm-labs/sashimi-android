@@ -102,6 +102,12 @@ class WatchlistViewModel(
         }
     }
 
+    /** The load in flight. Loads start from init, Plex link changes, resume and the card, so a newer one cancels it. */
+    private var loadJob: Job? = null
+
+    /** Entries removed here. A load that read the list before the removal reached the server still has them. */
+    private val removed = mutableSetOf<String>()
+
     init {
         load()
         // Linked, switched (the app-wide Switch prompt) or disconnected, here or in Settings: re-read the Plex line.
@@ -123,23 +129,21 @@ class WatchlistViewModel(
         if (!_canAdd.value) viewModelScope.launch { _canAdd.value = service.v2Available() }
     }
 
-    /** The load in flight. Loads start from init, Plex link changes, resume and the card, so a newer one cancels it. */
-    private var loadJob: Job? = null
-
     fun load() {
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
-                val view =
+                val answer =
                     runCatchingCancellable { service.view() }.getOrElse { e ->
                         // A failure is not absence: keep what's shown, or say it couldn't load.
                         _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
                         return@launch
                     }
-                if (view == null) {
+                if (answer == null) {
                     _state.update { WatchlistUiState(isLoading = false, gone = true) }
                     return@launch
                 }
+                val view = answer.copy(entries = answer.entries.filterNot { it.id in removed })
                 _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
                 syncSpotlight(view)
                 val ids = view.entries.mapNotNull { it.itemId }
@@ -177,10 +181,12 @@ class WatchlistViewModel(
 
     fun remove(entry: WatchlistEntry) {
         val before = _state.value.view ?: return
+        removed += entry.id
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
         _state.value.view?.let(::syncSpotlight)
         viewModelScope.launch {
             runCatchingCancellable { service.remove(entry.id) }.onFailure { e ->
+                removed -= entry.id
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
