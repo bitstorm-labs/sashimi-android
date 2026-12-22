@@ -72,6 +72,15 @@ class PlayerViewModelTest {
     /** Segment lookups wait here; open unless a test closes it. */
     @Volatile private var segments = CountDownLatch(0)
 
+    private val itemRequests = Collections.synchronizedList(mutableListOf<String>())
+
+    /** The item's own lookup waits here; open unless a test closes it. */
+    @Volatile private var item = CountDownLatch(0)
+
+    private fun episode(number: Int) =
+        """{"Id":"e$number","Name":"Episode $number","Type":"Episode","SeriesName":"Show","SeriesId":"s1","SeasonId":"se1",""" +
+            """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000}"""
+
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
 
@@ -101,8 +110,12 @@ class PlayerViewModelTest {
                             segments.await(20, TimeUnit.SECONDS)
                             json("""{"Items":[]}""")
                         }
-                        path == "/Users/u1/Items/e1" ->
-                            json("""{"Id":"e1","Name":"Pilot","Type":"Episode","SeriesName":"Show","RunTimeTicks":18000000000}""")
+                        path == "/Users/u1/Items/e1" -> {
+                            itemRequests += path
+                            item.await(20, TimeUnit.SECONDS)
+                            json(episode(1))
+                        }
+                        path == "/Shows/s1/Episodes" -> json("""{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2}""")
                         else -> MockResponse().setResponseCode(404)
                     }
                 }
@@ -118,6 +131,7 @@ class PlayerViewModelTest {
     @After
     fun tearDown() {
         segments.countDown()
+        item.countDown()
         stream.countDown()
         store.clear()
         scope.cancel()
@@ -192,6 +206,61 @@ class PlayerViewModelTest {
         assertEquals("Show", vm.state.value.title)
         assertNull(vm.state.value.error)
         assertEquals(1, negotiations.size)
+    }
+
+    @Test
+    fun `leaving while it loads never starts playing in the background`() {
+        val vm = viewModel()
+        vm.onBackgrounded()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertFalse(vm.player.playWhenReady)
+
+        // The media session stays reachable: Play on the launcher or a headset.
+        vm.player.play()
+        until("the main thread has caught up") { true }
+        assertFalse(vm.player.playWhenReady)
+
+        vm.onForegrounded()
+        vm.player.play()
+        assertTrue(vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `Up Next that appears after leaving waits for the viewer`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.onPlaybackEnded()
+        vm.onBackgrounded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        assertEquals(
+            true,
+            vm.state.value.upNext
+                ?.state
+                ?.paused,
+        )
+        vm.onForegrounded()
+        assertEquals(
+            false,
+            vm.state.value.upNext
+                ?.state
+                ?.paused,
+        )
+    }
+
+    @Test
+    fun `a server too slow to answer offers Retry, and Retry replaces the first try`() {
+        item = CountDownLatch(1)
+        val vm = viewModel()
+        until("it gives up waiting") { vm.state.value.error != null }
+        assertTrue(vm.state.value.errorRetryable)
+
+        vm.retryPlayback()
+        until("it asks again") { itemRequests.size == 2 }
+        item.countDown()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertEquals("one stream, not one for each try", 1, negotiations.size)
+        assertNull(vm.state.value.error)
     }
 
     @Test
