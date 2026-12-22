@@ -1,22 +1,28 @@
 package dev.bitstorm.sashimi.ui.tv
 
+import android.graphics.Bitmap
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import java.io.File
 
 /**
  * Drives Compose with a remote. Compose gives most controls no focus in touch
@@ -82,13 +88,22 @@ class TvComposeRule : TestRule {
         compose.waitForIdle()
     }
 
-    /** The text of the one focused element. */
+    /** The label of the one focused element: its description, or else its text. */
     fun focusedText(): String {
         val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
-        return node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        return node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ")
+            ?: node.config[SemanticsProperties.Text].joinToString(" ") { it.text }
     }
 
     fun text(text: String): SemanticsNodeInteraction = compose.onNodeWithText(text)
+
+    /** Saves the screen as a PNG for CI to upload: the way to check it against its mockup without a TV. Needs NATIVE graphics. */
+    fun screenshot(name: String) {
+        compose.waitForIdle()
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val file = File("build/tv-screenshots/$name.png").apply { parentFile?.mkdirs() }
+        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
 
     private companion object {
         const val REPEAT_MS = 50L
