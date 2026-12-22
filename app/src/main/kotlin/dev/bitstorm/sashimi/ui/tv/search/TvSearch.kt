@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -131,12 +132,24 @@ internal fun TvSearch(
     var goesToResults by remember { mutableStateOf(false) }
 
     TvFirstFocus(if (wasInResults && showsResults) results else keyboard)
-    LaunchedEffect(showsResults, state.isSearching) {
-        if (goesToResults && showsResults && !state.isSearching) {
+    LaunchedEffect(showsResults, state.isPending) {
+        if (goesToResults && showsResults && !state.isPending) {
             goesToResults = false
             results.requestFocusWhenPlaced()
         }
     }
+    // Posters give way to an error, and an error's button to the next try: whatever had focus there is gone.
+    var resultsHaveFocus by remember { mutableStateOf(false) }
+    val shows =
+        if (!showsResults) {
+            SHOWS_NONE
+        } else if (state.error != null) {
+            SHOWS_ERROR
+        } else {
+            SHOWS_POSTERS
+        }
+    val lostFocus = remember(shows) { resultsHaveFocus }
+    LaunchedEffect(shows) { if (lostFocus) keyboard.requestFocusWhenPlaced() }
 
     Row(
         Modifier
@@ -144,7 +157,7 @@ internal fun TvSearch(
             .background(SashimiBackground)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) goesToResults = false
-                event.typeInto(state.searchText) { text -> actions.onEdit { text } }
+                event.typeInto(actions.onEdit)
             }.focusProperties { onEnter = { (if (wasInResults && showsResults) results else keyboard).requestFocus() } }
             .focusGroup(),
     ) {
@@ -156,7 +169,7 @@ internal fun TvSearch(
         ) {
             Field(state.searchText)
             Spacer(Modifier.height(13.dp))
-            TvKeyboard(state.searchText, { text -> actions.onEdit { text } }, keyboard)
+            TvKeyboard(actions.onEdit, keyboard)
             if (state.searchText.isEmpty() && recent.isNotEmpty()) {
                 Recent(
                     recent.take(RECENT_SHOWN),
@@ -177,31 +190,42 @@ internal fun TvSearch(
             Modifier
                 .padding(start = ResultsStart - 20.dp - KeyboardWidth - CardInset)
                 .fillMaxSize()
-                .onFocusChanged { if (it.hasFocus) wasInResults = true },
+                .onFocusChanged {
+                    resultsHaveFocus = it.hasFocus
+                    if (it.hasFocus) wasInResults = true
+                },
         ) { Results(state, rows, actions, results) }
     }
 }
 
 /** A real keyboard, or a phone standing in for one, types here too. Its Enter is OK. */
-private fun KeyEvent.typeInto(
-    text: String,
-    onTextChange: (String) -> Unit,
-): Boolean {
+private fun KeyEvent.typeInto(onEdit: ((String) -> String) -> Unit): Boolean {
     val character =
         nativeKeyEvent.unicodeChar
             .takeIf { it > 0 }
             ?.toChar()
             ?.lowercaseChar()
-    val changed =
+    val edit: (String) -> String =
         when {
-            key == Key.Backspace -> text.dropLast(1)
+            key == Key.Backspace -> ::withoutLast
             key == Key.Enter || key == Key.NumPadEnter || character == null || character.isISOControl() -> return false
-            character == ' ' && (text.isEmpty() || text.endsWith(' ')) -> text
-            else -> text + character
+            else -> ({ withCharacter(it, character) })
         }
-    if (type == KeyEventType.KeyDown && changed != text) onTextChange(changed)
+    if (type == KeyEventType.KeyDown) onEdit(edit)
     return true
 }
+
+/** [text] and one more. It never starts with a space, and two in a row are a slip. */
+internal fun withCharacter(
+    text: String,
+    character: Char,
+): String = if (character == ' ' && (text.isEmpty() || text.endsWith(' '))) text else text + character
+
+internal fun withoutLast(text: String): String = text.dropLast(1)
+
+private const val SHOWS_NONE = 0
+private const val SHOWS_ERROR = 1
+private const val SHOWS_POSTERS = 2
 
 /** Shows what has been typed. The keyboard has the focus, so this never does. */
 @Composable
@@ -304,7 +328,8 @@ private fun Results(
     focusRequester: FocusRequester,
 ) {
     val error = state.error
-    val asked = "“${state.searchText.trim().uppercase()}”"
+    // Of what was answered: the posters stay while the next search runs.
+    val asked = "“${state.answeredQuery.trim().uppercase()}”"
     when {
         state.searchText.isEmpty() -> Prompt()
         error != null ->
@@ -317,13 +342,16 @@ private fun Results(
                 TvButton("Try Again", actions.onRetry, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Large)
             }
         rows.isNotEmpty() ->
-            ResultRows(
-                rows,
-                "${state.results.size} result${if (state.results.size == 1) "" else "s"} for $asked",
-                actions,
-                focusRequester,
-            )
-        state.isSearching -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
+            // Another search starts at the top, in every row.
+            key(state.answeredQuery) {
+                ResultRows(
+                    rows,
+                    "${state.results.size} result${if (state.results.size == 1) "" else "s"} for $asked",
+                    actions,
+                    focusRequester,
+                )
+            }
+        state.isPending -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
         else ->
             Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text("No results found for $asked", color = SashimiTextSecondary, fontSize = 16.sp)
@@ -361,10 +389,14 @@ private fun ResultRows(
 ) {
     var lastRow by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<HeldResult?>(null) }
+    var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
+    // The only title of its kind can go in a refresh, and its row with it.
+    val lostItsRow = remember(rows.map { it.title }) { hasFocus && rows.none { it.title == lastRow } }
     val targetTitle = (rows.firstOrNull { it.title == lastRow } ?: rows.first()).title
     val list = rememberLazyListState()
     val inUse = rows.indexOfFirst { it.title == targetTitle }
+    LaunchedEffect(rows.map { it.title }) { if (lostItsRow) target.requestFocusWhenPlaced() }
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
     LaunchedEffect(inUse) { if (inUse == 0) list.animateScrollToItem(0) else list.animateScrollToItem(inUse + 1, -rowTop) }
     Box(Modifier.fillMaxSize()) {
@@ -373,6 +405,7 @@ private fun ResultRows(
                 Modifier
                     .fillMaxSize()
                     .focusRequester(focusRequester)
+                    .onFocusChanged { hasFocus = it.hasFocus }
                     .focusProperties { onEnter = { target.requestFocus() } }
                     .focusGroup(),
                 list,

@@ -58,8 +58,7 @@ private val KeyHeight = 31.dp
  */
 @Composable
 internal fun TvKeyboard(
-    text: String,
-    onTextChange: (String) -> Unit,
+    onEdit: ((String) -> String) -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -84,7 +83,7 @@ internal fun TvKeyboard(
                 for (character in row) {
                     Key(
                         description = character.uppercase(),
-                        onClick = { onTextChange(text + character) },
+                        onClick = { onEdit { withCharacter(it, character) } },
                         modifier = Modifier.weight(1f).then(keyModifier(character.toString())),
                     ) { tint ->
                         Text(character.uppercase(), color = tint, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
@@ -95,14 +94,13 @@ internal fun TvKeyboard(
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             Key(
                 description = "Space",
-                // A query never starts with one, and two in a row are a slip.
-                onClick = { if (text.isNotEmpty() && !text.endsWith(' ')) onTextChange("$text ") },
+                onClick = { onEdit { withCharacter(it, ' ') } },
                 modifier = Modifier.weight(1f).then(keyModifier(SPACE)),
             ) { tint -> Icon(Icons.Filled.SpaceBar, contentDescription = null, Modifier.size(20.dp), tint) }
             Key(
                 description = "Delete",
-                onClick = { if (text.isNotEmpty()) onTextChange(text.dropLast(1)) },
-                onLongClick = { if (text.isNotEmpty()) onTextChange("") },
+                onClick = { onEdit(::withoutLast) },
+                onLongClick = { onEdit { "" } },
                 modifier = Modifier.weight(1f).then(keyModifier(DELETE)),
             ) { tint -> Icon(Icons.AutoMirrored.Filled.Backspace, contentDescription = null, Modifier.size(20.dp), tint) }
         }

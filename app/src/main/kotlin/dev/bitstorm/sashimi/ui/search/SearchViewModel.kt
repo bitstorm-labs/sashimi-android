@@ -80,7 +80,11 @@ class SearchViewModel(
             }
     }
 
-    fun editSearchText(edit: (String) -> String) = onSearchTextChange(edit(_state.value.searchText))
+    /** One key of a keyboard on screen. An edit that changes nothing doesn't search again. */
+    fun editSearchText(edit: (String) -> String) {
+        val text = _state.value.searchText
+        edit(text).takeIf { it != text }?.let(::onSearchTextChange)
+    }
 
     /** Tapping a recent-search chip re-runs it immediately. */
     fun applyRecentSearch(query: String) = onSearchTextChange(query)
