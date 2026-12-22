@@ -153,13 +153,16 @@ class SeerrSession(
     }
 
     /**
-     * Only while signed out: a session belongs to the server that issued it.
+     * Only while signed out, and not during a sign-in: a session belongs to the server that issued it.
      * While the server sets the address this one is stored for later and
      * changes nothing now.
      */
     fun setServerAddress(text: String): Boolean {
         if (isActive) return false
         val url = normalizedServerUrl(text) ?: return false
+        // A sign-in under way owns the state and only resets it for its own address:
+        // moved from under it, the screen would stay on "signing in".
+        if (_state.value == SeerrAuthState.SigningIn && !isServerSet && url != _serverUrl.value) return false
         if (url != storedUrl) {
             storedUrl = url
             settings.putString(KEY_SERVER, url)

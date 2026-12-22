@@ -153,4 +153,19 @@ class SeerrSessionInFlightTest {
             assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(SeerrSession.cookieKey(SeerrFixtures.SERVER)))
             assertEquals(7, session.user?.id)
         }
+
+    @Test
+    fun `the address cannot be changed by hand during a sign-in, which then ends as usual`() =
+        runBlocking {
+            stub.on("POST", "/api/v1/auth/local", status = 403, body = """{"message":"Access denied"}""")
+            var changed: Boolean? = null
+            onOldServer = "/api/v1/auth/local" to { changed = session.setServerAddress(other) }
+
+            session.signInLocal("mom@example.com", "wrong")
+
+            assertEquals(false, changed)
+            assertEquals(SeerrFixtures.SERVER, session.serverUrl.value)
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
+            assertTrue("free to change once it has ended", session.setServerAddress(other))
+        }
 }
