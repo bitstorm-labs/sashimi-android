@@ -46,6 +46,18 @@ class DeviceMediaCompatibilityTest {
     }
 
     @Test
+    fun `the container list PlaybackInfo sends for an mp4 direct-plays`() {
+        val mp4 = "mov,mp4,m4a,3gp,3g2,mj2"
+        assertTrue(DeviceMediaCompatibility.canDirectPlayOnDevice(source(mp4, listOf(video("h264"), audio("aac")))))
+        assertFalse(DeviceMediaCompatibility.canDirectPlayOnDevice(source("$mp4,mkv", listOf(video("h264"), audio("aac")))))
+    }
+
+    @Test
+    fun `the mp4 family without an allowlisted container still fails closed`() {
+        assertFalse(DeviceMediaCompatibility.canDirectPlayOnDevice(source("3gp,m4a", listOf(video("h264"), audio("aac")))))
+    }
+
+    @Test
     fun `unsupported video codec fails`() {
         assertFalse(DeviceMediaCompatibility.canDirectPlayOnDevice(source("mp4", listOf(video("vp9"), audio("aac")))))
     }

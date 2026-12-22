@@ -15,6 +15,14 @@ import dev.bitstorm.sashimi.core.playback.CodecCapabilities
  */
 object DeviceMediaCompatibility {
     private val directPlayContainers = setOf("mp4", "m4v", "mov")
+
+    /**
+     * PlaybackInfo names a container as ffprobe does, and for every MP4 that is
+     * the whole family: "mov,mp4,m4a,3gp,3g2,mj2". One file format, so these
+     * tokens beside an allowlisted one say nothing against it. Read as five
+     * more containers, they kept Original from ever being offered.
+     */
+    private val mp4Family = directPlayContainers + setOf("m4a", "3gp", "3g2", "mj2")
     private val directPlayVideoCodecs = setOf("h264", "hevc")
     private val directPlayAudioCodecs = setOf("aac", "ac3", "eac3")
 
@@ -47,8 +55,8 @@ object DeviceMediaCompatibility {
                 .split(",")
                 .map { it.trim() }
                 .filter { it.isNotEmpty() }
-        // Every token must be an allowlisted container ("mkv,mp4" fails closed).
-        if (containers.isEmpty() || !containers.all { it in directPlayContainers }) return false
+        // An allowlisted container, and nothing but its family beside it ("mkv,mp4" fails closed).
+        if (containers.none { it in directPlayContainers } || !containers.all { it in mp4Family }) return false
 
         val streams = source.mediaStreams
         if (streams.isNullOrEmpty()) return false
