@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 
-private val PanelColor = Color(0xF71F1F24)
+internal val TvPanelColor = Color(0xF71F1F24)
 private val PanelShape = RoundedCornerShape(12.dp)
 private val RowShape = RoundedCornerShape(6.dp)
 
@@ -78,7 +78,7 @@ fun TvMenu(
     Column(
         modifier
             .ignoreHeldOk()
-            .background(PanelColor, PanelShape)
+            .background(TvPanelColor, PanelShape)
             .border(0.5.dp, Color.White.copy(alpha = 0.09f), PanelShape)
             .padding(horizontal = 6.dp, vertical = 7.dp),
     ) {
@@ -93,7 +93,7 @@ fun TvMenu(
         Column(
             Modifier
                 // Arrows stop at the ends; the caller may still move focus away to close it.
-                .focusProperties { onExit = { if (requestedFocusDirection in Arrows) cancelFocusChange() } }
+                .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
                 .focusGroup()
                 .heightIn(max = 300.dp)
                 .verticalScroll(rememberScrollState()),
@@ -144,5 +144,5 @@ private fun MenuRow(
     }
 }
 
-private val Arrows = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
+internal val TvArrows = setOf(FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
 private val DividerColor = Color.White.copy(alpha = 0.13f)

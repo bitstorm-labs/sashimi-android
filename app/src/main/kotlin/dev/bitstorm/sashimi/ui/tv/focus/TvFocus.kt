@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -69,19 +70,23 @@ fun Modifier.tvFocusScale(highlighted: Boolean): Modifier {
     return zIndex(if (highlighted) 1f else 0f).scale(scale)
 }
 
-/** The purple ring and glow, drawn just outside [shape] so nothing inside moves or is covered. */
+/** The purple ring and glow of what has focus. */
 fun Modifier.tvFocusRing(
     highlighted: Boolean,
     shape: Shape,
-): Modifier {
-    if (!highlighted) return this
-    return dropShadow(shape, Shadow(radius = GlowRadius, spread = GlowSpread, color = SashimiAccent, alpha = GLOW_ALPHA))
+): Modifier = if (highlighted) tvRing(shape, SashimiAccent) else this
+
+/** A ring and glow, drawn just outside [shape] so nothing inside moves or is covered. */
+fun Modifier.tvRing(
+    shape: Shape,
+    color: Color,
+): Modifier =
+    dropShadow(shape, Shadow(radius = GlowRadius, spread = GlowSpread, color = color, alpha = GLOW_ALPHA))
         .drawBehind {
             val ring = RingWidth.toPx()
             val outline = shape.createOutline(Size(size.width + ring, size.height + ring), layoutDirection, this)
-            translate(-ring / 2, -ring / 2) { drawOutline(outline, SashimiAccent, style = Stroke(ring)) }
+            translate(-ring / 2, -ring / 2) { drawOutline(outline, color, style = Stroke(ring)) }
         }
-}
 
 /**
  * For anything a held OK opens, such as an item menu. The key is still down when

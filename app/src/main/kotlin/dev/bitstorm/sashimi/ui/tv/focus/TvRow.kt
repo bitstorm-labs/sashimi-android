@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 
 private const val PIVOT = 0.3f
+private const val CARDS_BEFORE_START = 3
 
 /**
  * Holds the focused card at the same place on screen, 30% in, while the row
@@ -70,6 +72,8 @@ fun <T> TvRow(
     focusRequester: FocusRequester = remember { FocusRequester() },
     contentPadding: PaddingValues = PaddingValues(horizontal = TvMargins.Side),
     spacing: Dp = 20.dp,
+    /** Where focus first enters, before the viewer has been here: the selected season, the next episode. */
+    startKey: String? = null,
     card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
     val keys = items.map(key)
@@ -77,7 +81,14 @@ fun <T> TvRow(
     var lastIndex by rememberSaveable { mutableIntStateOf(0) }
     var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
-    val targetKey = if (lastKey in keys) lastKey else keys.getOrNull(lastIndex.coerceAtMost(keys.lastIndex))
+    val targetKey =
+        when {
+            lastKey in keys -> lastKey
+            lastKey.isEmpty() && startKey in keys -> startKey
+            else -> keys.getOrNull(lastIndex.coerceAtMost(keys.lastIndex))
+        }
+    // A starting card far along must be in view, or there is nothing to focus. The ones before it show too.
+    val state = rememberLazyListState((keys.indexOf(targetKey) - CARDS_BEFORE_START).coerceAtLeast(0))
     // Noted while composing: once the change is applied, the removed card has taken focus with it.
     val lostItsCard = remember(keys) { hasFocus && lastKey !in keys }
     LaunchedEffect(keys) {
@@ -91,6 +102,7 @@ fun <T> TvRow(
                 .onFocusChanged { hasFocus = it.hasFocus }
                 .focusProperties { onEnter = { target.requestFocus() } }
                 .focusGroup(),
+        state = state,
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(spacing),
         verticalAlignment = Alignment.Top,

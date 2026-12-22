@@ -172,7 +172,7 @@ fun TvContinueWatchingCard(
         caption = {
             Text(
                 displayTitle(item),
-                Modifier.padding(top = 7.dp),
+                Modifier.fillMaxWidth().padding(top = 7.dp),
                 fontSize = 14.sp,
                 lineHeight = 17.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -181,7 +181,7 @@ fun TvContinueWatchingCard(
             )
             Text(
                 episodeInfo(item, isYouTubeItem(item, card.libraryName)) ?: yearText(item).orEmpty(),
-                Modifier.padding(top = 2.dp),
+                Modifier.fillMaxWidth().padding(top = 2.dp),
                 color = SashimiTextSecondary,
                 fontSize = 12.sp,
                 lineHeight = 15.sp,

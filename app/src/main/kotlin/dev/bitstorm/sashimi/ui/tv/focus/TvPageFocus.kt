@@ -33,13 +33,15 @@ fun TvFirstFocus(
 
 /**
  * Focuses something that may still be on its way: a lazy list places its items a
- * frame after they are asked for, and until then there is nothing to focus.
+ * frame after they are asked for, and until then there is nothing to focus. False
+ * when nothing turned up.
  */
-suspend fun FocusRequester.requestFocusWhenPlaced(unless: () -> Boolean = { false }) {
+suspend fun FocusRequester.requestFocusWhenPlaced(unless: () -> Boolean = { false }): Boolean {
     repeat(FRAMES_TO_WAIT) {
-        if (unless() || requestFocus(FocusDirection.Enter)) return
+        if (unless() || requestFocus(FocusDirection.Enter)) return true
         withFrameNanos {}
     }
+    return false
 }
 
 private const val FRAMES_TO_WAIT = 10

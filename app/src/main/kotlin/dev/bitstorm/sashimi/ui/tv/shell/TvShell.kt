@@ -40,6 +40,7 @@ import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.herotrailer.DetailAmbience
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -47,6 +48,7 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
@@ -58,6 +60,7 @@ import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
+import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
@@ -216,11 +219,20 @@ private fun TvNavHost(navController: NavHostController) =
             TvHomeScreen(
                 onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
                 onPlay = { id, fromBeginning ->
-                    navController.navigate(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+                    navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
                 },
             )
         }
-        composable<DetailRoute> { TvComingSoon("Title page") }
+        composable<DetailRoute> { entry ->
+            TvDetailScreen(
+                route = entry.toRoute<DetailRoute>(),
+                onBack = { navController.popBackStack() },
+                onOpen = { navController.navigate(it) },
+                onOpenPerson = { navController.navigate(it) },
+                onPlay = navController::play,
+            )
+        }
+        composable<PersonRoute> { TvComingSoon(it.toRoute<PersonRoute>().name) }
         composable<PlayerRoute> { TvComingSoon("Player") }
         composable<SearchRoute> { TvComingSoon("Search") }
         composable<WatchlistRoute> { TvComingSoon("Watchlist") }
@@ -245,6 +257,12 @@ internal fun NavHostController.openSection(item: SideMenuItem) {
         popUpTo(graph.findStartDestination().id)
         launchSingleTop = true
     }
+}
+
+/** Two players must never decode at once: the theme song and trailer stop first. */
+private fun NavHostController.play(route: PlayerRoute) {
+    DetailAmbience.stopForPlayback()
+    navigate(route)
 }
 
 private val SideMenuItem.route: Any?

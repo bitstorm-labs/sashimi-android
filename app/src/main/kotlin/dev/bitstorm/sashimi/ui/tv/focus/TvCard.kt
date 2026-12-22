@@ -46,6 +46,10 @@ fun TvCard(
     onLongClickLabel: String? = null,
     /** Its menu is open: stays highlighted though the menu has focus. */
     isHeld: Boolean = false,
+    /** The next episode: a white ring, until focus puts its own there. */
+    isMarked: Boolean = false,
+    /** Wider than the artwork where the words need more room. */
+    width: Dp = artSize.width,
     art: @Composable BoxScope.() -> Unit,
     /** Over the artwork but not clipped to [shape]: a round picture would cut its badges off. */
     overlay: @Composable BoxScope.() -> Unit = {},
@@ -57,9 +61,16 @@ fun TvCard(
         modifier
             .tvFocusScale(highlighted)
             .tvClickable(interaction, onLongClick, onLongClickLabel, onClick)
-            .width(artSize.width),
+            .width(width),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(artSize).tvFocusRing(highlighted, shape)) {
+        val ring =
+            when {
+                highlighted -> Modifier.tvFocusRing(true, shape)
+                isMarked -> Modifier.tvRing(shape, Color.White)
+                else -> Modifier
+            }
+        Box(Modifier.size(artSize).then(ring)) {
             Box(Modifier.fillMaxSize().clip(shape).background(SashimiCard), content = art)
             overlay()
         }
@@ -101,6 +112,7 @@ fun TvButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     style: TvButtonStyle = TvButtonStyle.Normal,
+    iconTint: Color = style.content,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val highlighted = interaction.isHighlighted()
@@ -118,7 +130,7 @@ fun TvButton(
         horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(style.iconSize), tint = style.content)
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(style.iconSize), tint = iconTint)
         Text(text, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

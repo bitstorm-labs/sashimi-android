@@ -36,24 +36,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -62,18 +53,18 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvContinueWatchingCard
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
+import dev.bitstorm.sashimi.ui.tv.components.playKey
 import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
-import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
-import kotlin.math.roundToInt
 
 /** The first row starts just under the hero's faded edge. */
 private val FirstRowTop = 242.5.dp
@@ -166,23 +157,11 @@ internal fun TvHome(
             }
         }
         openMenu?.let { menu ->
-            val close = {
+            val close: () -> Unit = {
                 openMenu = null
                 target.requestFocus()
-                Unit
             }
-            TvMenu(
-                title = menu.card.item.name,
-                rows =
-                    menuRows(menu.row, menu.card).map { row ->
-                        row.copy(onClick = {
-                            close()
-                            row.onClick()
-                        })
-                    },
-                onDismiss = close,
-                modifier = Modifier.beside(menu.near),
-            )
+            TvCardMenu(menu.card.item.name, menuRows(menu.row, menu.card), menu.near, onClose = close)
         }
     }
 }
@@ -231,31 +210,6 @@ private fun HomeRow(
         }
     }
 }
-
-/** Play/Pause on a card plays it at once, skipping its page. */
-private fun Modifier.playKey(onPlay: () -> Unit): Modifier =
-    onPreviewKeyEvent { event ->
-        val isPlay = event.key == Key.MediaPlayPause || event.key == Key.MediaPlay
-        if (isPlay && event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) onPlay()
-        isPlay
-    }
-
-/** Next to the card it belongs to, on whichever side has room, and inside the screen's margins. */
-private fun Modifier.beside(near: Rect): Modifier =
-    layout { measurable, constraints ->
-        val panel = measurable.measure(Constraints(maxWidth = 235.dp.roundToPx(), maxHeight = constraints.maxHeight))
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            // [near] is on the whole screen; this page starts to the right of the side menu.
-            val page = coordinates?.positionInRoot() ?: Offset.Zero
-            val gap = 12.dp.toPx()
-            val right = near.right - page.x + gap
-            val fits = right + panel.width <= constraints.maxWidth - TvMargins.Side.toPx()
-            val x = if (fits) right else near.left - page.x - gap - panel.width
-            val top = TvMargins.Vertical.toPx()
-            val y = (near.top - page.y + 11.dp.toPx()).coerceIn(top, maxOf(top, constraints.maxHeight - top - panel.height))
-            panel.place(x.roundToInt(), y.roundToInt())
-        }
-    }
 
 @Composable
 private fun Placeholders(isCircular: Boolean) =
