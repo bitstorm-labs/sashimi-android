@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -45,12 +46,18 @@ class TvComposeRule : TestRule {
     fun show(content: @Composable () -> Unit) {
         compose.setContent {
             val inputMode = LocalInputModeManager.current
-            // Listed first, so it runs before any effect of the content asks for focus.
-            LaunchedEffect(Unit) { check(inputMode.requestInputMode(InputMode.Keyboard)) }
+            // Listed first, so it runs before any effect of the content asks for focus. Refused
+            // while nothing on screen can take focus; [send] asks again then.
+            LaunchedEffect(Unit) {
+                inputModes = inputMode
+                inputMode.requestInputMode(InputMode.Keyboard)
+            }
             SashimiTvTheme(content)
         }
         compose.waitForIdle()
     }
+
+    private var inputModes: InputModeManager? = null
 
     /** One short press. */
     fun press(
@@ -84,6 +91,7 @@ class TvComposeRule : TestRule {
         action: Int,
         repeatCount: Int = 0,
     ) {
+        compose.runOnUiThread { inputModes?.takeIf { it.inputMode == InputMode.Touch }?.requestInputMode(InputMode.Keyboard) }
         compose.runOnUiThread { compose.activity.dispatchKeyEvent(NativeKeyEvent(0, 0, action, keyCode, repeatCount)) }
         compose.waitForIdle()
     }
