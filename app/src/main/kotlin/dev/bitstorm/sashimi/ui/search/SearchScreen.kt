@@ -104,7 +104,7 @@ fun SearchScreen(
                         onClear = vm::clearRecentSearches,
                     )
                 }
-            state.isSearching && state.results.isEmpty() ->
+            state.isPending && state.results.isEmpty() ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             state.error != null ->
                 Column(

@@ -20,6 +20,8 @@ data class LibraryQuery(
 data class LibraryPage(
     val items: List<BaseItemDto>,
     val totalCount: Int,
+    /** Where the server's list goes on, to take a load up again from here. */
+    val nextIndex: Int = items.size,
 )
 
 /**
@@ -32,6 +34,11 @@ data class LibraryPage(
  * some items and never shows others. Instead the order is drawn once, as ids
  * only, in a single request; then the full items are fetched by id a page at a
  * time and put back in that order. A new draw only happens on a new [load].
+ *
+ * A filtered list gets shorter as titles are marked while it loads, and the next
+ * page would then skip as many. So each of its pages starts a little before the
+ * last one ended, and must join it; when it doesn't, too much has changed, and
+ * the list is read again from the top in one request (as sashimi-apple#1084).
  *
  * A sorted load can be pulled ahead: before each request it reads [load]'s
  * `reach`, the index someone wants loaded (the alphabet index jumping into a
@@ -47,7 +54,9 @@ class LibraryItemPager(
     fun load(
         query: LibraryQuery,
         reach: () -> Int = { 0 },
-    ): Flow<LibraryPage> = if (query.sort == LibrarySort.RANDOM) loadRandom(query) else loadSorted(query, reach)
+        /** Goes on from this page of an earlier load. Not for Random, whose order is gone. */
+        from: LibraryPage? = null,
+    ): Flow<LibraryPage> = if (query.sort == LibrarySort.RANDOM) loadRandom(query) else loadSorted(query, reach, from)
 
     private val LibraryQuery.genres: List<String>?
         get() = genre?.let { listOf(it) }
@@ -55,34 +64,49 @@ class LibraryItemPager(
     private fun loadSorted(
         query: LibraryQuery,
         reach: () -> Int,
+        from: LibraryPage?,
     ): Flow<LibraryPage> =
         flow {
-            var accumulated = emptyList<BaseItemDto>()
-            val seen = HashSet<String>()
+            var accumulated = from?.items.orEmpty()
+            val seen = accumulated.mapTo(HashSet()) { it.id }
             // The server's offset: items received, duplicates included.
-            var received = 0
-            var total: Int
-            do {
+            var next = from?.nextIndex ?: 0
+            val overlap = if (query.filter == LibraryFilter.ALL) 0 else FILTER_OVERLAP
+            var rereads = 0
+            // While reading again from the top: how many it must bring, so the grid doesn't shrink meanwhile.
+            var had = 0
+            while (true) {
+                val start = (next - overlap).coerceAtLeast(0)
                 val page =
                     client.getItems(
                         parentId = query.parentId,
                         includeTypes = query.includeTypes,
                         sortBy = query.sort.wire,
                         sortOrder = query.direction.wire,
-                        limit = pageLimit(loaded = received, reach = reach(), pageSize = pageSize),
-                        startIndex = received,
+                        limit = pageLimit(loaded = next, reach = maxOf(reach(), had), pageSize = pageSize) + next - start,
+                        startIndex = start,
                         isPlayed = query.filter.isPlayed,
                         isFavorite = query.filter.isFavorite,
                         genres = query.genres,
                     )
-                total = page.totalRecordCount
-                received += page.items.size
+                val joins = overlap == 0 || start == 0 || page.items.any { it.id in seen }
+                if (!joins && rereads < MAX_REREADS) {
+                    rereads++
+                    had = accumulated.size
+                    accumulated = emptyList()
+                    seen.clear()
+                    next = 0
+                    continue
+                }
+                had = 0
+                next = start + page.items.size
                 // A title added or removed between two page requests shifts the
                 // offsets, so one item can end a page and start the next. The
                 // grid keys by id, and a repeated key crashes it.
                 accumulated = accumulated + page.items.filter { seen.add(it.id) }
-                emit(LibraryPage(accumulated, total))
-            } while (page.items.isNotEmpty() && received < total)
+                emit(LibraryPage(accumulated, page.totalRecordCount, next))
+                if (page.items.isEmpty() || next >= page.totalRecordCount) break
+            }
         }
 
     private fun loadRandom(query: LibraryQuery): Flow<LibraryPage> =
@@ -118,6 +142,12 @@ class LibraryItemPager(
         }
 
     companion object {
+        /** How many titles can be marked between two pages before the list is read again. */
+        private const val FILTER_OVERLAP = 20
+
+        /** Someone marking titles faster than pages arrive must not keep it reading for ever. */
+        private const val MAX_REREADS = 3
+
         /**
          * The next request's size: a page, or when [reach] is at or past what is
          * [loaded], everything up to it plus a page so the target is not the
