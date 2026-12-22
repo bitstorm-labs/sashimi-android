@@ -23,6 +23,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -59,6 +60,9 @@ class DownloadTransferTest {
     /** Path to response, for everything the download touches. */
     private val routes = mutableMapOf<String, () -> MockResponse>()
 
+    /** As [routes], for an answer that depends on the request; asked first. */
+    private val ranged = mutableMapOf<String, (RecordedRequest) -> MockResponse>()
+
     @Before
     fun setUp() {
         runCatching {
@@ -67,7 +71,9 @@ class DownloadTransferTest {
         server.dispatcher =
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse =
-                    routes[request.requestUrl!!.encodedPath]?.invoke() ?: MockResponse().setResponseCode(404)
+                    ranged[request.requestUrl!!.encodedPath]?.invoke(request)
+                        ?: routes[request.requestUrl!!.encodedPath]?.invoke()
+                        ?: MockResponse().setResponseCode(404)
             }
         server.start()
         val client = JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") }
@@ -293,6 +299,96 @@ class DownloadTransferTest {
     fun `a cancelled run that fails does not fail the download queued again`() =
         runBlocking {
             assertEquals(queuedAgain, requeuedMidRun { MockResponse().setResponseCode(403) })
+        }
+
+    @Test
+    fun `a title queued again at another quality does not resume onto the cancelled run's bytes`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            // Some bytes, then a pause: the old run is mid-read when it is cancelled.
+            routes["/Videos/item-1/stream.mp4"] = {
+                MockResponse().setBody(Buffer().write(ByteArray(256 * 1024) { 1 })).throttleBody(64 * 1024, 2, TimeUnit.SECONDS)
+            }
+            val transfer = scope.async { download() }
+            val partial = File(root, "${DownloadLayout.itemPath(key)}/${DownloadFileManager.PARTIAL_NAME}")
+            withTimeout(10_000) { while (partial.length() == 0L) delay(10) }
+            val cancelled = manager.cancel(key)
+            withTimeout(10_000) { while (repository.get(key) != null) delay(10) }
+            repository.upsert(queuedAgain)
+            transfer.await()
+            withTimeout(10_000) { cancelled.join() }
+
+            val original = ByteArray(200_000) { (it * 31 / 7).toByte() }
+            var range: String? = null
+            ranged["/Items/item-1/Download"] = { request ->
+                range = request.getHeader("Range")
+                val from = range?.removePrefix("bytes=")?.removeSuffix("-")?.toInt() ?: 0
+                MockResponse()
+                    .setResponseCode(if (from > 0) 206 else 200)
+                    .setBody(Buffer().write(original.copyOfRange(from, original.size)))
+            }
+            download()
+
+            assertEquals(DownloadStatus.COMPLETED, repository.get(key)!!.downloadStatus)
+            assertNull(range)
+            assertArrayEquals(original, files.localFile(key, "video.mp4")!!.readBytes())
+        }
+
+    @Test
+    fun `a cancelled run saving its artwork does not finish the download queued again`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            val savingArtwork = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            routes["/Items/item-1/Images/Primary"] = {
+                savingArtwork.countDown()
+                release.await(20, TimeUnit.SECONDS)
+                MockResponse().setResponseCode(404)
+            }
+            val transfer = scope.async { download() }
+            assertTrue(savingArtwork.await(20, TimeUnit.SECONDS))
+            val cancelled = manager.cancel(key)
+            withTimeout(10_000) { while (repository.get(key) != null) delay(10) }
+            repository.upsert(queuedAgain)
+
+            release.countDown()
+            transfer.await()
+            withTimeout(10_000) { cancelled.join() }
+
+            assertEquals(queuedAgain, repository.get(key))
+        }
+
+    @Test
+    fun `a cancelled run that cannot save its file does not fail the download queued again`() =
+        runBlocking {
+            insertRow(DownloadQuality.HIGH)
+            routes["/Videos/item-1/stream.mp4"] = { MockResponse().setBody(Buffer().write(ByteArray(500))) }
+            // A directory in the video's place: the finished file cannot be moved there.
+            files.videoFile(key, "video.mp4").resolve("in-the-way").mkdirs()
+            // Queued again between the run's last check and the move.
+            val requeues =
+                object : InMemoryTierEncodeLedger() {
+                    override fun mark(key: DownloadKey) {
+                        super.mark(key)
+                        runBlocking { repository.upsert(queuedAgain) }
+                    }
+                }
+            val old =
+                DownloadManager(
+                    context,
+                    repository,
+                    files,
+                    { JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") } },
+                    NetworkMonitor(context),
+                    MutableStateFlow(false),
+                    scope,
+                    requeues,
+                )
+
+            withTimeout(30_000) { old.performDownload(key, { false }) }
+
+            assertEquals(queuedAgain, repository.get(key))
         }
 
     @Test

@@ -225,7 +225,10 @@ class DownloadManager(
     /**
      * Removes what is left of a deleted download once its worker has let go. A
      * finishing worker may have written the row back; a newer row (the user
-     * queued it again meanwhile, so not [deletedDateAdded]) is left alone.
+     * queued it again meanwhile, so not [deletedDateAdded]) is left alone, but
+     * not the old run's partial: the new run may be at another quality, and would
+     * resume by appending its bytes to that file. At worst this costs the new
+     * run a resume.
      */
     private suspend fun wipeOnceIdle(
         key: DownloadKey,
@@ -236,6 +239,8 @@ class DownloadManager(
             repository.delete(key)
             tierEncodes.unmark(key)
             fileManager.deleteItemDirectory(key)
+        } else {
+            fileManager.partialFile(key).delete()
         }
     }
 
@@ -519,7 +524,7 @@ class DownloadManager(
                                 // The partial is the whole file (the worker died
                                 // after the last byte, before the rename).
                                 setLive(key, null)
-                                if (stillWanted(key, row)) finalize(key, partial, client)
+                                if (stillWanted(key, row)) finalize(row, partial, client)
                                 onWorkFinished()
                                 return@withContext androidx.work.ListenableWorker.Result
                                     .success()
@@ -610,7 +615,7 @@ class DownloadManager(
                     // Cancelled while the last bytes arrived: write nothing back.
                     if (stillWanted(key, row)) {
                         if (quality != DownloadQuality.ORIGINAL && !append) tierEncodes.mark(key)
-                        finalize(key, partial, client)
+                        finalize(row, partial, client)
                     }
                     onWorkFinished()
                     androidx.work.ListenableWorker.Result
@@ -654,11 +659,17 @@ class DownloadManager(
         row: DownloadedItemEntity,
     ): Boolean = repository.get(key)?.dateAdded == row.dateAdded
 
+    /**
+     * Saves the finished transfer of [started], the row as this run found it.
+     * The title can be cancelled and queued again while the artwork and
+     * subtitles are fetched, so each write first checks the row is still that one.
+     */
     private suspend fun finalize(
-        key: DownloadKey,
+        started: DownloadedItemEntity,
         partial: File,
         client: JellyfinClient,
     ) {
+        val key = started.key
         // Always mp4: the tiers transcode to it, and Original is only admitted
         // for mp4/m4v/mov sources (DeviceMediaCompatibility), never mkv.
         val videoName = "video.mp4"
@@ -667,7 +678,9 @@ class DownloadManager(
         // playable file behind it.
         if (!DownloadFileManager.promote(partial, target)) {
             // Not fail(): the caller still runs onWorkFinished once for this attempt.
-            repository.updateStatus(key, DownloadStatus.FAILED, "Couldn't save the download. Check free space and try again.")
+            if (stillWanted(key, started)) {
+                repository.updateStatus(key, DownloadStatus.FAILED, "Couldn't save the download. Check free space and try again.")
+            }
             return
         }
 
@@ -676,7 +689,7 @@ class DownloadManager(
 
         val size = fileManager.itemSize(key)
         val row = repository.get(key)
-        if (row != null) {
+        if (row != null && row.dateAdded == started.dateAdded) {
             repository.upsert(
                 row.copy(
                     status = DownloadStatus.COMPLETED.wireName,
