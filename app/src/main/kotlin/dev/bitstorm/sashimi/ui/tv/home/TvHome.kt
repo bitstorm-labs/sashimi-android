@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -131,10 +132,13 @@ internal fun TvHome(
     val lostItsRow = remember(usable.map { it.key }) { hasFocus && usable.none { it.key == lastKey } }
     LaunchedEffect(targetKey) { if (lostItsRow) target.requestFocusWhenPlaced() }
 
-    // Try Again worked: the cards that took its place get focus.
+    // Try Again worked: the cards that took its place get focus. Only in the row that had it:
+    // moving on to another row changes this too, and asking again there would lose its card.
     val hasNotice = usable.any { it.key == targetKey && it.notice != null }
-    val recovered = remember(targetKey, hasNotice) { hasFocus && !hasNotice }
-    LaunchedEffect(hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
+    val noticeRow = remember { arrayOfNulls<String>(1) }
+    val recovered = remember(targetKey, hasNotice) { hasFocus && !hasNotice && noticeRow[0] == targetKey }
+    SideEffect { noticeRow[0] = targetKey.takeIf { hasNotice } }
+    LaunchedEffect(targetKey, hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
 
     val rowInUse = rows.indexOfFirst { it.key == targetKey }
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
