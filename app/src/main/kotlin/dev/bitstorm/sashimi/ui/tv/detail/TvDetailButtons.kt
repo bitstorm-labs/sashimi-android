@@ -1,0 +1,97 @@
+package dev.bitstorm.sashimi.ui.tv.detail
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RemoveDone
+import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.ui.graphics.vector.ImageVector
+import dev.bitstorm.sashimi.core.detail.DetailActions
+import dev.bitstorm.sashimi.core.detail.DetailRowButton
+import dev.bitstorm.sashimi.core.detail.SeasonPage
+import dev.bitstorm.sashimi.core.detail.SeasonPageButton
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.ui.detail.DetailUiState
+import dev.bitstorm.sashimi.ui.detail.playButtonLabel
+
+/** A button under a title. [isOn] tints a toggle that is set. */
+internal data class TvDetailButton(
+    val key: String,
+    val label: String,
+    val icon: ImageVector,
+    val isOn: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+/**
+ * The title's buttons, in the order every Sashimi app has them ([DetailActions],
+ * [SeasonPage]). No Download on a TV. Add to List comes with the TV's list pages (#164).
+ */
+internal fun tvDetailButtons(
+    state: DetailUiState,
+    item: BaseItemDto,
+    actions: TvDetailActions,
+    onMarkSeason: () -> Unit,
+): List<TvDetailButton> {
+    if (item.type == ItemType.SEASON) return seasonButtons(state, item, actions, onMarkSeason)
+    val hasStartOver =
+        state.hasProgress || (state.isSeries && (state.nextEpisode?.userData?.playbackPositionTicks ?: 0) > 0)
+    return DetailActions.mainRow(item, online = true, hasStartOver = hasStartOver).mapNotNull { button ->
+        when (button) {
+            DetailRowButton.PLAY ->
+                TvDetailButton(PLAY_KEY, playButtonLabel(state, item), Icons.Filled.PlayArrow) { actions.onPlay(false) }
+            DetailRowButton.START_OVER ->
+                TvDetailButton(button.name, "Start Over", Icons.Filled.Replay) { actions.onPlay(true) }
+            DetailRowButton.SHUFFLE -> TvDetailButton(button.name, "Shuffle", Icons.Filled.Shuffle, onClick = actions.onShuffle)
+            DetailRowButton.TRAILER -> TvDetailButton(button.name, "Trailer", Icons.Filled.Movie, onClick = actions.onTrailer)
+            DetailRowButton.WATCHED ->
+                TvDetailButton(
+                    key = button.name,
+                    label = "Watched",
+                    icon = if (state.isWatched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
+                    isOn = state.isWatched,
+                    onClick = actions.onToggleWatched,
+                )
+            DetailRowButton.MORE ->
+                // Opened by the row, which knows where the button is.
+                TvDetailButton(MORE_KEY, "More", Icons.Filled.MoreVert) {}
+            DetailRowButton.DOWNLOAD, DetailRowButton.ADD_TO_LIST -> null
+        }
+    }
+}
+
+private fun seasonButtons(
+    state: DetailUiState,
+    season: BaseItemDto,
+    actions: TvDetailActions,
+    onMarkSeason: () -> Unit,
+): List<TvDetailButton> {
+    val target = SeasonPage.playTarget(state.episodes)
+    return SeasonPage.buttons(online = true).mapNotNull { button ->
+        when (button) {
+            SeasonPageButton.PLAY ->
+                // Written as on the series page, "Resume S2:E4".
+                TvDetailButton(PLAY_KEY, target?.label?.replace('·', ':') ?: "Play", Icons.Filled.PlayArrow) {
+                    // Also without its episodes, still loading or failed: Play then asks the server for one.
+                    actions.onPlay(target?.fromBeginning == true)
+                }
+            SeasonPageButton.MARK_SEASON -> {
+                val action = SeasonPage.watchedAction(season, state.episodes)
+                val icon = if (action.markPlayed) Icons.Outlined.CheckCircle else Icons.Filled.RemoveDone
+                TvDetailButton(button.name, action.label, icon, onClick = onMarkSeason)
+            }
+            SeasonPageButton.SERIES ->
+                season.seriesId?.let { id -> TvDetailButton(button.name, "Series", Icons.Filled.Tv) { actions.onOpen(id) } }
+            SeasonPageButton.DOWNLOAD_SEASON -> null
+        }
+    }
+}
+
+internal const val PLAY_KEY = "PLAY"
+internal const val MORE_KEY = "MORE"

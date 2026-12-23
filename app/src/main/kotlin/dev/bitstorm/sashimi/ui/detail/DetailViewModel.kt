@@ -40,6 +40,8 @@ data class DetailUiState(
     val seasons: List<BaseItemDto> = emptyList(),
     val selectedSeasonId: String? = null,
     val episodes: List<BaseItemDto> = emptyList(),
+    /** The season [episodes] belong to: while another loads, the last one's are still here. Specials in a season carry their own. */
+    val episodesSeasonId: String? = null,
     val isLoadingEpisodes: Boolean = false,
     val nextEpisode: BaseItemDto? = null,
     val mediaInfo: MediaSourceInfo? = null,
@@ -119,9 +121,6 @@ class DetailViewModel(
 
     /** The in-flight season fetch, so a slower earlier tap cannot win. */
     private var episodesJob: Job? = null
-
-    /** The season [DetailUiState.episodes] belongs to, so a failed refresh of it keeps the list. */
-    private var episodesSeasonId: String? = null
 
     init {
         load()
@@ -339,11 +338,13 @@ class DetailViewModel(
         val nextEntity = episodes.firstOrNull { it.localPositionTicks > 0 } ?: episodes.firstOrNull()
         val next = nextEntity?.let { OfflineReconstruction.asBaseItemDto(it) }
 
+        val seasonId = seasonNumber?.let { n -> "${OfflineReconstruction.SEASON_ID_PREFIX}$n" }
         _state.update {
             it.copy(
                 seasons = seasons,
-                selectedSeasonId = seasonNumber?.let { n -> "${OfflineReconstruction.SEASON_ID_PREFIX}$n" },
+                selectedSeasonId = seasonId,
                 episodes = seasonEpisodes,
+                episodesSeasonId = seasonId,
                 nextEpisode = next,
             )
         }
@@ -389,7 +390,7 @@ class DetailViewModel(
                     .episodesForSeries(ownDownloads(), seriesId, item.seriesName ?: item.name)
                     .filter { it.seasonNumber == num }
                     .map { OfflineReconstruction.asBaseItemDto(it) }
-            _state.update { it.copy(episodes = eps) }
+            _state.update { it.copy(episodes = eps, episodesSeasonId = seasonId) }
             return
         }
         val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return
@@ -417,7 +418,7 @@ class DetailViewModel(
             // Not an empty season. A failed refresh of the season on screen
             // keeps its list; another season's list must not stay under this
             // season's tab, so that one empties.
-            val keep = episodesSeasonId == seasonId
+            val keep = _state.value.episodesSeasonId == seasonId
             _state.update {
                 it.copy(
                     episodes = if (keep) it.episodes else emptyList(),
@@ -427,8 +428,7 @@ class DetailViewModel(
             }
             return
         }
-        episodesSeasonId = seasonId
-        _state.update { it.copy(episodes = episodes, isLoadingEpisodes = false, contentError = null) }
+        _state.update { it.copy(episodes = episodes, episodesSeasonId = seasonId, isLoadingEpisodes = false, contentError = null) }
     }
 
     /** Optimistic watched toggle. Port of toggleWatched. */
