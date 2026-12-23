@@ -11,6 +11,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_ENTER
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,8 +81,9 @@ class TvKeyFrameTest {
     /** Whether the keyboard got any of it. */
     private fun press(key: Int): Boolean = listOf(send(key, ACTION_DOWN), send(key, ACTION_UP)).any { it }
 
-    private fun showAddress() =
+    private fun showAddress(onBack: (() -> Unit)? = null) =
         tv.show(isKeyboardShown = { isKeyboardShown }) {
+            BackHandler(enabled = onBack != null) { onBack?.invoke() }
             val first = remember(isSubmitted, hasLeft) { FocusRequester() }
             LaunchedEffect(isSubmitted, hasLeft) { first.requestFocus() }
             Row {
@@ -271,6 +273,65 @@ class TvKeyFrameTest {
         ShadowSystemClock.advanceBy(Duration.ofMillis(KEYBOARD_OPENS_MS))
         assertEquals("OK", false, press(KEYCODE_DPAD_CENTER))
         assertEquals("the keyboard is wanted again", true, press(KEYCODE_DPAD_DOWN))
+    }
+
+    /** As on a slow TV that has just started: nothing shows for seconds, and people press again. */
+    @Test
+    fun `a keyboard that comes up late gets the keys as soon as it does`() {
+        showAddress()
+        for (late in listOf(3, 5)) {
+            repeat(late) {
+                press(KEYCODE_DPAD_CENTER)
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            }
+            ShadowSystemClock.advanceBy(Duration.ofMillis(KEYBOARD_OPENS_MS))
+            isKeyboardShown = true
+            for (key in listOf(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_DOWN, KEYCODE_BACK)) {
+                assertEquals("$key after $late s", true, press(key))
+            }
+            assertEquals("Server URL", tv.focusedText())
+            assertEquals("submitted meanwhile", 0, submissions)
+            isKeyboardShown = false
+        }
+    }
+
+    @Test
+    fun `Back before the keyboard is up takes back the OK, and only the next one leaves`() {
+        var left = 0
+        showAddress(onBack = { left++ })
+        press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        assertEquals("left", 0, left)
+        assertEquals("Server URL", tv.focusedText())
+        assertEquals("no longer waiting for the keyboard", false, press(KEYCODE_DPAD_LEFT))
+        tv.press(KEYCODE_BACK)
+        assertEquals(1, left)
+    }
+
+    /** Back only comes past a keyboard that is up when that one no longer listens. */
+    @Test
+    fun `Back that a stuck keyboard lets through ends the typing, and OK starts it again`() {
+        var left = 0
+        showAddress(onBack = { left++ })
+        press(KEYCODE_DPAD_CENTER)
+        isKeyboardShown = true
+        press(KEYCODE_BACK)
+        tv.press(KEYCODE_BACK)
+        assertEquals("left", 0, left)
+        assertEquals("OK", false, press(KEYCODE_DPAD_CENTER))
+        assertEquals("the keyboard's again", true, press(KEYCODE_DPAD_DOWN))
+    }
+
+    @Test
+    fun `Back once the keyboard has closed leaves at once`() {
+        var left = 0
+        showAddress(onBack = { left++ })
+        press(KEYCODE_DPAD_CENTER)
+        isKeyboardShown = true
+        press(KEYCODE_BACK)
+        isKeyboardShown = false
+        tv.press(KEYCODE_BACK)
+        assertEquals(1, left)
     }
 
     @Test

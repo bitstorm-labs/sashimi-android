@@ -105,7 +105,7 @@ fun TvTextField(
     // Leaves with the field, and what was about to be submitted with it.
     val scope = rememberCoroutineScope()
     var submission by remember { mutableStateOf<Job?>(null) }
-    if (state.isEditing) WhileTyping(state)
+    if (state.isEditing) WhileTyping(state, onStop = { state.isEditing = false })
     LaunchedEffect(state.isWanted) {
         if (state.isWanted) {
             state.isWanted = false

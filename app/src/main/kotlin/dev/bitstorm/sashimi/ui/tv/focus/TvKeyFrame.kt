@@ -8,9 +8,13 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.delay
@@ -32,7 +36,7 @@ internal fun ComponentActivity.setTvContent(
 /** At the latest: on the Android TV emulator it takes well under 100 ms. */
 internal const val KEYBOARD_CLOSES_MS = 1_000L
 
-/** One that hasn't come up by then isn't coming. */
+/** Until then a keyboard on its way up gets the keys. Later the app does, until it does come up. */
 internal const val KEYBOARD_OPENS_MS = 1_500L
 
 /** The text field being typed in, and how the TV's keyboard is doing. */
@@ -68,6 +72,9 @@ internal class TvTyping(
         return isKeyboardShown()
     }
 
+    /** Whether the keyboard came up and has closed again. One that is up takes Back itself, unless it is stuck. */
+    fun hasClosed(): Boolean = hasShown && !isKeyboardShown()
+
     /**
      * Waits until the keyboard says it has closed. If its field goes first, Google's one
      * for TVs swallows the next presses of the remote, even on the TV's own home screen,
@@ -88,13 +95,36 @@ internal class TvTyping(
 
 internal val LocalTvTyping = staticCompositionLocalOf { TvTyping() }
 
-/** Says that [field] is being typed in, while it is part of the screen. */
+/**
+ * Says that [field] is being typed in, while it is part of the screen.
+ *
+ * Back with the keyboard still on its way, or on screen and stuck, would leave the page or
+ * the app: it calls [onStop] instead. Once the keyboard has closed, Back is the page's again.
+ */
 @Composable
-internal fun WhileTyping(field: Any) {
+internal fun WhileTyping(
+    field: Any,
+    onStop: () -> Unit,
+) {
     val typing = LocalTvTyping.current
-    DisposableEffect(typing, field) {
+    val stop by rememberUpdatedState(onStop)
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    DisposableEffect(typing, field, dispatcher) {
         typing.start(field)
-        onDispose { typing.stop(field) }
+        val back =
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val isPages = typing.hasClosed()
+                    stop()
+                    isEnabled = false
+                    if (isPages) dispatcher?.onBackPressed()
+                }
+            }
+        dispatcher?.addCallback(back)
+        onDispose {
+            back.remove()
+            typing.stop(field)
+        }
     }
 }
 
