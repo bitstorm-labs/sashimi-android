@@ -165,7 +165,11 @@ Release and the AAB deployed to the Play internal-testing track with fastlane
 (`fastlane internal`). If it fails, nothing is published. The Play step is skipped when the `PLAY_STORE_JSON_KEY`
 secret is not set. Merging to `main` never releases; the tag does. To ship,
 set `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge it,
-then tag the merge commit with `v` and the `versionName`.
+then tag the merge commit with `v` and the `versionName`. The same PR
+adds what is new in plain words: `release-notes/<versionName>.md` for the GitHub
+Release, and up to 500 characters in
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for Play. Without
+them, GitHub lists the pull requests and Play shows nothing.
 
 One version covers a round of work. The middle number goes up for a round with
 new features, the last one for a round of only fixes. Test builds count up inside
