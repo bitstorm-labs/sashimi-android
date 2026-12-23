@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -57,6 +58,8 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.pow
 
 /**
@@ -229,6 +232,26 @@ class JellyfinClient(
         return response.body()?.string() ?: ""
     }
 
+    private class Session(
+        val client: JellyfinClient,
+        val server: HttpUrl?,
+        val token: String?,
+    ) : AbstractCoroutineContextElement(Session) {
+        companion object Key : CoroutineContext.Key<Session>
+
+        val isOver get() = client.serverUrl != server || client.accessToken != token
+    }
+
+    /** Nobody is left to tell, so it stops the work as a cancellation does. */
+    private class SessionOver : CancellationException("Somebody else has signed in")
+
+    /**
+     * For work that goes on after its page was left: launched with this, its
+     * requests are made for whoever is signed in now, or not at all. Once
+     * somebody else is, or nobody, the next one ends the work, quietly.
+     */
+    fun forThisSession(): CoroutineContext = Session(this, serverUrl, accessToken)
+
     /** Where a request went, and as whom. */
     private data class SentAs(
         val url: String,
@@ -263,8 +286,12 @@ class JellyfinClient(
         retryCount: Int = 0,
         firstTry: SentAs? = null,
     ): Response<okhttp3.ResponseBody> {
+        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
+        if (session?.isOver == true) throw SessionOver()
         val url = firstTry?.url ?: buildUrl(path, query)
         val auth = firstTry?.auth ?: authorizationHeader()
+        // Again: it may have ended between the two.
+        if (session?.isOver == true) throw SessionOver()
         val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
         val sentAs = SentAs(url, auth).takeIf { method == "DELETE" }
 
@@ -287,6 +314,7 @@ class JellyfinClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (session?.isOver == true) throw SessionOver()
                 if (mayRetry && retryCount < maxRetries) {
                     delay(backoffMillis(retryCount))
                     if (isStillSignedIn()) {
@@ -297,6 +325,13 @@ class JellyfinClient(
             }
 
         val code = response.code()
+
+        // An answer for somebody who has gone, good or bad, is nothing to show the next one.
+        if (session?.isOver == true) {
+            response.errorBody()?.close()
+            response.body()?.close()
+            throw SessionOver()
+        }
 
         if (code == 403 && !isAuthRequest) {
             // A 403 refuses a valid token: not an admin (any more), no delete

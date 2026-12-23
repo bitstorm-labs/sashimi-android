@@ -175,6 +175,64 @@ class ListsViewModelsTest {
             assertEquals(1, messages.size)
         }
 
+    @Test
+    fun `leaving the page at once still makes and renames a list, and doesn't open it over the next page`() =
+        rule.test {
+            playlists()
+            list("a", me)
+            server.json("POST /Playlists", """{"Id":"new"}""")
+            server.json("POST /Playlists/new/Users/$me", "")
+            server.json("POST /Playlists/a", "")
+            val lists = ListsViewModel(service, watchlist)
+            val page = detail()
+            advanceUntilIdle()
+            val opened = mutableListOf<String>()
+            val held = server.hold()
+            lists.create("Rainy Days", isPublic = false, opened::add)
+            page.rename("Wet Days")
+            runCurrent()
+            leaving(lists)
+            leaving(page)
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+
+            assertEquals(1, server.asked("POST /Playlists/new/Users/$me"))
+            assertEquals(1, server.asked("POST /Playlists/a"))
+            assertEquals(emptyList<String>(), opened)
+        }
+
+    @Test
+    fun `a change isn't finished in the name of the next person, who hears nothing of it`() =
+        rule.test {
+            entries("a", "b")
+            list("l", "u2", "m1")
+            val page = detail("l")
+            val titles = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices.collect(notices::add) }
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
+            val held = server.hold()
+            page.toggleSubscribe()
+            titles.remove(
+                titles.state.value.view!!
+                    .entries[1],
+            )
+            runCurrent()
+            assertEquals(2, held.count)
+            leaving(page)
+            leaving(titles)
+            server.client.configure("http://next.local", "their token", "u9")
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(0, server.asked("POST $prefs"))
+            assertEquals(emptyList<String>(), notices)
+        }
+
     // MARK: - Watchlist
 
     private fun entries(vararg titles: String) =

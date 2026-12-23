@@ -27,9 +27,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.coroutines.CoroutineContext
 
-/** For a change the viewer made: it still reaches the server when they leave the page at once. */
-internal fun launchForGood(block: suspend CoroutineScope.() -> Unit) = ServiceLocator.appScope.launch(Dispatchers.Main, block = block)
+/** For a change the viewer made: it still reaches the server when they leave the page at once, unless [session] is over. */
+internal fun launchForGood(
+    session: CoroutineContext,
+    block: suspend CoroutineScope.() -> Unit,
+) = ServiceLocator.appScope.launch(Dispatchers.Main + session, block = block)
 
 /** To the page that listens, or [elsewhere] when the viewer has left it: to whichever page is open now. */
 internal fun MutableSharedFlow<String>.say(
@@ -117,7 +121,7 @@ class WatchlistAddViewModel(
         val key = WatchlistV2.key(hit)
         if (_state.value.isAdded(hit) || key in _state.value.adding) return
         _state.update { it.copy(adding = it.adding + key) }
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.add(WatchlistV2.newEntry(hit)) }
                 .onSuccess { reply -> _state.update { it.copy(added = it.added + (key to reply.entry.id)) } }
                 .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
@@ -241,7 +245,7 @@ class WatchlistTitleViewModel(
         val s = _state.value
         if (s.saving || !s.watchlistKnown) return
         _state.update { it.copy(saving = true) }
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             val entryId = s.entryId
             runCatchingCancellable {
                 if (entryId != null) {

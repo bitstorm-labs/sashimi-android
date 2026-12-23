@@ -94,6 +94,9 @@ class SharedListsService(
     /** How long to wait before re-reading OpenAccess after a Public switch. */
     private val publicRecheckDelayMs: Long = PUBLIC_RECHECK_DELAY_MS,
 ) {
+    /** See [JellyfinClient.forThisSession]. */
+    fun forThisSession() = client.forThisSession()
+
     private val json =
         Json {
             ignoreUnknownKeys = true

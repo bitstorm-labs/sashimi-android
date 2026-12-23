@@ -137,7 +137,7 @@ class ListsViewModel(
         isPublic: Boolean,
         onCreated: (String) -> Unit,
     ) {
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.create(name.trim(), isPublic) }
                 .onSuccess { id ->
                     load()
@@ -246,7 +246,7 @@ class ListDetailViewModel(
                 spotlight.sync(list.displayIds) { it }
                 // Opening a subscribed list means what it shows now has been seen.
                 if (isOpening && sub != null && newIds.isNotEmpty()) {
-                    ServiceLocator.appScope.launch { runCatchingCancellable { service.markSeen(list) } }
+                    ServiceLocator.appScope.launch(service.forThisSession()) { runCatchingCancellable { service.markSeen(list) } }
                 }
             }
     }
@@ -256,7 +256,7 @@ class ListDetailViewModel(
         block: suspend (SharedList) -> Unit,
     ) {
         val list = _state.value.list ?: return
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { block(list) }
                 .onSuccess { if (reload) load(markSeen = false) }
                 .onFailure { _messages.say(listErrorMessage(it)) }
@@ -397,7 +397,7 @@ class AddToListViewModel(
     ) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             val message = runCatchingCancellable { block() }.getOrElse { listErrorMessage(it) }
             _state.update { it.copy(busy = false) }
             done(message)
