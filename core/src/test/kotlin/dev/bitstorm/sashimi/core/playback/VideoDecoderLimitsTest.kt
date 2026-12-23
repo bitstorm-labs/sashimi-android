@@ -25,10 +25,14 @@ class VideoDecoderLimitsTest {
         height: Int = 2304,
         isSoftware: Boolean = false,
         at4K: Double? = null,
-        measured: Map<Int, Double> = emptyMap(),
+        measured: Map<Int, ClosedRange<Double>> = emptyMap(),
     ) = VideoDecoder(isSoftware, width, height, { w, _ -> at4K.takeIf { w == 3840 } }, { w, _ -> measured[w] })
 
-    private fun size(vararg decoders: VideoDecoder) = VideoDecoderLimits.of(decoders.toList()).let { it.maxWidth to it.maxHeight }
+    private fun size(vararg decoders: VideoDecoder) =
+        VideoDecoderLimits.of(decoders.toList(), isTelevision = true).let {
+            it.maxWidth to
+                it.maxHeight
+        }
 
     @Test
     fun `without the hardware, 1080p still plays directly and 4K is converted`() {
@@ -38,20 +42,20 @@ class VideoDecoderLimitsTest {
 
     @Test
     fun `a phone measured to be fast enough in software keeps its 4K`() {
-        assertEquals(3840 to 2304, size(decoder(isSoftware = true, measured = mapOf(3840 to 34.0))))
-        assertEquals(2560 to 2304, size(decoder(isSoftware = true, measured = mapOf(3840 to 14.0, 2560 to 31.0))))
+        assertEquals(3840 to 2304, size(decoder(isSoftware = true, measured = mapOf(3840 to 34.0..50.0))))
+        assertEquals(2560 to 2304, size(decoder(isSoftware = true, measured = mapOf(3840 to 14.0..35.0, 2560 to 31.0..60.0))))
     }
 
     @Test
     fun `a stick measured to be too slow for 1080p in software gets 720p`() {
-        assertEquals(1280 to 1280, size(decoder(isSoftware = true, measured = mapOf(1920 to 11.0))))
-        assertEquals(1920 to 1920, size(decoder(isSoftware = true, measured = mapOf(1920 to 45.0))))
+        assertEquals(1280 to 1280, size(decoder(isSoftware = true, measured = mapOf(1920 to 11.0..20.0))))
+        assertEquals("fast enough on a good day", 1920 to 1920, size(decoder(isSoftware = true, measured = mapOf(1920 to 11.0..45.0))))
     }
 
     @Test
     fun `hardware decides where there is any, whatever software says`() {
         assertEquals(1920 to 1088, size(decoder(1920, 1088), decoder(isSoftware = true)))
-        assertEquals(4096 to 2304, size(decoder(), decoder(isSoftware = true, measured = mapOf(1920 to 11.0))))
+        assertEquals(4096 to 2304, size(decoder(), decoder(isSoftware = true, measured = mapOf(1920 to 11.0..20.0))))
     }
 
     @Test
@@ -61,17 +65,24 @@ class VideoDecoderLimitsTest {
     fun `an unknown size stays unknown`() {
         val silent = VideoDecoder(isSoftware = false, maxWidth = null, maxHeight = null)
         assertEquals(null to null, size(silent))
-        assertEquals(null to null, VideoDecoderLimits.of(emptyList()).let { it.maxWidth to it.maxHeight })
+        assertEquals(null to null, VideoDecoderLimits.of(emptyList(), isTelevision = true).let { it.maxWidth to it.maxHeight })
     }
 
     @Test
     fun `only a decoder that can't do 4K at 60 has a rate`() {
-        fun rate(vararg at4K: Double?) = VideoDecoderLimits.of(at4K.map { decoder(at4K = it) }).maxLargeFrameRate
+        fun rate(
+            vararg at4K: Double?,
+            isSoftware: Boolean = false,
+            isTelevision: Boolean = true,
+        ) = VideoDecoderLimits.of(at4K.map { decoder(at4K = it, isSoftware = isSoftware) }, isTelevision).max4KFrameRate
         assertEquals(30, rate(30.0))
         assertEquals("a little more is said than the round number", 32, rate(31.6))
         assertEquals("the better of two", null, rate(30.0, 60.0))
         assertNull(rate(120.0))
         assertNull("not said", rate(null))
+        assertNull("slower than any film can't be right", rate(15.4))
+        assertNull("software is given a size instead", rate(30.0, isSoftware = true))
+        assertNull("a phone does more than its maker says", rate(30.3, isTelevision = false))
     }
 
     @Test
@@ -109,7 +120,10 @@ class VideoDecoderLimitsTest {
             )
         }
         val device = AndroidCodecCapabilities(ApplicationProvider.getApplicationContext<Context>())
-        assertEquals(1920, device.videoSupport(MediaFormat.MIMETYPE_VIDEO_AV1)!!.maxWidth)
-        assertTrue(device.videoSupport(MediaFormat.MIMETYPE_VIDEO_HEVC)!!.maxWidth!! >= 3840)
+        val av1 = device.videoSupport(MediaFormat.MIMETYPE_VIDEO_AV1)!!
+        assertEquals(1920 to true, av1.maxWidth to av1.isSoftware)
+        val hevc = device.videoSupport(MediaFormat.MIMETYPE_VIDEO_HEVC)!!
+        assertTrue(hevc.maxWidth!! >= 3840)
+        assertFalse(hevc.isSoftware)
     }
 }

@@ -86,14 +86,16 @@ interface CodecCapabilities {
  *   decoded and shown: always SDR; HDR10/HLG/HDR10+ only when the decoder has
  *   the HDR profile AND the display reports that HDR type; DOVI only with a
  *   Dolby Vision decoder and display.
- * @param maxLargeFrameRate see [VideoDecoderLimits.maxLargeFrameRate].
+ * @param isSoftware see [VideoDecoderLimits.isSoftware].
+ * @param max4KFrameRate see [VideoDecoderLimits.max4KFrameRate].
  */
 data class VideoDecodeSupport(
     val maxWidth: Int?,
     val maxHeight: Int?,
     val tenBit: Boolean,
     val rangeTypes: Set<String>,
-    val maxLargeFrameRate: Int? = null,
+    val isSoftware: Boolean = false,
+    val max4KFrameRate: Int? = null,
 ) {
     companion object {
         val BASELINE = VideoDecodeSupport(maxWidth = null, maxHeight = null, tenBit = false, rangeTypes = setOf(VideoRanges.SDR))
@@ -262,6 +264,7 @@ class FixedCodecCapabilities(
  */
 class AndroidCodecCapabilities(
     private val context: Context? = null,
+    private val isTelevision: Boolean = false,
     /**
      * The routed output's capabilities. Supplied by the app, which reads them
      * through Media3's AudioCapabilities: the output audio actually goes to
@@ -315,7 +318,8 @@ class AndroidCodecCapabilities(
             maxHeight = decoder.limits.maxHeight,
             tenBit = decoder.tenBit,
             rangeTypes = ranges,
-            maxLargeFrameRate = decoder.limits.maxLargeFrameRate,
+            isSoftware = decoder.limits.isSoftware,
+            max4KFrameRate = decoder.limits.max4KFrameRate,
         )
     }
 
@@ -327,7 +331,7 @@ class AndroidCodecCapabilities(
         if (candidates.isEmpty()) return null
         val preferred = candidates.filterNot { it.isSoftware }.ifEmpty { candidates }
         val caps = preferred.mapNotNull { info -> runCatching { info.getCapabilitiesForType(mimeType) }.getOrNull()?.let { info to it } }
-        val limits = VideoDecoderLimits.of(caps.map { (info, c) -> reduced(info.isSoftware, c.videoCapabilities) })
+        val limits = VideoDecoderLimits.of(caps.map { (info, c) -> reduced(info.isSoftware, c.videoCapabilities) }, isTelevision)
         val profiles = caps.flatMap { (_, c) -> c.profileLevels.orEmpty().map { it.profile } }.toSet()
 
         val tenBitProfiles = TEN_BIT_PROFILES[mimeType].orEmpty()
@@ -353,7 +357,7 @@ class AndroidCodecCapabilities(
         maxHeight = runCatching { video?.supportedHeights?.upper }.getOrNull(),
         framesPerSecond = { width, height -> runCatching { video?.getSupportedFrameRatesFor(width, height)?.upper }.getOrNull() },
         measuredFramesPerSecond = { width, height ->
-            runCatching { video?.getAchievableFrameRatesFor(width, height)?.lower }.getOrNull()
+            runCatching { video?.getAchievableFrameRatesFor(width, height)?.let { it.lower..it.upper } }.getOrNull()
         },
     )
 
