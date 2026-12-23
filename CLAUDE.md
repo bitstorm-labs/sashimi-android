@@ -24,9 +24,10 @@ the other two — several have been found in all three.
   android.app.Application::class)`, as in `StreamHandoffTest`; the app's own
   Application class wants WorkManager).
 
-`:core` must stay TV-ready: no phone-only assumptions, since a TV client would
-reuse it. No Android TV layout ships today (no Leanback declaration, touch-first
-UI), so do not describe the app as running on TV.
+`:core` has no UI code: the phone and the TV share it. The Android TV app ships
+in the same APK, in `ui/tv`, with its own screens on the phone's view models
+(`TvBoundaryTest`). It is new and not yet tried on a real TV, so say so when you
+describe it.
 
 ## Build Commands
 
