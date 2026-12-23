@@ -341,4 +341,7 @@ class PlayerViewModelTest {
         vm.retryPlayback()
         until("it is negotiated again") { negotiations.size > spent }
     }
+
+    @Test
+    fun `a film loaded with the app out of sight is decoded onto a surface`() = viewModel().player.assertKeepsASurface()
 }
