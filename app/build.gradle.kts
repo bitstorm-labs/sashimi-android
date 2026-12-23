@@ -144,10 +144,11 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-// Some tests read the source manifests; declare them so a manifest edit re-runs
-// the tests instead of reusing an up-to-date result.
+// Some tests read the source manifests and the workflows; declare them so an edit
+// re-runs the tests instead of reusing an up-to-date or cached result.
 tasks.withType<Test>().configureEach {
-    inputs.files("src/main/AndroidManifest.xml", "src/debug/AndroidManifest.xml")
+    inputs.files("src/main/AndroidManifest.xml", "src/debug/AndroidManifest.xml", "src/tvTester/AndroidManifest.xml")
+    inputs.dir(rootProject.file(".github/workflows")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 kotlin {
