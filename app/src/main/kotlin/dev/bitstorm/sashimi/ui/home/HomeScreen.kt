@@ -276,7 +276,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeTopBar(
+internal fun HomeTopBar(
     session: SessionManager,
     onAddServer: () -> Unit,
 ) {
