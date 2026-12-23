@@ -39,6 +39,7 @@ import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -50,6 +51,7 @@ import dev.bitstorm.sashimi.ui.detail.personRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
+import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
@@ -69,10 +71,15 @@ fun TvDetailScreen(
     onOpen: (DetailRoute) -> Unit,
     onOpenPerson: (PersonRoute) -> Unit,
     onPlay: (PlayerRoute) -> Unit,
+    clientForServer: (String) -> JellyfinClient? = ServiceLocator::clientForServer,
 ) {
     // As on the phone, a title from another saved server is read through that server's own client.
     val serverId = route.serverId
-    val pinned = remember(serverId) { serverId?.let { ServiceLocator.clientForServer(it) } }
+    val pinned = remember(serverId) { serverId?.let(clientForServer) }
+    if (serverId != null && pinned == null) {
+        TvServerUnavailable(onBack)
+        return
+    }
     val images = remember(pinned) { pinned?.let { client -> ImageUrlBuilder { client } } ?: ImageUrls }
     val activeServerId by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
     val vm: DetailViewModel =
