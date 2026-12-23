@@ -129,10 +129,12 @@ class TvPlayerTest {
 
     private var videoIsCovered = false
 
-    private fun show() =
+    private fun show() {
+        move(Lifecycle.State.RESUMED)
         tv.show {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) { Player() }
         }
+    }
 
     @Composable
     private fun Player() =
@@ -294,7 +296,6 @@ class TvPlayerTest {
 
     @Test
     fun `coming back to a paused video shows the controls, not just a still or black picture`() {
-        move(Lifecycle.State.RESUMED)
         show()
         leaveAndReturn()
         assertFalse("it plays on", controlsShow())
@@ -309,7 +310,6 @@ class TvPlayerTest {
 
     @Test
     fun `a video that finishes loading after coming back, paused, shows the controls`() {
-        move(Lifecycle.State.RESUMED)
         state = state.copy(isLoading = true)
         show()
         leaveAndReturn { state = state.copy(showPlayButton = true) }
@@ -331,7 +331,14 @@ class TvPlayerTest {
 
     @Test
     fun `the focused button on Up Next is drawn whole`() {
-        val next = BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE, overview = "A long night. ".repeat(60))
+        // Taller than the picture beside it, so the buttons are at the very foot.
+        val next =
+            BaseItemDto(
+                id = "n",
+                name = "The Keeper’s Frequency ".repeat(9),
+                type = ItemType.EPISODE,
+                overview = "A long night. ".repeat(60),
+            )
         state = state.copy(upNext = UpNextUi(UpNext.start(next, autoPlay = true)))
         show()
         pass(1_000)

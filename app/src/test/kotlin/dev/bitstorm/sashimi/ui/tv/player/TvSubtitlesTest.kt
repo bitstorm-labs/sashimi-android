@@ -49,7 +49,7 @@ class TvSubtitlesTest {
     }
 
     @Test
-    fun `a wide film's stay in its picture, which is well inside already`() = assertEquals(140, clearance(2.4f))
+    fun `a wide film's stay in its picture, which is well inside already`() = assertEquals(156, clearance(2.5f))
 
     @Test
     fun `zoomed in, they are not cut off with the picture`() {
