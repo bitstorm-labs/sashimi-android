@@ -330,14 +330,15 @@ class SharedListsService(
             runCatchingCancellable { client.listsRequest("DELETE", "/Items/$id") }
             throw e
         }
-        if (first != null) {
-            try {
-                client.listsRequest("POST", "/Playlists/$id/Items", listOf("ids" to first, "userId" to uid))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                throw ListMadeWithoutTitleException(name, e)
-            }
+        try {
+            if (first != null) client.listsRequest("POST", "/Playlists/$id/Items", listOf("ids" to first, "userId" to uid))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            throw ListMadeWithoutTitleException(name, e)
+        } finally {
+            // The list is there, with its title or without.
+            _changes.tryEmit(Unit)
         }
         return id
     }

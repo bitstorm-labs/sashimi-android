@@ -45,6 +45,9 @@ class SeerrStub : Interceptor {
 
     val http: OkHttpClient = OkHttpClient.Builder().addInterceptor(this).build()
 
+    /** Runs once, when this path is asked for and before it is answered. */
+    @Volatile var meanwhile: Pair<String, () -> Unit>? = null
+
     @Synchronized
     fun reset() {
         routes.clear()
@@ -72,6 +75,10 @@ class SeerrStub : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        meanwhile?.takeIf { it.first == request.url.encodedPath }?.let {
+            meanwhile = null
+            it.second()
+        }
         val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() }
         val reply =
             synchronized(this) {

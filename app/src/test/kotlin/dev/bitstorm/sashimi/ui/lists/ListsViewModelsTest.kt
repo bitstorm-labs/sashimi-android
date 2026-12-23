@@ -909,13 +909,16 @@ class ListsViewModelsTest {
             val vm = WatchlistTitleViewModel(WatchlistTitleRef("Movie", "a", tmdbId = "ta"), watchlist, signedOutSeerr(), linker)
             advanceTimeBy(PATIENCE_MILLIS)
             assertFalse(vm.state.value.watchlistFailed)
+            assertEquals(TitleDetailsState.Loading, vm.state.value.details)
             advanceTimeBy(1_000)
             assertTrue(vm.state.value.watchlistFailed)
+            assertEquals(TitleDetailsState.Failed("Couldn't load the details."), vm.state.value.details)
             server.resume()
             held.release()
             advanceUntilIdle()
             assertTrue(vm.state.value.watchlistKnown)
             assertFalse(vm.state.value.watchlistFailed)
+            assertTrue(vm.state.value.details !is TitleDetailsState.Failed)
             assertNotNull(vm.state.value.entryId)
         }
 

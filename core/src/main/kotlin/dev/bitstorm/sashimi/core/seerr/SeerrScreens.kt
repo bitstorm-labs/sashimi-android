@@ -107,6 +107,9 @@ class SeerrRequestList(
     private var fetched = 0
     private var generation = 0
 
+    /** The row that asked for the next page, until that has come. */
+    private var askedFrom: Int? = null
+
     val rows: List<SeerrRequestRow> get() = _state.value.rows
 
     /** The Everyone / Mine switch; hidden for anyone who can only see their own. */
@@ -125,8 +128,19 @@ class SeerrRequestList(
      */
     suspend fun reload(keepsPlace: Boolean = false) {
         generation += 1
-        if (!keepsPlace) _state.update { it.copy(canLoadMore = false) }
+        if (!keepsPlace) {
+            askedFrom = null
+            _state.update { it.copy(canLoadMore = false) }
+        }
+        val generation = generation
         loadPage(replacing = true, take = if (keepsPlace) maxOf(pageSize, fetched) else pageSize, keepsPlace)
+        // A row asks once, as it appears. The page it asked for may have been given up for this.
+        val asked =
+            _state.value
+                .takeIf { generation == this.generation && it.errorMessage == null }
+                ?.rows
+                ?.firstOrNull { it.id == askedFrom }
+        if (asked != null) loadMoreIfNeeded(asked)
         val client = session.client
         val count =
             if (canChooseScope && client != null) {
@@ -146,10 +160,11 @@ class SeerrRequestList(
     /** Paging: call as each row appears; the next page loads near the end. */
     suspend fun loadMoreIfNeeded(row: SeerrRequestRow) {
         val s = _state.value
-        if (!s.canLoadMore || s.isLoading) return
+        if (!s.canLoadMore) return
         val index = s.rows.indexOfFirst { it.id == row.id }
         if (index < 0 || index < s.rows.size - 5) return
-        loadPage(replacing = false)
+        askedFrom = row.id
+        if (!s.isLoading) loadPage(replacing = false)
     }
 
     fun actions(row: SeerrRequestRow): List<SeerrRequestAction> {
@@ -221,6 +236,7 @@ class SeerrRequestList(
             val now = Instant.now()
             val newRows = page.results.mapNotNull { SeerrRequestRow.of(it, titles, now) }
             fetched = page.results.size + if (replacing) 0 else fetched
+            if (!replacing) askedFrom = null
             val total = page.pageInfo?.results
             _state.update { s ->
                 val known = s.rows.map { it.id }.toSet()
@@ -272,6 +288,19 @@ data class SeerrDiscoverRow(
 ) {
     val title: String get() = slider.title
     val canLoadMore: Boolean get() = slider != SeerrDiscoverSlider.RECENT_REQUESTS && page < totalPages
+
+    fun plus(
+        more: List<SeerrSearchItem>,
+        page: Int,
+        totalPages: Int,
+    ): SeerrDiscoverRow {
+        val known = items.map { it.id }.toSet()
+        return copy(items = items + more.filterNot { it.id in known }, page = page, totalPages = totalPages)
+    }
+
+    /** With the pages of [shown] this one lacks: one of them couldn't be read again, or came meanwhile. */
+    fun keepingTheRestOf(shown: SeerrDiscoverRow?): SeerrDiscoverRow =
+        if (shown == null || shown.page <= page || !canLoadMore) this else plus(shown.items, shown.page, shown.totalPages)
 }
 
 /**
@@ -295,8 +324,12 @@ class SeerrDiscover(
     private val titles = SeerrTitleCache()
     private val loadingMore = mutableSetOf<SeerrDiscoverSlider>()
 
+    /** Whose the rows are. */
+    private var loadedWith: SeerrClient? = null
+
     val rows: List<SeerrDiscoverRow> get() = _state.value.rows
 
+    /** Again as far as each row was shown: after something changed, the person stays at the title they were on. */
     suspend fun load() {
         val client = session.client
         if (client == null) {
@@ -304,6 +337,8 @@ class SeerrDiscover(
             return
         }
         _state.update { it.copy(isLoading = true) }
+
+        fun shown(slider: SeerrDiscoverSlider) = if (loadedWith === client) rows.firstOrNull { it.slider == slider } else null
         val userId = session.user?.id
         val results =
             coroutineScope {
@@ -311,7 +346,7 @@ class SeerrDiscover(
                     .map { slider ->
                         async {
                             try {
-                                Result.success(firstPage(slider, client, userId))
+                                Result.success(pages(slider, shown(slider)?.page ?: 1, client, userId))
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
@@ -322,7 +357,12 @@ class SeerrDiscover(
             }
         // The next session loads its own.
         if (!session.isUsing(client)) return
-        val rows = results.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }
+        val rows =
+            SeerrDiscoverSlider.entries
+                .zip(results) { slider, result -> result.getOrNull()?.keepingTheRestOf(shown(slider)) ?: shown(slider) }
+                .filterNotNull()
+                .filter { it.items.isNotEmpty() }
+        loadedWith = client
         val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
         _state.value = State(rows = rows, hasLoaded = true, errorMessage = if (rows.isEmpty()) firstError?.message else null)
         if (rows.isEmpty() && firstError != null) session.handle(firstError)
@@ -355,18 +395,34 @@ class SeerrDiscover(
                     rows =
                         s.rows.map { current ->
                             if (current.slider != slider) return@map current
-                            val known = current.items.map { it.id }.toSet()
-                            current.copy(
-                                items = current.items + items.filterNot { it.id in known },
-                                page = page.page,
-                                totalPages = page.totalPages,
-                            )
+                            current.plus(items, page.page, page.totalPages)
                         },
                 )
             }
         } finally {
             loadingMore -= slider
         }
+    }
+
+    private suspend fun pages(
+        slider: SeerrDiscoverSlider,
+        count: Int,
+        client: SeerrClient,
+        userId: Int?,
+    ): SeerrDiscoverRow {
+        var row = firstPage(slider, client, userId)
+        while (row.page < count && row.canLoadMore) {
+            val next =
+                try {
+                    client.discover(slider, row.page + 1)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return row
+                }
+            row = row.plus(items(next.results, slider, client, userId), next.page, next.totalPages)
+        }
+        return row
     }
 
     private suspend fun firstPage(
