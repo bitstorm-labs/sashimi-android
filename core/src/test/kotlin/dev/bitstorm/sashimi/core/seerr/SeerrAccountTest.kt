@@ -5,7 +5,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,21 +22,8 @@ class SeerrAccountTest {
     private var saved = listOf(alice, bob)
     private val handedOn = mutableListOf<String>()
 
-    /** Runs once, while [path] is being answered. */
-    private var meanwhile: Pair<String, () -> Unit>? = null
-
-    private val http =
-        OkHttpClient
-            .Builder()
-            .addInterceptor { chain ->
-                val hook = meanwhile
-                if (hook != null && chain.request().url.encodedPath == hook.first) {
-                    meanwhile = null
-                    hook.second()
-                }
-                chain.proceed(chain.request())
-            }.addInterceptor(stub)
-            .build()
+    private var meanwhile by stub::meanwhile
+    private val http = stub.http
 
     /** As after a launch. */
     private fun session() =

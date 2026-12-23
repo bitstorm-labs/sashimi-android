@@ -224,16 +224,21 @@ class WatchlistTitleViewModel(
      * A server that doesn't answer can take minutes to give up on. After a while the
      * page offers to try again; an answer that still comes counts all the same.
      */
-    private fun offerTryAgainAfterAWhile(isWaiting: (WatchlistTitleUiState) -> Boolean) =
+    private fun offerTryAgainAfterAWhile(giveUp: (WatchlistTitleUiState) -> WatchlistTitleUiState) =
         viewModelScope.launch {
             delay(PATIENCE_MILLIS)
-            _state.update { if (isWaiting(it)) it.copy(saving = false, watchlistKnown = false, watchlistFailed = true) else it }
+            _state.update(giveUp)
         }
 
     fun load() {
         _state.update { it.copy(details = TitleDetailsState.Loading, watchlistFailed = false) }
         loadPatience?.cancel()
-        loadPatience = offerTryAgainAfterAWhile { !it.watchlistKnown }
+        loadPatience =
+            offerTryAgainAfterAWhile {
+                val isWaiting = it.details == TitleDetailsState.Loading
+                val details = if (isWaiting) TitleDetailsState.Failed("Couldn't load the details.") else it.details
+                it.copy(details = details, watchlistFailed = !it.watchlistKnown)
+            }
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
@@ -281,7 +286,8 @@ class WatchlistTitleViewModel(
         if (s.saving || !s.watchlistKnown) return
         _state.update { it.copy(saving = true) }
         savePatience?.cancel()
-        savePatience = offerTryAgainAfterAWhile { it.saving }
+        savePatience =
+            offerTryAgainAfterAWhile { if (it.saving) it.copy(saving = false, watchlistKnown = false, watchlistFailed = true) else it }
         val save = ++saves
         launchForGood(service.forThisSession()) {
             val entryId = s.entryId

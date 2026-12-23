@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.seerr
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -284,6 +285,35 @@ class SeerrRequestManagementTest {
         }
 
     @Test
+    fun `a page asked for while the list is read again still comes`() =
+        runTest {
+            val session = session(1, 2)
+
+            fun ids(range: IntRange) = page(range.map { request(it, 1, 7, tmdbId = 100 + it) }, total = 30)
+            stub.on("GET", "/api/v1/request", body = ids(1..6))
+            stub.on("GET", "/api/v1/request", body = ids(1..6))
+            stub.on("GET", "/api/v1/request", body = ids(7..12))
+            stub.on("GET", "/api/v1/request", body = page(emptyList(), total = 30))
+            val model = SeerrRequestList(session, pageSize = 6)
+            model.reload()
+            // Approved while the next page was on its way.
+            stub.meanwhile = "/api/v1/request" to { runBlocking { model.reload(keepsPlace = true) } }
+            model.loadMoreIfNeeded(model.rows.last())
+            assertNull(stub.meanwhile)
+            assertEquals((1..12).toList(), model.rows.map { it.id })
+
+            stub.reset()
+            stub.on("GET", "/api/v1/request", body = ids(1..12))
+            stub.on("GET", "/api/v1/request", body = ids(13..18))
+            // Scrolled to the end while an approval's reload was on its way.
+            stub.meanwhile = "/api/v1/request" to { runBlocking { model.loadMoreIfNeeded(model.rows.last()) } }
+            model.reload(keepsPlace = true)
+            assertEquals((1..18).toList(), model.rows.map { it.id })
+            assertEquals(2, stub.requests("GET", "/api/v1/request").size)
+            assertFalse(model.state.value.isLoading)
+        }
+
+    @Test
     fun `rows describe the request`() {
         val request =
             SeerrJson.json.decodeFromString<SeerrRequest>(
@@ -425,6 +455,57 @@ class SeerrRequestManagementTest {
                     .map { it.result.title },
             )
             assertEquals(listOf("1", "2"), stub.requests("GET", "/api/v1/discover/trending").map { it.query("page") })
+        }
+
+    @Test
+    fun `after a change every row is read again as far as it was shown`() =
+        runTest {
+            val session = session(45, 32)
+            val path = "/api/v1/discover/trending"
+
+            fun titles(
+                page: Int,
+                vararg ids: Int,
+            ) = ids.joinToString(prefix = """{"page":$page,"totalPages":3,"results":[""", postfix = "]}") {
+                """{"id":$it,"mediaType":"movie","title":"M$it"}"""
+            }
+            stub.on("GET", path, body = titles(1, 1, 2))
+            stub.on("GET", path, body = titles(2, 3, 4))
+            stub.on("GET", path, body = titles(1, 5, 1))
+            stub.on("GET", path, body = titles(2, 2, 3))
+            stub.on("GET", path, body = titles(1, 6, 5))
+            stub.on("GET", path, status = 500)
+            stub.on("GET", path, status = 500)
+            stub.on("GET", path, body = titles(1, 7))
+            val model = SeerrDiscover(session)
+
+            fun shown() =
+                model.rows.first { it.slider == SeerrDiscoverSlider.TRENDING }.let { row ->
+                    row.page to
+                        row.items.map { it.result.tmdbId }
+                }
+            model.load()
+            model.loadMoreIfNeeded(
+                SeerrDiscoverSlider.TRENDING,
+                model.rows
+                    .first { it.slider == SeerrDiscoverSlider.TRENDING }
+                    .items
+                    .last(),
+            )
+            assertEquals(2 to listOf(1, 2, 3, 4), shown())
+
+            model.load()
+            assertEquals(2 to listOf(5, 1, 2, 3), shown())
+            model.load()
+            assertEquals("the second page couldn't be read", 2 to listOf(6, 5, 1, 2, 3), shown())
+            model.load()
+            assertEquals("nor could any", 2 to listOf(6, 5, 1, 2, 3), shown())
+
+            session.signOut()
+            stub.on("POST", "/api/v1/auth/local", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            session.signInLocal("test@example.com", "pw")
+            model.load()
+            assertEquals("the next one starts at the first page", 1 to listOf(7), shown())
         }
 
     // MARK: Search

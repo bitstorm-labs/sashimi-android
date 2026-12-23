@@ -2,6 +2,9 @@ package dev.bitstorm.sashimi.core.lists
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -31,6 +34,7 @@ private fun episode(
 
 private fun items(vararg json: String) = json.joinToString(prefix = """{"Items":[""", postfix = """],"TotalRecordCount":${json.size}}""")
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SharedListsServiceTest {
     private val me = "me"
     private val stub = StubServer()
@@ -115,6 +119,21 @@ class SharedListsServiceTest {
                 "DELETE /Playlists/l1/Items?entryIds=pe1,pe5",
                 java.net.URLDecoder.decode(stub.calls("DELETE").single().call, "UTF-8"),
             )
+        }
+
+    @Test
+    fun `a list one person can't see is not taken from the next one's`() =
+        runTest {
+            stub.routes["GET /DisplayPreferences/sashimi-lists"] =
+                200 to """{"Id":"x","CustomPrefs":{"subscriptions":"[{\"id\":\"private\",\"seen\":[]}]"}}"""
+            stub.routes["POST /DisplayPreferences/sashimi-lists"] = 204 to ""
+            assertNull(service.list("private"))
+            assertEquals(setOf("private"), service.missing)
+
+            client.configure(serverUrl = "http://stub.local", accessToken = "bobs", userId = "bob")
+
+            assertTrue(service.missing.isEmpty())
+            assertEquals(listOf("private"), service.updateSubscriptions { it }.map { it.id })
         }
 
     @Test
@@ -246,6 +265,8 @@ class SharedListsServiceTest {
             stub.routes["POST /Playlists/new/Users/$me"] = 500 to ""
             stub.routes["DELETE /Items/new"] = 204 to ""
 
+            val changes = mutableListOf<Unit>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { service.changes.collect { changes += it } }
             try {
                 service.create("Date Night", isPublic = false)
                 fail("the failed share must be reported")
@@ -253,6 +274,7 @@ class SharedListsServiceTest {
                 assertEquals(500, e.statusCode)
             }
             assertEquals(1, stub.calls("DELETE /Items/new").size)
+            assertEquals("there is no new list", 0, changes.size)
         }
 
     @Test
@@ -265,6 +287,8 @@ class SharedListsServiceTest {
                 dev.bitstorm.sashimi.core.model
                     .BaseItemDto(id = "m1", type = dev.bitstorm.sashimi.core.model.ItemType.MOVIE)
 
+            val changes = mutableListOf<Unit>()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { service.changes.collect { changes += it } }
             try {
                 service.create("Date Night", isPublic = false, firstItem = film)
                 fail("the title that wasn't added must be reported")
@@ -272,6 +296,11 @@ class SharedListsServiceTest {
                 assertEquals("Date Night", e.listName)
             }
             assertEquals(0, stub.calls("DELETE /Items/new").size)
+            assertEquals("pages that show the lists hear of it", 1, changes.size)
+
+            stub.routes["POST /Playlists/new/Items"] = 204 to ""
+            service.create("Date Night", isPublic = false, firstItem = film)
+            assertEquals(2, changes.size)
         }
 
     @Test

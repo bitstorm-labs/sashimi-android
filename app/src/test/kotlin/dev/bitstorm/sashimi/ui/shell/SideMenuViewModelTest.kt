@@ -31,6 +31,9 @@ class SideMenuViewModelTest {
     private val admin = MutableStateFlow(false)
     private val showLists = MutableStateFlow(false)
 
+    /** The Home rows, as each change saved them. */
+    private val saved = mutableListOf<List<HomeRowConfig>>()
+
     private fun libraries(vararg ids: String) =
         server.json(
             views,
@@ -46,7 +49,9 @@ class SideMenuViewModelTest {
                     object : HomeRowStore {
                         override fun load(): List<HomeRowConfig>? = null
 
-                        override fun save(rows: List<HomeRowConfig>) = Unit
+                        override fun save(rows: List<HomeRowConfig>) {
+                            saved += rows
+                        }
                     },
                 ),
             activeServerId = serverId,
@@ -90,6 +95,23 @@ class SideMenuViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("new"), vm.libraryIds())
+        }
+
+    @Test
+    fun `libraries that answered just before a switch are not saved as the next account's rows`() =
+        rule.test {
+            libraries("old")
+            val slow = server.hold()
+            viewModel()
+            runCurrent()
+            server.resume()
+            // The answer is in, and somebody else signs in before the menu has read it.
+            slow.release()
+            serverId.value = "b"
+            libraries("new")
+            advanceUntilIdle()
+
+            assertEquals(listOf(listOf("new")), saved.map { rows -> rows.mapNotNull { it.libraryId } }.distinct())
         }
 
     @Test

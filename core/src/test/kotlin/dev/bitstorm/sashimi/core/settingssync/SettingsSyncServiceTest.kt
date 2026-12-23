@@ -353,4 +353,20 @@ class SettingsSyncServiceTest {
 
             assertEquals(Json.parseToJsonElement("""[{"id":"hero","on":true}]"""), postedEntry("homeRows")!!.v)
         }
+
+    @Test
+    fun `settings that answer after somebody else has signed in are not applied, nor written back as theirs`() =
+        runTest {
+            state.stampMap = mapOf("autoSkipIntro" to 100L, "autoSkipCredits" to 900L)
+            settings.values["autoSkipCredits"] = JsonPrimitive(true)
+            serve("autoSkipIntro" to entry("true", 200))
+            stub.meanwhile = { client.configure(serverUrl = "http://stub.local", accessToken = "bobs", userId = "bob") }
+
+            service(this).reconcileInBackground().join()
+            client.configure(serverUrl = "http://stub.local", accessToken = "token", userId = me)
+            service(this).localChanged("autoSkipCredits")!!.join()
+
+            assertTrue(settings.applied.isEmpty())
+            assertTrue(stub.calls(post).isEmpty())
+        }
 }

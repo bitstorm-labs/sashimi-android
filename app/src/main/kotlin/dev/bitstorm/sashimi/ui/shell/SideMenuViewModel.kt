@@ -30,8 +30,8 @@ import kotlinx.coroutines.launch
  */
 class SideMenuViewModel(
     private val rowSettings: HomeRowSettings = ServiceLocator.homeRowSettings,
-    activeServerId: StateFlow<String?> = ServiceLocator.session.activeServerId,
-    currentUser: StateFlow<UserDto?> = ServiceLocator.session.currentUser,
+    private val activeServerId: StateFlow<String?> = ServiceLocator.session.activeServerId,
+    private val currentUser: StateFlow<UserDto?> = ServiceLocator.session.currentUser,
     isOnline: StateFlow<Boolean> = ServiceLocator.networkMonitor.isOnline,
     showLists: StateFlow<Boolean> = ServiceLocator.appSettings.showLists,
     seerrState: StateFlow<SeerrAuthState> = ServiceLocator.seerr.state,
@@ -45,7 +45,7 @@ class SideMenuViewModel(
         viewModelScope.launch {
             combine(activeServerId, currentUser, isOnline) { server, user, online ->
                 Triple(server, user?.id, online)
-            }.distinctUntilChanged().collectLatest { (_, _, online) ->
+            }.distinctUntilChanged().collectLatest { (server, user, online) ->
                 if (!online) return@collectLatest
                 serverLibraries.value = null
                 // Retried with backoff: one failure used to leave the
@@ -53,6 +53,8 @@ class SideMenuViewModel(
                 // or connectivity happened to change. collectLatest stops the
                 // retries when one of those does change.
                 val libraries = retryWithBackoff { client.getUserViews() } ?: return@collectLatest
+                // This answer may have been on its way here when somebody else signed in.
+                if (activeServerId.value != server || currentUser.value?.id != user) return@collectLatest
                 val media = libraries.filter { SideMenu.isMediaLibrary(it.collectionType) }
                 // Same reconcile Home does, so the settings screen lists them too.
                 rowSettings.updateLibraries(media)

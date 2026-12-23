@@ -259,6 +259,15 @@ class JellyfinClient(
         return withContext(session) { work() }
     }
 
+    /**
+     * Before writing down what an answer held: ends the work, quietly, if
+     * somebody else has signed in since it began ([forThisSession]). The answer
+     * may have come just before they did.
+     */
+    suspend fun checkSession() {
+        if (currentCoroutineContext()[Session]?.takeIf { it.client === this }?.isOver == true) throw SessionOver()
+    }
+
     /** Where a request went, and as whom. */
     private data class SentAs(
         val url: String,

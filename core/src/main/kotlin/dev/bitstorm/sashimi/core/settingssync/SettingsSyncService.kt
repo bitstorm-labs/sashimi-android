@@ -55,17 +55,22 @@ interface SettingsSyncTransport {
     suspend fun load(): String
 
     suspend fun save(body: String)
+
+    /** Runs a read and what follows from it for one account; once somebody else has signed in it ends, quietly. */
+    suspend fun <T> inOneSession(work: suspend () -> T): T = work()
 }
 
 /** The transport over the active server's client, as the signed-in user. */
 class JellyfinSettingsSyncTransport(
     private val client: JellyfinClient,
 ) : SettingsSyncTransport {
-    override suspend fun load(): String = client.listsRequest("GET", PATH, query())
+    override suspend fun load(): String = client.listsRequest("GET", PATH, query()).also { client.checkSession() }
 
     override suspend fun save(body: String) {
         client.listsRequest("POST", PATH, query(), body)
     }
+
+    override suspend fun <T> inOneSession(work: suspend () -> T): T = client.inThisSession(work)
 
     private fun query() = listOf("userId" to client.listsUserId(), "client" to SettingsSyncSchema.PREFS_CLIENT)
 
@@ -118,13 +123,15 @@ class SettingsSyncService(
     /** Reads once, applies what is newer remotely, writes what is newer here in one POST. */
     suspend fun reconcile() {
         if (!state.enabled.value) return
-        ensureSeeded()
         mutex.withLock {
-            val prefs = load()
-            val remote = customPrefs(prefs)
-            val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty())
-            for ((key, entry) in plan.apply) applyIfStillNewer(key, entry)
-            if (plan.write.isNotEmpty()) save(prefs, remote, plan.write)
+            transport.inOneSession {
+                ensureSeeded()
+                val prefs = load()
+                val remote = customPrefs(prefs)
+                val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty())
+                for ((key, entry) in plan.apply) applyIfStillNewer(key, entry)
+                if (plan.write.isNotEmpty()) save(prefs, remote, plan.write)
+            }
         }
     }
 
@@ -132,10 +139,12 @@ class SettingsSyncService(
     suspend fun push(key: String) {
         if (!state.enabled.value) return
         mutex.withLock {
-            val stamp = state.stamps()?.get(key) ?: return
-            val prefs = load()
-            val remote = customPrefs(prefs)
-            if (SettingsSyncRules.shouldPush(key, remote, stamp)) save(prefs, remote, setOf(key))
+            transport.inOneSession {
+                val stamp = state.stamps()?.get(key) ?: return@inOneSession
+                val prefs = load()
+                val remote = customPrefs(prefs)
+                if (SettingsSyncRules.shouldPush(key, remote, stamp)) save(prefs, remote, setOf(key))
+            }
         }
     }
 

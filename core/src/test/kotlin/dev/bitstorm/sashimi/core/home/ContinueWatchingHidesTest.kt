@@ -1,9 +1,12 @@
 package dev.bitstorm.sashimi.core.home
 
+import dev.bitstorm.sashimi.core.lists.StubServer
+import dev.bitstorm.sashimi.core.lists.inlineClient
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -203,6 +206,41 @@ class ContinueWatchingHidesTest {
             assertTrue("DELETE /ContinueWatching/Hidden/e3" in server.calls)
             assertEquals("""{"PlaybackPositionTicks":5000}""", server.bodies["POST /UserItems/e3/UserData"])
             assertTrue(hides.hidden(client).isEmpty())
+        }
+
+    @Test
+    fun `one person's row does not drop what the next one has hidden`() =
+        runTest {
+            val stub = StubServer()
+            val client = inlineClient(stub)
+
+            fun signIn(who: String) = client.configure(serverUrl = "http://stub.local", accessToken = who, userId = who)
+            signIn("bob")
+            hides.remove(client, episode("e3", "show"))
+            signIn("alice")
+            stub.routes["GET /ContinueWatching"] = 200 to rowJson("e5" to "show")
+            // Alice is at another episode, and Bob signs in while the row is on its way.
+            stub.meanwhile = { signIn("bob") }
+
+            launch { ContinueWatchingSource.load(client, hides) }.join()
+
+            assertEquals(listOf("e3"), hides.hidden(client).map { it.episodeId })
+        }
+
+    @Test
+    fun `only the person who removed a title can undo it`() =
+        runTest {
+            server.routes["POST /UserItems/e3/UserData"] = 200 to "{}"
+            server.routes["POST /ContinueWatching/Hidden/e3"] = 204 to ""
+            val client = client()
+            val receipt =
+                (hides.remove(client, episode("e3", "show", positionTicks = 5_000)) as ContinueWatchingHides.Result.Removed).receipt
+            server.calls.clear()
+
+            client.configure(serverUrl = "http://stub.local", accessToken = "other", userId = "u2")
+            hides.undo(client, receipt)
+
+            assertEquals(emptyList<String>(), server.calls)
         }
 
     @Test

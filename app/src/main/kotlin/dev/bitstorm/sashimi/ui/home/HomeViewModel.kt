@@ -18,9 +18,12 @@ import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,8 +32,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 
 data class HomeUiState(
@@ -153,9 +159,13 @@ class HomeViewModel(
         viewModelScope.launch {
             sessionChanges.collect {
                 pendingRemovals.value = emptySet()
+                listsJob?.cancel()
                 _listRows.value = emptyMap()
+                forgetRowLoads()
+                _recentlyAdded.value = emptyMap()
                 _state.value = HomeUiState(isLoading = true)
-                load(rows = RowRefresh.CLEAR)
+                loadJob?.cancel()
+                loadJob = launch { load(rows = RowRefresh.CLEAR) }
             }
         }
         // Reload when connectivity returns: content that loaded (or failed)
@@ -214,9 +224,24 @@ class HomeViewModel(
     /** Suspending reload for pull-to-refresh (the caller drives the spinner). */
     suspend fun refresh() = load(rows = RowRefresh.CLEAR)
 
+    /** Everything a load asks for and writes is for whoever was signed in when it began; if that changes, it starts again. */
     private suspend fun load(rows: RowRefresh = RowRefresh.NONE) {
         val generation = loadGeneration.incrementAndGet()
+        val session = client.forThisSession()
+        try {
+            withContext(session) { load(rows, generation, session) }
+        } catch (e: CancellationException) {
+            // Cancelled itself, or only out of date?
+            currentCoroutineContext().ensureActive()
+            if (viewModelScope.isActive && generation == loadGeneration.get()) load(rows)
+        }
+    }
 
+    private suspend fun load(
+        rows: RowRefresh,
+        generation: Int,
+        session: CoroutineContext,
+    ) {
         fun isCurrent() = generation == loadGeneration.get()
         // Cancellable: a superseded load is cancelled, and plain runCatching
         // turned that into "Something went wrong" over the newer load.
@@ -224,9 +249,9 @@ class HomeViewModel(
             // Each row is still individually tolerant -- one failing row should
             // not blank the others -- but the RESULTS are kept so a total
             // failure can be told apart from a genuinely empty account.
-            val librariesDeferred = viewModelScope.async { runCatchingCancellable { client.getUserViews() } }
+            val librariesDeferred = viewModelScope.async(session) { runCatchingCancellable { client.getUserViews() } }
             val continueWatchingDeferred =
-                viewModelScope.async { runCatchingCancellable { ContinueWatchingSource.load(client, hides) } }
+                viewModelScope.async(session) { runCatchingCancellable { ContinueWatchingSource.load(client, hides) } }
             val librariesResult = librariesDeferred.await()
 
             // Libraries are the load-bearing call: a user with an account always
@@ -246,6 +271,7 @@ class HomeViewModel(
             val cw = cwResult.getOrNull()?.filterNot { it.id in removedNow }
             val mediaLibraries = libs.filter { SideMenu.isMediaLibrary(it.collectionType) }
             if (!isCurrent()) return@runCatchingCancellable
+            client.checkSession()
             homeRowSettings.updateLibraries(mediaLibraries)
             // The libraries answered but Continue Watching did not: the rows
             // still show, with a retry, rather than an empty row that reads as
@@ -261,9 +287,7 @@ class HomeViewModel(
                 // old load running, and if it finished second its stale result
                 // overwrote the fresh one and the row showed pre-refresh content
                 // until you navigated away and back.
-                rowGeneration += 1
-                loadingRows.values.forEach { it.cancel() }
-                loadingRows.clear()
+                forgetRowLoads()
                 if (rows == RowRefresh.CLEAR) _recentlyAdded.value = emptyMap()
             }
             prefetchRecentlyAdded(mediaLibraries, force = rows == RowRefresh.IN_PLACE)
@@ -275,6 +299,12 @@ class HomeViewModel(
                 it.copy(isLoading = false, error = "Something went wrong loading your library.")
             }
         }
+    }
+
+    private fun forgetRowLoads() {
+        rowGeneration += 1
+        loadingRows.values.forEach { it.cancel() }
+        loadingRows.clear()
     }
 
     /**
@@ -314,16 +344,17 @@ class HomeViewModel(
         force: Boolean,
     ) {
         if (!force && _recentlyAdded.value[libraryId]?.isSettled == true) return
-        if (loadingRows.containsKey(libraryId)) return
+        if (loadingRows[libraryId]?.isActive == true) return
         val generation = rowGeneration
         loadingRows[libraryId] =
-            viewModelScope.launch {
+            viewModelScope.launch(client.forThisSession()) {
                 val result =
                     runCatchingCancellable {
                         RecentlyAddedLoader.load(client, libraryId, libraryName, collectionType)
                     }.getOrElse { RecentlyAddedData(failed = true) }
                 // A refresh that started after this load owns the row now.
                 if (generation != rowGeneration) return@launch
+                client.checkSession()
                 _recentlyAdded.update { rows ->
                     // A failed refresh keeps a good row already on screen; the
                     // failed marker is only for a row that has nothing yet.
@@ -342,11 +373,13 @@ class HomeViewModel(
      * parallel; a list that answers 404 (deleted, or made private) loses its
      * row and is pruned from the subscriptions on their next save. Any other
      * failure keeps the row as it was, so a blip never unsubscribes anyone.
+     * The rows and their settings belong to the account the load began for: an
+     * answer that comes after a switch goes nowhere.
      */
     private fun loadListRows() {
         listsJob?.cancel()
         listsJob =
-            viewModelScope.launch {
+            viewModelScope.launch(client.forThisSession()) {
                 val service = sharedLists()
                 val subs = runCatchingCancellable { service.subscriptions() }.getOrNull() ?: return@launch
                 // Every row's creator in one plugin call, not one per list.
@@ -355,6 +388,7 @@ class HomeViewModel(
                     subs
                         .map { sub -> sub to async { runCatchingCancellable { service.list(sub.id, owners) } } }
                         .map { (sub, result) -> Triple(sub, result.await().getOrNull(), result.await().isSuccess) }
+                client.checkSession()
                 val titles = homeRowSettings.rows.value.associate { it.listId to it.listTitle }
                 homeRowSettings.updateListRows(
                     loaded
@@ -379,17 +413,22 @@ class HomeViewModel(
     fun removeFromContinueWatching(item: BaseItemDto) {
         pendingRemovals.update { it + item.id }
         _state.update { s -> s.copy(continueWatching = s.continueWatching.filterNot { it.id == item.id }) }
-        appScope.launch {
-            val result = hides.remove(client, item)
-            if (result is ContinueWatchingHides.Result.Failed) pendingRemovals.update { it - item.id }
-            _removals.tryEmit(
-                when (result) {
-                    is ContinueWatchingHides.Result.Removed -> RemovalNotice.Removed(result.receipt)
-                    is ContinueWatchingHides.Result.Failed -> RemovalNotice.Failed
-                },
-            )
-            load()
-            pendingRemovals.update { it - item.id }
+        appScope.launch(client.forThisSession()) {
+            try {
+                val result = hides.remove(client, item)
+                // The next person neither hears of it nor can undo it.
+                client.checkSession()
+                if (result is ContinueWatchingHides.Result.Failed) pendingRemovals.update { it - item.id }
+                _removals.tryEmit(
+                    when (result) {
+                        is ContinueWatchingHides.Result.Removed -> RemovalNotice.Removed(result.receipt)
+                        is ContinueWatchingHides.Result.Failed -> RemovalNotice.Failed
+                    },
+                )
+                load()
+            } finally {
+                pendingRemovals.update { it - item.id }
+            }
         }
     }
 
@@ -397,8 +436,9 @@ class HomeViewModel(
         // The removal's own reload may still be running; until it ends the card
         // counts as removed, and the reload below would leave it out again.
         pendingRemovals.update { it - receipt.item.id }
-        appScope.launch {
+        appScope.launch(client.forThisSession()) {
             val restored = runCatchingCancellable { hides.undo(client, receipt) }
+            client.checkSession()
             if (restored.isFailure) _removals.tryEmit(RemovalNotice.UndoFailed)
             load()
         }
