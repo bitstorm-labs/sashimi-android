@@ -2,14 +2,19 @@ package dev.bitstorm.sashimi.ui.tv.focus
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.ComposeView
 import kotlinx.coroutines.delay
@@ -31,19 +36,24 @@ internal fun ComponentActivity.setTvContent(
 /** At the latest: on the Android TV emulator it takes well under 100 ms. */
 internal const val KEYBOARD_CLOSES_MS = 1_000L
 
+/** Until then a keyboard on its way up gets the keys. Later the app does, until it does come up. */
+internal const val KEYBOARD_OPENS_MS = 1_500L
+
 /** The text field being typed in, and how the TV's keyboard is doing. */
 internal class TvTyping(
     private val isKeyboardShown: () -> Boolean = { false },
 ) {
     private var field: Any? = null
 
-    /** Whether the keyboard has come up since it was last asked to. Seen as keys go by, Back among them. */
+    /** Seen as keys go by, Back among them. */
     private var hasShown = false
+    private var askedAt = 0L
 
     /** [field] asks for the keyboard. */
     fun start(field: Any) {
         this.field = field
         hasShown = false
+        askedAt = SystemClock.uptimeMillis()
     }
 
     fun stop(field: Any) {
@@ -52,13 +62,23 @@ internal class TvTyping(
 
     /**
      * Whether keys belong to the keyboard: from the moment it is wanted until it is
-     * closed again. One that never shows, as beside a real keyboard, keeps them too.
+     * closed again. One that doesn't come up loses them again, or there would be no way
+     * out: OK on the field asks for it once more.
      */
     fun isKeyboards(): Boolean {
         if (field == null) return false
-        if (isKeyboardShown()) hasShown = true
-        return !hasShown || isKeyboardShown()
+        if (!hasOpened()) return SystemClock.uptimeMillis() - askedAt < KEYBOARD_OPENS_MS
+        return isKeyboardShown()
     }
+
+    /** Whether the keyboard has come up since it was last asked to. */
+    fun hasOpened(): Boolean {
+        if (isKeyboardShown()) hasShown = true
+        return hasShown
+    }
+
+    /** Whether the keyboard came up and has closed again. One that is up takes Back itself, unless it is stuck. */
+    fun hasClosed(): Boolean = hasShown && !isKeyboardShown()
 
     /**
      * Waits until the keyboard says it has closed. If its field goes first, Google's one
@@ -80,13 +100,36 @@ internal class TvTyping(
 
 internal val LocalTvTyping = staticCompositionLocalOf { TvTyping() }
 
-/** Says that [field] is being typed in, while it is part of the screen. */
+/**
+ * Says that [field] is being typed in, while it is part of the screen.
+ *
+ * Back with the keyboard still on its way, or on screen and stuck, would leave the page or
+ * the app: it calls [onStop] instead. Once the keyboard has closed, Back is the page's again.
+ */
 @Composable
-internal fun WhileTyping(field: Any) {
+internal fun WhileTyping(
+    field: Any,
+    onStop: () -> Unit,
+) {
     val typing = LocalTvTyping.current
-    DisposableEffect(typing, field) {
+    val stop by rememberUpdatedState(onStop)
+    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    DisposableEffect(typing, field, dispatcher) {
         typing.start(field)
-        onDispose { typing.stop(field) }
+        val back =
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    val isPages = typing.hasClosed()
+                    stop()
+                    isEnabled = false
+                    if (isPages) dispatcher?.onBackPressed()
+                }
+            }
+        dispatcher?.addCallback(back)
+        onDispose {
+            back.remove()
+            typing.stop(field)
+        }
     }
 }
 

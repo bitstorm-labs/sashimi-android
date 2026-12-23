@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv
 
 import android.app.Application
+import android.view.KeyEvent.KEYCODE_A
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
@@ -9,6 +10,8 @@ import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.ImeAction
@@ -29,6 +34,7 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignIn
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignInActions
+import dev.bitstorm.sashimi.ui.tv.focus.SECOND_NEXT_MS
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import kotlinx.coroutines.awaitCancellation
@@ -38,6 +44,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** When the TV's own keyboard opens. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -57,11 +65,33 @@ class TvTextFieldTest {
                 nextHandler: PlatformTextInputSession,
             ): Nothing {
                 sessions++
+                isUp = true
                 try {
                     awaitCancellation()
                 } finally {
                     sessions--
+                    isUp = sessions > 0
                 }
+            }
+        }
+
+    private var isUp = false
+
+    private val controller =
+        object : SoftwareKeyboardController {
+            override fun show() {
+                isUp = true
+            }
+
+            override fun hide() {
+                isUp = false
+            }
+        }
+
+    private fun showWithKeyboard(content: @Composable () -> Unit) =
+        tv.show(isKeyboardShown = { isUp }) {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
+                InterceptPlatformTextInput(keyboard, content)
             }
         }
 
@@ -69,22 +99,20 @@ class TvTextFieldTest {
 
     private fun showField() {
         val field = FocusRequester()
-        tv.show {
-            InterceptPlatformTextInput(keyboard) {
-                var text by remember { mutableStateOf("") }
-                Column {
-                    TvTextField(
-                        "Server URL",
-                        text,
-                        { text = it },
-                        Modifier.focusRequester(field),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { submitted++ }),
-                    )
-                    TvButton("Connect", onClick = {})
-                }
-                LaunchedEffect(Unit) { field.requestFocus() }
+        showWithKeyboard {
+            var text by remember { mutableStateOf("") }
+            Column {
+                TvTextField(
+                    "Server URL",
+                    text,
+                    { text = it },
+                    Modifier.focusRequester(field),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submitted++ }),
+                )
+                TvButton("Connect", onClick = {})
             }
+            LaunchedEffect(Unit) { field.requestFocus() }
         }
     }
 
@@ -144,20 +172,71 @@ class TvTextFieldTest {
     }
 
     @Test
-    fun `Next on the username goes on typing in the password`() {
-        tv.show {
-            InterceptPlatformTextInput(keyboard) {
-                TvSignIn(
-                    AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com"),
-                    QuickConnectSignInPhase.Idle,
-                    TvSignInActions(),
-                )
-            }
+    fun `Next on the username goes on typing in the password, and the keyboard never closes between`() {
+        showWithKeyboard {
+            TvSignIn(
+                AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com"),
+                QuickConnectSignInPhase.Idle,
+                TvSignInActions(),
+            )
         }
+        assertEquals("Username", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.compose.mainClock.autoAdvance = false
+        tv.press(KEYCODE_ENTER)
+        val open = mutableListOf(sessions)
+        repeat(10) {
+            tv.compose.mainClock.advanceTimeByFrame()
+            tv.compose.waitForIdle()
+            open += sessions
+        }
+        tv.compose.mainClock.autoAdvance = true
+        assertEquals("Password", tv.focusedText())
+        // One that closes for a moment comes back for good only sometimes.
+        assertEquals("the keyboard is up in every frame", List(11) { 1 }, open)
+    }
+
+    /** On the password, with the username's Next just pressed. */
+    private fun pressNext() {
+        showWithKeyboard {
+            var state by remember {
+                mutableStateOf(AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com", username = "ash"))
+            }
+            TvSignIn(
+                state,
+                QuickConnectSignInPhase.Idle,
+                TvSignInActions(onPasswordChange = { state = state.copy(password = it) }, onSignIn = { submitted++ }),
+            )
+        }
+        tv.press(KEYCODE_DPAD_UP)
         assertEquals("Username", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_ENTER)
         assertEquals("Password", tv.focusedText())
-        assertEquals("the keyboard is up for it", 1, sessions)
+    }
+
+    @Test
+    fun `Next pressed twice doesn't sign in without a password`() {
+        pressNext()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SECOND_NEXT_MS - 100))
+        tv.press(KEYCODE_ENTER)
+        assertEquals(0, submitted)
+        assertEquals("still typing", 1, sessions)
+    }
+
+    @Test
+    fun `a password left empty can be sent a moment after Next`() {
+        pressNext()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SECOND_NEXT_MS))
+        tv.press(KEYCODE_ENTER)
+        assertEquals(1, submitted)
+    }
+
+    @Test
+    fun `a password typed at once can be sent at once`() {
+        pressNext()
+        tv.press(KEYCODE_A)
+        tv.press(KEYCODE_ENTER)
+        assertEquals(1, submitted)
     }
 }
