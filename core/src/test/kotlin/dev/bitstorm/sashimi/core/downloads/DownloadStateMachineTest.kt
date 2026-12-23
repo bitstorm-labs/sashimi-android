@@ -496,4 +496,46 @@ class DownloadStateMachineTest {
 
             assertOnlyFinishedOnesLeft()
         }
+
+    private val notPlainIds = listOf("..", "", ".", "a/b", "../databases", "servers")
+
+    @Test
+    fun `removing a server deletes only its own downloads, whatever its item ids look like`() =
+        runBlocking {
+            insertOneOfEach()
+            notPlainIds.forEach { insertRow(itemId = it) }
+            val outside = File(context.filesDir, "databases/keep").apply { parentFile?.mkdirs() }
+            outside.writeBytes(ByteArray(10))
+            val removal = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+            session(removal).removeServer(key.serverId)
+            removal.settle()
+
+            // One at a time, so the last one's files are gone when this returns.
+            notPlainIds.forEach { withTimeout(10_000) { manager.cancel(DownloadKey(key.serverId, it)).join() } }
+            assertOnlyFinishedOnesLeft()
+            assertTrue(outside.exists())
+            assertTrue(outside.parentFile!!.deleteRecursively())
+        }
+
+    @Test
+    fun `a title whose id is not a plain one fails when queued, and again on retry`() =
+        runBlocking {
+            val titles = notPlainIds.map { BaseItemDto(id = it, name = "Movie", type = ItemType.MOVIE) }
+
+            suspend fun statuses() = repository.all().map { it.downloadStatus }
+
+            manager.enqueueDownloads(titles, DownloadQuality.ORIGINAL, key.serverId)
+            awaitUntil { repository.all().size == titles.size }
+            assertEquals(titles.map { DownloadStatus.FAILED }, statuses())
+            assertTrue(repository.all().all { !it.errorMessage.isNullOrBlank() })
+
+            val retried = DownloadKey(key.serverId, "..")
+            val reason = repository.get(retried)!!.errorMessage
+            repository.updateStatus(retried, DownloadStatus.FAILED, "before the retry")
+            manager.retry(retried)
+            awaitUntil { repository.get(retried)!!.errorMessage == reason }
+            assertEquals(titles.map { DownloadStatus.FAILED }, statuses())
+            assertTrue(requests.isEmpty())
+        }
 }
