@@ -56,7 +56,7 @@ class SeerrSessionBindingTest {
                     cookies = cookies,
                     pollIntervalMillis = 0,
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, http) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             stub.on(
                 "POST",
                 "/api/v1/auth/local",
@@ -67,8 +67,8 @@ class SeerrSessionBindingTest {
             withContext(Dispatchers.Default) { session.signInLocal("mom@example.com", "pw") }
 
             assertEquals(other, session.serverUrl.value)
-            assertNull("no cookie for the server that didn't issue it", cookies.get(SeerrSession.cookieKey(other)))
-            assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(SeerrSession.cookieKey(SeerrFixtures.SERVER)))
+            assertNull("no cookie for the server that didn't issue it", cookies.get(SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, other)))
+            assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, SeerrFixtures.SERVER)))
             assertFalse("not signed in to the other server", session.isActive)
             assertNotEquals(SeerrAuthState.SigningIn, session.state.value)
         }
@@ -93,7 +93,7 @@ class SeerrSessionBindingTest {
                     cookies = broken,
                     pollIntervalMillis = 0,
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             stub.on(
                 "POST",
                 "/api/v1/auth/local",
@@ -116,7 +116,7 @@ class SeerrSessionBindingTest {
     fun `sign-out forgets the session even when the logout call is cancelled`() =
         runTest {
             val session = SeerrFixtures.signedIn(stub, cookies = cookies, settings = settings)
-            val key = SeerrSession.cookieKey(SeerrFixtures.SERVER)
+            val key = SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, SeerrFixtures.SERVER)
             assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(key))
             // The server never answers the logout; the screen goes away and cancels it.
             val reached = CountDownLatch(1)
@@ -263,7 +263,7 @@ class SeerrRestoreReadOnlyStoreTest {
                 object : TokenStore {
                     override fun get(key: String): String? =
                         if (key ==
-                            SeerrSession.cookieKey(SeerrFixtures.SERVER)
+                            SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, SeerrFixtures.SERVER)
                         ) {
                             SeerrFixtures.SESSION_COOKIE
                         } else {
@@ -283,7 +283,7 @@ class SeerrRestoreReadOnlyStoreTest {
                     cookies = readOnly,
                     pollIntervalMillis = 0,
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(id = 5))
 
             session.restore()

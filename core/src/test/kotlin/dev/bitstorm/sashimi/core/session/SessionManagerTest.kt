@@ -141,6 +141,8 @@ class SessionManagerTest {
         gateway: FakeGateway = FakeGateway(),
         serverStore: FakeServerStore = FakeServerStore(),
         tokenStore: FakeTokenStore = FakeTokenStore(),
+        onAccountGone: (JellyfinAccount, Boolean) -> Unit = { _, _ -> },
+        onAccount: (JellyfinAccount?) -> Unit = {},
     ): Triple<SessionManager, FakeGateway, Pair<FakeServerStore, FakeTokenStore>> {
         var counter = 0
         val sm =
@@ -150,6 +152,8 @@ class SessionManagerTest {
                 tokenStore = tokenStore,
                 scope = scope,
                 idGenerator = { "id-${counter++}" },
+                onAccount = onAccount,
+                onAccountGone = onAccountGone,
             )
         return Triple(sm, gateway, serverStore to tokenStore)
     }
@@ -459,6 +463,75 @@ class SessionManagerTest {
             assertFalse(sm.isAuthenticated.value)
             assertEquals(0, sm.servers.value.size)
             assertNull(gateway.currentToken)
+        }
+
+    @Test
+    fun `whose turn it is is told before anything shows the next account, or that nobody is signed in`() =
+        runTest {
+            val store = FakeServerStore()
+            store.servers =
+                mutableListOf(
+                    ServerConfig("a", "A", "https://a.example.com", "Alice", "user-a"),
+                    ServerConfig("b", "A", "https://a.example.com", "Bob", "user-b"),
+                )
+            store.activeId = "a"
+            val tokens = FakeTokenStore()
+            tokens.tokens["accessToken.a"] = "tok-a"
+            tokens.tokens["accessToken.b"] = "tok-b"
+            lateinit var sm: SessionManager
+            val told = mutableListOf<String>()
+            sm = manager(serverStore = store, tokenStore = tokens) { told += "${it?.userId}, showing ${sm.currentUser.value?.id}" }.first
+
+            sm.restoreSession()
+            sm.switchServer("b")
+            sm.removeServer("b")
+            assertEquals(listOf("user-a, showing null", "user-b, showing user-a", "user-a, showing user-b"), told)
+
+            told.clear()
+            sm.logout(LogoutReason.SESSION_EXPIRED)
+            assertEquals(listOf("null, showing user-a"), told)
+            sm.login("https://a.example.com", "alice", "pw")
+            told.clear()
+            sm.logout()
+            assertTrue(told.first().startsWith("null, showing user"))
+        }
+
+    @Test
+    fun `an account is gone once removed or signed out by hand, not when its session expires or it is saved twice`() =
+        runTest {
+            val store = FakeServerStore()
+            store.servers =
+                mutableListOf(
+                    ServerConfig("a", "A", "https://a.example.com", "Alice", "user-a"),
+                    ServerConfig("a2", "A", "https://A.example.com/", "Alice", "USER-A"),
+                    ServerConfig("b", "A", "https://a.example.com", "Bob", "user-b"),
+                    ServerConfig("c", "C", "https://c.example.com", "Cleo", "user-c"),
+                )
+            store.activeId = "b"
+            val tokens = FakeTokenStore()
+            for (id in listOf("a", "a2", "b", "c")) tokens.tokens["accessToken.$id"] = "tok-$id"
+            lateinit var sm: SessionManager
+            val gone = mutableListOf<String>()
+            sm =
+                manager(
+                    serverStore = store,
+                    tokenStore = tokens,
+                    onAccountGone = { account, signedOut -> gone += "${account.userId} $signedOut, now ${sm.currentUser.value?.id}" },
+                ).first
+            sm.restoreSession()
+
+            sm.removeServer("a2")
+            assertEquals("still saved as the other entry", emptyList<String>(), gone)
+            sm.removeServer("c")
+            assertEquals(listOf("user-c false, now user-b"), gone)
+            gone.clear()
+            sm.logout()
+            assertEquals(listOf("user-b true, now user-a"), gone)
+            gone.clear()
+            sm.logout(LogoutReason.SESSION_EXPIRED)
+            assertEquals(emptyList<String>(), gone)
+            sm.removeServer("a")
+            assertEquals("after it expired", listOf("user-a false"), gone.map { it.substringBefore(",") })
         }
 
     @Test

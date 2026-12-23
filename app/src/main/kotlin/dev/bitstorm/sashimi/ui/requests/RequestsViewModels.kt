@@ -60,6 +60,7 @@ class RequestsViewModel(
     private var listJob: Job? = null
     private var searchJob: Job? = null
     private var loaded = false
+    private var searched = ""
 
     init {
         // A request sent, approved or cancelled anywhere reloads what's open.
@@ -72,7 +73,12 @@ class RequestsViewModel(
                 .map { it.user?.id }
                 .distinctUntilChanged()
                 .drop(1)
-                .collect { reloadAll() }
+                .collect {
+                    // What was found for the last one says what they had requested.
+                    search.clear()
+                    search(searched)
+                    reloadAll()
+                }
         }
     }
 
@@ -126,6 +132,7 @@ class RequestsViewModel(
 
     /** Debounced: typing a title searches once the person pauses. */
     fun search(query: String) {
+        searched = query
         searchJob?.cancel()
         if (query.isBlank()) {
             search.clear()

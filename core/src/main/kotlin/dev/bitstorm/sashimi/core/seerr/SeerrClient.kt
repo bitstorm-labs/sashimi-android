@@ -71,6 +71,9 @@ class SeerrClient(
     @Volatile
     private var cookie: String? = cookie
 
+    /** The session this client speaks for, to tell it from a newer one. */
+    internal val sessionCookie: String? get() = cookie
+
     /**
      * [http] with [SameServerOnly]: a redirect may move to https on the same
      * host, never to another host or down to http. OkHttp keeps a hand-set

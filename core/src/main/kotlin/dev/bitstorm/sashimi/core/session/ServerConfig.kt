@@ -18,8 +18,18 @@ data class ServerConfig(
     /** "Server · username", as every Sashimi app lists it. */
     val label: String get() = if (username.isBlank()) name else "$name · $username"
 
+    val account: JellyfinAccount get() = JellyfinAccount(url, userId)
+
     /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
     fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
+}
+
+/** One person on one Jellyfin server, whichever saved entry signed them in. What belongs to them alone is stored under [key]. */
+data class JellyfinAccount(
+    val serverUrl: String,
+    val userId: String,
+) {
+    val key: String get() = "${serverUrl.trim().trimEnd('/').lowercase()}|${userId.lowercase()}"
 }
 
 enum class LogoutReason {

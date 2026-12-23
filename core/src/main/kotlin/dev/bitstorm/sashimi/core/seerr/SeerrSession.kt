@@ -1,12 +1,17 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import dev.bitstorm.sashimi.core.session.TokenStore
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -61,6 +66,9 @@ interface SeerrSettingsStore {
  * the client the request screens use. Each person signs in as themselves
  * (Plex or a Seerr login), so approvals and quotas work as on the website.
  * No admin API key is ever stored. Port of sashimi-apple SeerrSession.
+ *
+ * It belongs to one Jellyfin account at a time ([useAccount]), and so does all
+ * it stores: the address, the sign-in and which addresses may be used.
  */
 class SeerrSession(
     private val settings: SeerrSettingsStore,
@@ -77,26 +85,48 @@ class SeerrSession(
      * Its failures are swallowed: it can never change Seerr's state or error.
      */
     private val onPlexToken: ((token: String) -> Unit)? = null,
+    /** Every Jellyfin account saved on this device, once that is known: whose a sign-in kept by an earlier version can be. */
+    private val savedAccounts: () -> List<JellyfinAccount> = { emptyList() },
 ) {
+    /** Whose session this is. Without one there is no server, no sign-in and nothing is stored. */
+    @Volatile private var account: JellyfinAccount? = null
+
+    /** Counts the changes of [account]: what was asked before one is nobody's business after it. */
+    @Volatile private var turn = 0
+
+    /** Where something was asked, and for whom. */
+    private data class Place(
+        val account: JellyfinAccount,
+        val server: String,
+        val turn: Int,
+    )
+
+    /** Null without an account or an address. */
+    @Synchronized
+    private fun place(): Place? {
+        val account = account ?: return null
+        return _serverUrl.value?.let { Place(account, it, turn) }
+    }
+
+    /** The same account, all along. Its address may have changed. */
+    private fun isSameAccount(place: Place) = place.turn == turn
+
+    private fun isInUse(place: Place) = isSameAccount(place) && place.server == _serverUrl.value
+
     private val plexSignIn = PlexPinSignIn(settings, plexFactory, pollIntervalMillis, PLEX_TIMEOUT_MILLIS, clock)
 
     private val _state = MutableStateFlow<SeerrAuthState>(SeerrAuthState.NotConfigured)
     val state: StateFlow<SeerrAuthState> = _state.asStateFlow()
 
     /** The address the person typed on this device. Kept while the server sets one, so it comes back if that's cleared. */
-    private var storedUrl: String? =
-        settings.getString(KEY_SERVER)?.let { raw ->
-            // An address saved by an older version that this one can't parse is kept, never
-            // dropped: the person is told (see init) and a sign-in reports the real error.
-            normalizedServerUrl(raw) ?: raw.trim().takeIf { it.isNotEmpty() }
-        }
+    @Volatile private var storedUrl: String? = null
 
     /** The address the Jellyfin server sets (Sashimi Lists 0.3.0 `requestsUrl`); it wins over [storedUrl]. */
     private val _serverSetUrl = MutableStateFlow<String?>(null)
     val serverSetUrl: StateFlow<String?> = _serverSetUrl.asStateFlow()
 
     /** The address in use. Null until one is entered or set by the server: there is no default server. */
-    private val _serverUrl = MutableStateFlow(storedUrl)
+    private val _serverUrl = MutableStateFlow<String?>(null)
     val serverUrl: StateFlow<String?> = _serverUrl.asStateFlow()
 
     /**
@@ -107,7 +137,7 @@ class SeerrSession(
     val serverSetRefused: StateFlow<Boolean> = _serverSetRefused.asStateFlow()
 
     /** Server-set addresses the viewer has said yes to; sign-ins go there without asking again. */
-    private val confirmedServerSet: MutableSet<String> = readConfirmed(settings.getString(KEY_CONFIRMED_SERVER_SET))
+    @Volatile private var confirmedServerSet: Set<String> = emptySet()
 
     /** The server sets the address: Requests settings show it locked, with only the sign-in buttons. */
     val isServerSet: Boolean get() = _serverSetUrl.value != null
@@ -115,8 +145,8 @@ class SeerrSession(
     /** Without an address nothing talks to Seerr or Plex, and no request UI appears. */
     val hasServer: Boolean get() = _serverUrl.value != null
 
-    /** The server's own name ("MondoVision"), for "from MondoVision". */
-    private val _applicationTitle = MutableStateFlow(settings.getString(KEY_TITLE) ?: "Seerr")
+    /** The server's own name ("Movie Night"), for "from Movie Night". */
+    private val _applicationTitle = MutableStateFlow("Seerr")
     val applicationTitle: StateFlow<String> = _applicationTitle.asStateFlow()
 
     var partialRequestsEnabled: Boolean = true
@@ -127,10 +157,48 @@ class SeerrSession(
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
-    init {
+    /**
+     * [next] is signed in to Jellyfin now, or nobody. The session of whoever was
+     * before is gone when this returns, also when both use the same request
+     * server. Their own is still stored; [restore] brings back [next]'s.
+     */
+    @Synchronized
+    fun useAccount(next: JellyfinAccount?) {
+        if (next == account) return
+        turn++
+        account = next
+        client = null
+        plexPlace = null
+        _state.value = SeerrAuthState.NotConfigured
+        _errorMessage.value = null
+        _serverSetUrl.value = null
+        _serverSetRefused.value = false
+        partialRequestsEnabled = true
+        localLoginEnabled = true
+        readStored()
+    }
+
+    /** What is stored for [account]. An address the server sets stays in use. */
+    @Synchronized
+    private fun readStored() {
+        // An address saved by an older version that this one can't parse is kept, never
+        // dropped: the person is told and a sign-in reports the real error.
+        storedUrl = stored(KEY_SERVER)?.let { raw -> normalizedServerUrl(raw) ?: raw.trim().takeIf { it.isNotEmpty() } }
+        confirmedServerSet = readConfirmed(stored(KEY_CONFIRMED_SERVER_SET))
+        _applicationTitle.value = stored(KEY_TITLE) ?: "Seerr"
+        if (!isServerSet) _serverUrl.value = storedUrl
         storedUrl?.takeIf { normalizedServerUrl(it) == null }?.let {
             _errorMessage.value = "Your saved Requests server address ($it) doesn't look right. Check it and sign in again."
         }
+    }
+
+    private fun stored(key: String): String? = account?.let { settings.getString(accountKey(key, it)) }
+
+    private fun store(
+        key: String,
+        value: String?,
+    ) {
+        account?.let { settings.putString(accountKey(key, it), value) }
     }
 
     /** Bumped after a request is sent, approved, declined or cancelled, so open lists reload. */
@@ -140,6 +208,9 @@ class SeerrSession(
     @Volatile
     var client: SeerrClient? = null
         private set
+
+    /** False once the session [client] was for has ended: its answers are nothing to show whoever has the next one. */
+    fun isUsing(client: SeerrClient): Boolean = this.client === client
 
     val isActive: Boolean get() = _state.value.user != null
 
@@ -157,16 +228,18 @@ class SeerrSession(
      * While the server sets the address this one is stored for later and
      * changes nothing now.
      */
+    @Synchronized
     fun setServerAddress(text: String): Boolean {
-        if (isActive) return false
+        if (account == null || isActive) return false
         val url = normalizedServerUrl(text) ?: return false
         // A sign-in under way owns the state and only resets it for its own address:
         // moved from under it, the screen would stay on "signing in".
         if (_state.value == SeerrAuthState.SigningIn && !isServerSet && url != _serverUrl.value) return false
         if (url != storedUrl) {
             storedUrl = url
-            settings.putString(KEY_SERVER, url)
+            store(KEY_SERVER, url)
         }
+        store(KEY_CARRIED_OVER, null)
         if (!isServerSet && url != _serverUrl.value) {
             _serverUrl.value = url
             if (_state.value == SeerrAuthState.Expired) _state.value = SeerrAuthState.NotConfigured
@@ -181,10 +254,13 @@ class SeerrSession(
      * on this device is restored if there is one, else it's signed out.
      *
      * Reads the address with [fetch]. A failure counts as none (the contract's
-     * rule): the device's own address and box come back.
+     * rule): the device's own address and box come back. An answer that arrives
+     * once somebody else has signed in is dropped.
      */
     suspend fun syncServerSetAddress(fetch: suspend () -> String?) {
-        applyServerSetAddress(runCatchingCancellable { fetch() }.getOrNull())
+        val askedIn = turn
+        val url = runCatchingCancellable { fetch() }.getOrNull()
+        if (applyServerSetAddress(url, askedIn)) restore()
     }
 
     /**
@@ -197,18 +273,20 @@ class SeerrSession(
         val set = _serverSetUrl.value ?: return null
         if (set != _serverUrl.value) return null
         // The viewer typed this address themselves on this device.
-        if (set == storedUrl?.let(::canonicalServerSetUrl)) return null
+        if (set == storedUrl?.let(::canonicalServerSetUrl) && storedUrl != stored(KEY_CARRIED_OVER)) return null
         return set.takeUnless { it in confirmedServerSet }
     }
 
     /** The viewer said yes to [url]: remembered per address, so they're asked once. */
+    @Synchronized
     fun confirmServerSetAddress(url: String): Boolean {
         // Binds to the exact address the question showed: if the server changed
         // it since, the yes is for an address no longer in use and counts for nothing.
         if (url != addressNeedingConfirmation()) return false
         val normalized = url
-        if (confirmedServerSet.add(normalized)) {
-            settings.putString(KEY_CONFIRMED_SERVER_SET, writeConfirmed(confirmedServerSet))
+        if (normalized !in confirmedServerSet) {
+            confirmedServerSet = confirmedServerSet + normalized
+            store(KEY_CONFIRMED_SERVER_SET, writeConfirmed(confirmedServerSet))
         }
         if (_errorMessage.value == CONFIRM_FIRST) _errorMessage.value = null
         return true
@@ -229,64 +307,101 @@ class SeerrSession(
         return true
     }
 
-    private suspend fun applyServerSetAddress(url: String?) {
+    /** True when the address in use changed with it, so its own sign-in is to be looked up. */
+    @Synchronized
+    private fun applyServerSetAddress(
+        url: String?,
+        askedIn: Int,
+    ): Boolean {
+        if (askedIn != turn || account == null) return false
         val normalized = url?.let(::canonicalServerSetUrl)
         val refused = normalized != null && !isAcceptableServerSet(url)
         _serverSetRefused.value = refused
         val set = normalized.takeUnless { refused }
-        if (set == _serverSetUrl.value) return
+        if (set == _serverSetUrl.value) return false
         _serverSetUrl.value = set
         val effective = set ?: storedUrl
-        if (effective == _serverUrl.value) return
+        if (effective == _serverUrl.value) return false
         _serverUrl.value = effective
         client = null
         _errorMessage.value = null
         _state.value = SeerrAuthState.NotConfigured
-        restore()
+        return true
     }
 
     // MARK: Launch
 
-    /** At launch: a stored cookie is checked with the server. An unreachable server keeps the last account. */
+    /** At launch and for each [account]: a stored cookie is checked with the server. An unreachable server keeps the last account. */
     suspend fun restore() {
+        settleSharedSignIns()
+        // Signed in, or signing in, by now: there is nothing to bring back.
+        if (_state.value != SeerrAuthState.NotConfigured) return
         // No server or no account: stay off the network entirely.
-        val server = _serverUrl.value ?: return
-        val cookie = cookies.get(cookieKey(server)) ?: return
+        val place = place() ?: return
+        val server = place.server
+        val cookie = cookies.get(cookieKey(place.account, server)) ?: return
         refreshPublicSettings()
         var client: SeerrClient? = null
         try {
             // Inside the try: a malformed saved address must not throw out of the launch coroutine.
             client = clientFactory(server, cookie)
             // The cookie came from the store: nothing to save, and a failed re-save must not sign out an accepted session.
-            signedIn(server, client.currentUser(), cookie, client, persist = false)
+            restored(place, client.currentUser(), cookie, client)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
-            expire(server)
+            expire(place, cookie)
         } catch (_: Exception) {
-            // The address changed while the server was being asked: this account isn't the one in use.
-            if (server != _serverUrl.value) return
-            val user = lastKnownUser(server) ?: return
-            this.client = client ?: return
-            _state.value = SeerrAuthState.SignedIn(user)
+            keepLastKnownUser(place, client ?: return)
         }
     }
 
+    /** Not once the person signed in, or began to, while the stored [cookie] was being checked. */
+    @Synchronized
+    private fun restored(
+        place: Place,
+        user: SeerrUser,
+        cookie: String,
+        client: SeerrClient,
+    ) {
+        if (_state.value == SeerrAuthState.NotConfigured) signedIn(place, user, cookie, client, persist = false)
+    }
+
+    @Synchronized
+    private fun keepLastKnownUser(
+        place: Place,
+        client: SeerrClient,
+    ) {
+        // The address or the account changed while the server was being asked: this sign-in isn't the one in use.
+        if (!isInUse(place) || _state.value != SeerrAuthState.NotConfigured) return
+        val user = lastKnownUser(place) ?: return
+        this.client = client
+        _state.value = SeerrAuthState.SignedIn(user)
+    }
+
     suspend fun refreshPublicSettings() {
-        val server = _serverUrl.value ?: return
+        val place = place() ?: return
         val public =
             try {
-                clientFactory(server, null).publicSettings()
+                clientFactory(place.server, null).publicSettings()
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 return
             }
-        // The address changed while this server answered: its name and rules aren't the other one's.
-        if (server != _serverUrl.value) return
+        applyPublicSettings(place, public)
+    }
+
+    @Synchronized
+    private fun applyPublicSettings(
+        place: Place,
+        public: SeerrPublicSettings,
+    ) {
+        // The address or the account changed while this server answered: its name and rules aren't the other one's.
+        if (!isInUse(place)) return
         public.applicationTitle?.takeIf { it.isNotEmpty() }?.let {
             _applicationTitle.value = it
-            settings.putString(KEY_TITLE, it)
+            store(KEY_TITLE, it)
         }
         partialRequestsEnabled = public.partialRequestsEnabled ?: true
         localLoginEnabled = public.localLogin ?: true
@@ -301,39 +416,57 @@ class SeerrSession(
         expectedServer: String? = null,
     ) {
         _errorMessage.value = null
-        val server = _serverUrl.value ?: return noServer()
+        val place = place() ?: return noServer()
         if (awaitingConfirmation(expectedServer)) return
         val previous = _state.value
-        _state.value = SeerrAuthState.SigningIn
+        if (!signInBegins(place)) return
         try {
             // Inside the try: an address OkHttp can't use (a port above 65535, an IPv6 zone id) is an error to show.
-            val client = clientFactory(server, null)
+            val client = clientFactory(place.server, null)
             val result = client.signInLocal(email.trim(), password)
-            if (!signedIn(server, result.user, result.cookie, client)) {
-                signInEnded(server, previous)
+            if (!signedIn(place, result.user, result.cookie, client)) {
+                signInEnded(place, previous)
                 return
             }
             refreshPublicSettings()
         } catch (e: CancellationException) {
-            signInEnded(server, previous)
+            signInEnded(place, previous)
             throw e
         } catch (e: Exception) {
-            _errorMessage.value = if (signInEnded(server, previous)) e.message else ADDRESS_CHANGED
+            say(place, if (signInEnded(place, previous)) e.message else ADDRESS_CHANGED)
         }
     }
 
+    /** False when the address or the account just changed. */
+    @Synchronized
+    private fun signInBegins(place: Place): Boolean {
+        if (!isInUse(place)) return false
+        _state.value = SeerrAuthState.SigningIn
+        return true
+    }
+
+    /** Only to the account it is about. */
+    @Synchronized
+    private fun say(
+        place: Place,
+        message: String?,
+    ) {
+        if (isSameAccount(place)) _errorMessage.value = message
+    }
+
     /**
-     * A sign-in to [server] ended without an account: back to signed out (or
+     * A sign-in at [place] ended without an account: back to signed out (or
      * expired, if it was). False, changing nothing, when the state is no longer
-     * this sign-in's to reset: the address in use changed while it ran and that
+     * this sign-in's to reset: the address or the account changed while it ran and that
      * server's own session may be restored by now, or the sign-in itself went
      * through and only the settings read after it was cancelled.
      */
+    @Synchronized
     private fun signInEnded(
-        server: String,
+        place: Place,
         previous: SeerrAuthState = SeerrAuthState.NotConfigured,
     ): Boolean {
-        if (server != _serverUrl.value || _state.value != SeerrAuthState.SigningIn) return false
+        if (!isInUse(place) || _state.value != SeerrAuthState.SigningIn) return false
         _state.value = if (previous == SeerrAuthState.Expired) SeerrAuthState.Expired else SeerrAuthState.NotConfigured
         return true
     }
@@ -351,21 +484,30 @@ class SeerrSession(
         // Asked before Plex's page opens: the token it yields goes to this address.
         if (awaitingConfirmation(expectedServer)) return null
         // Bound before begin() suspends: an address that changes meanwhile is not the one agreed to.
-        val bound = expectedServer ?: _serverUrl.value
+        val bound = place() ?: return null
         return try {
             val pin = plexSignIn.begin(strong)
-            if (bound != _serverUrl.value) {
-                _errorMessage.value = ADDRESS_CHANGED
-                return null
-            }
-            plexServer = bound
-            pin.also { _state.value = SeerrAuthState.AwaitingPlex(it.code) }
+            pin.takeIf { plexSignInBegins(bound, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _errorMessage.value = "Couldn't start Plex sign-in. ${e.message}"
+            say(bound, "Couldn't start Plex sign-in. ${e.message}")
             null
         }
+    }
+
+    @Synchronized
+    private fun plexSignInBegins(
+        place: Place,
+        pin: PlexPin,
+    ): Boolean {
+        if (!isInUse(place)) {
+            say(place, ADDRESS_CHANGED)
+            return false
+        }
+        plexPlace = place
+        _state.value = SeerrAuthState.AwaitingPlex(pin.code)
+        return true
     }
 
     /**
@@ -373,11 +515,12 @@ class SeerrSession(
      * for a Seerr session. Ends on cancel, on expiry (15 minutes), or on sign-in.
      */
     suspend fun completePlexSignIn(pin: PlexPin) {
+        val began = plexPlace
         try {
             val waiting = SeerrAuthState.AwaitingPlex(pin.code)
             val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
             if (token != null) {
-                if (_state.value == waiting) exchangePlexToken(token)
+                if (_state.value == waiting) exchangePlexToken(token, began)
                 return
             }
             if (_state.value == waiting) {
@@ -386,59 +529,59 @@ class SeerrSession(
             }
         } finally {
             // However it ends, the next sign-in binds its own address.
-            plexServer = null
+            if (plexPlace == began) plexPlace = null
         }
     }
 
     fun cancelPlexSignIn() {
-        plexServer = null
+        plexPlace = null
         if (_state.value is SeerrAuthState.AwaitingPlex) _state.value = SeerrAuthState.NotConfigured
     }
 
     fun plexWebSignInUrl(pin: PlexPin): String = plexSignIn.webSignInUrl(pin)
 
-    /** The address a Plex sign-in began against; the token is only ever sent there. */
-    @Volatile private var plexServer: String? = null
+    /** Where a Plex sign-in began, and for whom; the token is only ever sent there. */
+    @Volatile private var plexPlace: Place? = null
 
-    private suspend fun exchangePlexToken(token: String) {
-        val server =
-            _serverUrl.value ?: run {
-                _state.value = SeerrAuthState.NotConfigured
-                return noServer()
-            }
+    private suspend fun exchangePlexToken(
+        token: String,
+        began: Place?,
+    ) {
         // The address may have changed while Plex's page was open: the token only goes where sign-in began.
-        val began = plexServer
-        if (began == null || awaitingConfirmation(began)) {
+        if (began == null || awaitingConfirmation(began.server)) {
             _state.value = SeerrAuthState.NotConfigured
             return
         }
-        _state.value = SeerrAuthState.SigningIn
+        // Somebody else has signed in to Jellyfin: the token isn't theirs.
+        if (!signInBegins(began)) return
         try {
-            val client = clientFactory(server, null)
+            val client = clientFactory(began.server, null)
             val result = client.signInWithPlex(token)
-            if (!signedIn(server, result.user, result.cookie, client)) {
-                signInEnded(server)
+            if (!signedIn(began, result.user, result.cookie, client)) {
+                signInEnded(began)
                 return
             }
             refreshPublicSettings()
         } catch (e: CancellationException) {
-            signInEnded(server)
+            signInEnded(began)
             throw e
         } catch (e: Exception) {
-            if (!signInEnded(server)) {
-                _errorMessage.value = ADDRESS_CHANGED
+            if (!signInEnded(began)) {
+                say(began, ADDRESS_CHANGED)
                 return
             }
-            _errorMessage.value =
-                if (e ==
-                    SeerrError.InvalidCredentials
-                ) {
+            say(
+                began,
+                if (e == SeerrError.InvalidCredentials) {
                     "That Plex account doesn't have access to ${_applicationTitle.value}."
                 } else {
                     e.message
-                }
+                },
+            )
             return
         }
+        // The Watchlist it would be linked to is somebody else's by now.
+        if (!isSameAccount(began)) return
         onPlexToken?.let { handOff -> runCatchingCancellable { handOff(token) } }
     }
 
@@ -454,10 +597,16 @@ class SeerrSession(
      * cookie stored and the account signed in.
      */
     suspend fun signOut() {
+        endLocally()?.logout()
+    }
+
+    /** The client that was signed in, to tell the server with. */
+    @Synchronized
+    private fun endLocally(): SeerrClient? {
         val client = client
-        forget(client?.baseUrl ?: _serverUrl.value)
+        account?.let { forget(it, client?.baseUrl ?: _serverUrl.value) }
         _state.value = SeerrAuthState.NotConfigured
-        client?.logout()
+        return client
     }
 
     /**
@@ -468,13 +617,14 @@ class SeerrSession(
     suspend fun handle(error: Throwable) {
         if (error != SeerrError.Unauthorized) return
         val client = client ?: return
+        val place = place()?.copy(server = client.baseUrl) ?: return
         try {
             client.currentUser()
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
             // Only if this is still the session in use: the address may have changed meanwhile.
-            if (this.client === client) expire(client.baseUrl)
+            if (this.client === client) expire(place, client.sessionCookie)
         } catch (_: Exception) {
             // Unreachable: not evidence of a sign-out.
         }
@@ -485,55 +635,98 @@ class SeerrSession(
     }
 
     /**
-     * Keeps [cookie] as [server]'s session, the server the sign-in went to.
+     * Keeps [cookie] as the session of [place], where the sign-in went.
      * False when the account isn't signed in here: the address in use changed
-     * meanwhile (the cookie is still kept under [server], whose session it is),
-     * or the cookie couldn't be stored, which would lose the sign-in at the
+     * meanwhile (the cookie is still kept for that address, whose session it is),
+     * somebody else has signed in to Jellyfin (nothing is kept or said), or the cookie couldn't be stored, which would lose the sign-in at the
      * next launch, so it fails now with a message instead. [persist] false:
      * the cookie was read from the store (a launch check), so it isn't saved again.
      */
+    @Synchronized
     private fun signedIn(
-        server: String,
+        place: Place,
         user: SeerrUser,
         cookie: String,
         client: SeerrClient,
         persist: Boolean = true,
     ): Boolean {
-        if (persist && !cookies.save(cookie, cookieKey(server))) {
-            if (server == _serverUrl.value) _errorMessage.value = COULD_NOT_SAVE
-            return false
+        if (!isSameAccount(place)) return false
+        if (persist) {
+            if (!cookies.save(cookie, cookieKey(place.account, place.server))) {
+                if (isInUse(place)) _errorMessage.value = COULD_NOT_SAVE
+                return false
+            }
+            rememberAddress(place.account, place.server)
         }
-        if (server != _serverUrl.value) {
+        if (!isInUse(place)) {
             _errorMessage.value = ADDRESS_CHANGED
             return false
         }
-        rememberUser(server, user)
+        rememberUser(place.account, place.server, user)
         this.client = client
         _errorMessage.value = null
         _state.value = SeerrAuthState.SignedIn(user)
         return true
     }
 
-    /** [server]'s session ended. Only its cookie goes when the address in use has moved on to another server. */
-    private fun expire(server: String) {
-        if (server != _serverUrl.value) {
-            cookies.delete(cookieKey(server))
+    /**
+     * The server refused [cookie], the session of [place]. A newer sign-in there stays.
+     * Only the cookie goes when that is no longer the address or the account in use.
+     */
+    @Synchronized
+    private fun expire(
+        place: Place,
+        cookie: String?,
+    ) {
+        val key = cookieKey(place.account, place.server)
+        if (cookies.get(key).let { it != null && it != cookie }) return
+        if (!isInUse(place)) {
+            cookies.delete(key)
             return
         }
-        forget(server)
-        _state.value = SeerrAuthState.Expired
+        forget(place.account, place.server)
+        // One under way says itself how it ends.
+        if (_state.value != SeerrAuthState.SigningIn) _state.value = SeerrAuthState.Expired
     }
 
+    /**
+     * [gone] signed out of Jellyfin by hand, or its saved entry was removed:
+     * whoever signs in to it next signs in to Requests again. Signing out may
+     * keep the typed address ([keepsAddress]).
+     */
+    @Synchronized
+    fun forgetAccount(
+        gone: JellyfinAccount,
+        keepsAddress: Boolean,
+    ) {
+        for (url in addressesOf(gone)) forget(gone, url)
+        val rest =
+            listOf(KEY_ADDRESSES, KEY_CONFIRMED_SERVER_SET) +
+                if (keepsAddress) emptyList() else listOf(KEY_SERVER, KEY_CARRIED_OVER, KEY_TITLE)
+        for (key in rest) settings.putString(accountKey(key, gone), null)
+    }
+
+    /** Everywhere [account] has signed in, so that all of it can be found again to forget it. */
+    private fun addressesOf(account: JellyfinAccount): Set<String> =
+        settings.getString(accountKey(KEY_ADDRESSES, account))?.let(::readAddresses).orEmpty()
+
+    private fun rememberAddress(
+        account: JellyfinAccount,
+        url: String,
+    ) = settings.putString(accountKey(KEY_ADDRESSES, account), writeConfirmed(addressesOf(account) + url))
+
     /** Drops [server]'s session: the one being signed out, which may no longer be the address in use. */
-    private fun forget(server: String?) {
+    private fun forget(
+        account: JellyfinAccount,
+        server: String?,
+    ) {
         server?.let {
-            cookies.delete(cookieKey(it))
-            settings.putInt(userKey(KEY_USER_ID, it), null)
-            settings.putString(userKey(KEY_USER_NAME, it), null)
-            settings.putInt(userKey(KEY_PERMISSIONS, it), null)
+            cookies.delete(cookieKey(account, it))
+            settings.putInt(userKey(KEY_USER_ID, account, it), null)
+            settings.putString(userKey(KEY_USER_NAME, account, it), null)
+            settings.putInt(userKey(KEY_PERMISSIONS, account, it), null)
         }
-        clearLegacyUser()
-        client = null
+        if (account.key == this.account?.key) client = null
     }
 
     /**
@@ -542,41 +735,111 @@ class SeerrSession(
      * and permission bits on another server whose cookie survived (#318).
      */
     private fun rememberUser(
+        account: JellyfinAccount,
         server: String,
         user: SeerrUser,
     ) {
-        settings.putInt(userKey(KEY_USER_ID, server), user.id)
-        settings.putString(userKey(KEY_USER_NAME, server), user.name)
-        settings.putInt(userKey(KEY_PERMISSIONS, server), user.permissions)
-        clearLegacyUser()
+        settings.putInt(userKey(KEY_USER_ID, account, server), user.id)
+        settings.putString(userKey(KEY_USER_NAME, account, server), user.name)
+        settings.putInt(userKey(KEY_PERMISSIONS, account, server), user.permissions)
     }
+
+    /** Who was last signed in at [place]. */
+    private fun lastKnownUser(place: Place): SeerrUser? {
+        fun key(name: String) = userKey(name, place.account, place.server)
+        val id = settings.getInt(key(KEY_USER_ID)) ?: return null
+        return SeerrUser(id = id, displayName = settings.getString(key(KEY_USER_NAME)), permissions = settings.getInt(key(KEY_PERMISSIONS)))
+    }
+
+    // MARK: What earlier versions kept for the whole device
+
+    private val settling = Mutex()
 
     /**
-     * [server]'s account; before the first sign-in or launch check since the
-     * per-server keys, the old global slot, as earlier versions read it.
+     * Earlier versions kept one address and one sign-in per request server for
+     * the whole device. A sign-in moves to the saved account its request user
+     * is linked to, and with it the address and the yes to it. When that can't
+     * be told for certain it is forgotten and the person signs in again.
+     *
+     * All of it leaves its old place before anything is asked: stopped halfway,
+     * it is gone rather than there for the next one. Nothing is restored before
+     * this is through.
      */
-    private fun lastKnownUser(server: String): SeerrUser? {
-        settings.getInt(userKey(KEY_USER_ID, server))?.let { id ->
-            return SeerrUser(
-                id = id,
-                displayName = settings.getString(userKey(KEY_USER_NAME, server)),
-                permissions = settings.getInt(userKey(KEY_PERMISSIONS, server)),
-            )
+    private suspend fun settleSharedSignIns() =
+        settling.withLock {
+            // A switch in between must not lose a sign-in that has its owner.
+            withContext(NonCancellable) {
+                val typed = settings.getString(KEY_SERVER)?.let { normalizedServerUrl(it) ?: it.trim().ifEmpty { null } }
+                val confirmed = readConfirmed(settings.getString(KEY_CONFIRMED_SERVER_SET))
+                val shared = (setOfNotNull(typed) + confirmed).associateWith { cookies.get(sharedCookieKey(it)) }
+                clearShared(shared.keys)
+                if (shared.isEmpty()) return@withContext
+                val moved =
+                    shared.filter { (url, cookie) ->
+                        cookie != null && moveToItsOwner(url, cookie, wasTyped = url == typed, wasConfirmed = url in confirmed)
+                    }
+                if (typed != null && typed !in moved) carryAddressOver(typed)
+                if (_state.value == SeerrAuthState.NotConfigured) readStored()
+            }
         }
-        val id = settings.getInt(KEY_USER_ID) ?: return null
-        return SeerrUser(id = id, displayName = settings.getString(KEY_USER_NAME), permissions = settings.getInt(KEY_PERMISSIONS))
+
+    private fun clearShared(urls: Set<String>) {
+        for (url in urls) {
+            cookies.delete(sharedCookieKey(url))
+            settings.putInt(sharedUserKey(KEY_USER_ID, url), null)
+            settings.putString(sharedUserKey(KEY_USER_NAME, url), null)
+            settings.putInt(sharedUserKey(KEY_PERMISSIONS, url), null)
+        }
+        for (key in listOf(KEY_SERVER, KEY_CONFIRMED_SERVER_SET, KEY_TITLE, KEY_USER_NAME)) settings.putString(key, null)
+        for (key in listOf(KEY_USER_ID, KEY_PERMISSIONS)) settings.putInt(key, null)
     }
 
-    private fun clearLegacyUser() {
-        settings.putInt(KEY_USER_ID, null)
-        settings.putString(KEY_USER_NAME, null)
-        settings.putInt(KEY_PERMISSIONS, null)
+    /** False when nobody, or more than one, can be told to be its owner. */
+    private suspend fun moveToItsOwner(
+        url: String,
+        cookie: String,
+        wasTyped: Boolean,
+        wasConfirmed: Boolean,
+    ): Boolean {
+        if (savedAccounts().isEmpty()) return false
+        val user = runCatchingCancellable { clientFactory(url, cookie).currentUser() }.getOrNull() ?: return false
+        val linked = user.jellyfinUserId?.takeIf { it.isNotBlank() } ?: return false
+
+        fun plain(id: String) = id.replace("-", "").lowercase()
+        // The same user on two servers: which of them it was isn't known.
+        val owner = savedAccounts().distinctBy { it.key }.singleOrNull { plain(it.userId) == plain(linked) } ?: return false
+        // One made since the update is newer.
+        if (cookies.get(cookieKey(owner, url)) == null) {
+            if (!cookies.save(cookie, cookieKey(owner, url))) return false
+            rememberUser(owner, url, user)
+            rememberAddress(owner, url)
+        }
+        if (wasTyped && settings.getString(accountKey(KEY_SERVER, owner)) == null) settings.putString(accountKey(KEY_SERVER, owner), url)
+        if (wasConfirmed) {
+            val known = readConfirmed(settings.getString(accountKey(KEY_CONFIRMED_SERVER_SET, owner)))
+            settings.putString(accountKey(KEY_CONFIRMED_SERVER_SET, owner), writeConfirmed(known + url))
+        }
+        return true
+    }
+
+    /** The address alone, to save typing it again. Whoever gets it hasn't said yes to it: [KEY_CARRIED_OVER]. */
+    @Synchronized
+    private fun carryAddressOver(url: String) {
+        if (account == null || stored(KEY_SERVER) != null) return
+        store(KEY_SERVER, url)
+        store(KEY_CARRIED_OVER, url)
     }
 
     companion object {
         private const val PLEX_TIMEOUT_MILLIS = 15 * 60 * 1000L
 
         const val KEY_SERVER = "seerr.serverURL"
+
+        /** [KEY_SERVER], when it is only an address an earlier version kept for the whole device. */
+        const val KEY_CARRIED_OVER = "seerr.serverURL.carriedOver"
+
+        /** The request servers an account has signed in to. */
+        const val KEY_ADDRESSES = "seerr.addresses"
         const val KEY_USER_ID = "seerr.user.id"
         const val KEY_USER_NAME = "seerr.user.name"
         const val KEY_PERMISSIONS = "seerr.user.permissions"
@@ -686,22 +949,46 @@ class SeerrSession(
         fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatchingCancellable { URI(it).host }.getOrNull() }
 
         /** The confirmed set as a JSON array: an entry can never split into two. Unparseable or non-canonical entries are dropped. */
-        internal fun readConfirmed(stored: String?): MutableSet<String> {
-            val array =
-                stored?.let { runCatchingCancellable { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return mutableSetOf()
-            return array
-                .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        internal fun readConfirmed(stored: String?): Set<String> =
+            stored
+                ?.let(::readAddresses)
+                .orEmpty()
                 .filter { canonicalServerSetUrl(it) == it }
-                .toMutableSet()
-        }
+                .toSet()
+
+        private fun readAddresses(stored: String): Set<String> =
+            runCatchingCancellable { Json.parseToJsonElement(stored) as? JsonArray }
+                .getOrNull()
+                .orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                .toSet()
 
         internal fun writeConfirmed(set: Set<String>): String = JsonArray(set.map(::JsonPrimitive)).toString()
 
-        /** The secure-store key for one server's cookie, so a second server never receives this one's session. */
-        fun cookieKey(url: String): String = "seerr.session.${url.lowercase()}"
+        /** A setting of one account's. */
+        fun accountKey(
+            key: String,
+            account: JellyfinAccount,
+        ): String = "$key.${account.key}"
 
-        /** A last-known-user setting ([KEY_USER_ID] and friends) for one server. */
+        /** The secure-store key for one account's cookie on one server, so neither another server nor another account ever gets it. */
+        fun cookieKey(
+            account: JellyfinAccount,
+            url: String,
+        ): String = "seerr.session.${account.key}|${url.lowercase()}"
+
+        /** A last-known-user setting ([KEY_USER_ID] and friends) for one account on one server. */
         fun userKey(
+            key: String,
+            account: JellyfinAccount,
+            url: String,
+        ): String = "$key.${account.key}|${url.lowercase()}"
+
+        /** Where earlier versions kept a server's cookie, whoever was signed in to Jellyfin. */
+        fun sharedCookieKey(url: String): String = "seerr.session.${url.lowercase()}"
+
+        /** Likewise for a last-known-user setting. */
+        fun sharedUserKey(
             key: String,
             url: String,
         ): String = "$key.${url.lowercase()}"

@@ -16,7 +16,7 @@ class SeerrSessionTest {
     private val stub = SeerrStub()
     private val cookies = MemoryTokenStore()
     private val settings = MemorySeerrSettings()
-    private val cookieKey = SeerrSession.cookieKey(SeerrFixtures.SERVER)
+    private val cookieKey = SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, SeerrFixtures.SERVER)
 
     private fun session() = SeerrFixtures.session(stub, cookies, settings)
 
@@ -25,7 +25,7 @@ class SeerrSessionTest {
 
     @Test
     fun `a new install has no server and is not set up`() {
-        val session = SeerrSession(settings, cookies)
+        val session = SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }
         assertEquals(SeerrAuthState.NotConfigured, session.state.value)
         assertFalse(session.isActive)
         assertNull(session.client)
@@ -36,25 +36,28 @@ class SeerrSessionTest {
 
     @Test
     fun `a saved server address survives a relaunch`() {
-        settings.putString(SeerrSession.KEY_SERVER, "https://requests.example.com/")
-        val session = SeerrSession(settings, cookies)
+        settings.putString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT), "https://requests.example.com/")
+        val session = SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }
         assertEquals("https://requests.example.com", session.serverUrl.value)
         assertTrue(session.hasServer)
     }
 
     @Test
     fun `an address entered on a fresh install is saved for next launch`() {
-        assertTrue(SeerrSession(settings, cookies).setServerAddress("requests.example.com"))
-        assertEquals("https://requests.example.com", SeerrSession(settings, cookies).serverUrl.value)
+        assertTrue(SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }.setServerAddress("requests.example.com"))
+        assertEquals(
+            "https://requests.example.com",
+            SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }.serverUrl.value,
+        )
     }
 
     @Test
     fun `an invalid address leaves a fresh install without a server`() {
-        val session = SeerrSession(settings, cookies)
+        val session = SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }
         assertFalse(session.setServerAddress("   "))
         assertFalse(session.setServerAddress("ftp://example.com"))
         assertNull(session.serverUrl.value)
-        assertNull(settings.getString(SeerrSession.KEY_SERVER))
+        assertNull(settings.getString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT)))
     }
 
     private fun sessionWithoutServer() =
@@ -64,7 +67,7 @@ class SeerrSessionTest {
             pollIntervalMillis = 0,
             clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
             plexFactory = { PlexPinClient(it, "1.0", stub.http) },
-        )
+        ).also { it.useAccount(SeerrFixtures.ACCOUNT) }
 
     @Test
     fun `sign-in is refused without a server and never touches the network`() =
@@ -215,11 +218,17 @@ class SeerrSessionTest {
             session().signInLocal("a@example.com", "pw")
             // Server B (another Jellyfin server sets another address): a plain user.
             val other = "https://other-seerr.test"
-            settings.putString(SeerrSession.KEY_SERVER, other)
+            settings.putString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT), other)
             signInReply("""{"id":9,"displayName":"guest","permissions":0}""")
-            SeerrSession(settings, cookies, clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) })
+            SeerrSession(settings, cookies, clientFactory = {
+                url,
+                cookie,
+                ->
+                SeerrClient(url, cookie, stub.http)
+            })
+                .also { it.useAccount(SeerrFixtures.ACCOUNT) }
                 .signInLocal("b@example.com", "pw")
-            assertNotNull(cookies.get(SeerrSession.cookieKey(other)))
+            assertNotNull(cookies.get(SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, other)))
 
             // Back on A while it is unreachable: A's cookie is still stored.
             stub.reset()
@@ -233,25 +242,6 @@ class SeerrSessionTest {
                     ?.id,
             )
             assertTrue(relaunched.permissions.canManageRequests)
-        }
-
-    @Test
-    fun `restore offline still finds an account saved before the per-server keys`() =
-        runTest {
-            cookies.save(SeerrFixtures.SESSION_COOKIE, cookieKey)
-            settings.putInt(SeerrSession.KEY_USER_ID, 1)
-            settings.putString(SeerrSession.KEY_USER_NAME, "owner")
-            settings.putInt(SeerrSession.KEY_PERMISSIONS, 2)
-            stub.on("GET", "/api/v1/auth/me", status = 502, body = "Bad gateway")
-
-            val relaunched = session()
-            relaunched.restore()
-
-            assertEquals(
-                1,
-                relaunched.state.value.user
-                    ?.id,
-            )
         }
 
     @Test
@@ -339,7 +329,10 @@ class SeerrSessionTest {
 
     @Test
     fun `cookies are scoped per server`() {
-        assertNotEquals(SeerrSession.cookieKey("https://requests.example.com"), SeerrSession.cookieKey("http://192.168.1.10:5055"))
+        assertNotEquals(
+            SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, "https://requests.example.com"),
+            SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, "http://192.168.1.10:5055"),
+        )
     }
 
     // MARK: - Requests address set by the server (watchlist v2 §4)
@@ -354,7 +347,11 @@ class SeerrSessionTest {
             assertEquals(serverSet, session.serverUrl.value)
             assertTrue(session.isServerSet)
             assertEquals(serverSet, session.serverSetUrl.value)
-            assertEquals("the device's own stays stored", SeerrFixtures.SERVER, settings.getString(SeerrSession.KEY_SERVER))
+            assertEquals(
+                "the device's own stays stored",
+                SeerrFixtures.SERVER,
+                settings.getString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT)),
+            )
             session.syncServerSetAddress { null }
             assertFalse(session.isServerSet)
             assertEquals("cleared on the server: the device's own comes back", SeerrFixtures.SERVER, session.serverUrl.value)
@@ -376,7 +373,10 @@ class SeerrSessionTest {
             session.syncServerSetAddress { serverSet }
             assertTrue(session.setServerAddress("typed.example.com"))
             assertEquals(serverSet, session.serverUrl.value)
-            assertEquals("https://typed.example.com", settings.getString(SeerrSession.KEY_SERVER))
+            assertEquals(
+                "https://typed.example.com",
+                settings.getString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT)),
+            )
             session.syncServerSetAddress { null }
             assertEquals("https://typed.example.com", session.serverUrl.value)
         }
@@ -396,7 +396,7 @@ class SeerrSessionTest {
     @Test
     fun `switching to the server's address restores this device's sign-in there`() =
         runTest {
-            cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(serverSet))
+            cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, serverSet))
             stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(9, "chad"))
             val session = session()
             session.syncServerSetAddress { serverSet }
@@ -587,7 +587,10 @@ class SeerrSessionTest {
             val session = session()
             val shown = session.serverUrl.value
             // The server sets an address the person already confirmed once, between showing and tapping.
-            settings.putString(SeerrSession.KEY_CONFIRMED_SERVER_SET, SeerrSession.writeConfirmed(setOf(serverSet)))
+            settings.putString(
+                SeerrSession.accountKey(SeerrSession.KEY_CONFIRMED_SERVER_SET, SeerrFixtures.ACCOUNT),
+                SeerrSession.writeConfirmed(setOf(serverSet)),
+            )
             val relaunched = session()
             relaunched.syncServerSetAddress { serverSet }
             relaunched.signInLocal("mom@example.com", "pw", expectedServer = shown)
@@ -635,7 +638,7 @@ class SeerrSessionTest {
                     pollIntervalMillis = 0,
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
                     plexFactory = { PlexPinClient(it, "1.0", switching) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             assertNull(session.beginPlexSignIn(expectedServer = SeerrFixtures.SERVER))
             assertNotNull(session.errorMessage.value)
             assertEquals(SeerrAuthState.NotConfigured, session.state.value)
@@ -644,8 +647,8 @@ class SeerrSessionTest {
 
     @Test
     fun `a saved address with an underscore host survives the upgrade`() {
-        settings.putString(SeerrSession.KEY_SERVER, "http://seerr_app:5055")
-        val session = SeerrSession(settings, cookies)
+        settings.putString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT), "http://seerr_app:5055")
+        val session = SeerrSession(settings, cookies).also { it.useAccount(SeerrFixtures.ACCOUNT) }
         assertEquals("http://seerr_app:5055", session.serverUrl.value)
         assertNull("nothing to complain about", session.errorMessage.value)
         // Typing it works too: only server-set addresses get the strict check.
@@ -656,7 +659,7 @@ class SeerrSessionTest {
     @Test
     fun `a saved address that can't be used is kept, reported, and sign-in errors instead of crashing`() =
         runTest {
-            settings.putString(SeerrSession.KEY_SERVER, "http://seerr.example.com:70000")
+            settings.putString(SeerrSession.accountKey(SeerrSession.KEY_SERVER, SeerrFixtures.ACCOUNT), "http://seerr.example.com:70000")
             val session =
                 SeerrSession(
                     settings = settings,
@@ -668,7 +671,7 @@ class SeerrSessionTest {
                         SeerrClient(url, cookie, stub.http)
                     },
                     plexFactory = { PlexPinClient(it, "1.0", stub.http) },
-                )
+                ).also { it.useAccount(SeerrFixtures.ACCOUNT) }
             assertEquals("never silently dropped", "http://seerr.example.com:70000", session.serverUrl.value)
             assertNotNull(session.errorMessage.value)
             session.signInLocal("mom@example.com", "pw")

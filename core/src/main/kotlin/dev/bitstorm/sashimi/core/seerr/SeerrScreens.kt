@@ -59,6 +59,7 @@ class SeerrHomeRequests(
                     client.requests(requestedBy = user.id)
                 }
             titles.fill(requests, client)
+            if (!session.isUsing(client)) return
             val now = Instant.now()
             // Newest first, so the first request per title is the one shown:
             // several people asking for one title is still one poster.
@@ -68,6 +69,7 @@ class SeerrHomeRequests(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!session.isUsing(client)) return
             errorMessage = e.message
             session.handle(e)
         }
@@ -135,7 +137,7 @@ class SeerrRequestList(
             } else {
                 null
             }
-        _state.update { it.copy(count = count) }
+        if (session.client === client) _state.update { it.copy(count = count) }
     }
 
     /** Paging: call as each row appears; the next page loads near the end. */
@@ -169,14 +171,17 @@ class SeerrRequestList(
             when (action) {
                 SeerrRequestAction.APPROVE -> {
                     client.approveRequest(row.id)
+                    if (!session.isUsing(client)) return
                     update(row, SeerrRequestStatus.APPROVED)
                 }
                 SeerrRequestAction.DECLINE -> {
                     client.declineRequest(row.id)
+                    if (!session.isUsing(client)) return
                     update(row, SeerrRequestStatus.DECLINED)
                 }
                 SeerrRequestAction.CANCEL, SeerrRequestAction.DELETE -> {
                     client.cancelRequest(row.id)
+                    if (!session.isUsing(client)) return
                     _state.update { s -> s.copy(rows = s.rows.filterNot { it.id == row.id }) }
                 }
             }
@@ -184,6 +189,7 @@ class SeerrRequestList(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!session.isUsing(client)) return
             _state.update { it.copy(errorMessage = e.message) }
             session.handle(e)
         } finally {
@@ -204,7 +210,7 @@ class SeerrRequestList(
         try {
             val page = client.requestPage(filter, take = pageSize, skip = fetched, requestedBy = requestedBy)
             titles.fill(page.results, client)
-            if (generation != this.generation) return
+            if (generation != this.generation || !session.isUsing(client)) return
             val now = Instant.now()
             val newRows = page.results.mapNotNull { SeerrRequestRow.of(it, titles, now) }
             fetched += page.results.size
@@ -220,7 +226,7 @@ class SeerrRequestList(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (generation != this.generation) return
+            if (generation != this.generation || !session.isUsing(client)) return
             _state.update { s -> s.copy(rows = if (replacing) emptyList() else s.rows, canLoadMore = false, errorMessage = e.message) }
             session.handle(e)
         } finally {
@@ -300,6 +306,8 @@ class SeerrDiscover(
                         }
                     }.awaitAll()
             }
+        // The next session loads its own.
+        if (!session.isUsing(client)) return
         val rows = results.mapNotNull { it.getOrNull() }.filter { it.items.isNotEmpty() }
         val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
         _state.value = State(rows = rows, hasLoaded = true, errorMessage = if (rows.isEmpty()) firstError?.message else null)
@@ -327,6 +335,7 @@ class SeerrDiscover(
                     return
                 }
             val items = items(page.results, slider, client, session.user?.id)
+            if (!session.isUsing(client)) return
             _state.update { s ->
                 s.copy(
                     rows =
@@ -452,6 +461,7 @@ class SeerrSearch(
         }
         try {
             val page = client.search(trimmed)
+            if (!session.isUsing(client)) return clear()
             val userId = session.user?.id
             val results =
                 if (includesAvailable) {
@@ -466,6 +476,7 @@ class SeerrSearch(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!session.isUsing(client)) return clear()
             _items.value = emptyList()
             _answer.value = Answer(trimmed, failed = true)
             session.handle(e)
@@ -535,6 +546,7 @@ class SeerrTitle(
         }
         try {
             val details = client.details(target.kind, target.tmdbId)
+            if (!session.isUsing(client)) return
             val action = action(details, seasonPlan(details), session.user?.id)
             _state.update { it.copy(details = details, action = action) }
             loadQuota(client, action)
@@ -546,6 +558,7 @@ class SeerrTitle(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!session.isUsing(client)) return
             if (_state.value.details == null) _state.update { it.copy(action = Action.Failed(e.message ?: "Couldn't load this title.")) }
             session.handle(e)
         }
@@ -569,7 +582,7 @@ class SeerrTitle(
             } else {
                 null
             }
-        _state.update { it.copy(quotaNote = note) }
+        if (session.isUsing(client)) _state.update { it.copy(quotaNote = note) }
     }
 
     fun seasonPlan(): SeerrSeasonPlan? = _state.value.details?.let(::seasonPlan)
@@ -589,6 +602,7 @@ class SeerrTitle(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!session.isUsing(client)) return
             _state.update { it.copy(errorMessage = e.message) }
             session.handle(e)
         } finally {
@@ -646,6 +660,7 @@ class SeerrTitle(
                 } catch (_: Exception) {
                     return null
                 }
+            if (!session.isUsing(client)) return null
             val plan = SeerrSeasonPlan.of(details, partialRequestsEnabled = session.partialRequestsEnabled)
             return if (plan.hasMissingSeasons) SeerrTarget(SeerrMediaKind.TV, tmdbId, details.title, details.posterPath) else null
         }
