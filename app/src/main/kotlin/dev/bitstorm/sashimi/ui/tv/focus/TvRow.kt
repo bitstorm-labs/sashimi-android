@@ -29,7 +29,8 @@ import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import kotlin.math.roundToInt
 
-private const val PIVOT = 0.3f
+internal const val PIVOT = 0.3f
+private const val CARDS_BEFORE_START = 3
 
 /**
  * Holds the focused card at the same place on screen, 30% in, while the row
@@ -87,6 +88,8 @@ fun <T> TvRow(
     focusRequester: FocusRequester = remember { FocusRequester() },
     contentPadding: PaddingValues = PaddingValues(horizontal = TvMargins.Side),
     spacing: Dp = 20.dp,
+    /** Where focus first enters, before the viewer has been here: the selected season, the next episode. */
+    startKey: String? = null,
     card: @Composable (item: T, modifier: Modifier) -> Unit,
 ) {
     val keys = items.map(key)
@@ -94,8 +97,14 @@ fun <T> TvRow(
     var lastIndex by rememberSaveable { mutableIntStateOf(0) }
     var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
-    val targetKey = if (lastKey in keys) lastKey else keys.getOrNull(lastIndex.coerceAtMost(keys.lastIndex))
-    val state = rememberLazyListState()
+    val targetKey =
+        when {
+            lastKey in keys -> lastKey
+            lastKey.isEmpty() && startKey in keys -> startKey
+            else -> keys.getOrNull(lastIndex.coerceAtMost(keys.lastIndex))
+        }
+    // A starting card far along must be in view, or there is nothing to focus. The ones before it show too.
+    val state = rememberLazyListState((keys.indexOf(targetKey) - CARDS_BEFORE_START).coerceAtLeast(0))
     // Noted while composing: once the change is applied, the removed card has taken focus with it.
     val lostItsCard = remember(keys) { hasFocus && lastKey !in keys }
     LaunchedEffect(keys) {
@@ -105,6 +114,11 @@ fun <T> TvRow(
             state.bringIntoView(lastIndex)
         }
         if (lostItsCard) target.requestFocusWhenPlaced()
+    }
+    // Where to start can be known late, as the selected season is: it must be in view, or there is
+    // nothing there to focus. Once the viewer has been here the row is theirs.
+    LaunchedEffect(targetKey) {
+        if (lastKey.isEmpty() && !hasFocus && targetKey != null) state.bringIntoView(keys.indexOf(targetKey))
     }
     LazyRow(
         modifier =

@@ -34,6 +34,7 @@ import coil3.request.bitmapConfig
 import coil3.size.Size
 import coil3.toBitmap
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.trickplay.TileRect
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
 
@@ -78,26 +79,34 @@ fun TrickplayPreview(
                 .clip(RoundedCornerShape(6.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.dp)),
         ) {
-            val cell = frame.cell
-            // A sheet smaller than the cell (e.g. a short final sheet) has no
-            // frame here; draw nothing rather than a garbage crop.
-            if (cell.x + cell.width <= sheet.width && cell.y + cell.height <= sheet.height) {
-                Canvas(Modifier.size(ThumbWidth, thumbHeight)) {
-                    drawImage(
-                        image = sheet,
-                        srcOffset = IntOffset(cell.x, cell.y),
-                        srcSize = IntSize(cell.width, cell.height),
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                    )
-                }
-            }
+            TrickplayCell(sheet, frame.cell, Modifier.size(ThumbWidth, thumbHeight))
         }
+    }
+}
+
+/** One thumbnail out of its [sheet]. */
+@Composable
+internal fun TrickplayCell(
+    sheet: ImageBitmap,
+    cell: TileRect,
+    modifier: Modifier,
+) {
+    // A sheet smaller than the cell (e.g. a short final sheet) has no
+    // frame here; draw nothing rather than a garbage crop.
+    if (cell.x + cell.width > sheet.width || cell.y + cell.height > sheet.height) return
+    Canvas(modifier) {
+        drawImage(
+            image = sheet,
+            srcOffset = IntOffset(cell.x, cell.y),
+            srcSize = IntSize(cell.width, cell.height),
+            dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+        )
     }
 }
 
 /** Loads one tile sheet at full size; null until it arrives or if it fails. */
 @Composable
-private fun rememberTrickplaySheet(
+internal fun rememberTrickplaySheet(
     client: JellyfinClient,
     track: TrickplayTrack,
     sheetIndex: Int,

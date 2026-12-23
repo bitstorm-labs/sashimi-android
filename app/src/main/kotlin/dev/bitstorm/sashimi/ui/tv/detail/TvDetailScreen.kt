@@ -1,0 +1,224 @@
+package dev.bitstorm.sashimi.ui.tv.detail
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.core.detail.DetailActions
+import dev.bitstorm.sashimi.core.detail.DetailMenuItem
+import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
+import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
+import dev.bitstorm.sashimi.themesong.ThemeSongVisitEffect
+import dev.bitstorm.sashimi.ui.components.isYouTube
+import dev.bitstorm.sashimi.ui.detail.DetailViewModel
+import dev.bitstorm.sashimi.ui.detail.isPosterFallback
+import dev.bitstorm.sashimi.ui.detail.personRoute
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
+import dev.bitstorm.sashimi.ui.nav.PersonRoute
+import dev.bitstorm.sashimi.ui.nav.PlayerRoute
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+
+/** A title's page on a TV: the phone's view model, with a layout for a remote. */
+@Composable
+fun TvDetailScreen(
+    route: DetailRoute,
+    onBack: () -> Unit,
+    onOpen: (DetailRoute) -> Unit,
+    onOpenPerson: (PersonRoute) -> Unit,
+    onPlay: (PlayerRoute) -> Unit,
+) {
+    // As on the phone, a title from another saved server is read through that server's own client.
+    val serverId = route.serverId
+    val pinned = remember(serverId) { serverId?.let { ServiceLocator.clientForServer(it) } }
+    val images = remember(pinned) { pinned?.let { client -> ImageUrlBuilder { client } } ?: ImageUrls }
+    val activeServerId by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
+    val vm: DetailViewModel =
+        viewModel(factory = DetailViewModel.Factory(route.itemId, pinned ?: ServiceLocator.client, serverId ?: activeServerId))
+    val state by vm.state.collectAsStateWithLifecycle()
+    val preferredAudio by ServiceLocator.appSettings.preferredAudioLanguage.collectAsStateWithLifecycle()
+    val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+    val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    val open = rememberTvSlowOpen()
+    val context = LocalContext.current
+
+    LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
+    LaunchedEffect(state.error) {
+        state.error?.let {
+            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            vm.consumeError()
+        }
+    }
+    LifecycleResumeEffect(vm) {
+        vm.onScreenResumed()
+        onPauseOrDispose {}
+    }
+
+    val item = state.item
+    val isVideoChannel = isYouTube(route.libraryName, item?.path)
+    ThemeSongVisitEffect(item, serverId = serverId?.takeIf { it != activeServerId }, isCompact = false)
+    val trailerOwner =
+        rememberHeroTrailerOwner(
+            item,
+            serverId = serverId,
+            isCompact = false,
+            hasTrailerLayer = HeroTrailerPolicy.hasTrailerLayer(item, isVideoChannel),
+        )
+
+    fun play(
+        itemId: String,
+        fromBeginning: Boolean,
+    ) = onPlay(PlayerRoute(itemId = itemId, startFromBeginning = fromBeginning, serverId = serverId))
+
+    // The card menu speaks to the active server, so another server's cards have none.
+    val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = { vm.reload() })
+    val actions =
+        TvDetailActions(
+            onPlay = { fromBeginning ->
+                open { vm.playTarget()?.let { { play(it.itemId, fromBeginning || it.fromBeginning) } } }
+            },
+            onPlayItem = { play(it.id, fromBeginning = false) },
+            onTrailer = {
+                open {
+                    vm.firstLocalTrailerId()?.let { { onPlay(PlayerRoute(itemId = it, trailerItemId = it, serverId = serverId)) } }
+                }
+            },
+            onShuffle = { open { vm.randomEpisode()?.let { { onOpen(DetailRoute(it.id, route.libraryName, serverId)) } } } },
+            onToggleWatched = vm::toggleWatched,
+            onSetSeasonPlayed = vm::setSeasonPlayed,
+            onSelectSeason = vm::selectSeason,
+            onOpen = { onOpen(DetailRoute(it, route.libraryName, serverId)) },
+            onOpenPerson = { person -> item?.let { onOpenPerson(personRoute(person, it, serverId ?: activeServerId)) } },
+            onRetry = vm::retryContent,
+            onDelete = vm::deleteItem,
+            moreRows = { title, prompts ->
+                moreRows(title, isAdmin && pinned == null, prompts, vm) { onOpen(DetailRoute(it, route.libraryName, serverId)) }
+            },
+            cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
+        )
+    CompositionLocalProvider(LocalImageUrls provides images) {
+        TvDetail(
+            state = state,
+            isYouTube = isVideoChannel,
+            settings = TvDetailSettings(preferredAudio, use24Hour),
+            actions = actions,
+            backdrop = { if (item != null) TvDetailBackdrop(item, isVideoChannel, trailerOwner) },
+        )
+    }
+}
+
+private fun moreRows(
+    item: BaseItemDto,
+    isAdmin: Boolean,
+    prompts: TvDetailPrompts,
+    vm: DetailViewModel,
+    onOpen: (itemId: String) -> Unit,
+): List<TvMenuRow> {
+    val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin)
+    return entries.mapIndexed { index, entry ->
+        val (label, icon) = entry.look(item)
+        TvMenuRow(
+            label = label,
+            icon = icon,
+            startsGroup = index > 0 && entry.isItemManagement && !entries[index - 1].isItemManagement,
+            onClick = {
+                when (entry) {
+                    DetailMenuItem.GO_TO_SERIES -> item.seriesId?.let(onOpen)
+                    DetailMenuItem.GO_TO_SEASON -> item.seasonId?.let(onOpen)
+                    DetailMenuItem.FAVORITE -> vm.toggleFavorite()
+                    DetailMenuItem.FILE_INFO -> prompts.onFileInfo()
+                    DetailMenuItem.REFRESH_METADATA -> vm.refreshMetadata()
+                    DetailMenuItem.DELETE -> prompts.onDelete()
+                }
+            },
+        )
+    }
+}
+
+private fun DetailMenuItem.look(item: BaseItemDto): Pair<String, ImageVector> {
+    val isFavorite = item.userData?.isFavorite == true
+    return when (this) {
+        DetailMenuItem.GO_TO_SERIES -> "Go to Series" to Icons.Filled.Tv
+        DetailMenuItem.GO_TO_SEASON -> DetailActions.goToSeasonLabel(item) to Icons.Filled.VideoLibrary
+        DetailMenuItem.FAVORITE ->
+            if (isFavorite) "Remove from Favorites" to Icons.Filled.Favorite else "Add to Favorites" to Icons.Filled.FavoriteBorder
+        DetailMenuItem.FILE_INFO -> "File Info" to Icons.Filled.Info
+        DetailMenuItem.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
+        DetailMenuItem.DELETE -> "Delete" to Icons.Filled.Delete
+    }
+}
+
+/** The picture, or the trailer playing in its place, across the right two-thirds and fading out to the left and below. */
+@Composable
+private fun TvDetailBackdrop(
+    item: BaseItemDto,
+    isYouTube: Boolean,
+    trailerOwner: String,
+) = Box(Modifier.fillMaxSize()) {
+    val width = 672.dp
+    val isPoster = isPosterFallback(item)
+    HeroTrailerBackdrop(trailerOwner, Modifier.align(Alignment.TopEnd).size(width, 432.dp).fadedIntoPage()) { fade ->
+        Box(Modifier.fillMaxSize().then(fade)) {
+            AsyncImage(
+                model =
+                    LocalImageUrls.current.detailBackdrop(
+                        item,
+                        isYouTube && item.type == ItemType.SERIES,
+                        rememberImageWidth(width, 432.dp, imageAspect = 16f / 9f),
+                    ),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                // A portrait poster blown up to the page is mush: blur and darken it, as on the phone.
+                modifier = Modifier.fillMaxSize().then(if (isPoster) Modifier.blur(28.dp) else Modifier),
+            )
+            if (isPoster) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+        }
+    }
+}
+
+private fun Modifier.fadedIntoPage(): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.45f to Color.Black), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+    }

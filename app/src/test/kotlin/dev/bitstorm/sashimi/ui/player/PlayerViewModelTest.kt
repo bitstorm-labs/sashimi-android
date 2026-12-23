@@ -142,7 +142,7 @@ class PlayerViewModelTest {
 
     private fun json(body: String) = MockResponse().setBody(body).addHeader("Content-Type", "application/json")
 
-    private fun viewModel(): PlayerViewModel {
+    private fun viewModel(offersDownloads: Boolean = true): PlayerViewModel {
         val client = JellyfinClient("test").apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
         val noDecoders =
             object : CodecCapabilities {
@@ -181,6 +181,7 @@ class PlayerViewModelTest {
                     scope = scope,
                 ),
             continueWatchingHides = ContinueWatchingHides(InMemoryHiddenSeriesStore()),
+            offersDownloads = offersDownloads,
         ).also { store.put("player", it) }
     }
 
@@ -298,6 +299,15 @@ class PlayerViewModelTest {
         repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
         assertEquals("one stream, not one for each try", 1, negotiations.size)
         assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `a TV isn't told to download what it can't reach`() {
+        item = CountDownLatch(1)
+        val vm = viewModel(offersDownloads = false)
+        until("it gives up waiting") { vm.state.value.error != null }
+        assertEquals(PlayerViewModel.CONNECT_FAILED_MESSAGE, vm.state.value.error)
+        assertTrue(vm.state.value.errorRetryable)
     }
 
     @Test

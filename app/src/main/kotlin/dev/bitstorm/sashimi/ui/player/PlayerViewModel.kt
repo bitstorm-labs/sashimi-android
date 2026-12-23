@@ -172,6 +172,8 @@ class PlayerViewModel(
     /** Told while any player is open, so it deletes nothing being watched. */
     private val keepNextSync: KeepNextEpisodesSync,
     private val continueWatchingHides: ContinueWatchingHides,
+    /** A TV has none, so it must not suggest one. */
+    private val offersDownloads: Boolean = true,
 ) : AndroidViewModel(app) {
     /** Artwork for the system media surfaces, from the item's own server. */
     private val images = ImageUrlBuilder { client }
@@ -244,9 +246,15 @@ class PlayerViewModel(
     /** Scrub-thumbnail geometry for the current item, or null (show nothing). */
     val trickplay: StateFlow<TrickplayTrack?> = _trickplay.asStateFlow()
 
+    private val _item = MutableStateFlow<BaseItemDto?>(null)
+
+    /** What is playing, for a screen that shows more of it than [PlayerUiState]'s title. */
+    val item: StateFlow<BaseItemDto?> = _item.asStateFlow()
+
     private var currentItem: BaseItemDto? = null
         set(value) {
             field = value
+            _item.value = value
             // Every item change (initial load, local playback, auto-play-next)
             // re-resolves the scrub thumbnails; null when it has none.
             _trickplay.value = value?.let { TrickplayMath.select(it.id, it.trickplay, preferredMediaSourceId = it.id) }
@@ -443,7 +451,7 @@ class PlayerViewModel(
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = "Can't connect to server. Download this item to watch offline.",
+                            error = if (offersDownloads) CONNECT_FAILED_OFFER_MESSAGE else CONNECT_FAILED_MESSAGE,
                             errorRetryable = true,
                         )
                     }
@@ -1711,6 +1719,7 @@ class PlayerViewModel(
         private val startFromBeginning: Boolean,
         private val trailerItemId: String?,
         private val downloadServerId: String?,
+        private val offersDownloads: Boolean = true,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
@@ -1728,6 +1737,7 @@ class PlayerViewModel(
                 remotePresence = ServiceLocator.remotePresence,
                 keepNextSync = ServiceLocator.keepNextSync,
                 continueWatchingHides = ServiceLocator.continueWatchingHides,
+                offersDownloads = offersDownloads,
             ) as T
     }
 
@@ -1736,6 +1746,8 @@ class PlayerViewModel(
         private const val CONNECT_WATCHDOG_MS = 5_000L
         const val SEEK_INCREMENT_MS = 10_000L
 
+        private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
+        const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 
         // Media-session artwork (notification / lock screen); the system scales it.

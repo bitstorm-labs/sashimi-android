@@ -20,6 +20,13 @@ sealed interface PlayerControlsLevel {
     ) : PlayerControlsLevel
 }
 
+/**
+ * One thing the viewer did. [RemoteKeyReader] makes these from raw key events. The
+ * screen has three duties this state machine can't check:
+ * - restart the idle timer on every key, not when the state changes;
+ * - during a scrub, hand over media keys before the `MediaSession` acts on them;
+ * - never map separate Play and Pause keys to [PlayPause], which toggles.
+ */
 sealed interface PlayerRemoteInput {
     data object Ok : PlayerRemoteInput
 
@@ -46,6 +53,8 @@ sealed interface PlayerRemoteInput {
     data class Hold(
         val forward: Boolean,
         val elapsedMs: Long,
+        /** The first repeat, whose [elapsedMs] is the long wait before repeating starts. */
+        val isFirst: Boolean = false,
     ) : PlayerRemoteInput
 
     /** [PlayerRemoteState.idleHideDelayMs] passed with no input. */
@@ -129,6 +138,9 @@ data class PlayerRemoteState(
         return at(PlayerControlsLevel.Buttons(menu.takeIf { it != open && hasRows }))
     }
 
+    /** Playback was started or stopped some other way (a media key, a phone): show where it is. */
+    fun shown(): PlayerRemoteState = if (level == PlayerControlsLevel.Hidden) at(PlayerControlsLevel.ProgressBar) else this
+
     /** A menu row was picked: focus goes back to its button. */
     fun closeMenu(): PlayerRemoteState = if (level is PlayerControlsLevel.Buttons) at(PlayerControlsLevel.Buttons()) else this
 
@@ -211,7 +223,8 @@ data class PlayerRemoteState(
         durationMs: Long,
     ): Long {
         val perSecond = maxOf(durationMs / HOLD_CROSSING_SECONDS, MIN_HOLD_MS_PER_SECOND)
-        val delta = perSecond * hold.elapsedMs.coerceIn(0, MAX_REPEAT_GAP_MS) / 1_000
+        val longest = if (hold.isFirst) MAX_FIRST_GAP_MS else MAX_REPEAT_GAP_MS
+        val delta = perSecond * hold.elapsedMs.coerceIn(0, longest) / 1_000
         return if (hold.forward) delta else -delta
     }
 
@@ -227,7 +240,10 @@ data class PlayerRemoteState(
         /** ...but never slower than this, or a short clip would crawl. */
         private const val MIN_HOLD_MS_PER_SECOND = 30_000L
 
-        /** The wait before the first repeat, or a stalled frame, must not jump the head. */
-        private const val MAX_REPEAT_GAP_MS = 100L
+        /** The wait before the first repeat must not jump the head. */
+        private const val MAX_FIRST_GAP_MS = 100L
+
+        /** Nor may a stall later on; but a remote that repeats slowly still gets its full speed. */
+        private const val MAX_REPEAT_GAP_MS = 500L
     }
 }
