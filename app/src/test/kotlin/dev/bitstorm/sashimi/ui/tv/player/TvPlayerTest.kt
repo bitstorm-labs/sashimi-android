@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -132,7 +134,14 @@ class TvPlayerTest {
     private fun show() {
         move(Lifecycle.State.RESUMED)
         tv.show {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) { Player() }
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                Box(
+                    Modifier.onKeyEvent {
+                        actAsSystem(it.nativeKeyEvent)
+                        false
+                    },
+                ) { Player() }
+            }
         }
     }
 
@@ -150,10 +159,19 @@ class TvPlayerTest {
                     },
                     onSkipBy = { done += "skip $it" },
                     onSeekTo = { done += "seek $it" },
-                    onPlay = { done += "play" },
+                    onPlay = {
+                        done += "play"
+                        state = state.copy(showPlayButton = false)
+                    },
                     onSkipSegment = { done += "skip segment" },
-                    onRetry = { done += "retry" },
-                    onPlayNext = { done += "play next" },
+                    onRetry = {
+                        done += "retry"
+                        state = state.copy(error = null)
+                    },
+                    onPlayNext = {
+                        done += "play next"
+                        state = state.copy(upNext = null)
+                    },
                     onExit = { done += "exit" },
                 ),
             upNext = {
@@ -268,15 +286,112 @@ class TvPlayerTest {
         assertEquals("play", done[1])
     }
 
+    /** The media session's part of each key: Android gives it what the screen leaves. */
+    private val leftToSystem = mutableListOf<String>()
+
+    private fun actAsSystem(event: KeyEvent) {
+        if (event.keyCode !in PlayAndPause) return
+        val isDown = event.action == KeyEvent.ACTION_DOWN
+        leftToSystem += if (isDown) "down ${event.repeatCount}" else "up"
+        if (!isDown || event.repeatCount > 0) return
+        val pauses = event.keyCode == KEYCODE_MEDIA_PAUSE || (event.keyCode == KEYCODE_MEDIA_PLAY_PAUSE && !state.showPlayButton)
+        state = state.copy(showPlayButton = pauses)
+    }
+
+    /** Holds [keyCode] a moment and lets go. Whoever acts on it must get all of it, and nobody else any. */
+    private fun whoActsOn(keyCode: Int): List<String> {
+        tv.compose.waitForIdle()
+        done.clear()
+        leftToSystem.clear()
+        tv.hold(keyCode, repeats = 2)
+        tv.release(keyCode)
+        if (leftToSystem.isEmpty()) return done.toList()
+        assertEquals("a press is never split", listOf("down 0", "down 1", "down 2", "up"), leftToSystem)
+        return done + "system"
+    }
+
+    /** [before] sets the scene anew for each key. */
+    private fun assertActs(
+        onPlay: List<String>,
+        onToggle: List<String>,
+        onPause: List<String>,
+        before: () -> Unit,
+    ) {
+        for ((key, expected) in listOf(
+            KEYCODE_MEDIA_PLAY to onPlay,
+            KEYCODE_MEDIA_PLAY_PAUSE to onToggle,
+            KEYCODE_MEDIA_PAUSE to onPause,
+        )) {
+            before()
+            assertEquals(KeyEvent.keyCodeToString(key), expected, whoActsOn(key))
+        }
+    }
+
+    private val system = listOf("system")
+
+    /** On a paused video Play is ours: Android ignores it until the app has made a sound. */
+    private fun assertActsOncePlayingAndPaused() {
+        assertActs(system, system, system) { state = state.copy(showPlayButton = false) }
+        assertActs(listOf("play"), listOf("play"), system) { state = state.copy(showPlayButton = true) }
+    }
+
     @Test
-    fun `Play starts a paused video itself, since the system ignores an app that never made a sound`() {
+    fun `Play and Pause act once, playing or paused`() {
+        show()
+        assertActsOncePlayingAndPaused()
+    }
+
+    @Test
+    fun `Play and Pause act once with the buttons in use, and with a menu open`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        assertActsOncePlayingAndPaused()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertActsOncePlayingAndPaused()
+    }
+
+    @Test
+    fun `Play and Pause act once while loading`() {
+        show()
+        for (isPaused in listOf(true, false)) {
+            assertActs(system, system, system) { state = state.copy(isLoading = true, showPlayButton = isPaused) }
+        }
+    }
+
+    @Test
+    fun `Play and Pause act once while scrubbing`() {
+        show()
+        for (isPaused in listOf(true, false)) {
+            for (key in listOf(KEYCODE_MEDIA_PLAY, KEYCODE_MEDIA_PLAY_PAUSE, KEYCODE_MEDIA_PAUSE)) {
+                tv.press(KEYCODE_BACK, times = 3)
+                state = state.copy(showPlayButton = isPaused)
+                tv.compose.waitForIdle()
+                pass(6_000)
+                tv.press(KEYCODE_DPAD_UP)
+                tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
+                tv.release(KEYCODE_DPAD_RIGHT)
+                val acts = whoActsOn(key).map { it.substringBefore(" ") }
+                assertEquals(if (key == KEYCODE_MEDIA_PAUSE) system else listOf("seek", "play"), acts)
+            }
+        }
+    }
+
+    @Test
+    fun `Play acts once on Up Next and on an error, though both go away with it`() {
+        show()
+        assertActs(listOf("play next"), listOf("play next"), emptyList()) { state = state.copy(upNext = upNext) }
+        assertActs(listOf("retry"), listOf("retry"), emptyList()) {
+            state = state.copy(upNext = null, error = "The connection dropped.", errorRetryable = true)
+        }
+    }
+
+    @Test
+    fun `a Play still held from the page before does nothing here`() {
         state = state.copy(showPlayButton = true)
         show()
-        tv.press(KEYCODE_MEDIA_PLAY)
-        tv.press(KEYCODE_MEDIA_PLAY_PAUSE)
-        assertEquals(listOf("play", "play"), done)
-        tv.press(KEYCODE_MEDIA_PAUSE)
-        assertEquals(2, done.size)
+        tv.repeat(KEYCODE_MEDIA_PLAY_PAUSE)
+        tv.release(KEYCODE_MEDIA_PLAY_PAUSE)
+        assertEquals(emptyList<String>(), done + leftToSystem)
     }
 
     @Test
@@ -447,6 +562,8 @@ class TvPlayerTest {
         }
         assertEquals(emptyList<String>(), done)
         assertTrue(takes(KEYCODE_MEDIA_PLAY))
+        state = state.copy(upNext = upNext)
+        tv.compose.waitForIdle()
         assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
         assertEquals(listOf("play next", "play next"), done)
     }
@@ -457,7 +574,7 @@ class TvPlayerTest {
         show()
         assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
         assertEquals(listOf("retry"), done)
-        state = state.copy(errorRetryable = false)
+        state = state.copy(error = "The connection dropped.", errorRetryable = false)
         tv.compose.waitForIdle()
         assertTrue("nothing to retry, and still not for the player underneath", takes(KEYCODE_MEDIA_PLAY))
         assertEquals(listOf("retry"), done)
@@ -623,3 +740,5 @@ class TvPlayerTest {
         tv.screenshot("player-skip")
     }
 }
+
+private val PlayAndPause = setOf(KEYCODE_MEDIA_PLAY, KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_PLAY_PAUSE)

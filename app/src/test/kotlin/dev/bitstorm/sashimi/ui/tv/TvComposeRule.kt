@@ -128,6 +128,9 @@ class TvComposeRule : TestRule {
         }
     }
 
+    /** A key that was already down when the screen under test appeared. */
+    fun repeat(keyCode: Int) = send(keyCode, KeyEvent.ACTION_DOWN, repeatCount = 5)
+
     fun release(keyCode: Int) = send(keyCode, KeyEvent.ACTION_UP)
 
     /** When the next key event happens, for a screen that measures a hold. */

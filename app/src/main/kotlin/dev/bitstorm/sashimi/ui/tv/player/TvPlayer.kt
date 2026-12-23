@@ -195,10 +195,6 @@ internal fun TvPlayer(
                     }
                 }
                 if (state.isLoading) return@onPreviewKeyEvent false
-                // Android hands this key to the last app that made a sound, which on a first start isn't this one.
-                if (state.showPlayButton && event.key in PlayKeys && current().level !is PlayerControlsLevel.Scrubbing) {
-                    return@onPreviewKeyEvent event.playsOn(actions.onPlay)
-                }
                 val key = event.remoteKey(current().level) ?: return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 reader.read(key, event.type == KeyEventType.KeyDown, native.repeatCount, native.eventTime)?.let(::handle)
@@ -294,7 +290,7 @@ private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
 /**
  * The key this screen acts on itself, or null to leave it to focus or to the
  * `MediaSession`. In the buttons row only Down is ours, and in a menu nothing is.
- * Media keys go to the session, except Play on a paused video, and while scrubbing: there Play/Pause also
+ * Media keys go to the session, except while scrubbing: there Play/Pause also
  * means "from here", and Rewind and Fast Forward move the point, not the video.
  */
 private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {
