@@ -28,7 +28,12 @@ data class SearchUiState(
      * a dead server told the user the title did not exist.
      */
     val error: String? = null,
-)
+    /** What [results] and [error] are the answer to: typing runs ahead of it. */
+    val answeredQuery: String = "",
+) {
+    /** The answer for [searchText] is still to come, so nothing may be said about it yet. */
+    val isPending: Boolean get() = searchText.isNotEmpty() && (isSearching || answeredQuery != searchText)
+}
 
 /**
  * Search state: 300ms-debounced query + a 1.5s-debounced history commit that
@@ -89,7 +94,7 @@ class SearchViewModel(
 
     private suspend fun performSearch(query: String) {
         if (query.isEmpty()) {
-            _state.update { it.copy(results = emptyList(), isSearching = false, error = null) }
+            _state.update { it.copy(results = emptyList(), isSearching = false, error = null, answeredQuery = "") }
             seerr.clear()
             return
         }
@@ -107,11 +112,13 @@ class SearchViewModel(
             if (results == null) {
                 // No library answer, so no "Not in your library" row either:
                 // without one, Seerr would list titles the library may well have.
-                _state.update { it.copy(results = emptyList(), isSearching = false, error = "Couldn't reach your server.") }
+                _state.update {
+                    it.copy(results = emptyList(), isSearching = false, error = "Couldn't reach your server.", answeredQuery = query)
+                }
                 seerr.clear()
                 return
             }
-            _state.update { it.copy(results = results, isSearching = false, error = null) }
+            _state.update { it.copy(results = results, isSearching = false, error = null, answeredQuery = query) }
             // After the library answers, so nothing appears in both rows.
             seerr.search(query, results)
         } else {
