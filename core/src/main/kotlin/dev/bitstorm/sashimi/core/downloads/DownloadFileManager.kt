@@ -3,6 +3,8 @@ package dev.bitstorm.sashimi.core.downloads
 import android.content.Context
 import android.os.storage.StorageManager
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
 
 /**
  * On-disk layout + storage accounting for downloads, ported from the Swift
@@ -54,25 +56,24 @@ class DownloadFileManager(
         relativePath: String,
     ): File? =
         File(File(root, DownloadLayout.itemPath(key)), relativePath).takeIf { it.exists() }
-            ?: File(File(root, DownloadLayout.legacyItemPath(key.itemId)), relativePath).takeIf { it.exists() }
+            ?: legacyItemDirectory(key.itemId)?.let { File(it, relativePath) }?.takeIf { it.exists() }
 
-    fun deleteItemDirectory(key: DownloadKey) {
-        File(root, DownloadLayout.itemPath(key)).deleteRecursively()
-    }
+    private fun legacyItemDirectory(itemId: String): File? = DownloadLayout.legacyItemPath(itemId)?.let { File(root, it) }
+
+    fun deleteItemDirectory(key: DownloadKey) = deleteInsideRoot(DownloadLayout.itemPath(key))
 
     /**
      * Deletes the legacy `{itemId}/` directory. Only for a caller that knows no
      * remaining row has [itemId]: the directory is not tied to a server.
      */
     fun deleteLegacyItemDirectory(itemId: String) {
-        val dir = File(root, DownloadLayout.legacyItemPath(itemId))
-        if (itemId != DownloadLayout.SERVERS_DIR && dir.isDirectory) dir.deleteRecursively()
+        DownloadLayout.legacyItemPath(itemId)?.let(::deleteInsideRoot)
     }
 
     /** Recursive size of everything downloaded for one item (Swift itemSize). */
     fun itemSize(key: DownloadKey): Long {
         val current = File(root, DownloadLayout.itemPath(key))
-        return if (current.exists()) directorySize(current) else directorySize(File(root, DownloadLayout.legacyItemPath(key.itemId)))
+        return if (current.exists()) directorySize(current) else legacyItemDirectory(key.itemId)?.let(::directorySize) ?: 0L
     }
 
     fun totalSize(): Long = directorySize(root)
@@ -114,9 +115,30 @@ class DownloadFileManager(
         }
 
     /** Deletes a directory at [relativePath] under the root (the orphan sweep). */
-    fun deleteRelative(relativePath: String) {
+    fun deleteRelative(relativePath: String) = deleteInsideRoot(relativePath)
+
+    /**
+     * Every directory delete goes through here. Refused unless [relativePath], with
+     * links and `..` resolved, is still exactly that place below the root: never
+     * the root itself, `servers/`, or anything outside.
+     */
+    private fun deleteInsideRoot(relativePath: String) {
         if (relativePath.isEmpty() || relativePath == DownloadLayout.SERVERS_DIR) return
-        File(root, relativePath).deleteRecursively()
+        val target = File(root, relativePath)
+        val isWhereItSays =
+            try {
+                val realRoot = root.canonicalFile
+                target.canonicalFile == File(realRoot, relativePath) && target.canonicalPath.startsWith(realRoot.path + File.separator)
+            } catch (e: IOException) {
+                false
+            }
+        if (isWhereItSays) deleteTree(target)
+    }
+
+    /** Unlike `File.deleteRecursively`, removes a link itself and leaves what it points to. */
+    private fun deleteTree(file: File) {
+        if (!Files.isSymbolicLink(file.toPath())) file.listFiles()?.forEach(::deleteTree)
+        file.delete()
     }
 
     private fun directorySize(dir: File): Long {

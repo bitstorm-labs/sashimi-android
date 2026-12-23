@@ -198,8 +198,16 @@ class DownloadManager(
         if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality)) {
             fileManager.partialFile(key).delete()
         }
-        repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()))
+        repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused())
     }
+
+    /** A row about to be queued, or a failed one when its item id could not name a directory. */
+    private fun DownloadedItemEntity.orRefused(): DownloadedItemEntity =
+        if (DownloadLayout.isPlainItemId(itemId)) {
+            this
+        } else {
+            copy(status = DownloadStatus.FAILED.wireName, errorMessage = UNUSABLE_ID_MESSAGE)
+        }
 
     // MARK: - Cancel / delete / retry
 
@@ -288,12 +296,13 @@ class DownloadManager(
             val row = repository.get(key) ?: return@launch
             fileManager.partialFile(key).delete()
             repository.upsert(
-                row.copy(
-                    status = DownloadStatus.QUEUED.wireName,
-                    progress = 0.0,
-                    downloadedBytes = 0,
-                    errorMessage = null,
-                ),
+                row
+                    .copy(
+                        status = DownloadStatus.QUEUED.wireName,
+                        progress = 0.0,
+                        downloadedBytes = 0,
+                        errorMessage = null,
+                    ).orRefused(),
             )
             promote()
         }
@@ -954,6 +963,8 @@ class DownloadManager(
         const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
 
         const val EMPTY_FILE_MESSAGE = "The server sent an empty file. Try again, or pick another quality."
+
+        const val UNUSABLE_ID_MESSAGE = "This title can't be downloaded: the server gave it an unexpected id."
 
         const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 
