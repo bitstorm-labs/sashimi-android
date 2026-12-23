@@ -133,7 +133,8 @@ internal fun TvAddToList(
         val first = remember { FocusRequester() }
         val waiting = remember { FocusRequester() }
         // Something must have focus while the lists are on their way, or the remote would work the page behind.
-        // The row in use can go: the Watchlist's does when the server turns out to have none.
+        // The row in use can go: the Watchlist's does when the server turns out to have none, and all of
+        // them do for a moment when the panel is opened again.
         var inUse by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(rows.map { it.key }) {
             if (rows.isEmpty()) {
@@ -162,7 +163,13 @@ internal fun TvAddToList(
                         row,
                         isBusy = state.busy,
                         (if (index == start) Modifier.focusRequester(first) else Modifier)
-                            .onFocusChanged { if (it.isFocused) inUse = row.key },
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    inUse = row.key
+                                } else if (inUse == row.key) {
+                                    inUse = null
+                                }
+                            },
                     )
                 }
             }

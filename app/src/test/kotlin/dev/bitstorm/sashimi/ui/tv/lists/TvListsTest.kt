@@ -489,6 +489,20 @@ class TvListsTest {
     }
 
     @Test
+    fun `opened again, it starts on the Watchlist also when the old lists show first and then load again`() {
+        val lists = listOf(PickerRow(list("Rainy Days"), alreadyOn = false), PickerRow(list("Date Night"), alreadyOn = false))
+        val loaded = AddToListUiState(isLoading = false, watchlist = WatchlistRow(alreadyOn = false, count = null), rows = lists)
+        showPicker(loaded)
+        assertFocused("Watchlist")
+        picker = AddToListUiState()
+        tv.compose.waitForIdle()
+        assertFocused("Cancel")
+        picker = loaded
+        tv.compose.waitForIdle()
+        assertFocused("Watchlist")
+    }
+
+    @Test
     fun `while a title is being added, nothing else can be`() {
         showPicker(AddToListUiState(isLoading = false, watchlist = WatchlistRow(alreadyOn = false, count = null), busy = true))
         tv.press(KEYCODE_DPAD_CENTER)
