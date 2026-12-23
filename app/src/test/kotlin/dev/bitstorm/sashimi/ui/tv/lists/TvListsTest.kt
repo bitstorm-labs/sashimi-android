@@ -471,6 +471,24 @@ class TvListsTest {
     }
 
     @Test
+    fun `when the server turns out to have no Watchlist, the focus goes on to the first list, or stays where the viewer went`() {
+        val lists = listOf(PickerRow(list("Rainy Days"), alreadyOn = false), PickerRow(list("Date Night"), alreadyOn = false))
+        val watchlist = WatchlistRow(alreadyOn = false, count = null)
+        showPicker(AddToListUiState(isLoading = false, watchlist = watchlist, rows = lists))
+        assertFocused("Watchlist")
+        picker = picker.copy(watchlist = null)
+        tv.compose.waitForIdle()
+        assertFocused("Rainy Days")
+
+        picker = picker.copy(watchlist = watchlist)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Date Night")
+        picker = picker.copy(watchlist = null)
+        tv.compose.waitForIdle()
+        assertFocused("Date Night")
+    }
+
+    @Test
     fun `while a title is being added, nothing else can be`() {
         showPicker(AddToListUiState(isLoading = false, watchlist = WatchlistRow(alreadyOn = false, count = null), busy = true))
         tv.press(KEYCODE_DPAD_CENTER)

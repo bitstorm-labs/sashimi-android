@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -132,7 +133,15 @@ internal fun TvAddToList(
         val first = remember { FocusRequester() }
         val waiting = remember { FocusRequester() }
         // Something must have focus while the lists are on their way, or the remote would work the page behind.
-        LaunchedEffect(rows.isEmpty()) { (if (rows.isEmpty()) waiting else first).requestFocusWhenPlaced() }
+        // The row in use can go: the Watchlist's does when the server turns out to have none.
+        var inUse by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(rows.map { it.key }) {
+            if (rows.isEmpty()) {
+                waiting.requestFocusWhenPlaced()
+            } else if (rows.none { it.key == inUse }) {
+                first.requestFocusWhenPlaced()
+            }
+        }
         Text(
             "Add “$title” to…",
             Modifier.padding(top = 27.dp, bottom = 9.dp),
@@ -149,7 +158,12 @@ internal fun TvAddToList(
             val start = if (startsOnNew) rows.lastIndex else 0
             rows.forEachIndexed { index, row ->
                 key(row.key) {
-                    ChoiceRow(row, isBusy = state.busy, if (index == start) Modifier.focusRequester(first) else Modifier)
+                    ChoiceRow(
+                        row,
+                        isBusy = state.busy,
+                        (if (index == start) Modifier.focusRequester(first) else Modifier)
+                            .onFocusChanged { if (it.isFocused) inUse = row.key },
+                    )
                 }
             }
             val error = state.error
