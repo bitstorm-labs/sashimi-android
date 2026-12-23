@@ -77,7 +77,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -141,7 +140,10 @@ import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.blurUnless
+import dev.bitstorm.sashimi.ui.util.posterScrim
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 import kotlinx.coroutines.launch
 
 private val WatchedGreen = Color(red = 0.29f, green = 0.73f, blue = 0.47f)
@@ -419,6 +421,7 @@ private fun CompactHero(
     // Blur + darken that fallback so it reads as an intentional ambient
     // backdrop instead of a sliced poster.
     val posterFallback = isPosterFallback(item)
+    val isLowOnMemory = rememberIsLowOnMemory()
     val width = screenWidth()
     val underBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + TopBarHeight
     val height = width / ImageSizing.LANDSCAPE_ASPECT + underBar
@@ -435,10 +438,10 @@ private fun CompactHero(
                         ),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().then(if (posterFallback) Modifier.blur(28.dp) else Modifier),
+                    modifier = Modifier.fillMaxSize().then(if (posterFallback) Modifier.blurUnless(isLowOnMemory, 28.dp) else Modifier),
                 )
                 if (posterFallback) {
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = posterScrim(isLowOnMemory))))
                 }
             }
         }
@@ -508,6 +511,7 @@ private fun WideSpotlightBackdrop(
     heroOwner: String,
 ) {
     val posterFallback = isPosterFallback(item)
+    val isLowOnMemory = rememberIsLowOnMemory()
     Box(Modifier.fillMaxSize()) {
         HeroTrailerBackdrop(heroOwner, Modifier.matchParentSize()) { fade ->
             Box(Modifier.matchParentSize().then(fade)) {
@@ -517,9 +521,9 @@ private fun WideSpotlightBackdrop(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
                     // A portrait poster blown up to the page is mush: blur and darken it, as on a phone.
-                    modifier = Modifier.fillMaxSize().then(if (posterFallback) Modifier.blur(28.dp) else Modifier),
+                    modifier = Modifier.fillMaxSize().then(if (posterFallback) Modifier.blurUnless(isLowOnMemory, 28.dp) else Modifier),
                 )
-                if (posterFallback) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+                if (posterFallback) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = posterScrim(isLowOnMemory))))
             }
         }
         SpotlightWashes()

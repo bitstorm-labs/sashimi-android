@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -277,7 +278,7 @@ fun SettingsScreen(
                 val heroTrailers by settings.heroTrailers.collectAsStateWithLifecycle()
                 SwitchRow(
                     "Play trailers on detail screens",
-                    HeroTrailerPolicy.settingOn(heroTrailers, isCompact),
+                    HeroTrailerPolicy.settingOn(heroTrailers, isCompact, rememberIsLowOnMemory()),
                     settings::setHeroTrailers,
                     subtitle = "Play a title's trailer behind its page. Never on mobile data.",
                 )

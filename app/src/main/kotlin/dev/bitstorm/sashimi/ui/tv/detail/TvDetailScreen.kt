@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -57,7 +56,10 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.blurUnless
+import dev.bitstorm.sashimi.ui.util.posterScrim
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** A title's page on a TV: the phone's view model, with a layout for a remote. */
 @Composable
@@ -197,6 +199,7 @@ private fun TvDetailBackdrop(
 ) = Box(Modifier.fillMaxSize()) {
     val width = 672.dp
     val isPoster = isPosterFallback(item)
+    val isLowOnMemory = rememberIsLowOnMemory()
     HeroTrailerBackdrop(trailerOwner, Modifier.align(Alignment.TopEnd).size(width, 432.dp).fadedIntoPage()) { fade ->
         Box(Modifier.fillMaxSize().then(fade)) {
             AsyncImage(
@@ -209,9 +212,9 @@ private fun TvDetailBackdrop(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 // A portrait poster blown up to the page is mush: blur and darken it, as on the phone.
-                modifier = Modifier.fillMaxSize().then(if (isPoster) Modifier.blur(28.dp) else Modifier),
+                modifier = Modifier.fillMaxSize().then(if (isPoster) Modifier.blurUnless(isLowOnMemory, 28.dp) else Modifier),
             )
-            if (isPoster) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)))
+            if (isPoster) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = posterScrim(isLowOnMemory))))
         }
     }
 }

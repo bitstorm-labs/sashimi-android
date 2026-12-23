@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.player
 
+import android.content.Context
 import android.os.SystemClock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
@@ -7,8 +8,11 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection
 import androidx.media3.exoplayer.upstream.BandwidthMeter
+import dev.bitstorm.sashimi.core.playback.PlaybackMemory
 import dev.bitstorm.sashimi.core.playback.ThroughputMeter
+import dev.bitstorm.sashimi.ui.util.isLowOnMemory
 
 /**
  * The player's bandwidth meter with the [ThroughputMeter] listening in on
@@ -69,16 +73,30 @@ class MeteringBandwidthMeter(
     override fun getTimeToFirstByteEstimateUs(): Long = delegate.timeToFirstByteEstimateUs
 }
 
+/** Media3's own load control, holding no more in memory than this device can spare. */
+@UnstableApi
+open class SparingLoadControl(
+    private val bufferLimit: Int,
+) : DefaultLoadControl() {
+    constructor(context: Context) : this(PlaybackMemory.bufferLimit(Runtime.getRuntime().maxMemory(), context.isLowOnMemory()))
+
+    override fun calculateTargetBufferBytes(
+        parameters: LoadControl.Parameters,
+        trackSelectionArray: Array<out ExoTrackSelection?>,
+    ): Int = super.calculateTargetBufferBytes(parameters, trackSelectionArray).coerceAtMost(bufferLimit)
+}
+
 /**
- * The player's load control (the default one), telling the [ThroughputMeter] whenever it
+ * The player's load control, telling the [ThroughputMeter] whenever it
  * declines to load more. A progressive direct play keeps one transfer open
  * for the whole file and simply stops reading while the buffer is full; what
  * it reads after that arrives at the playback rate, not the link's.
  */
 @UnstableApi
 class PauseObservingLoadControl(
+    context: Context,
     private val onPause: () -> Unit,
-) : DefaultLoadControl() {
+) : SparingLoadControl(context) {
     // A subclass rather than `by` delegation: delegation would not forward
     // LoadControl's Java default methods (shouldStartPlayback, onPrepared...),
     // leaving the player on the interface's stubs.
