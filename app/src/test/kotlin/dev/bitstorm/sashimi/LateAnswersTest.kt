@@ -505,24 +505,29 @@ class LateAnswersTest {
     @Test
     fun `a title removed while the Watchlist loads does not come back with that load`() =
         runTest(main) {
-            json(
-                "/SashimiLists/Watchlist",
-                listOf("a", "b").joinToString(prefix = """{"entries":[""", postfix = "]}") {
-                    """{"id":"$it","type":"Movie","title":"$it","addedAt":"2026-11-08T10:00:00Z"}"""
-                },
-            )
+            fun titles(vararg ids: String) =
+                json(
+                    "/SashimiLists/Watchlist",
+                    ids.joinToString(prefix = """{"entries":[""", postfix = "]}") {
+                        """{"id":"$it","type":"Movie","title":"$it","addedAt":"2026-11-08T10:00:00Z"}"""
+                    },
+                )
+            titles("a", "b")
             json("DELETE /SashimiLists/Watchlist/Items/a", "")
             val service = WatchlistService(client)
             val vm = WatchlistViewModel(service, noSeerr(), WatchlistPlexLinker(service, backgroundScope) { false })
             advanceUntilIdle()
 
             val refresh = unanswered { vm.load() }
+            titles("b")
             vm.remove(
                 vm.state.value.view!!
                     .entries
                     .first(),
             )
             advanceUntilIdle()
+            // It was read before the removal.
+            titles("a", "b")
             answer(refresh)
 
             assertEquals(

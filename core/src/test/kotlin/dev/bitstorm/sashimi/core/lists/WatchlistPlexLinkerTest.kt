@@ -40,7 +40,10 @@ class WatchlistPlexLinkerTest {
     private val service = WatchlistService(client)
     private val notices = mutableListOf<String>()
 
-    private fun TestScope.linker(scope: CoroutineScope = this): WatchlistPlexLinker =
+    private fun TestScope.linker(
+        scope: CoroutineScope = this,
+        service: WatchlistService = this@WatchlistPlexLinkerTest.service,
+    ): WatchlistPlexLinker =
         WatchlistPlexLinker(service, scope, isAdmin = { admin }).also { l ->
             backgroundScope.launch { l.notices.collect { notices += it } }
             runCurrent()
@@ -83,6 +86,27 @@ class WatchlistPlexLinkerTest {
             assertNull(linker.answer(true))
             assertTrue(linkCalls().isEmpty())
             assertTrue("not even read", stub.calls("GET /SashimiLists/Watchlist").isEmpty())
+        }
+
+    @Test
+    fun `a yes that has to wait is never sent for the next person`() =
+        runTest {
+            val client = inlineClient(stub)
+            val service = WatchlistService(client)
+            stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
+            stub.routes["DELETE /SashimiLists/Watchlist/Items/e1"] = 503 to ""
+            val linker = linker(service = service)
+            linker.autoLink("T")
+            val removal = launch { runCatching { service.remove("e1") } }
+            runCurrent()
+            val link = linker.answer(true)!!
+            // Before the link has even begun to wait.
+            client.configure(serverUrl = "http://other.local", accessToken = "their token", userId = "u2")
+            advanceUntilIdle()
+            assertTrue(removal.isCompleted && link.isCompleted)
+            assertTrue(linkCalls().isEmpty())
+            assertNull(linker.prompt.value)
+            assertTrue(notices.isEmpty())
         }
 
     @Test

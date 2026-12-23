@@ -70,11 +70,15 @@ class WatchlistPlexLinker(
 
     /** Connect / Reconnect Plex from the Watchlist. Errors reach the caller, which shows them. */
     suspend fun connect(token: String): PlexLinkResult {
+        val person = service.sessionKey()
         val result = service.linkPlex(token, replace = false)
-        if (result is PlexLinkResult.ConflictsWith) ask(token, result)
+        if (result is PlexLinkResult.ConflictsWith) ask(token, result, person)
         if (result is PlexLinkResult.Linked) _changes.tryEmit(Unit)
         return result
     }
+
+    /** For a sign-in to Plex that takes a while: it is only for the person who started it. */
+    internal suspend fun <T> inThisSession(work: suspend () -> T): T = service.inThisSession(work)
 
     /** Disconnect Plex. Errors reach the caller, which shows them. */
     suspend fun disconnect() {
@@ -86,7 +90,7 @@ class WatchlistPlexLinker(
      * [autoLink] without holding up the caller: Requests sign-in finishes (and
      * Plex's page closes) while the Watchlist link runs on its own.
      */
-    fun autoLinkInBackground(token: String): Job = scope.launch { autoLink(token) }
+    fun autoLinkInBackground(token: String): Job = scope.launch(service.forThisSession()) { autoLink(token) }
 
     /**
      * Requests sign-in just got [token]. Asks first ([LinkPrompt.Offer]): the
@@ -97,12 +101,13 @@ class WatchlistPlexLinker(
      */
     internal suspend fun autoLink(token: String) {
         if (!isAdmin()) return
+        val person = service.sessionKey()
         try {
             val view = service.view() ?: return
             // They disconnected Plex: only their own Connect links it again.
             if (view.plexOptedOut) return
             heldToken = token
-            heldFor = service.sessionKey()
+            heldFor = person
             offeredUnlinked = view.plex == null
             _prompt.value = LinkPrompt.Offer
         } catch (e: CancellationException) {
@@ -118,13 +123,15 @@ class WatchlistPlexLinker(
      * Replace relinks over the other account. Returns the link, if any.
      */
     fun answer(yes: Boolean): Job? {
-        val token = heldToken.takeIf { heldFor == service.sessionKey() }
+        val session = service.forThisSession()
+        val person = service.sessionKey()
+        val token = heldToken.takeIf { heldFor == person }
         val asked = _prompt.value
         val wasUnlinked = offeredUnlinked
         drop()
         if (!yes || token == null || asked == null) return null
         val replace = asked is LinkPrompt.Replace
-        return scope.launch {
+        return scope.launch(session) {
             try {
                 when (val result = service.linkPlex(token, replace = replace)) {
                     is PlexLinkResult.Linked -> {
@@ -132,7 +139,7 @@ class WatchlistPlexLinker(
                         // Even a quiet relink of the same account can clear "Plex stopped syncing".
                         _changes.tryEmit(Unit)
                     }
-                    is PlexLinkResult.ConflictsWith -> if (!replace) ask(token, result)
+                    is PlexLinkResult.ConflictsWith -> if (!replace) ask(token, result, person)
                     PlexLinkResult.Rejected, PlexLinkResult.PlexUnreachable -> Unit
                 }
             } catch (e: CancellationException) {
@@ -165,9 +172,10 @@ class WatchlistPlexLinker(
     private fun ask(
         token: String,
         conflict: PlexLinkResult.ConflictsWith,
+        person: String,
     ) {
         heldToken = token
-        heldFor = service.sessionKey()
+        heldFor = person
         _prompt.value = LinkPrompt.Replace(conflict.newUsername.ifBlank { conflict.username })
     }
 

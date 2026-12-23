@@ -2,6 +2,11 @@ package dev.bitstorm.sashimi.core.lists
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -27,6 +32,7 @@ internal const val WATCHLIST_SAMPLE = """{
   ]
 }"""
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WatchlistServiceTest {
     private val stub = StubServer()
     private var expired = false
@@ -54,6 +60,57 @@ class WatchlistServiceTest {
             assertFalse("absent means not opted out", view.plexOptedOut)
             assertTrue(service.available())
             assertEquals(1, stub.calls("GET /SashimiLists/Watchlist").size)
+        }
+
+    @Test
+    fun `a waiting change stays with the person who made it`() =
+        runTest {
+            val client = inlineClient(stub)
+            val service = WatchlistService(client)
+            val changes =
+                mapOf<String, suspend () -> Unit>(
+                    "link" to { service.linkPlex("T", replace = true) },
+                    "unlink" to { service.unlinkPlex() },
+                    "add" to { service.add(NewWatchlistEntry(type = "Movie", title = "Heat")) },
+                    "remove" to { service.remove("e2") },
+                    "dismiss" to { service.dismissCard() },
+                )
+            val others = listOf("http://stub.local" to "u2", "http://other.local" to "me")
+            val first = "DELETE /SashimiLists/Watchlist/Items/e1"
+            for ((name, change) in changes) {
+                for ((server, user) in others) {
+                    client.configure("http://stub.local", "token", "me")
+                    stub.seen.clear()
+                    // Has the turn while it is being tried again.
+                    stub.routes[first] = 503 to ""
+                    val removal = launch { runCatching { service.remove("e1") } }
+                    runCurrent()
+                    val waiting = launch { change() }
+                    runCurrent()
+                    client.configure(server, "their token", user)
+                    advanceUntilIdle()
+
+                    val what = "$name, then $user on $server"
+                    assertTrue(what, removal.isCompleted && waiting.isCompleted)
+                    assertEquals(what, listOf(first), stub.seen.map { it.call }.distinct())
+                }
+            }
+        }
+
+    @Test
+    fun `work that has a session keeps it, also when it asks for its change later`() =
+        runTest {
+            stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
+            val work =
+                launch(service.forThisSession()) {
+                    delay(1_000)
+                    service.linkPlex("T", replace = false)
+                }
+            runCurrent()
+            client.configure("http://stub.local", "their token", "u2")
+            advanceUntilIdle()
+            assertTrue(work.isCancelled)
+            assertTrue(stub.seen.isEmpty())
         }
 
     @Test

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -126,7 +127,8 @@ class WatchlistViewModel(
     init {
         load()
         // Linked, switched (the app-wide Switch prompt) or disconnected, here or in Settings: re-read the Plex line.
-        viewModelScope.launch { linker.changes.collect { load() } }
+        // Or a title added or taken off on another page, when the server had taken it.
+        viewModelScope.launch { merge(linker.changes, service.changes).collect { load() } }
     }
 
     /** ＋ Add: only with Sashimi Lists 0.3.0 (asked once per server and user). */
@@ -200,8 +202,10 @@ class WatchlistViewModel(
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
         _state.value.view?.let(::syncSpotlight)
         launchForGood(service.forThisSession()) {
-            runCatchingCancellable { service.remove(entry.id) }.onFailure { e ->
-                removed -= entry.id
+            val result = runCatchingCancellable { service.remove(entry.id) }
+            // Read again from here on, so the server knows best: the title may be added back.
+            removed -= entry.id
+            result.onFailure { e ->
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
@@ -214,18 +218,18 @@ class WatchlistViewModel(
     fun dismissCard() {
         val before = _state.value.view ?: return
         _state.update { it.copy(view = before.copy(cardDismissed = true)) }
-        viewModelScope.launch {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.dismissCard() }.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
-                _messages.tryEmit(listErrorMessage(e))
+                _messages.say(listErrorMessage(e), linker::notice)
             }
         }
     }
 
     fun disconnect() {
-        viewModelScope.launch {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { linker.disconnect() }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
         }
     }
 

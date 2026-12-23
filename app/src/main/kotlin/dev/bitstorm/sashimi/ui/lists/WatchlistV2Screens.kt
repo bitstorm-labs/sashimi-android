@@ -368,8 +368,14 @@ private fun Actions(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val on = state.entryId != null
-            FilledTonalButton(onClick = vm::toggleWatchlist, enabled = state.watchlistKnown && !state.saving) {
-                if (on) {
+            val canRetry = state.watchlistFailed && !state.watchlistKnown
+            FilledTonalButton(
+                onClick = if (canRetry) vm::load else vm::toggleWatchlist,
+                enabled = canRetry || (state.watchlistKnown && !state.saving),
+            ) {
+                if (canRetry) {
+                    Text("Try Again")
+                } else if (on) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = AddedGreen, modifier = Modifier.size(18.dp))
                     Text("On Watchlist", modifier = Modifier.padding(start = 4.dp))
                 } else {

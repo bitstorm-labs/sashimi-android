@@ -5,6 +5,11 @@ import dev.bitstorm.sashimi.core.model.ItemsResponse
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -53,6 +58,9 @@ class WatchlistService(
 ) {
     /** See [JellyfinClient.forThisSession]. */
     fun forThisSession() = client.forThisSession()
+
+    /** See [JellyfinClient.inThisSession]. */
+    internal suspend fun <T> inThisSession(work: suspend () -> T): T = client.inThisSession(work)
 
     private val json =
         Json {
@@ -139,17 +147,33 @@ class WatchlistService(
         return items.associateBy { SharedLists.normalizeId(it.id) }
     }
 
+    /** Server|user → whose turn it is to change their Watchlist. */
+    private val turns = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+
+    /**
+     * One change after another, in the order they were made: a removal that is
+     * being tried again must not land after the title was added back. A change
+     * that waits stays with the person who made it: when somebody else has signed
+     * in by its turn, it isn't sent.
+     */
+    private suspend fun <T> inTurn(change: suspend () -> T): T =
+        inThisSession { turns.computeIfAbsent(key()) { Mutex() }.withLock { change() } }
+
+    private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    /** A title was added or taken off, perhaps from a page that has been left: what shows the Watchlist reads it again. */
+    val changes: SharedFlow<Unit> = _changes.asSharedFlow()
+
     suspend fun add(entry: NewWatchlistEntry): WatchlistAdd {
-        val body = client.listsRequest("POST", "/SashimiLists/Watchlist/Items", jsonBody = json.encodeToString(entry))
-        return try {
-            json.decodeFromString<WatchlistAdd>(body)
-        } catch (e: Exception) {
-            throw JellyfinError.DecodingError
-        }
+        val body =
+            inTurn { client.listsRequest("POST", "/SashimiLists/Watchlist/Items", jsonBody = json.encodeToString(entry)) }
+        _changes.tryEmit(Unit)
+        return decode<WatchlistAdd>(body)
     }
 
     suspend fun remove(entryId: String) {
-        client.listsRequest("DELETE", "/SashimiLists/Watchlist/Items/$entryId")
+        inTurn { client.listsRequest("DELETE", "/SashimiLists/Watchlist/Items/$entryId") }
+        _changes.tryEmit(Unit)
     }
 
     /**
@@ -165,7 +189,7 @@ class WatchlistService(
                 put("token", token)
                 put("replace", replace)
             }.toString()
-        val reply = client.listsExchange("POST", "/SashimiLists/Watchlist/Plex", jsonBody = body)
+        val reply = inTurn { client.listsExchange("POST", "/SashimiLists/Watchlist/Plex", jsonBody = body) }
         return when (reply.code) {
             in 200..299 -> PlexLinkResult.Linked(decode<PlexLink>(reply.body))
             409 -> decode<PlexConflict>(reply.body).let { PlexLinkResult.ConflictsWith(it.username, it.newUsername) }
@@ -176,11 +200,11 @@ class WatchlistService(
     }
 
     suspend fun unlinkPlex() {
-        client.listsRequest("DELETE", "/SashimiLists/Watchlist/Plex")
+        inTurn { client.listsRequest("DELETE", "/SashimiLists/Watchlist/Plex") }
     }
 
     suspend fun dismissCard() {
-        client.listsRequest("POST", "/SashimiLists/Watchlist/DismissCard")
+        inTurn { client.listsRequest("POST", "/SashimiLists/Watchlist/DismissCard") }
     }
 
     // MARK: - Watchlist v2 (plugin 0.3.0)

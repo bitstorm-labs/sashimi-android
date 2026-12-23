@@ -97,7 +97,7 @@ class JellyfinClientExecuteTest {
                     lateinit var client: JellyfinClient
                     val script = Scripted(mutableListOf(firstAnswer, 204), onSent = { if (it == 1) change(client) })
                     client = client(script)
-                    val failure = failureOf { WatchlistService(client).remove("a") }
+                    val failure = failureOf { client.removeFavorite("a") }
                     val what = "$name after $firstAnswer"
                     assertEquals(what, listOf("token"), script.tokens)
                     assertEquals(what, listOf("stub.local"), script.sentTo)

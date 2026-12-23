@@ -97,6 +97,7 @@ class ListsViewModel(
 
     init {
         load()
+        viewModelScope.launch { watchlist.changes.collect { load() } }
     }
 
     fun load() {
@@ -330,7 +331,12 @@ class ListDetailViewModel(
             val from = items.indexOfFirst { it.display.id == card.display.id }
             val moved = items.getOrNull(from) ?: return@withLock
             val target = items.getOrNull(from + by) ?: return@withLock
-            service.move(list.id, moved, target)
+            runCatchingCancellable { service.move(list.id, moved, target) }.onFailure {
+                // It may have been made all the same, and only the answer lost. The next move waits to know.
+                load(markSeen = false)
+                loadJob?.join()
+                throw it
+            }
             val after = items.toMutableList()
             after[from] = target.copy(firstEntryIndex = moved.firstEntryIndex)
             after[from + by] = moved.copy(firstEntryIndex = target.firstEntryIndex)
