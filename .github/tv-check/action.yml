@@ -12,7 +12,13 @@ runs:
     - name: Prepare the runner
       shell: bash
       run: |
-        sudo apt-get install -y -q ffmpeg > /dev/null
+        # Usually seconds, but a slow mirror once took 24 minutes. Starting over picks up where it was.
+        for try in 1 2 3 4; do
+          sudo timeout 90 apt-get install -y -q --download-only ffmpeg > /dev/null && break
+          [ "$try" -lt 4 ] || { echo "::error::ffmpeg doesn't download, so there is no video to play"; exit 1; }
+          echo "Downloading ffmpeg took too long, or failed. Trying again."
+        done
+        sudo apt-get install -y -q --no-download ffmpeg > /dev/null
         # Lets the emulator use the processor directly; without it, a boot takes most of an hour.
         echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
         sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
