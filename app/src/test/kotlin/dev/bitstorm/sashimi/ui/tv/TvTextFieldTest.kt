@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv
 
 import android.app.Application
+import android.view.KeyEvent.KEYCODE_A
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_UP
@@ -33,6 +34,7 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignIn
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignInActions
+import dev.bitstorm.sashimi.ui.tv.focus.SECOND_NEXT_MS
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import kotlinx.coroutines.awaitCancellation
@@ -42,6 +44,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /** When the TV's own keyboard opens. */
 @OptIn(ExperimentalComposeUiApi::class)
@@ -190,5 +194,49 @@ class TvTextFieldTest {
         assertEquals("Password", tv.focusedText())
         // One that closes for a moment comes back for good only sometimes.
         assertEquals("the keyboard is up in every frame", List(11) { 1 }, open)
+    }
+
+    /** On the password, with the username's Next just pressed. */
+    private fun pressNext() {
+        showWithKeyboard {
+            var state by remember {
+                mutableStateOf(AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com", username = "ash"))
+            }
+            TvSignIn(
+                state,
+                QuickConnectSignInPhase.Idle,
+                TvSignInActions(onPasswordChange = { state = state.copy(password = it) }, onSignIn = { submitted++ }),
+            )
+        }
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Username", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_ENTER)
+        assertEquals("Password", tv.focusedText())
+    }
+
+    @Test
+    fun `Next pressed twice doesn't sign in without a password`() {
+        pressNext()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SECOND_NEXT_MS - 100))
+        tv.press(KEYCODE_ENTER)
+        assertEquals(0, submitted)
+        assertEquals("still typing", 1, sessions)
+    }
+
+    @Test
+    fun `a password left empty can be sent a moment after Next`() {
+        pressNext()
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SECOND_NEXT_MS))
+        tv.press(KEYCODE_ENTER)
+        assertEquals(1, submitted)
+    }
+
+    @Test
+    fun `a password typed at once can be sent at once`() {
+        pressNext()
+        tv.press(KEYCODE_A)
+        tv.press(KEYCODE_ENTER)
+        assertEquals(1, submitted)
     }
 }

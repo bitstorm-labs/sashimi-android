@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.focus
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -54,6 +55,9 @@ import kotlinx.coroutines.launch
 private val FieldColor = Color(0xFF2A2A30)
 private val PlaceholderColor = Color(0xFFA9A9B0)
 
+/** After Next, for this long, Go on an empty field is taken for a second press of Next: it is the same key. */
+internal const val SECOND_NEXT_MS = 1_000L
+
 /** Lets a caller move to a field and start typing in it, as the keyboard's Next does. */
 @Stable
 class TvTextFieldState {
@@ -62,6 +66,7 @@ class TvTextFieldState {
 
     /** To be focused once it can be typed in, see [edit]. */
     internal var isWanted by mutableStateOf(false)
+    private var handedOverAt: Long? = null
 
     /**
      * Ready for typing first, focused after: the keyboard then goes from the other field
@@ -71,7 +76,10 @@ class TvTextFieldState {
     fun edit() {
         isEditing = true
         isWanted = true
+        handedOverAt = SystemClock.uptimeMillis()
     }
+
+    internal fun isJustHandedOver() = handedOverAt?.let { SystemClock.uptimeMillis() - it < SECOND_NEXT_MS } == true
 }
 
 /**
@@ -105,8 +113,8 @@ fun TvTextField(
     // Leaves with the field, and what was about to be submitted with it.
     val scope = rememberCoroutineScope()
     var submission by remember { mutableStateOf<Job?>(null) }
-    // On a real keyboard. The TV's own may then never come up.
-    var isTypedByHand by remember(state.isEditing) { mutableStateOf(false) }
+    // On a real keyboard, or by a phone's remote app. The TV's own may then never come up.
+    var hasTyped by remember(state.isEditing) { mutableStateOf(false) }
     if (state.isEditing) WhileTyping(state, onStop = { state.isEditing = false })
     LaunchedEffect(state.isWanted) {
         if (state.isWanted) {
@@ -120,7 +128,10 @@ fun TvTextField(
         Text(label, color = SashimiTextSecondary, fontSize = 13.sp)
         BasicTextField(
             value = value,
-            onValueChange = onValueChange,
+            onValueChange = {
+                hasTyped = true
+                onValueChange(it)
+            },
             readOnly = !state.isEditing,
             modifier =
                 modifier
@@ -139,7 +150,7 @@ fun TvTextField(
                                     !state.isEditing -> true.also { state.isEditing = true }
                                     // For a keyboard closed with Back, which leaves the field editable, and for
                                     // one that isn't up yet: some remotes send Enter for OK.
-                                    event.key == Key.DirectionCenter || !(typing.hasOpened() || isTypedByHand) ->
+                                    event.key == Key.DirectionCenter || !(typing.hasOpened() || hasTyped) ->
                                         true.also {
                                             typing.start(state)
                                             keyboard?.show()
@@ -149,7 +160,7 @@ fun TvTextField(
                                 }
                             // Not to be submitted after all. Back still does what it does.
                             Key.Back -> false.also { submission?.cancel() }
-                            else -> false.also { if (isPress && event.nativeKeyEvent.isPrintingKey) isTypedByHand = true }
+                            else -> false
                         }
                     }.semantics { contentDescription = label },
             textStyle = style,
@@ -162,7 +173,8 @@ fun TvTextField(
                     onGo =
                         keyboardActions.onGo?.let { submit ->
                             {
-                                if (submission?.isActive != true) {
+                                val isSecondNext = value.isEmpty() && state.isJustHandedOver()
+                                if (submission?.isActive != true && !isSecondNext) {
                                     submission =
                                         scope.launch {
                                             keyboard?.hide()

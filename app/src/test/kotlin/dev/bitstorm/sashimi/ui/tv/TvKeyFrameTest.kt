@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.ImeAction
 import dev.bitstorm.sashimi.ui.tv.focus.KEYBOARD_CLOSES_MS
@@ -314,6 +315,16 @@ class TvKeyFrameTest {
         showAddress()
         tv.press(KEYCODE_ENTER)
         tv.press(KEYCODE_A)
+        tv.press(KEYCODE_ENTER)
+        pass(KEYBOARD_CLOSES_MS + 100)
+        assertEquals(1, submissions)
+    }
+
+    @Test
+    fun `Enter submits text that a phone's remote app put in`() {
+        showAddress()
+        tv.press(KEYCODE_ENTER)
+        tv.compose.onNodeWithContentDescription("Server URL").performTextInput("a")
         tv.press(KEYCODE_ENTER)
         pass(KEYBOARD_CLOSES_MS + 100)
         assertEquals(1, submissions)
