@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.ImeAction
 import dev.bitstorm.sashimi.ui.tv.focus.KEYBOARD_CLOSES_MS
+import dev.bitstorm.sashimi.ui.tv.focus.KEYBOARD_OPENS_MS
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import org.junit.Assert.assertEquals
@@ -40,6 +41,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.time.Duration
 
 /**
  * A remote's keys beside a TV keyboard that never lets go of them, as Google's
@@ -256,6 +259,16 @@ class TvKeyFrameTest {
         isKeyboardShown = true
         press(KEYCODE_BACK)
         isKeyboardShown = false
+        assertEquals("OK", false, press(KEYCODE_DPAD_CENTER))
+        assertEquals("the keyboard is wanted again", true, press(KEYCODE_DPAD_DOWN))
+    }
+
+    @Test
+    fun `a keyboard that doesn't come up gives the remote back, and OK asks for it again`() {
+        showAddress()
+        press(KEYCODE_DPAD_CENTER)
+        assertEquals("it may be on its way", true, press(KEYCODE_DPAD_CENTER))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(KEYBOARD_OPENS_MS))
         assertEquals("OK", false, press(KEYCODE_DPAD_CENTER))
         assertEquals("the keyboard is wanted again", true, press(KEYCODE_DPAD_DOWN))
     }

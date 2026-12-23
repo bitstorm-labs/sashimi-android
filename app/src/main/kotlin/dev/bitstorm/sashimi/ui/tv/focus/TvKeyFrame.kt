@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.tv.focus
 
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -31,6 +32,9 @@ internal fun ComponentActivity.setTvContent(
 /** At the latest: on the Android TV emulator it takes well under 100 ms. */
 internal const val KEYBOARD_CLOSES_MS = 1_000L
 
+/** One that hasn't come up by then isn't coming. */
+internal const val KEYBOARD_OPENS_MS = 1_500L
+
 /** The text field being typed in, and how the TV's keyboard is doing. */
 internal class TvTyping(
     private val isKeyboardShown: () -> Boolean = { false },
@@ -39,11 +43,13 @@ internal class TvTyping(
 
     /** Whether the keyboard has come up since it was last asked to. Seen as keys go by, Back among them. */
     private var hasShown = false
+    private var askedAt = 0L
 
     /** [field] asks for the keyboard. */
     fun start(field: Any) {
         this.field = field
         hasShown = false
+        askedAt = SystemClock.uptimeMillis()
     }
 
     fun stop(field: Any) {
@@ -52,12 +58,14 @@ internal class TvTyping(
 
     /**
      * Whether keys belong to the keyboard: from the moment it is wanted until it is
-     * closed again. One that never shows, as beside a real keyboard, keeps them too.
+     * closed again. One that doesn't come up loses them again, or there would be no way
+     * out: OK on the field asks for it once more.
      */
     fun isKeyboards(): Boolean {
         if (field == null) return false
         if (isKeyboardShown()) hasShown = true
-        return !hasShown || isKeyboardShown()
+        if (!hasShown) return SystemClock.uptimeMillis() - askedAt < KEYBOARD_OPENS_MS
+        return isKeyboardShown()
     }
 
     /**

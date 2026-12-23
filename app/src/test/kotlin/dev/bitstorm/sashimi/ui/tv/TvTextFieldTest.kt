@@ -144,7 +144,7 @@ class TvTextFieldTest {
     }
 
     @Test
-    fun `Next on the username goes on typing in the password`() {
+    fun `Next on the username goes on typing in the password, and the keyboard never closes between`() {
         tv.show {
             InterceptPlatformTextInput(keyboard) {
                 TvSignIn(
@@ -156,8 +156,17 @@ class TvTextFieldTest {
         }
         assertEquals("Username", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
+        tv.compose.mainClock.autoAdvance = false
         tv.press(KEYCODE_ENTER)
+        val open = mutableListOf(sessions)
+        repeat(10) {
+            tv.compose.mainClock.advanceTimeByFrame()
+            tv.compose.waitForIdle()
+            open += sessions
+        }
+        tv.compose.mainClock.autoAdvance = true
         assertEquals("Password", tv.focusedText())
-        assertEquals("the keyboard is up for it", 1, sessions)
+        // One that closes for a moment comes back for good only sometimes.
+        assertEquals("the keyboard is up in every frame", List(11) { 1 }, open)
     }
 }

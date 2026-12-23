@@ -60,9 +60,17 @@ class TvTextFieldState {
     val focusRequester = FocusRequester()
     internal var isEditing by mutableStateOf(false)
 
+    /** To be focused once it can be typed in, see [edit]. */
+    internal var isWanted by mutableStateOf(false)
+
+    /**
+     * Ready for typing first, focused after: the keyboard then goes from the other field
+     * to this one without closing. The other way round it closes there while it opens here,
+     * and could end up closed, or on screen and dead.
+     */
     fun edit() {
-        focusRequester.requestFocus()
         isEditing = true
+        isWanted = true
     }
 }
 
@@ -98,6 +106,12 @@ fun TvTextField(
     val scope = rememberCoroutineScope()
     var submission by remember { mutableStateOf<Job?>(null) }
     if (state.isEditing) WhileTyping(state)
+    LaunchedEffect(state.isWanted) {
+        if (state.isWanted) {
+            state.isWanted = false
+            state.focusRequester.requestFocus()
+        }
+    }
     val shape = RoundedCornerShape(7.dp)
     val style = TextStyle(color = SashimiTextPrimary, fontSize = 16.sp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
