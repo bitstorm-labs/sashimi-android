@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
+import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.ui.search.SearchUiState
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -87,6 +89,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.tv.requests.TvSeerrCard
 
 private val KeyboardWidth = 260.dp
 private val ResultsStart = 314.dp
@@ -97,11 +100,35 @@ private val CardInset = 20.dp
 /** As many as fit under the keyboard. */
 private const val RECENT_SHOWN = 3
 
+/** One poster among the results. */
+internal sealed interface TvResult {
+    val id: String
+
+    data class InLibrary(
+        val item: BaseItemDto,
+    ) : TvResult {
+        override val id get() = item.id
+    }
+
+    /** Seerr knows it and the library doesn't have it. */
+    data class Elsewhere(
+        val item: SeerrSearchItem,
+    ) : TvResult {
+        override val id get() = item.id
+    }
+}
+
 /** Results of one kind, in a row of their own. */
 internal data class TvResultRow(
     val title: String,
-    val items: List<BaseItemDto>,
+    val items: List<TvResult>,
 )
+
+/** What could be requested, or null without any. */
+internal fun tvElsewhereRow(
+    title: String,
+    items: List<SeerrSearchItem>,
+): TvResultRow? = items.takeIf { it.isNotEmpty() }?.let { TvResultRow(title, it.map(TvResult::Elsewhere)) }
 
 internal fun tvResultRows(results: List<BaseItemDto>): List<TvResultRow> =
     results
@@ -113,7 +140,7 @@ internal fun tvResultRows(results: List<BaseItemDto>): List<TvResultRow> =
                 ItemType.BOX_SET -> "Collections"
                 else -> "More"
             }
-        }.map { (title, items) -> TvResultRow(title, items) }
+        }.map { (title, items) -> TvResultRow(title, items.map(TvResult::InLibrary)) }
         .sortedBy { row -> listOf("Movies", "TV Shows", "Episodes", "Collections", "More").indexOf(row.title) }
 
 /** Search's keyboard, recent searches and results, over plain state. */
@@ -122,10 +149,12 @@ internal fun TvSearch(
     state: SearchUiState,
     recent: List<String>,
     actions: TvSearchActions,
+    /** Under the library's own rows, or alone when the library has nothing. */
+    elsewhere: TvResultRow? = null,
 ) {
     val keyboard = remember { FocusRequester() }
     val results = remember { FocusRequester() }
-    val rows = remember(state.results) { tvResultRows(state.results) }
+    val rows = remember(state.results, elsewhere) { tvResultRows(state.results) + listOfNotNull(elsewhere) }
     val showsResults = state.searchText.isNotEmpty() && (rows.isNotEmpty() || state.error != null)
     var wasInResults by rememberSaveable { mutableStateOf(false) }
     // A recent search is picked for what it found, so focus goes on to that, unless the viewer moves first.
@@ -341,6 +370,7 @@ private fun Results(
     val error = state.error
     // Of what was answered: the posters stay while the next search runs.
     val asked = "“${state.answeredQuery.trim().uppercase()}”"
+    val count = state.results.size
     when {
         state.searchText.isEmpty() -> Prompt()
         error != null ->
@@ -357,7 +387,7 @@ private fun Results(
             key(state.answeredQuery) {
                 ResultRows(
                     rows,
-                    "${state.results.size} result${if (state.results.size == 1) "" else "s"} for $asked",
+                    if (count == 0) "Nothing in your library for $asked" else "$count result${if (count == 1) "" else "s"} for $asked",
                     actions,
                     focusRequester,
                 )
@@ -436,14 +466,25 @@ private fun ResultRows(
                                 contentPadding = PaddingValues(start = CardInset, end = TvMargins.Side),
                                 spacing = 18.dp,
                             ) { item, modifier ->
-                                val place = remember { arrayOf(Rect.Zero) }
-                                TvPosterCard(
-                                    TvCardItem(item),
-                                    onClick = { actions.onOpen(item) },
-                                    modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
-                                    onLongClick = { held = HeldResult(item, place[0]) },
-                                    isHeld = held?.item?.id == item.id,
-                                )
+                                when (item) {
+                                    is TvResult.InLibrary -> {
+                                        val place = remember { arrayOf(Rect.Zero) }
+                                        TvPosterCard(
+                                            TvCardItem(item.item),
+                                            onClick = { actions.onOpen(item.item) },
+                                            modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
+                                            onLongClick = { held = HeldResult(item.item, place[0]) },
+                                            isHeld = held?.item?.id == item.id,
+                                        )
+                                    }
+                                    is TvResult.Elsewhere ->
+                                        TvSeerrCard(
+                                            item.item,
+                                            onClick = { actions.onOpenElsewhere(item.item.target) },
+                                            modifier,
+                                            tag = SeerrStatusLabel(item.item.badge.label, item.item.badge),
+                                        )
+                                }
                             }
                         }
                     }

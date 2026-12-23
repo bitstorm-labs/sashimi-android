@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrDiscoverRow
 import dev.bitstorm.sashimi.core.seerr.SeerrImages
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
@@ -207,13 +208,14 @@ internal fun TvSeerrCard(
     item: SeerrSearchItem,
     onClick: () -> Unit,
     modifier: Modifier,
+    tag: SeerrStatusLabel? = item.discoverTag,
 ) = TvCard(
     onClick = onClick,
     artSize = PosterSize,
     modifier = modifier,
     art = {
         TvSeerrPoster(item.result.posterPath)
-        item.discoverTag?.let { TvStatusTag(it, Modifier.align(Alignment.TopEnd).padding(4.5.dp)) }
+        tag?.let { TvStatusTag(it, Modifier.align(Alignment.TopEnd).padding(4.5.dp)) }
     },
     caption = { TvPosterTitle(item.result.title) },
 )
@@ -230,6 +232,8 @@ internal fun TvSeerrPoster(path: String?) {
     }
 }
 
+private val RequestColor = Color(0xFFB28EDE)
+
 /** "Available", "Pending": coloured words on a dark ground, readable over any poster. */
 @Composable
 internal fun TvStatusTag(
@@ -243,7 +247,8 @@ internal fun TvStatusTag(
             .background(Color(0xD9121118), shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.18f), shape)
             .padding(horizontal = 6.dp, vertical = 3.dp),
-        color = status.tone.color(),
+        // The app's purple is too dark to read this small.
+        color = if (status.tone == SeerrBadge.REQUEST) RequestColor else status.tone.color(),
         // "Partially Available" is a little wider than a poster.
         autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.25.sp),
         lineHeight = 12.sp,

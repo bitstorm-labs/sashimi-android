@@ -517,6 +517,9 @@ class SeerrSearch(
 
     val sectionTitle: String get() = "Not in your library · from ${session.applicationTitle.value}"
 
+    /** Goes up when something was requested or changed, so what is listed here may be out of date. */
+    val requestsRevision: StateFlow<Int> get() = session.requestsRevision
+
     /** [library] is what the library row shows for the same query, so nothing appears in both. */
     suspend fun search(
         query: String,

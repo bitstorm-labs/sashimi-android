@@ -21,8 +21,13 @@ import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.seerr.SeerrBadge
+import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
+import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
+import dev.bitstorm.sashimi.core.seerr.SeerrSearchResult
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
 import dev.bitstorm.sashimi.ui.search.SearchUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
@@ -49,6 +54,7 @@ class TvSearchTest {
     private var state by mutableStateOf(SearchUiState())
     private var recent by mutableStateOf(listOf("lantern", "marrow bay"))
     private var retries = 0
+    private var elsewhere by mutableStateOf<TvResultRow?>(null)
 
     private fun title(
         name: String,
@@ -57,6 +63,20 @@ class TvSearchTest {
 
     private val found =
         listOf(title("Kettle", ItemType.SERIES), title("Tin Moon Mile"), title("Moss and Iron"), title("Outer Post", ItemType.SERIES))
+
+    private fun missing(
+        name: String,
+        badge: SeerrBadge = SeerrBadge.REQUEST,
+    ) = SeerrSearchItem(
+        SeerrSearchResult(tmdbId = name.hashCode(), kind = SeerrMediaKind.MOVIE, title = name, posterPath = null),
+        badge,
+    )
+
+    /** Seerr answers after the library. */
+    private fun answerElsewhere(vararg items: SeerrSearchItem) {
+        elsewhere = tvElsewhereRow("Not in your library · from Seerr", items.toList())
+        tv.compose.waitForIdle()
+    }
 
     private fun show() =
         tv.show {
@@ -78,11 +98,16 @@ class TvSearchTest {
                                     state = state.copy(isSearching = true, error = null)
                                 },
                                 onOpen = { nav.navigate(DetailRoute(it.id)) },
+                                onOpenElsewhere = {
+                                    nav.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath))
+                                },
                                 menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
                             ),
+                            elsewhere,
                         )
                     }
                     composable<DetailRoute> { TvComingSoon("Title page") }
+                    composable<SeerrTitleRoute> { TvComingSoon("Request page") }
                 }
             }
         }
@@ -300,6 +325,57 @@ class TvSearchTest {
     }
 
     @Test
+    fun `what the library doesn't have is under what it has, and opens its request page`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Tin Moon Mile")
+        answerElsewhere(missing("Morrow Street"), missing("Mole Atlas", SeerrBadge.COMING))
+        assertFocused("Tin Moon Mile")
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("Morrow Street")
+        assertFocused("Request")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Mole Atlas")
+        assertFocused("Coming")
+        assertTrue(tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Request page: coming soon", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertFocused("Mole Atlas")
+    }
+
+    @Test
+    fun `with nothing in the library, what could be requested is there alone`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(results = emptyList())
+        tv.text("No results found for “F”").assertExists()
+        answerElsewhere(missing("Morrow Street"))
+        assertEquals("F", tv.focusedText())
+        tv.text("Nothing in your library for “F”").assertExists()
+        tv.compose.onAllNodesWithText("No results found", substring = true).assertCountEquals(0)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Morrow Street")
+        // Requested on another device, say, and on the server by now.
+        answerElsewhere()
+        assertEquals("on a key of the keyboard", 1, tv.focusedText().length)
+    }
+
+    @Test
+    fun `a recent search that only finds something to request goes on to it`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 8)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(results = emptyList())
+        answerElsewhere(missing("The Lantern Bearers"))
+        assertFocused("The Lantern Bearers")
+    }
+
+    @Test
     fun screenshots() {
         show()
         tv.press(KEYCODE_DPAD_DOWN, times = 8)
@@ -309,5 +385,16 @@ class TvSearchTest {
         answer()
         tv.press(KEYCODE_DPAD_UP, times = 5)
         tv.screenshot("search")
+        answer(results = found.filter { it.type == ItemType.MOVIE })
+        answerElsewhere(
+            missing("The Monday Mapmaker"),
+            missing("Morrow Street", SeerrBadge.PENDING),
+            missing("Mole Atlas", SeerrBadge.COMING),
+            missing("Moth and Lantern"),
+        )
+        tv.screenshot("search-elsewhere")
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.screenshot("search-elsewhere-focused")
     }
 }
