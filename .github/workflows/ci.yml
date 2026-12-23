@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 # Read-only by default, whatever the repository's default token setting is.
-# Only the release job widens it, to create the GitHub Release.
+# Only the publish job widens it, to create the GitHub Release.
 permissions:
   contents: read
 
@@ -102,7 +102,7 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      # The release job installs fastlane from Gemfile.lock. Install it here
+      # The publish job installs fastlane from Gemfile.lock. Install it here
       # too, so a lockfile that doesn't resolve on Linux fails the PR rather
       # than the tag.
       - name: Set up Ruby (pinned fastlane)
@@ -185,6 +185,10 @@ jobs:
           SASHIMI_UPLOAD_KEY_PASSWORD: ${{ secrets.SASHIMI_UPLOAD_KEY_PASSWORD }}
         run: ./gradlew :app:bundleRelease :app:assembleRelease
 
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
       # The Gradle signing config falls back to unsigned when the secrets are
       # absent, which keeps PR builds green but means a lost or rotated keystore
       # secret would publish an UNINSTALLABLE apk to a public GitHub Release
@@ -222,14 +226,16 @@ jobs:
             echo "END"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Upload release artifacts
+      # Signed, but not yet used on a TV: what is released is on the GitHub Release.
+      - name: Keep the files for the next two jobs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: sashimi-release
+          name: unchecked-release
           path: |
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+          retention-days: 7
 
   # Signs in, searches and plays with a remote, on the very APK that is published. It has
   # no keys and may change nothing. If it fails, nothing is published: run it again when
@@ -248,7 +254,7 @@ jobs:
       - name: Fetch the APK
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sashimi-release
+          name: unchecked-release
           path: release
 
       - name: Check
@@ -275,7 +281,7 @@ jobs:
       - name: Fetch what was built
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: sashimi-release
+          name: unchecked-release
           path: app/build/outputs
 
       - name: Check it is what was signed
@@ -301,18 +307,13 @@ jobs:
       # Play internal-testing deploy via fastlane (pipeline ported from
       # sappho-android). Optional-guarded: skips cleanly until the
       # PLAY_STORE_JSON_KEY secret (base64 service-account JSON) is added.
-      - name: Decode Play Store key
+      - name: Look for the Play Store key
         id: playkey
         env:
-          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+          PRESENT: ${{ secrets.PLAY_STORE_JSON_KEY != '' }}
         run: |
-          if [ -n "$PLAY_STORE_JSON_KEY" ]; then
-            echo "$PLAY_STORE_JSON_KEY" | base64 --decode > "$RUNNER_TEMP/play-store-key.json"
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "No PLAY_STORE_JSON_KEY secret — skipping Play deploy."
-            echo "present=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+          [ "$PRESENT" = true ] || echo "No PLAY_STORE_JSON_KEY secret — skipping Play deploy."
 
       # fastlane requires Ruby >= 3.3; the runner's system Ruby is 3.2.3.
       # bundler-cache installs exactly what Gemfile.lock pins (checksummed):
@@ -323,6 +324,13 @@ jobs:
         with:
           ruby-version: '3.3'
           bundler-cache: true
+
+      # Last, so nothing but the upload runs while the key is on disk.
+      - name: Decode Play Store key
+        if: steps.playkey.outputs.present == 'true'
+        env:
+          PLAY_STORE_JSON_KEY: ${{ secrets.PLAY_STORE_JSON_KEY }}
+        run: echo "$PLAY_STORE_JSON_KEY" | base64 --decode > "$RUNNER_TEMP/play-store-key.json"
 
       - name: Deploy to Play internal testing
         if: steps.playkey.outputs.present == 'true'
