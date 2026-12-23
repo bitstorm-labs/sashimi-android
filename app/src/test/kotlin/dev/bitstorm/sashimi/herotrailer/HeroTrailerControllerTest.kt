@@ -15,6 +15,7 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.ui.player.assertKeepsASurface
+import dev.bitstorm.sashimi.ui.util.haveMemory
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +50,7 @@ class HeroTrailerControllerTest {
 
     private val server get() = rule.server
     private val app: Application = ApplicationProvider.getApplicationContext()
-    private val settings = AppSettings(app)
+    private var settings = AppSettings(app)
     private val themeIsPlaying = MutableStateFlow(false)
     private var activeServer = "a"
 
@@ -123,6 +124,26 @@ class HeroTrailerControllerTest {
 
             assertNull(trailers.player.value)
             assertTrue(server.requested.isEmpty())
+        }
+
+    @Test
+    fun `with little memory a trailer runs only for a viewer who asked for them`() =
+        rule.test {
+            app.haveMemory(gigabytes = 1.4)
+            app
+                .getSharedPreferences("sashimi_settings", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+            settings = AppSettings(app)
+            val trailers = controller()
+            trailers.show("page")
+            wait(HeroTrailerController.START_DELAY_MS)
+            assertNull(trailers.player.value)
+            assertTrue(server.requested.isEmpty())
+
+            settings.setHeroTrailers(true)
+            playing()
         }
 
     @Test

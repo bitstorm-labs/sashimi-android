@@ -47,5 +47,6 @@ class PlaybackMemoryTest {
         assertTrue(PlaybackMemory.isLow(1_450 * mb, isLowRamDevice = false))
         assertFalse(PlaybackMemory.isLow(1_850 * mb, isLowRamDevice = false))
         assertTrue("Android says so", PlaybackMemory.isLow(1_900 * mb, isLowRamDevice = true))
+        assertFalse("not known", PlaybackMemory.isLow(0, isLowRamDevice = false))
     }
 }

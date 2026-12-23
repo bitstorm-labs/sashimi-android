@@ -4,14 +4,15 @@ import android.app.Application
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.Timeline
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.analytics.PlayerId
 import androidx.media3.exoplayer.source.MediaSource.MediaPeriodId
+import androidx.media3.exoplayer.source.SinglePeriodTimeline
 import androidx.media3.exoplayer.source.TrackGroupArray
 import androidx.media3.exoplayer.trackselection.FixedTrackSelection
 import org.junit.Assert.assertEquals
@@ -26,11 +27,23 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class)
 class SparingLoadControlTest {
     private val player = PlayerId("test")
+    private val film = SinglePeriodTimeline(7_200_000_000, true, false, false, null, MediaItem.fromUri("https://media.example/film.mkv"))
 
     private fun buffered(
         us: Long,
         isAfterStall: Boolean = false,
-    ) = LoadControl.Parameters(player, Timeline.EMPTY, MediaPeriodId("film"), 0, us, 1f, true, isAfterStall, C.TIME_UNSET, C.TIME_UNSET)
+    ) = LoadControl.Parameters(
+        player,
+        film,
+        MediaPeriodId(film.getUidOfPeriod(0)),
+        0,
+        us,
+        1f,
+        true,
+        isAfterStall,
+        C.TIME_UNSET,
+        C.TIME_UNSET,
+    )
 
     /** How many megabytes of a film with picture and sound it loads before it waits, when it plays no faster than they come. */
     private fun megabytesLoaded(control: LoadControl): Int {

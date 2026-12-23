@@ -28,9 +28,10 @@ object PlaybackMemory {
     /**
      * Whether a device has too little memory for decoration. Android's own flag
      * stops at 1 GB, and the cheap TV sticks have 1.5; those with 2 report 1.8 or more.
+     * A [totalMemory] of 0 is not known.
      */
     fun isLow(
         totalMemory: Long,
         isLowRamDevice: Boolean,
-    ): Boolean = isLowRamDevice || totalMemory < 1792 * MB
+    ): Boolean = isLowRamDevice || totalMemory in 1 until 1792 * MB
 }
