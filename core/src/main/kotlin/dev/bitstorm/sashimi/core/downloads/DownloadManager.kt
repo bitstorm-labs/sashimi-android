@@ -195,7 +195,7 @@ class DownloadManager(
         if (DownloadPolicy.isDuplicate(existing)) return
         // A re-enqueue at a different quality must not resume onto the old
         // partial (different encoding) — drop it so the download restarts clean.
-        if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality)) {
+        if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality) && ownsDirectory(key)) {
             fileManager.partialFile(key).delete()
         }
         repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused())
@@ -208,6 +208,11 @@ class DownloadManager(
         } else {
             copy(status = DownloadStatus.FAILED.wireName, errorMessage = UNUSABLE_ID_MESSAGE)
         }
+
+    /** False when [key]'s item id isn't a plain one and another download's maps to the same directory. */
+    private suspend fun ownsDirectory(key: DownloadKey): Boolean =
+        DownloadLayout.isPlainItemId(key.itemId) ||
+            repository.all().none { it.key != key && DownloadLayout.itemPath(it.key) == DownloadLayout.itemPath(key) }
 
     // MARK: - Cancel / delete / retry
 
@@ -277,8 +282,8 @@ class DownloadManager(
         if (now == null || now.dateAdded == deletedDateAdded) {
             repository.delete(key)
             tierEncodes.unmark(key)
-            fileManager.deleteItemDirectory(key)
-        } else {
+            if (ownsDirectory(key)) fileManager.deleteItemDirectory(key)
+        } else if (ownsDirectory(key)) {
             fileManager.partialFile(key).delete()
         }
     }
@@ -294,7 +299,7 @@ class DownloadManager(
     fun retry(key: DownloadKey) {
         scope.launch {
             val row = repository.get(key) ?: return@launch
-            fileManager.partialFile(key).delete()
+            if (ownsDirectory(key)) fileManager.partialFile(key).delete()
             repository.upsert(
                 row
                     .copy(
@@ -435,6 +440,11 @@ class DownloadManager(
 
     private suspend fun promote() {
         promoteMutex.withLock {
+            // Queued by a version that didn't check: too long an id makes enqueueWork throw.
+            repository
+                .all()
+                .filter { it.downloadStatus == DownloadStatus.QUEUED && !DownloadLayout.isPlainItemId(it.itemId) }
+                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, UNUSABLE_ID_MESSAGE) }
             val items = repository.all()
             val running =
                 items

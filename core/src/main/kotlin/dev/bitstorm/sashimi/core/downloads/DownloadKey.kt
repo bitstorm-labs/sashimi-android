@@ -48,6 +48,7 @@ val DownloadedItemEntity.key: DownloadKey get() = DownloadKey(serverId, itemId)
  */
 object DownloadLayout {
     const val SERVERS_DIR = "servers"
+    private const val MAX_ITEM_ID_LENGTH = 128
 
     /** The directory name standing in for [DownloadKey.UNKNOWN_SERVER]. */
     const val UNKNOWN_SERVER_DIR = "_unknown"
@@ -78,8 +79,12 @@ object DownloadLayout {
     /** Where [key]'s files live. */
     fun itemPath(key: DownloadKey): String = "$SERVERS_DIR/${serverSegment(key.serverId)}/${segment(key.itemId)}"
 
-    /** A plain id, usable as a directory name. Real ones are hex. */
-    fun isPlainItemId(itemId: String): Boolean = isSingleFileName(itemId) && itemId != SERVERS_DIR
+    /**
+     * A plain id: short, and its own directory name unchanged, so no two share a
+     * directory. Real ones are hex.
+     */
+    fun isPlainItemId(itemId: String): Boolean =
+        itemId.length <= MAX_ITEM_ID_LENGTH && segment(itemId) == itemId && isSingleFileName(itemId) && itemId != SERVERS_DIR
 
     /** Where a schema-3 download of [itemId] lived; null when it isn't a plain id, which never had one. */
     fun legacyItemPath(itemId: String): String? = itemId.takeIf(::isPlainItemId)

@@ -30,6 +30,16 @@ class DownloadLayoutTest {
     }
 
     @Test
+    fun `a plain id is short and names its own directory`() {
+        val hex = "0123456789abcdef0123456789abcdef"
+        listOf(hex, "01234567-89ab-cdef-0123-456789abcdef", "a".repeat(128)).forEach {
+            assertTrue(it, DownloadLayout.isPlainItemId(it))
+            assertEquals("servers/server-a/$it", DownloadLayout.itemPath(DownloadKey("server-a", it)))
+        }
+        listOf("a".repeat(129), "a b", "a:b", "é").forEach { assertFalse(it, DownloadLayout.isPlainItemId(it)) }
+    }
+
+    @Test
     fun `legacy directories move to their row's server`() {
         val rows = listOf(row("m1", "server-a"), row("m2", "server-b"))
         val moves = DownloadLayout.relocations(rows, legacyDirs = setOf("m1", "m2"), itemPathsOnDisk = emptySet())
