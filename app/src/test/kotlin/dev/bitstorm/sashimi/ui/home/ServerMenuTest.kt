@@ -119,6 +119,6 @@ class ServerMenuTest {
         val server = layoutOf(name)
         assertEquals("one line", 1, server.lineCount)
         assertTrue("the name is cut", server.isLineEllipsized(0))
-        assertFalse("the username is whole", layoutOf(" · maple").hasVisualOverflow)
+        assertFalse("the username is whole", layoutOf(" · maple").isLineEllipsized(0))
     }
 }

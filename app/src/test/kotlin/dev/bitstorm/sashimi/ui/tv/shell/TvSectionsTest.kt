@@ -308,7 +308,7 @@ class TvSectionsTest {
         assertEquals("the foot is not a section", "Settings", opened.last())
 
         tv.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Attic (Alice)", tv.focusedText())
+        assertEquals("Attic · Alice", tv.focusedText())
         tv.press(KEYCODE_BACK)
         assertEquals("Alice, switch server", tv.focusedText())
 

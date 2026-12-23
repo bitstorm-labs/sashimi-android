@@ -296,7 +296,7 @@ private fun ServerMenu(
     val saved =
         account.servers.map { server ->
             TvMenuRow(
-                label = "${server.name} (${server.username})",
+                label = if (server.username.isBlank()) server.name else "${server.name} · ${server.username}",
                 isCurrent = server.id == account.activeServerId,
                 onClick = {
                     onClose()

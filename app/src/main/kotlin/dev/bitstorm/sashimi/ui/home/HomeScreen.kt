@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,6 +60,7 @@ import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -320,7 +322,7 @@ internal fun HomeTopBar(
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 servers.forEach { server ->
                     DropdownMenuItem(
-                        text = { Text(server.name) },
+                        text = { ServerLabel(server) },
                         leadingIcon = {
                             if (server.id == activeId) Icon(Icons.Filled.Check, contentDescription = null)
                         },
@@ -342,6 +344,15 @@ internal fun HomeTopBar(
             }
         }
         Spacer(Modifier.width(8.dp))
+    }
+}
+
+/** "Server · username" on one line; a long server name is cut short before the username is. */
+@Composable
+private fun ServerLabel(server: ServerConfig) {
+    Row {
+        Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (server.username.isNotBlank()) Text(" · ${server.username}", maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
