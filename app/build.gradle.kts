@@ -24,8 +24,8 @@ android {
         applicationId = "dev.bitstorm.sashimi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 68
-        versionName = "0.37.0"
+        versionCode = 69
+        versionName = "0.37.1"
     }
 
     // Upload signing, read from env vars (CI) or gradle properties (local). When
