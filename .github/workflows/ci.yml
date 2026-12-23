@@ -76,6 +76,10 @@ jobs:
       - name: Test the version scripts
         run: bash .github/scripts/tests/version-scripts.sh
 
+      # Before the tag: notes that are missing or too long for Play would only be noticed there.
+      - name: Check the version and its notes
+        run: bash .github/scripts/check-version.sh
+
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug
 

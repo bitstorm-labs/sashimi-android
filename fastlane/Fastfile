@@ -6,13 +6,16 @@ platform :android do
   lane :internal do
     # "What's new" is in metadata/android/en-US/changelogs/<versionCode>.txt. A build without one keeps it empty.
     code = File.read("../app/build.gradle.kts")[/^ *versionCode = (\d+)$/, 1]
+    whats_new = "metadata/android/en-US/changelogs/#{code}.txt"
+    # The line break an editor adds at the end would count towards Play's 500 characters.
+    File.write(whats_new, File.read(whats_new).chomp) if File.exist?(whats_new)
     upload_to_play_store(
       track: "internal",
       aab: "app/build/outputs/bundle/release/app-release.aab",
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,
-      skip_upload_changelogs: !File.exist?("metadata/android/en-US/changelogs/#{code}.txt")
+      skip_upload_changelogs: !File.exist?(whats_new)
     )
   end
 
