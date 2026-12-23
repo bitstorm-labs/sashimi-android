@@ -77,10 +77,10 @@ internal val ResumeThresholdOptions =
     )
 
 // What a TV library's Shuffle plays. A series' own Shuffle is always random.
-private val TvShuffleOptions = TvShuffleMode.entries.associateBy { it.label }
+internal val TvShuffleOptions = TvShuffleMode.entries.associateBy { it.label }
 
 // Normal / Zoom / Stretch, in the same order as the player and the other clients.
-private val ViewModeOptions = VideoViewMode.entries.associateBy { it.label }
+internal val ViewModeOptions = VideoViewMode.entries.associateBy { it.label }
 
 // Empty string = "Device default" (no preference). The 18 languages every platform offers.
 internal val LanguageOptions =

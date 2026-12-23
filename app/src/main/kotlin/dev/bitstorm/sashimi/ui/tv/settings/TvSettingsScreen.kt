@@ -1,0 +1,208 @@
+package dev.bitstorm.sashimi.ui.tv.settings
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
+import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
+import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+
+/** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
+@Composable
+fun TvSettingsScreen(
+    session: SessionManager,
+    onAddServer: () -> Unit,
+) {
+    val servers = serverRows(session, onAddServer)
+    val playback = playbackRows(ServiceLocator.appSettings)
+    val general = generalRows(ServiceLocator.appSettings)
+    TvSettings(
+        rows = { section ->
+            when (section) {
+                TvSettingsSection.SERVERS -> servers
+                TvSettingsSection.PLAYBACK -> playback
+                TvSettingsSection.GENERAL -> general
+                TvSettingsSection.ABOUT ->
+                    listOf(
+                        TvSettingRow.Info("Version", BuildConfig.VERSION_NAME),
+                        TvSettingRow.Info("Build", BuildConfig.VERSION_CODE.toString()),
+                    )
+                TvSettingsSection.HOME, TvSettingsSection.SIGN_OUT -> emptyList()
+            }
+        },
+        onSignOut = { session.logout() },
+        editor = { MenuEditor(it) },
+    )
+}
+
+private const val REMOVE_LABEL = "Sign Out and Remove"
+
+@Composable
+private fun serverRows(
+    session: SessionManager,
+    onAddServer: () -> Unit,
+): List<TvSettingRow> {
+    val servers by session.servers.collectAsStateWithLifecycle()
+    val activeId by session.activeServerId.collectAsStateWithLifecycle()
+    // Two accounts on one server share its name, and a row is known by its label.
+    val repeated =
+        servers
+            .groupingBy { it.name }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+    return servers.map { server ->
+        val isActive = server.id == activeId
+        TvSettingRow.Choice(
+            label = if (server.name in repeated) "${server.name} (${server.username} · ${server.url})" else server.name,
+            value = null,
+            subtitle = "${server.username} · ${server.url}",
+            isCurrent = isActive,
+            choices =
+                listOfNotNull(
+                    TvMenuRow("Switch to This Server") { session.switchServer(server.id) }.takeIf { !isActive },
+                    TvMenuRow(REMOVE_LABEL) { session.removeServer(server.id) },
+                ),
+            confirms =
+                mapOf(
+                    REMOVE_LABEL to
+                        TvConfirm(
+                            "Remove ${server.name}?",
+                            "You'll be signed out of ${server.name} as ${server.username} on this device.",
+                            "Remove",
+                        ),
+                ),
+        )
+    } + TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer)
+}
+
+@Composable
+private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
+    val maxBitrate by settings.maxBitrate.collectAsStateWithLifecycle()
+    val autoPlayNext by settings.autoPlayNextEpisode.collectAsStateWithLifecycle()
+    val autoSkipIntro by settings.autoSkipIntro.collectAsStateWithLifecycle()
+    val autoSkipCredits by settings.autoSkipCredits.collectAsStateWithLifecycle()
+    val forceDirectPlay by settings.forceDirectPlay.collectAsStateWithLifecycle()
+    val viewMode by settings.videoViewModes.defaultMode.collectAsStateWithLifecycle()
+    val resumeThreshold by settings.resumeThresholdSeconds.collectAsStateWithLifecycle()
+    val shuffle by settings.tvShuffleMode.collectAsStateWithLifecycle()
+    val subtitles by settings.subtitlesEnabled.collectAsStateWithLifecycle()
+    val audioLanguage by settings.preferredAudioLanguage.collectAsStateWithLifecycle()
+    val subtitleLanguage by settings.preferredSubtitleLanguage.collectAsStateWithLifecycle()
+    return listOf(
+        choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, maxBitrate, settings::setMaxBitrate),
+        TvSettingRow.Switch("Auto-play next episode", autoPlayNext, onChange = settings::setAutoPlayNextEpisode),
+        TvSettingRow.Switch("Auto-skip intro", autoSkipIntro, onChange = settings::setAutoSkipIntro),
+        TvSettingRow.Switch("Auto-skip credits", autoSkipCredits, onChange = settings::setAutoSkipCredits),
+        TvSettingRow.Switch(
+            "Always play original",
+            forceDirectPlay,
+            "Play the untouched file; never convert quality.",
+            settings::setForceDirectPlay,
+        ),
+        choice("Default View Mode", ViewModeOptions, viewMode, settings.videoViewModes::setDefault),
+        choice("Resume threshold", ResumeThresholdOptions, resumeThreshold, settings::setResumeThresholdSeconds),
+        choice("TV Shuffle", TvShuffleOptions, shuffle, settings::setTvShuffleMode),
+        TvSettingRow.Switch("Subtitles on by default", subtitles, onChange = settings::setSubtitlesEnabled),
+        choice("Preferred audio language", LanguageOptions, audioLanguage, settings::setPreferredAudioLanguage),
+        choice("Preferred subtitle language", LanguageOptions, subtitleLanguage, settings::setPreferredSubtitleLanguage),
+    )
+}
+
+@Composable
+private fun generalRows(settings: AppSettings): List<TvSettingRow> {
+    val syncs by ServiceLocator.settingsSync.enabled.collectAsStateWithLifecycle()
+    val badges by settings.showQualityBadges.collectAsStateWithLifecycle()
+    val ratings by settings.showReviewRatings.collectAsStateWithLifecycle()
+    val episodeRatings by settings.useEpisodeRatings.collectAsStateWithLifecycle()
+    val themeSongs by settings.themeSongsEnabled.collectAsStateWithLifecycle()
+    val trailers by settings.heroTrailers.collectAsStateWithLifecycle()
+    val use24Hour by settings.use24HourTime.collectAsStateWithLifecycle()
+    return listOf(
+        TvSettingRow.Switch(
+            "Sync settings across devices",
+            syncs,
+            "Playback, display and Home rows follow you to every Sashimi app on this server",
+            ServiceLocator.settingsSync::setEnabled,
+        ),
+        TvSettingRow.Switch("Show quality badges", badges, onChange = settings::setShowQualityBadges),
+        TvSettingRow.Switch("Show Review Ratings", ratings, onChange = settings::setShowReviewRatings),
+        TvSettingRow.Switch("Use Episode Ratings", episodeRatings, onChange = settings::setUseEpisodeRatings),
+        TvSettingRow.Switch(
+            "Play theme songs",
+            ThemeSongPolicy.settingOn(themeSongs, isCompactWidth = false),
+            "Play a show's theme music while you browse its page.",
+            settings::setThemeSongsEnabled,
+        ),
+        TvSettingRow.Switch(
+            "Play trailers on detail screens",
+            HeroTrailerPolicy.settingOn(trailers, isCompactWidth = false),
+            "Play a title's trailer behind its page.",
+            settings::setHeroTrailers,
+        ),
+        TvSettingRow.Switch("24-Hour Time", use24Hour, onChange = settings::setUse24HourTime),
+    )
+}
+
+@Composable
+private fun MenuEditor(modifier: Modifier) {
+    val settings = ServiceLocator.homeRowSettings
+    val rows by settings.rows.collectAsStateWithLifecycle()
+    val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
+    val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
+    TvMenuEditor(
+        rows = tvEditorRows(rows, showLists, showsRequests = seerr.showsRequestsEntry, isAdmin = isAdmin),
+        onMove = settings::moveRow,
+        onToggleHome = settings::toggleRow,
+        onToggleMenu = { id ->
+            // Lists keeps its own switch: it also decides the phone's tab bar.
+            val isLists = rows.any { it.id == id && it.kind == HomeRowConfig.Kind.LISTS }
+            if (isLists) ServiceLocator.appSettings.setShowLists(!showLists) else settings.toggleSideMenu(id)
+        },
+        modifier = modifier,
+    )
+}
+
+/** The phone's rows without Downloads, which a TV hasn't got. Its place in the saved order stays. */
+internal fun tvEditorRows(
+    rows: List<HomeRowConfig>,
+    showLists: Boolean,
+    showsRequests: Boolean,
+    isAdmin: Boolean,
+): List<TvEditorRow> =
+    rows
+        .filter {
+            when (it.kind) {
+                HomeRowConfig.Kind.DOWNLOADS -> false
+                HomeRowConfig.Kind.REQUESTS -> showsRequests
+                HomeRowConfig.Kind.DASHBOARD -> isAdmin
+                else -> true
+            }
+        }.map { row ->
+            TvEditorRow(
+                id = row.id,
+                name = if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
+                isOnHome = row.isEnabled.takeUnless { row.isMenuOnly },
+                isInMenu =
+                    when {
+                        row.kind == HomeRowConfig.Kind.LISTS -> showLists
+                        row.isSideMenuDestination -> row.showInSideMenu
+                        else -> null
+                    },
+                note = SideMenu.ONLY_FROM_SEARCH_NOTE.takeIf { row.isOnlyReachableFromSearch },
+            )
+        }
