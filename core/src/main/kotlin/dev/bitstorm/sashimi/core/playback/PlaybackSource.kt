@@ -116,6 +116,8 @@ data class PlaybackSource(
      * from; null when the server reported neither.
      */
     val deliveredBitrate: Int? = null,
+    /** The audio track to expect when none was asked for. */
+    val defaultAudioIndex: Int? = null,
     /** The bitrate cap this stream was negotiated with. */
     val negotiatedCap: Int = 0,
     /** The source file's own bitrate: what adaptive Auto would copy untouched if the link carries it. */

@@ -107,6 +107,18 @@ class TvTextFieldTest {
     }
 
     @Test
+    fun `submitting closes the keyboard, or it hides what went wrong`() {
+        showField()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_ENTER)
+        assertEquals(1, submitted)
+        assertEquals(0, sessions)
+        assertEquals("Server URL", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("to correct it", 1, sessions)
+    }
+
+    @Test
     fun `a pointer's click opens the keyboard`() {
         showField()
         tv.compose.onNodeWithContentDescription("Server URL").performClick()

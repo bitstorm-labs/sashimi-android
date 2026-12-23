@@ -44,6 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.PlayerControlsLevel
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
@@ -97,11 +99,14 @@ internal fun TvPlayer(
     menuRows: (PlayerMenu) -> List<TvMenuRow>,
     scrubPicture: @Composable BoxScope.(positionMs: Long) -> Unit = {},
     upNext: @Composable () -> Unit = {},
-    video: @Composable () -> Unit = {},
+    video: @Composable (controlsShow: Boolean) -> Unit = {},
 ) {
     var remote by remember { mutableStateOf(PlayerRemoteState()) }
     var keysPressed by remember { mutableIntStateOf(0) }
     val reader = remember { RemoteKeyReader() }
+    // Decided as a media key goes down, for the whole press: what it starts or ends must not hand its
+    // repeats to Android, which would act on them too. One held since before this screen isn't for either.
+    var mediaKeyIsOurs by remember { mutableStateOf(true) }
     val base = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
     // An error or Up Next has buttons of its own and takes every key.
@@ -154,6 +159,14 @@ internal fun TvPlayer(
         if (state.showPlayButton != wasPaused) remote = remote.shown()
         wasPaused = state.showPlayButton
     }
+    // Back in the app, or just loaded, and paused: a still or black picture alone says nothing.
+    var returns by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { returns++ }
+    LaunchedEffect(returns, state.isLoading) {
+        if (state.isLoading || !state.showPlayButton) return@LaunchedEffect
+        keysPressed++
+        remote = remote.shown()
+    }
     val usesButtons = showsControls && shown.level is PlayerControlsLevel.Buttons
     val openMenu = (shown.level as? PlayerControlsLevel.Buttons)?.open
     LaunchedEffect(isInCharge, usesButtons, openMenu) {
@@ -173,6 +186,17 @@ internal fun TvPlayer(
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) keysPressed++
+                if (event.key in MediaKeys) {
+                    val isScrubbing = isInCharge && !state.isLoading && current().level is PlayerControlsLevel.Scrubbing
+                    if (event.isFirstDown) {
+                        // Android gives Play to the last app that made a sound, which on a first start isn't this one.
+                        val startsIt = event.key in PlayKeys && !state.isLoading && state.showPlayButton
+                        mediaKeyIsOurs = !isInCharge || startsIt || (isScrubbing && event.key in PlayKeys + MovingKeys)
+                    }
+                    if (!mediaKeyIsOurs) return@onPreviewKeyEvent false
+                    // The rest of a press that has already done its work, unless holding it is the point.
+                    if (!event.isFirstDown && !(isScrubbing && event.key in MovingKeys)) return@onPreviewKeyEvent true
+                }
                 if (!isInCharge) {
                     return@onPreviewKeyEvent event.playsOn {
                         if (state.upNext !=
@@ -185,13 +209,17 @@ internal fun TvPlayer(
                     }
                 }
                 if (state.isLoading) return@onPreviewKeyEvent false
+                if (event.key in PlayKeys && current().level !is PlayerControlsLevel.Scrubbing) {
+                    actions.onPlay()
+                    return@onPreviewKeyEvent true
+                }
                 val key = event.remoteKey(current().level) ?: return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 reader.read(key, event.type == KeyEventType.KeyDown, native.repeatCount, native.eventTime)?.let(::handle)
                 true
             }.onPointer { if (isInCharge && !state.isLoading) onPointerMoved() },
     ) {
-        video()
+        video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
         Box(
             Modifier
@@ -244,10 +272,12 @@ internal fun TvPlayer(
 }
 
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
+private val MovingKeys = setOf(Key.MediaRewind, Key.MediaFastForward, Key.MediaSkipForward, Key.MediaSkipBackward)
 private val MediaKeys =
-    PlayKeys +
-        setOf(Key.MediaPause, Key.MediaStop, Key.MediaRewind, Key.MediaFastForward, Key.MediaNext, Key.MediaPrevious) +
-        setOf(Key.MediaSkipForward, Key.MediaSkipBackward, Key.MediaStepForward, Key.MediaStepBackward)
+    PlayKeys + MovingKeys +
+        setOf(Key.MediaPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious, Key.MediaStepForward, Key.MediaStepBackward)
+
+private val KeyEvent.isFirstDown get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0
 
 /**
  * On Up Next and errors the item underneath is over, but the `MediaSession` would
@@ -256,7 +286,7 @@ private val MediaKeys =
  */
 private fun KeyEvent.playsOn(onPlay: () -> Unit): Boolean {
     if (key !in MediaKeys) return false
-    if (key in PlayKeys && type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0) onPlay()
+    if (key in PlayKeys && isFirstDown) onPlay()
     return true
 }
 
@@ -280,7 +310,7 @@ private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
 /**
  * The key this screen acts on itself, or null to leave it to focus or to the
  * `MediaSession`. In the buttons row only Down is ours, and in a menu nothing is.
- * Media keys go to the session, except while scrubbing: there Play/Pause also
+ * Media keys go to the session, except Play on a paused video and while scrubbing: there Play/Pause also
  * means "from here", and Rewind and Fast Forward move the point, not the video.
  */
 private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {

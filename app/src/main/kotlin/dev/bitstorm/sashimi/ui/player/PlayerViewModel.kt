@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -344,7 +345,8 @@ class PlayerViewModel(
     private var lastGoodPositionMs = 0L
     private var noticeJob: Job? = null
 
-    private val playerListener =
+    @VisibleForTesting
+    internal val playerListener =
         object : Player.Listener {
             override fun onPlayWhenReadyChanged(
                 playWhenReady: Boolean,
@@ -376,6 +378,10 @@ class PlayerViewModel(
 
             override fun onTracksChanged(tracks: Tracks) {
                 applyTrackSelections()
+                // Nobody has picked one: tick what the player settled on.
+                if (desiredAudioIndex == null) {
+                    playingAudio(tracks, _state.value.audioTracks)?.let { index -> _state.update { it.copy(selectedAudioIndex = index) } }
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -751,7 +757,8 @@ class PlayerViewModel(
                         ?: source.audioTracks
                             .firstOrNull { t ->
                                 t.languageCode != null && LanguageMatcher.matches(t.languageCode, desiredAudioLanguage)
-                            }?.index,
+                            }?.index
+                        ?: source.defaultAudioIndex,
                 selectedSubtitleIndex = desiredSubtitleIndex,
                 selectedQuality = quality,
             )

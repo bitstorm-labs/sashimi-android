@@ -126,6 +126,20 @@ class TvLibraryTest {
     }
 
     @Test
+    fun `Up from any column lands on the sort button, not on Shuffle`() {
+        show()
+        for (column in 1..5) {
+            tv.press(KEYCODE_DPAD_RIGHT, times = column)
+            tv.press(KEYCODE_DPAD_UP)
+            assertEquals("from column ${column + 1}", "Sort: Name", tv.focusedText())
+            tv.press(KEYCODE_DPAD_DOWN)
+            tv.press(KEYCODE_DPAD_LEFT, times = 5)
+            // Past the first column is the side menu.
+            if ("Aa" !in tv.focusedWords()) tv.press(KEYCODE_DPAD_RIGHT)
+        }
+    }
+
+    @Test
     fun `the side menu and back returns to the same title`() {
         show()
         tv.press(KEYCODE_DPAD_DOWN, times = 4)

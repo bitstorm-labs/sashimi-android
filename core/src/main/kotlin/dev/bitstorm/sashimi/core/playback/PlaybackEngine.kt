@@ -306,6 +306,7 @@ class PlaybackEngine(
             isTranscoding = isTranscoding,
             streamInfo = streamInfo(method, source, url),
             audioTracks = audioTracks(source),
+            defaultAudioIndex = source.defaultAudioStreamIndex,
             subtitleTracks = subtitleTracks(source),
             transcodeReasons = TranscodeReasons.of(source).orEmpty().map(::humanTranscodeReason),
             deliveredBitrate = deliveredBitrate(method, source, url)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
