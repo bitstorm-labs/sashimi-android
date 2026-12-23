@@ -16,6 +16,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.seerr.SeerrSettingsStore
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import dev.bitstorm.sashimi.core.session.TokenStore
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import kotlinx.coroutines.CoroutineScope
@@ -86,7 +87,7 @@ class TvRequestsSettingsTest {
             pollIntervalMillis = 1_000,
             clientFactory = { url, cookie -> SeerrClient(url, cookie, http) },
             plexFactory = { PlexPinClient(it, "1.0", http, "https://plex.example/pins") },
-        )
+        ).also { it.useAccount(JellyfinAccount("https://jellyfin.test", "alice")) }
 
     private val scope = CoroutineScope(Dispatchers.Main)
 
@@ -211,6 +212,19 @@ class TvRequestsSettingsTest {
         tv.press(KEYCODE_DPAD_CENTER)
         untilShown("Q K 7 M")
         assertFocused("Cancel")
+    }
+
+    @Test
+    fun `an address the server sets while one is being entered closes the panel, and Back still leaves`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.text("Save").assertExists()
+        serverSets("https://chosen.example.com")
+        untilShown("Set by your server")
+        tv.text("Save").assertDoesNotExist()
+        assertTrue("focus is lost", tv.hasFocus())
+        tv.press(KEYCODE_BACK)
+        assertEquals(listOf("Requests"), tv.focusedWords())
     }
 
     @Test

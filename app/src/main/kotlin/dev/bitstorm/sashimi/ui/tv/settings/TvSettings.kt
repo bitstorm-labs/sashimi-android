@@ -186,9 +186,10 @@ internal fun TvSettings(
             rowInUse.requestFocus()
         }
         val open = shown.firstOrNull { it.label == choosing }
-        // Signed in, say: the row that opened the panel is gone, and the panel with it.
-        LaunchedEffect(open == null) {
-            if (open == null && choosing != null) {
+        val hasPanel = open is TvSettingRow.Panel || open is TvSettingRow.Choice
+        // Signed in, say: the row that opened the panel is gone or now only says something, and the panel with it.
+        LaunchedEffect(hasPanel) {
+            if (!hasPanel && choosing != null) {
                 choosing = null
                 pane.requestFocusWhenPlaced()
             }
