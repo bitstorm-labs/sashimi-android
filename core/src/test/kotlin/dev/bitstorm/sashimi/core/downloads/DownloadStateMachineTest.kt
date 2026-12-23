@@ -552,6 +552,18 @@ class DownloadStateMachineTest {
         }
 
     @Test
+    fun `refused titles do not use up the slots of the ones queued behind them`() =
+        runBlocking {
+            listOf("a b", "a:b").forEach { insertRow(status = DownloadStatus.QUEUED, itemId = it) }
+            insertRow(status = DownloadStatus.QUEUED, dateAdded = 2)
+
+            manager.onWorkFinished()
+
+            // Started, or failed for want of space on the test machine: no longer waiting either way.
+            assertTrue(row()!!.downloadStatus != DownloadStatus.QUEUED)
+        }
+
+    @Test
     fun `a title never touches the files of one whose id cleans to the same name`() =
         runBlocking {
             val plain = DownloadKey(key.serverId, "a_b")
