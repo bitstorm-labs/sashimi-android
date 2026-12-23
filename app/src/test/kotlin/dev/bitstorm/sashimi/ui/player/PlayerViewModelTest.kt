@@ -85,6 +85,9 @@ class PlayerViewModelTest {
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
 
+    /** The film's audio, as the server lists it. */
+    private var sound = """"MediaStreams":[]"""
+
     @Before
     fun setUp() {
         runCatching {
@@ -99,7 +102,7 @@ class PlayerViewModelTest {
                             negotiations += request.body.readUtf8()
                             json(
                                 """{"PlaySessionId":"ps${negotiations.size}","MediaSources":[{"Id":"e1","Container":"mp4",""" +
-                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,"MediaStreams":[]}]}""",
+                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$sound}]}""",
                             )
                         }
                         path.startsWith("/Videos/e1/") -> {
@@ -340,5 +343,15 @@ class PlayerViewModelTest {
 
         vm.retryPlayback()
         until("it is negotiated again") { negotiations.size > spent }
+    }
+
+    @Test
+    fun `the audio that plays is ticked before anyone has picked one`() {
+        sound =
+            """"DefaultAudioStreamIndex":2,"MediaStreams":[{"Type":"Audio","Index":1,"DisplayTitle":"Commentary"},""" +
+            """{"Type":"Audio","Index":2,"DisplayTitle":"English"}]"""
+        val vm = viewModel()
+        until("it is negotiated") { !vm.state.value.isLoading }
+        assertEquals(2, vm.state.value.selectedAudioIndex)
     }
 }

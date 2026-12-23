@@ -97,7 +97,7 @@ internal fun TvPlayer(
     menuRows: (PlayerMenu) -> List<TvMenuRow>,
     scrubPicture: @Composable BoxScope.(positionMs: Long) -> Unit = {},
     upNext: @Composable () -> Unit = {},
-    video: @Composable () -> Unit = {},
+    video: @Composable (controlsShow: Boolean) -> Unit = {},
 ) {
     var remote by remember { mutableStateOf(PlayerRemoteState()) }
     var keysPressed by remember { mutableIntStateOf(0) }
@@ -191,7 +191,7 @@ internal fun TvPlayer(
                 true
             }.onPointer { if (isInCharge && !state.isLoading) onPointerMoved() },
     ) {
-        video()
+        video(false)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
         Box(
             Modifier

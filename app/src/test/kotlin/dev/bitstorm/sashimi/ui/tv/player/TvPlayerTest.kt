@@ -17,6 +17,7 @@ import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -126,43 +127,52 @@ class TvPlayerTest {
                 }
         }
 
+    private var videoIsCovered = false
+
     private fun show() =
         tv.show {
-            TvPlayer(
-                state = state,
-                item = item,
-                clock = TvPlayerClock({ positionMs }, { 52 * MINUTE_MS }),
-                actions =
-                    TvPlayerActions(
-                        onTogglePlayPause = {
-                            done += "toggle"
-                            state = state.copy(showPlayButton = !state.showPlayButton)
-                        },
-                        onSkipBy = { done += "skip $it" },
-                        onSeekTo = { done += "seek $it" },
-                        onPlay = { done += "play" },
-                        onSkipSegment = { done += "skip segment" },
-                        onRetry = { done += "retry" },
-                        onPlayNext = { done += "play next" },
-                        onExit = { done += "exit" },
-                    ),
-                upNext = {
-                    state.upNext?.let {
-                        UpNextScreen(
-                            it,
-                            onPlay = { done += "play next" },
-                            onSkip = { done += "skip next" },
-                            onCancel = { done += "cancel" },
-                            onReplay = { done += "replay" },
-                            onDone = { done += "exit" },
-                        )
-                    }
-                },
-                use24Hour = false,
-                menuRows = ::rows,
-                video = { Box(Modifier.fillMaxSize().background(Color(0xFF4A3050))) },
-            )
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) { Player() }
         }
+
+    @Composable
+    private fun Player() =
+        TvPlayer(
+            state = state,
+            item = item,
+            clock = TvPlayerClock({ positionMs }, { 52 * MINUTE_MS }),
+            actions =
+                TvPlayerActions(
+                    onTogglePlayPause = {
+                        done += "toggle"
+                        state = state.copy(showPlayButton = !state.showPlayButton)
+                    },
+                    onSkipBy = { done += "skip $it" },
+                    onSeekTo = { done += "seek $it" },
+                    onPlay = { done += "play" },
+                    onSkipSegment = { done += "skip segment" },
+                    onRetry = { done += "retry" },
+                    onPlayNext = { done += "play next" },
+                    onExit = { done += "exit" },
+                ),
+            upNext = {
+                state.upNext?.let {
+                    UpNextScreen(
+                        it,
+                        onPlay = { done += "play next" },
+                        onSkip = { done += "skip next" },
+                        onCancel = { done += "cancel" },
+                        onReplay = { done += "replay" },
+                        onDone = { done += "exit" },
+                    )
+                }
+            },
+            use24Hour = false,
+            menuRows = ::rows,
+            video = { covered ->
+                videoIsCovered = covered
+                Box(Modifier.fillMaxSize().background(Color(0xFF4A3050)))
+            },
+        )
 
     private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
 
@@ -262,6 +272,71 @@ class TvPlayerTest {
         state = state.copy(showPlayButton = true)
         tv.compose.waitForIdle()
         assertTrue(controlsShow())
+    }
+
+    /** The activity's own lifecycle, for leaving and coming back. */
+    private val owner =
+        object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+
+    private fun move(to: Lifecycle.State) {
+        tv.compose.runOnUiThread { owner.lifecycle.currentState = to }
+        tv.compose.waitForIdle()
+    }
+
+    private fun leaveAndReturn(meanwhile: () -> Unit = {}) {
+        move(Lifecycle.State.CREATED)
+        meanwhile()
+        pass(10_000)
+        move(Lifecycle.State.RESUMED)
+    }
+
+    @Test
+    fun `coming back to a paused video shows the controls, not just a still or black picture`() {
+        move(Lifecycle.State.RESUMED)
+        show()
+        leaveAndReturn()
+        assertFalse("it plays on", controlsShow())
+
+        leaveAndReturn { state = state.copy(showPlayButton = true) }
+        assertTrue(controlsShow())
+        pass(6_000)
+        assertFalse(controlsShow())
+        leaveAndReturn()
+        assertTrue("a second time", controlsShow())
+    }
+
+    @Test
+    fun `a video that finishes loading after coming back, paused, shows the controls`() {
+        move(Lifecycle.State.RESUMED)
+        state = state.copy(isLoading = true)
+        show()
+        leaveAndReturn { state = state.copy(showPlayButton = true) }
+        pass(20_000)
+        state = state.copy(isLoading = false)
+        tv.compose.waitForIdle()
+        assertTrue(controlsShow())
+    }
+
+    @Test
+    fun `the video hears when the controls cover its foot`() {
+        show()
+        assertFalse(videoIsCovered)
+        tv.press(KEYCODE_DPAD_UP)
+        assertTrue(videoIsCovered)
+        pass(6_000)
+        assertFalse(videoIsCovered)
+    }
+
+    @Test
+    fun `the focused button on Up Next is drawn whole`() {
+        val next = BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE, overview = "A long night. ".repeat(60))
+        state = state.copy(upNext = UpNextUi(UpNext.start(next, autoPlay = true)))
+        show()
+        pass(1_000)
+        val play = tv.compose.onNodeWithContentDescription("Play, starts in", substring = true).fetchSemanticsNode()
+        assertEquals("grown by its focus, and nothing cut off", play.size.height * 1.05f, play.boundsInRoot.height, 1f)
     }
 
     @Test
@@ -479,10 +554,6 @@ class TvPlayerTest {
     @Test
     fun `leaving the app and Stop from the dashboard reach the player`() {
         val commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 4)
-        val owner =
-            object : LifecycleOwner {
-                override val lifecycle = LifecycleRegistry(this)
-            }
         tv.compose.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
         tv.show {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
