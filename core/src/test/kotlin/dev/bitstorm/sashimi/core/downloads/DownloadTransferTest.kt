@@ -480,6 +480,9 @@ class DownloadTransferTest {
         runBlocking {
             val gone = DownloadKey("server-a", "restored")
             val kept = DownloadKey("server-a", "kept")
+            // Before the rows: the manager from setUp may still be recovering, and
+            // would mark a finished row it finds without its file as missing.
+            files.videoFile(kept, "video.mp4").writeBytes(ByteArray(10))
             for (k in listOf(gone, kept)) {
                 repository.upsert(
                     DownloadedItemEntity(
@@ -491,7 +494,6 @@ class DownloadTransferTest {
                     ),
                 )
             }
-            files.videoFile(kept, "video.mp4").writeBytes(ByteArray(10))
 
             // Recovery runs when the manager is built (each app start).
             DownloadManager(context, repository, files, { null }, NetworkMonitor(context), MutableStateFlow(false), scope, ledger)
