@@ -243,7 +243,15 @@ class DownloadManager(
      * Returns once their rows are gone, so nothing of them can be saved as finished
      * any more. The files follow as each worker lets go.
      */
-    suspend fun serverRemoved(serverId: String) = Unit
+    suspend fun serverRemoved(serverId: String) {
+        val cancelled =
+            repository
+                .all()
+                .filter { it.serverId == serverId && !it.isComplete }
+                .map { it.key to removeRow(it.key) }
+        removedServers.done(serverId)
+        cancelled.forEach { (key, dateAdded) -> scope.launch { removeFiles(key, dateAdded) } }
+    }
 
     /**
      * Removes what is left of a deleted download once its worker has let go. A
@@ -339,6 +347,7 @@ class DownloadManager(
      * never wait for a download: they wait for this (see [performDownload]).
      */
     private suspend fun recover() {
+        runCatchingCancellable { removedServers.pending().forEach { serverRemoved(it) } }
         val rows = repository.all()
         rows.filter { it.isActive }.forEach {
             // Work enqueued before #86 is named by item id alone. Cancel it so it
