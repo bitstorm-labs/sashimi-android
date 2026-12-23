@@ -20,6 +20,7 @@ import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
 import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
 import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
 @Composable
@@ -152,7 +153,7 @@ private fun generalRows(settings: AppSettings): List<TvSettingRow> {
         ),
         TvSettingRow.Switch(
             "Play trailers on detail screens",
-            HeroTrailerPolicy.settingOn(trailers, isCompactWidth = false),
+            HeroTrailerPolicy.settingOn(trailers, isCompactWidth = false, rememberIsLowOnMemory()),
             "Play a title's trailer behind its page.",
             settings::setHeroTrailers,
         ),

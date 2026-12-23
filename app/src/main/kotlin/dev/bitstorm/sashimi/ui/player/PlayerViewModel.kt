@@ -194,7 +194,7 @@ class PlayerViewModel(
                 MeteringBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(app), throughputMeter) { reading ->
                     viewModelScope.launch(Dispatchers.Main) { onThroughputReading(reading) }
                 },
-            ).setLoadControl(PauseObservingLoadControl(throughputMeter::loadingPaused))
+            ).setLoadControl(PauseObservingLoadControl(app, throughputMeter::loadingPaused))
             .setHandleAudioBecomingNoisy(true)
             // The chrome's seek icons are Replay10/Forward10, and the same
             // increments back the PiP actions and the MediaSession's seek

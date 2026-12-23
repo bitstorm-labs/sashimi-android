@@ -1,7 +1,5 @@
 package dev.bitstorm.sashimi.core.themesong
 
-import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
-
 /** The "Play theme songs" setting as it applies right now. */
 object ThemeSongPolicy {
     /**
@@ -13,5 +11,5 @@ object ThemeSongPolicy {
     fun settingOn(
         stored: Boolean?,
         isCompactWidth: Boolean,
-    ): Boolean = HeroTrailerPolicy.settingOn(stored, isCompactWidth)
+    ): Boolean = stored ?: !isCompactWidth
 }

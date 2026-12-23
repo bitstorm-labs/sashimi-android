@@ -40,12 +40,14 @@ object HeroTrailerPolicy {
      * The "Play trailers on detail screens" setting as it applies right now.
      * Until the user picks a value it is off at compact width (a phone, or a
      * folded foldable) and on wherever the hero is large, the same split as
-     * iPhone versus iPad.
+     * iPhone versus iPad. Also off on a device [isLowOnMemory], where a second
+     * video costs more than it adds.
      */
     fun settingOn(
         stored: Boolean?,
         isCompactWidth: Boolean,
-    ): Boolean = stored ?: !isCompactWidth
+        isLowOnMemory: Boolean,
+    ): Boolean = stored ?: !(isCompactWidth || (isLowOnMemory && isCompactWidth))
 
     /**
      * Silent while a theme song plays (the Apple rule), and also while anything
