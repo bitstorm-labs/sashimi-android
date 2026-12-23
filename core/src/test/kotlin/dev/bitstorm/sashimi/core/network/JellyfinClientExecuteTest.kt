@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.network
 
+import dev.bitstorm.sashimi.core.lists.WatchlistService
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -13,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
 
 /** Retry and session-expiry rules of `JellyfinClient.execute`, through real HTTP responses. */
 class JellyfinClientExecuteTest {
@@ -20,7 +22,11 @@ class JellyfinClientExecuteTest {
         private val statuses: MutableList<Int>,
         private val body: String = """{"Id":"x","Name":"n","Type":"Movie"}""",
         private val errorBody: String = "",
+        /** After each request, by its number. A status of 0 is a lost connection. */
+        private val onSent: (Int) -> Unit = {},
     ) : Interceptor {
+        val sentTo = mutableListOf<String>()
+        val tokens = mutableListOf<String>()
         val methods = mutableListOf<String>()
         val bodies = mutableListOf<String>()
 
@@ -28,7 +34,16 @@ class JellyfinClientExecuteTest {
             val request = chain.request()
             methods += request.method
             bodies += request.body?.let { Buffer().also { b -> it.writeTo(b) }.readUtf8() }.orEmpty()
+            sentTo += request.url.host
+            tokens +=
+                request
+                    .header("Authorization")
+                    .orEmpty()
+                    .substringAfter("Token=\"")
+                    .substringBefore('"')
             val status = if (statuses.size > 1) statuses.removeAt(0) else statuses.first()
+            onSent(methods.size)
+            if (status == 0) throw IOException("lost")
             return Response
                 .Builder()
                 .request(request)
@@ -55,6 +70,41 @@ class JellyfinClientExecuteTest {
             val script = Scripted(mutableListOf(500, 200))
             assertEquals("x", client(script).getItem("x").id)
             assertEquals(listOf("GET", "GET"), script.methods)
+        }
+
+    @Test
+    fun `a removal is tried again for the person who made it`() =
+        runTest {
+            val script = Scripted(mutableListOf(503, 0, 204))
+            WatchlistService(client(script)).remove("a")
+            assertEquals(listOf("token", "token", "token"), script.tokens)
+        }
+
+    @Test
+    fun `a removal is never tried again as somebody else, on another server or after signing out`() =
+        runTest {
+            val changes =
+                mapOf<String, (JellyfinClient) -> Unit>(
+                    "another user" to { it.configure("http://stub.local", "their token", "u2") },
+                    "another server" to { it.configure("http://other.local", "token", "u1") },
+                    "signed out" to { it.clearCredentials() },
+                )
+            for ((name, change) in changes) {
+                for (firstAnswer in listOf(503, 0)) {
+                    lateinit var client: JellyfinClient
+                    val script = Scripted(mutableListOf(firstAnswer, 204), onSent = { if (it == 1) change(client) })
+                    client = client(script)
+                    val failure = failureOf { WatchlistService(client).remove("a") }
+                    val what = "$name after $firstAnswer"
+                    assertEquals(what, listOf("token"), script.tokens)
+                    assertEquals(what, listOf("stub.local"), script.sentTo)
+                    if (firstAnswer == 0) {
+                        assertTrue(what, failure is JellyfinError.NetworkError)
+                    } else {
+                        assertEquals(what, JellyfinError.HttpError(503), failure)
+                    }
+                }
+            }
         }
 
     @Test
