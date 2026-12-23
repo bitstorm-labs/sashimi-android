@@ -138,7 +138,7 @@ class LibraryBrowseViewModelTest {
             assertEquals("what was loaded stays on screen", names.take(100), vm.ids().take(100))
             advanceUntilIdle()
             assertEquals(names, vm.ids())
-            assertEquals(listOf("100", "200"), pages.map { it.queryParameter("StartIndex") })
+            assertEquals("from there, joined to what is shown", listOf("80", "180"), pages.map { it.queryParameter("StartIndex") })
             assertNull(vm.state.value.error)
         }
 

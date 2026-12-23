@@ -139,7 +139,8 @@ class LibraryItemPagerTest {
                     .toList()
 
             assertEquals(library, pages.last().items.map { it.id })
-            assertEquals(listOf("0", "100", "200"), server.requested.map { it.queryParameter("StartIndex") })
+            // Each starts 20 before the last one ended.
+            assertEquals(listOf("0", "80", "180"), server.requested.map { it.queryParameter("StartIndex") })
             server.requested.forEach {
                 assertEquals("CriticRating", it.queryParameter("SortBy"))
                 assertEquals("Descending", it.queryParameter("SortOrder"))
@@ -261,9 +262,9 @@ class LibraryItemPagerTest {
                 LibraryItemPager(client(server), pageSize = 100)
                     .load(query(LibrarySort.NAME)) { reach }
                     .toList()
-            // Without a reach: pages of 100, every item once, in order.
+            // Without a reach: 100 new ones a page and the overlap, every item once, in order.
             assertEquals(library, pages.last().items.map { it.id })
-            assertEquals(listOf("100", "100", "100"), server.requested.map { it.queryParameter("Limit") })
+            assertEquals(listOf("100", "120", "120"), server.requested.map { it.queryParameter("Limit") })
 
             val jumped = reshufflingServer()
             val emitted =
@@ -271,8 +272,8 @@ class LibraryItemPagerTest {
                     .load(query(LibrarySort.NAME)) { reach }
                     .toList { if (it.items.size == 100) reach = 180 }
             // The second request covers item 180 plus a page; nothing repeated or skipped.
-            assertEquals(listOf(0, 100), jumped.requested.map { it.queryParameter("StartIndex")!!.toInt() })
-            assertEquals(listOf(100, 180), jumped.requested.map { it.queryParameter("Limit")!!.toInt() })
+            assertEquals(listOf(0, 80), jumped.requested.map { it.queryParameter("StartIndex")!!.toInt() })
+            assertEquals(listOf(100, 200), jumped.requested.map { it.queryParameter("Limit")!!.toInt() })
             assertEquals(library, emitted.last().items.map { it.id })
         }
 
