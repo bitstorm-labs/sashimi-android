@@ -285,10 +285,10 @@ class TvPlayerTest {
     private val leftToSystem = mutableListOf<String>()
 
     private fun actAsSystem(event: KeyEvent) {
-        if (event.keyCode !in PlayAndPause) return
+        if (!KeyEvent.isMediaSessionKey(event.keyCode)) return
         val isDown = event.action == KeyEvent.ACTION_DOWN
         leftToSystem += if (isDown) "down ${event.repeatCount}" else "up"
-        if (!isDown || event.repeatCount > 0) return
+        if (event.keyCode !in PlayAndPause || !isDown || event.repeatCount > 0) return
         val pauses = event.keyCode == KEYCODE_MEDIA_PAUSE || (event.keyCode == KEYCODE_MEDIA_PLAY_PAUSE && !state.showPlayButton)
         state = state.copy(showPlayButton = pauses)
     }
@@ -378,6 +378,58 @@ class TvPlayerTest {
         assertActs(listOf("retry"), listOf("retry"), emptyList()) {
             state = state.copy(upNext = null, error = "The connection dropped.", errorRetryable = true)
         }
+    }
+
+    @Test
+    fun `Play and Pause act once when a stream loads while scrubbing`() {
+        show()
+        for (key in PlayAndPause) {
+            state = state.copy(isLoading = false)
+            tv.press(KEYCODE_BACK, times = 3)
+            pass(6_000)
+            tv.press(KEYCODE_DPAD_UP)
+            tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
+            tv.release(KEYCODE_DPAD_RIGHT)
+            state = state.copy(isLoading = true, showPlayButton = false)
+            assertEquals(KeyEvent.keyCodeToString(key), system, whoActsOn(key))
+        }
+    }
+
+    @Test
+    fun `a media key held as Up Next moves on does nothing to the next episode`() {
+        show()
+        for (key in listOf(KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_NEXT, KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_FAST_FORWARD)) {
+            state = state.copy(upNext = upNext)
+            tv.compose.waitForIdle()
+            done.clear()
+            leftToSystem.clear()
+            tv.hold(key, repeats = 2)
+            state = state.copy(upNext = null)
+            tv.compose.waitForIdle()
+            tv.repeat(key)
+            tv.release(key)
+            assertEquals(KeyEvent.keyCodeToString(key), emptyList<String>(), done + leftToSystem)
+        }
+    }
+
+    @Test
+    fun `Rewind and Fast Forward still move the point while scrubbing`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        leftToSystem.clear()
+        tv.hold(KEYCODE_MEDIA_FAST_FORWARD, repeats = 6)
+        tv.release(KEYCODE_MEDIA_FAST_FORWARD)
+        assertEquals(emptyList<String>(), leftToSystem)
+        tv.press(KEYCODE_MEDIA_PLAY)
+        val further = done.first().substringAfter("seek ").toLong()
+        done.clear()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_MEDIA_PLAY)
+        assertTrue("$further from $done", further > done.first().substringAfter("seek ").toLong())
     }
 
     @Test

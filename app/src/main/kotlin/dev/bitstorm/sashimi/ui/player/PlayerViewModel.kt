@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
 import androidx.annotation.OptIn
+import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -344,7 +345,8 @@ class PlayerViewModel(
     private var lastGoodPositionMs = 0L
     private var noticeJob: Job? = null
 
-    private val playerListener =
+    @VisibleForTesting
+    internal val playerListener =
         object : Player.Listener {
             override fun onPlayWhenReadyChanged(
                 playWhenReady: Boolean,

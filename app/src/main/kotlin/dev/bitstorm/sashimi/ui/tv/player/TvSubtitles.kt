@@ -8,6 +8,7 @@ import androidx.annotation.OptIn
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.getSystemService
+import androidx.media3.common.text.Cue
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R
@@ -39,6 +40,9 @@ internal class TvSubtitles(
             field = value
             place()
         }
+
+    /** Shows [cues] in the place of the view's own. */
+    fun show(cues: List<Cue>) = words.setCues(cues)
 
     init {
         // Posted: a padding set while things are being laid out is lost.
