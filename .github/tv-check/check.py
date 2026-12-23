@@ -328,6 +328,10 @@ def sign_in():
     type_with_remote(USER)
     submit(lambda: "Password" in focus()[0])
     say("Typed the name with the arrows and OK")
+    # Before anything presses OK, which would open one that is missing. It could come up and close again.
+    time.sleep(3)
+    if not keyboard_shows():
+        fail("the keyboard doesn't come up by itself for the password after Next")
     type_in("wrong", lambda: shows("Wrong username or password."))
     if keyboard_shows():
         fail("the keyboard covers what went wrong")
