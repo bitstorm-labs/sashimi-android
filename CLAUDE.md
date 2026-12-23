@@ -213,7 +213,10 @@ close the rest by hand.
   publishes a GitHub Release, deploys to the Play internal track via fastlane
   (skipped if `PLAY_STORE_JSON_KEY` is unset). A release is a version-bump PR
   (`versionCode` + `versionName` in `app/build.gradle.kts`), then a tag on the
-  merge commit.
+  merge commit: `v` + `versionName`, or the job stops. One version covers a round
+  of work: the middle number goes up for new features, the last one for a round of
+  only fixes. Test builds count up inside it (`0.38.0-beta1`, `-beta2`, then
+  `0.38.0`), and `versionCode` goes up by one every time.
 
 Lint and the minified release build are both in CI on purpose: `assembleDebug`
 can never catch an R8 keep-rule problem, and kotlinx.serialization, Retrofit,

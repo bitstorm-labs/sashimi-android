@@ -56,6 +56,7 @@ import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
+import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -330,7 +331,7 @@ fun SettingsScreen(
                             info.versionName to code
                         }.getOrDefault("?" to 0L)
                     }
-                InfoRow("Version", versionName ?: "?")
+                InfoRow("Version", AppVersion(versionName ?: "?").label)
                 InfoRow("Build", versionCode.toString())
                 val uriHandler = LocalUriHandler.current
                 NavRow("Privacy Policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }

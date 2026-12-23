@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
+import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
@@ -39,7 +40,7 @@ fun TvSettingsScreen(
                 TvSettingsSection.GENERAL -> general
                 TvSettingsSection.ABOUT ->
                     listOf(
-                        TvSettingRow.Info("Version", BuildConfig.VERSION_NAME),
+                        TvSettingRow.Info("Version", AppVersion(BuildConfig.VERSION_NAME).label),
                         TvSettingRow.Info("Build", BuildConfig.VERSION_CODE.toString()),
                     )
                 TvSettingsSection.HOME, TvSettingsSection.SIGN_OUT -> emptyList()
