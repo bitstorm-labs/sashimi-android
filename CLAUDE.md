@@ -172,8 +172,9 @@ failure — a swallowed `NoSuchMethodError` showed version "?" in Settings, and
 Home still renders "Start watching something to see it here" when every server
 call fails (#30). When adding one, ask what the user sees when it fires.
 
-There is almost no logging in the app (the one `Log.w` is `WrappedShare`'s
-share-failure line; no `println`, no `HttpLoggingInterceptor`) and no
+There is almost no logging in the app (the only `Log.w` lines
+are `WrappedShare`'s share failure and the player's stop in picture-in-picture;
+no `println`, no `HttpLoggingInterceptor`) and no
 crash-reporting SDK. So a swallowed exception is genuinely invisible — there is
 no second chance to notice it. Around a suspend call use `runCatchingCancellable`,
 which rethrows `CancellationException`.
