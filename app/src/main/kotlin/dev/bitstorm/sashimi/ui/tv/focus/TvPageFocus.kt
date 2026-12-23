@@ -26,9 +26,11 @@ fun TvPageFocus(
 fun TvFirstFocus(
     first: FocusRequester,
     ready: Boolean = true,
+    /** Something else on the page that the viewer chose while it loaded. */
+    unless: () -> Boolean = { false },
 ) {
     val isElsewhere = LocalViewerIsElsewhere.current
-    LaunchedEffect(ready) { if (ready) first.requestFocusWhenPlaced(unless = isElsewhere) }
+    LaunchedEffect(ready) { if (ready) first.requestFocusWhenPlaced(unless = { isElsewhere() || unless() }) }
 }
 
 /**

@@ -40,9 +40,11 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 
 internal val TvPanelColor = Color(0xF71F1F24)
 private val PanelShape = RoundedCornerShape(12.dp)
@@ -55,6 +57,8 @@ data class TvMenuRow(
     val isCurrent: Boolean = false,
     /** Starts a new group, under a line. */
     val startsGroup: Boolean = false,
+    /** The new group's name, above it. */
+    val groupTitle: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -64,10 +68,12 @@ data class TvMenuRow(
  */
 @Composable
 fun TvMenu(
-    title: String,
+    /** Null where the button above it says enough. */
+    title: String?,
     rows: List<TvMenuRow>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    maxHeight: Dp = 300.dp,
 ) {
     BackHandler(onBack = onDismiss)
     val first = remember { FocusRequester() }
@@ -82,24 +88,35 @@ fun TvMenu(
             .border(0.5.dp, Color.White.copy(alpha = 0.09f), PanelShape)
             .padding(horizontal = 6.dp, vertical = 7.dp),
     ) {
-        Text(
-            title,
-            Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (title != null) {
+            Text(
+                title,
+                Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Column(
             Modifier
                 // Arrows stop at the ends; the caller may still move focus away to close it.
                 .focusProperties { onExit = { if (requestedFocusDirection in TvArrows) cancelFocusChange() } }
                 .focusGroup()
-                .heightIn(max = 300.dp)
+                .heightIn(max = maxHeight)
                 .verticalScroll(rememberScrollState()),
         ) {
             rows.forEachIndexed { index, row ->
                 if (row.startsGroup) HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), 0.5.dp, DividerColor)
+                row.groupTitle?.let {
+                    Text(
+                        it,
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = SashimiTextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
                 MenuRow(row, hasTicks, if (index == firstIndex) Modifier.focusRequester(first) else Modifier)
             }
         }
