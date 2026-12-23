@@ -43,6 +43,21 @@ class TvBoundaryTest {
         assertEquals(emptyList<String>(), uses)
     }
 
+    /** TvKeyFrame sees only its own window's keys: in another one, a TV's keyboard could go on taking them. */
+    @Test
+    fun `TV code opens no window of its own`() {
+        val window = Regex("""\b(\w*Dialog|\w*Popup\w*|\w*DropdownMenu\w*|\w*BottomSheet|TooltipBox)\s*\(""")
+        val opened =
+            sources.filter { it.isTv() || it.nameWithoutExtension in SHARED_SCREENS }.flatMap { file ->
+                window
+                    .findAll(file.readText())
+                    .map { it.groupValues[1] }
+                    .filter { it != "TvDialog" }
+                    .map { "${file.name}: $it" }
+            }
+        assertEquals(emptyList<String>(), opened)
+    }
+
     private companion object {
         /** Already built for a remote (see the plan's screen table). */
         val SHARED_SCREENS = setOf("UpNextScreen", "WrappedStoryScreen")

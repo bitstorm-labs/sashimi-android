@@ -38,6 +38,7 @@ import coil3.request.SuccessResult
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.tv.focus.setTvContent
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import org.junit.rules.TestRule
@@ -63,10 +64,16 @@ class TvComposeRule : TestRule {
      * Shows [content] in the TV theme, out of touch mode. Asked of the view
      * itself: Instrumentation.setInTouchMode has no effect under Robolectric.
      */
-    fun show(content: @Composable () -> Unit) {
+    fun show(content: @Composable () -> Unit) = show(isKeyboardShown = { false }, content)
+
+    /** [show], beside a TV keyboard. */
+    fun show(
+        isKeyboardShown: () -> Boolean,
+        content: @Composable () -> Unit,
+    ) {
         SingletonImageLoader.setUnsafe(paintedImages())
         val images = ImageUrlBuilder { server.client }
-        compose.setContent {
+        val screen: @Composable () -> Unit = {
             val inputMode = LocalInputModeManager.current
             // Listed first, so it runs before any effect of the content asks for focus. Refused
             // while nothing on screen can take focus; [send] asks again then.
@@ -80,6 +87,7 @@ class TvComposeRule : TestRule {
                 }
             }
         }
+        compose.runOnUiThread { compose.activity.setTvContent({ isKeyboardShown() }, screen) }
         compose.waitForIdle()
     }
 
@@ -136,14 +144,21 @@ class TvComposeRule : TestRule {
     /** When the next key event happens, for a screen that measures a hold. */
     private var eventMs = 1_000L
 
-    /** Through the activity, as a real remote's keys arrive, not at a chosen node. */
+    /** Through the window and then the activity, as a real remote's keys arrive, not at a chosen node. */
     private fun send(
         keyCode: Int,
         action: Int,
         repeatCount: Int = 0,
     ) {
         compose.runOnUiThread { inputModes?.takeIf { it.inputMode == InputMode.Touch }?.requestInputMode(InputMode.Keyboard) }
-        compose.runOnUiThread { compose.activity.dispatchKeyEvent(NativeKeyEvent(eventMs, eventMs, action, keyCode, repeatCount)) }
+        val event = NativeKeyEvent(eventMs, eventMs, action, keyCode, repeatCount)
+        compose.runOnUiThread {
+            if (!compose.activity.window.decorView
+                    .dispatchKeyEventPreIme(event)
+            ) {
+                compose.activity.dispatchKeyEvent(event)
+            }
+        }
         compose.waitForIdle()
     }
 
