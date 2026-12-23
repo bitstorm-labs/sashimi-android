@@ -47,11 +47,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -347,12 +349,37 @@ internal fun HomeTopBar(
     }
 }
 
-/** "Server · username" on one line; a long server name is cut short before the username is. */
+/** The username's share of the row when both are too long. */
+private const val USERNAME_SHARE = 0.6f
+
+/**
+ * "Server · username" on one line. When it doesn't fit, the server name is cut
+ * short first; a long username (an email address, say) takes what the name
+ * leaves over, or else no more than [USERNAME_SHARE].
+ */
 @Composable
 private fun ServerLabel(server: ServerConfig) {
-    Row {
-        Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        if (server.username.isNotBlank()) Text(" · ${server.username}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (server.username.isBlank()) {
+        Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        return
+    }
+    Layout(
+        content = {
+            Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(" · ${server.username}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+    ) { (name, username), constraints ->
+        val room = constraints.maxWidth
+        // The menu first asks how wide the row would like to be, with no limit.
+        val bounded = constraints.hasBoundedWidth
+        val left = if (bounded) room - name.maxIntrinsicWidth(constraints.maxHeight) else room
+        val share = if (bounded) maxOf(left, (room * USERNAME_SHARE).toInt()) else room
+        val user = username.measure(Constraints(maxWidth = share))
+        val title = name.measure(Constraints(maxWidth = if (bounded) room - user.width else room))
+        layout(title.width + user.width, maxOf(title.height, user.height)) {
+            title.placeRelative(0, 0)
+            user.placeRelative(title.width, 0)
+        }
     }
 }
 

@@ -10,6 +10,7 @@ import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
@@ -50,6 +51,15 @@ fun TvSettingsScreen(
 
 private const val REMOVE_LABEL = "Sign Out and Remove"
 
+/** Never the same for two rows, since a row is known by its label: one user can be saved under two addresses. */
+internal fun serverRowLabel(
+    server: ServerConfig,
+    servers: List<ServerConfig>,
+): String {
+    val label = server.labelAmong(servers)
+    return if (servers.count { it.labelAmong(servers) == label } > 1) "$label · ${server.url}" else label
+}
+
 @Composable
 private fun serverRows(
     session: SessionManager,
@@ -57,17 +67,10 @@ private fun serverRows(
 ): List<TvSettingRow> {
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
-    // Two accounts on one server share its name, and a row is known by its label.
-    val repeated =
-        servers
-            .groupingBy { it.name }
-            .eachCount()
-            .filterValues { it > 1 }
-            .keys
     return servers.map { server ->
         val isActive = server.id == activeId
         TvSettingRow.Choice(
-            label = if (server.name in repeated) "${server.name} (${server.username} · ${server.url})" else server.name,
+            label = serverRowLabel(server, servers),
             value = null,
             subtitle = "${server.username} · ${server.url}",
             isCurrent = isActive,

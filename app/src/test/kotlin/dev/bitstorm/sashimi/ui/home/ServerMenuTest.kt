@@ -121,4 +121,25 @@ class ServerMenuTest {
         assertTrue("the name is cut", server.isLineEllipsized(0))
         assertFalse("the username is whole", layoutOf(" · maple").isLineEllipsized(0))
     }
+
+    @Test
+    fun `an email address leaves room for the server name`() {
+        val name = "The Fable House Library"
+        val email = "maple.of.the.long.winter.evenings@example.com"
+        open(name, email)
+        screenshot("phone-server-menu-email")
+
+        val server = layoutOf(name).size.width
+        val username = layoutOf(" · $email")
+        assertTrue("the username is cut", username.isLineEllipsized(0))
+        val share = server.toFloat() / (server + username.size.width)
+        assertTrue("the server name keeps its part: $share", share in 0.3f..0.5f)
+    }
+
+    @Test
+    fun `an email address is whole when the server name is short`() {
+        open("Den", "maple@example.com")
+        assertFalse(layoutOf("Den").isLineEllipsized(0))
+        assertFalse(layoutOf(" · maple@example.com").isLineEllipsized(0))
+    }
 }
