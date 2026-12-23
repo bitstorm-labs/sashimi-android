@@ -78,8 +78,11 @@ object DownloadLayout {
     /** Where [key]'s files live. */
     fun itemPath(key: DownloadKey): String = "$SERVERS_DIR/${serverSegment(key.serverId)}/${segment(key.itemId)}"
 
-    /** Where a schema-3 download of [itemId] lived. */
-    fun legacyItemPath(itemId: String): String = itemId
+    /** A plain id, usable as a directory name. Real ones are hex. */
+    fun isPlainItemId(itemId: String): Boolean = isSingleFileName(itemId) && itemId != SERVERS_DIR
+
+    /** Where a schema-3 download of [itemId] lived; null when it isn't a plain id, which never had one. */
+    fun legacyItemPath(itemId: String): String? = itemId.takeIf(::isPlainItemId)
 
     /** A directory move, both paths relative to the downloads root. */
     data class Move(

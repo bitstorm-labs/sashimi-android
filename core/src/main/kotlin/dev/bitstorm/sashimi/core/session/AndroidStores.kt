@@ -22,7 +22,8 @@ import kotlinx.serialization.json.Json
  */
 class PrefsServerStore(
     context: Context,
-) : ServerStore {
+) : ServerStore,
+    RemovedServers {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
@@ -55,10 +56,23 @@ class PrefsServerStore(
             }.apply()
     }
 
+    override fun pending(): Set<String> = prefs.getStringSet(KEY_REMOVED, null)?.toSet().orEmpty()
+
+    override fun add(serverId: String) = updateRemoved { it + serverId }
+
+    override fun done(serverId: String) = updateRemoved { it - serverId }
+
+    /** commit, as in [saveServers]: it has to be there after a kill. */
+    @Synchronized
+    private fun updateRemoved(change: (Set<String>) -> Set<String>) {
+        prefs.edit().putStringSet(KEY_REMOVED, change(pending())).commit()
+    }
+
     companion object {
         private const val PREFS_NAME = "sashimi_servers"
         private const val KEY_SERVERS = "servers"
         private const val KEY_ACTIVE = "activeServerId"
+        private const val KEY_REMOVED = "removedServerIds"
 
         /** The last server list that failed to decode, kept for recovery. */
         const val KEY_SERVERS_UNREADABLE = "servers.unreadable"

@@ -10,6 +10,8 @@ import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
+import dev.bitstorm.sashimi.core.session.InMemoryRemovedServers
+import dev.bitstorm.sashimi.core.session.RemovedServers
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,8 @@ class DownloadManager(
     private val scope: CoroutineScope,
     /** Which transcoded downloads the fixed tier URL produced; see [TierEncodeLedger]. */
     private val tierEncodes: TierEncodeLedger,
+    /** Removals to finish if the app was killed before [serverRemoved] could. */
+    private val removedServers: RemovedServers = InMemoryRemovedServers(),
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
@@ -194,8 +198,16 @@ class DownloadManager(
         if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality)) {
             fileManager.partialFile(key).delete()
         }
-        repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()))
+        repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused())
     }
+
+    /** A row about to be queued, or a failed one when its item id could not name a directory. */
+    private fun DownloadedItemEntity.orRefused(): DownloadedItemEntity =
+        if (DownloadLayout.isPlainItemId(itemId)) {
+            this
+        } else {
+            copy(status = DownloadStatus.FAILED.wireName, errorMessage = UNUSABLE_ID_MESSAGE)
+        }
 
     // MARK: - Cancel / delete / retry
 
@@ -209,19 +221,45 @@ class DownloadManager(
      * bytes. So the row goes first (the list updates at once), and the files
      * are wiped under the transfer's lock, after the worker has let go.
      */
-    fun cancel(key: DownloadKey): Job =
-        scope.launch {
-            val cancelled = repository.get(key)
-            workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
-            setLive(key, null)
-            repository.delete(key)
-            tierEncodes.unmark(key)
-            wipeOnceIdle(key, cancelled?.dateAdded)
-            // A download whose schema-3 directory could not be moved still owns
-            // it; drop it too, unless another server's row has the same item id.
-            if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
-            promote()
-        }
+    fun cancel(key: DownloadKey): Job = scope.launch { removeFiles(key, removeRow(key)) }
+
+    /** The half of [cancel] that never waits for a worker. Returns the row's dateAdded, for [removeFiles]. */
+    private suspend fun removeRow(key: DownloadKey): Long? {
+        val cancelled = repository.get(key)
+        workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
+        setLive(key, null)
+        repository.delete(key)
+        tierEncodes.unmark(key)
+        return cancelled?.dateAdded
+    }
+
+    private suspend fun removeFiles(
+        key: DownloadKey,
+        deletedDateAdded: Long?,
+    ) {
+        wipeOnceIdle(key, deletedDateAdded)
+        // A download whose schema-3 directory could not be moved still owns
+        // it; drop it too, unless another server's row has the same item id.
+        if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
+        promote()
+    }
+
+    /**
+     * The user removed [serverId], or signed out of it. Its finished downloads stay;
+     * the others could never finish, because signing in again makes a new server.
+     *
+     * Returns once their rows are gone, so nothing of them can be saved as finished
+     * any more. The files follow as each worker lets go.
+     */
+    suspend fun serverRemoved(serverId: String) {
+        val cancelled =
+            repository
+                .all()
+                .filter { it.serverId == serverId && !it.isComplete }
+                .map { it.key to removeRow(it.key) }
+        removedServers.done(serverId)
+        cancelled.forEach { (key, dateAdded) -> scope.launch { removeFiles(key, dateAdded) } }
+    }
 
     /**
      * Removes what is left of a deleted download once its worker has let go. A
@@ -258,12 +296,13 @@ class DownloadManager(
             val row = repository.get(key) ?: return@launch
             fileManager.partialFile(key).delete()
             repository.upsert(
-                row.copy(
-                    status = DownloadStatus.QUEUED.wireName,
-                    progress = 0.0,
-                    downloadedBytes = 0,
-                    errorMessage = null,
-                ),
+                row
+                    .copy(
+                        status = DownloadStatus.QUEUED.wireName,
+                        progress = 0.0,
+                        downloadedBytes = 0,
+                        errorMessage = null,
+                    ).orRefused(),
             )
             promote()
         }
@@ -317,6 +356,7 @@ class DownloadManager(
      * never wait for a download: they wait for this (see [performDownload]).
      */
     private suspend fun recover() {
+        runCatchingCancellable { removedServers.pending().forEach { serverRemoved(it) } }
         val rows = repository.all()
         rows.filter { it.isActive }.forEach {
             // Work enqueued before #86 is named by item id alone. Cancel it so it
@@ -923,6 +963,8 @@ class DownloadManager(
         const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
 
         const val EMPTY_FILE_MESSAGE = "The server sent an empty file. Try again, or pick another quality."
+
+        const val UNUSABLE_ID_MESSAGE = "This title can't be downloaded: the server gave it an unexpected id."
 
         const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 

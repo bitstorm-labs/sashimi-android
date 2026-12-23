@@ -32,6 +32,9 @@ class SessionManager(
     private val scope: CoroutineScope,
     /** Seam for deterministic tests; production uses random UUIDs. */
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val removedServers: RemovedServers = InMemoryRemovedServers(),
+    /** The user removed a server or signed out of it; never called for an expired session. */
+    private val onServerRemoved: suspend (serverId: String) -> Unit = {},
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -282,8 +285,10 @@ class SessionManager(
         val servers = _servers.value.toMutableList()
         val idx = servers.indexOfFirst { it.id == id }
         if (idx < 0) return
+        removedServers.add(id)
+        val token = tokenStore.get(tokenKey(id))
         tokenStore.delete(tokenKey(id))
-        servers.removeAt(idx)
+        val removed = servers.removeAt(idx)
         _servers.value = servers
 
         if (_activeServerId.value == id) {
@@ -306,6 +311,24 @@ class SessionManager(
         } else {
             saveServers()
         }
+        // Last: with the shared client moved on, a request of its still out with this
+        // token cannot be refused and read as the next session expiring.
+        scope.launch { finishRemoval(removed, token) }
+    }
+
+    /**
+     * Best effort: signing out here never waits for the server or depends on it. A
+     * session that expired has no [token] left, so there is nothing to end.
+     *
+     * Downloads first: one still running would lose its token half-way, and could
+     * then be saved as finished without its subtitles.
+     */
+    private suspend fun finishRemoval(
+        server: ServerConfig,
+        token: String?,
+    ) {
+        runCatchingCancellable { onServerRemoved(server.id) }
+        if (token != null) runCatchingCancellable { gateway.endSession(server.url, token) }
     }
 
     /**

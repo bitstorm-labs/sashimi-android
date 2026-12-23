@@ -27,4 +27,14 @@ class PrefsServerStoreTest {
         assertEquals(corrupt, prefs.getString(PrefsServerStore.KEY_SERVERS_UNREADABLE, null))
         assertEquals(listOf("b"), store.loadServers().map { it.id })
     }
+
+    @Test
+    fun `a removal still to be finished is there after a restart, until it is done`() {
+        PrefsServerStore(ctx).add("a")
+        PrefsServerStore(ctx).add("b")
+        assertEquals(setOf("a", "b"), PrefsServerStore(ctx).pending())
+
+        PrefsServerStore(ctx).done("a")
+        assertEquals(setOf("b"), PrefsServerStore(ctx).pending())
+    }
 }

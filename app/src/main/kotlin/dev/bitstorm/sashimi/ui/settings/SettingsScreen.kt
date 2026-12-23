@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
@@ -105,6 +106,24 @@ internal val LanguageOptions =
         "Norwegian" to "no",
         "Finnish" to "fi",
     )
+
+/** Whether removing [serverId] drops downloads: only finished ones are kept. */
+internal fun hasUnfinishedDownloads(
+    downloads: List<DownloadedItemEntity>,
+    serverId: String?,
+): Boolean = downloads.any { it.serverId == serverId && !it.isComplete }
+
+private const val UNFINISHED_DOWNLOADS_GO = "Finished downloads stay on your device. Unfinished ones are removed."
+
+internal fun signOutText(hasUnfinished: Boolean): String =
+    "Sign out of this server? " + if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloaded content stays on your device."
+
+internal fun removeServerText(
+    server: ServerConfig,
+    hasUnfinished: Boolean,
+): String =
+    "You'll be signed out of ${server.name} as ${server.username} on this device. " +
+        if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloads from it stay on your device."
 
 /** Also the URL filed in Play Console (App content → Privacy policy). */
 private const val PRIVACY_POLICY_URL = "https://github.com/bitstorm-labs/sashimi-android/blob/main/PRIVACY.md"
@@ -343,7 +362,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showSignOut = false },
             title = { Text("Sign Out") },
-            text = { Text("Sign out of this server? Downloaded content stays on your device.") },
+            text = { Text(signOutText(hasUnfinishedDownloads(downloads, activeId))) },
             confirmButton = {
                 TextButton(onClick = {
                     showSignOut = false
@@ -358,10 +377,7 @@ fun SettingsScreen(
             onDismissRequest = { removing = null },
             title = { Text("Remove ${server.name}?") },
             text = {
-                Text(
-                    "You'll be signed out of ${server.name} as ${server.username} on this device. " +
-                        "Downloads from it stay on your device.",
-                )
+                Text(removeServerText(server, hasUnfinishedDownloads(downloads, server.id)))
             },
             confirmButton = {
                 TextButton(onClick = {

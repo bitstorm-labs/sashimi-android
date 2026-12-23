@@ -32,3 +32,35 @@ interface TokenStore {
 
     fun delete(key: String)
 }
+
+/**
+ * Servers the user removed whose unfinished downloads are still to be cleared.
+ * Written before the server leaves the list, so a kill in between is made up
+ * for at the next start. Only an explicit removal ever adds to it: a server
+ * merely missing from the session's list may not be loaded yet.
+ */
+interface RemovedServers {
+    fun add(serverId: String)
+
+    fun pending(): Set<String>
+
+    fun done(serverId: String)
+}
+
+/** Not durable: for tests. */
+class InMemoryRemovedServers : RemovedServers {
+    private val ids = mutableSetOf<String>()
+
+    @Synchronized
+    override fun add(serverId: String) {
+        ids += serverId
+    }
+
+    @Synchronized
+    override fun pending(): Set<String> = ids.toSet()
+
+    @Synchronized
+    override fun done(serverId: String) {
+        ids -= serverId
+    }
+}

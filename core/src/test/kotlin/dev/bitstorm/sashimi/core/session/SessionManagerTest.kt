@@ -104,6 +104,11 @@ private class FakeGateway : JellyfinAuthGateway {
         return this
     }
 
+    override suspend fun endSession(
+        serverUrl: String,
+        accessToken: String,
+    ) = Unit
+
     override suspend fun authenticate(
         username: String,
         password: String,

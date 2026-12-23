@@ -9,6 +9,13 @@ import androidx.work.WorkManager
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.session.InMemoryRemovedServers
+import dev.bitstorm.sashimi.core.session.LogoutReason
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.session.ServerStore
+import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.session.TokenStore
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +23,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
@@ -62,6 +70,7 @@ class DownloadStateMachineTest {
     private lateinit var manager: DownloadManager
     private lateinit var client: JellyfinClient
     private val key = DownloadKey("server-a", "item-1")
+    private val removedServers = InMemoryRemovedServers()
     private val root = File(context.filesDir, "downloads")
 
     /** Path to response, for everything the download touches; anything else is a 404. */
@@ -94,7 +103,12 @@ class DownloadStateMachineTest {
         root.deleteRecursively()
         files = DownloadFileManager(context)
         manager = manager()
+        runBlocking { manager.awaitRecovery() }
     }
+
+    /** What a manager does as it starts would otherwise run beside the test; a download waits for it first. */
+    private suspend fun DownloadManager.awaitRecovery() =
+        withTimeout(30_000) { performDownload(DownloadKey(key.serverId, "no-such-row"), isStopped = { false }) }
 
     private fun manager(clientFor: (String?) -> JellyfinClient? = { client }) =
         DownloadManager(
@@ -106,6 +120,7 @@ class DownloadStateMachineTest {
             authenticated = MutableStateFlow(false),
             scope = scope,
             tierEncodes = InMemoryTierEncodeLedger(),
+            removedServers = removedServers,
         )
 
     @After
@@ -355,5 +370,172 @@ class DownloadStateMachineTest {
 
             awaitUntil { row()!!.downloadStatus == DownloadStatus.PREPARING }
             assertEquals("the bytes already here are kept for the resume", 500L, files.partialFile(key).length())
+        }
+
+    /** Signed in to the downloads' server; [scope] runs what follows a sign-out. */
+    private suspend fun session(scope: CoroutineScope): SessionManager {
+        val url = client.currentServerUrl!!
+        val servers =
+            object : ServerStore {
+                override fun loadServers() = listOf(ServerConfig(key.serverId, "Attic", url, "maple", "user"))
+
+                override fun saveServers(servers: List<ServerConfig>) = Unit
+
+                override fun getActiveServerId() = key.serverId
+
+                override fun setActiveServerId(id: String?) = Unit
+            }
+        val tokens =
+            object : TokenStore {
+                private var token: String? = "token"
+
+                override fun get(key: String) = token
+
+                override fun save(
+                    value: String,
+                    key: String,
+                ) = true
+
+                override fun delete(key: String) {
+                    token = null
+                }
+            }
+        return SessionManager(
+            gateway = JellyfinClient("device-1"),
+            serverStore = servers,
+            tokenStore = tokens,
+            scope = scope,
+            removedServers = removedServers,
+            onServerRemoved = { manager.serverRemoved(it) },
+        ).also { it.restoreSession() }
+    }
+
+    /** Waits for everything started in this scope. */
+    private suspend fun CoroutineScope.settle() {
+        val job = coroutineContext.job
+        job.children.forEach { it.join() }
+    }
+
+    /** One download in every state, and a failed one from another server. */
+    private suspend fun insertOneOfEach() {
+        DownloadStatus.entries.forEach { insertRow(status = it, itemId = it.wireName) }
+        repository.upsert(repository.get(DownloadKey(key.serverId, "failed"))!!.copy(serverId = "server-b"))
+        val finished = DownloadKey(key.serverId, "completed")
+        repository.upsert(repository.get(finished)!!.copy(videoFileName = "video.mp4"))
+        files.videoFile(finished, "video.mp4").writeBytes(ByteArray(10))
+        files.partialFile(DownloadKey(key.serverId, "downloading")).writeBytes(ByteArray(500))
+    }
+
+    private suspend fun saved() = repository.all().map { "${it.serverId}/${it.itemId}" }.toSet()
+
+    private suspend fun assertOnlyFinishedOnesLeft() {
+        assertEquals(setOf("server-a/completed", "server-b/failed"), saved())
+        awaitUntil { files.totalSize() == 10L }
+        assertTrue(removedServers.pending().isEmpty())
+    }
+
+    @Test
+    fun `signing out mid-transfer drops the download before the server is told`() =
+        runBlocking {
+            insertRow()
+            serve(::ranged)
+            val session = session(scope)
+            val savedAtLogout = CompletableDeferred<Set<String>>()
+            routes["/Sessions/Logout"] = {
+                savedAtLogout.complete(runBlocking { saved() })
+                MockResponse().setResponseCode(204)
+            }
+
+            whileSavingArtwork {
+                session.logout()
+                withTimeout(20_000) { savedAtLogout.await() }
+            }
+
+            assertEquals("gone before its token is", emptySet<String>(), savedAtLogout.await())
+            // It used to be saved as finished, its subtitles missing.
+            assertNull(row())
+            awaitUntil { files.totalSize() == 0L }
+        }
+
+    @Test
+    fun `removing a server drops its unfinished downloads and keeps the finished ones`() =
+        runBlocking {
+            insertOneOfEach()
+            val removal = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+            session(removal).removeServer(key.serverId)
+            removal.settle()
+
+            assertOnlyFinishedOnesLeft()
+        }
+
+    @Test
+    fun `an expired session keeps every download, also at the next start`() =
+        runBlocking {
+            insertOneOfEach()
+            val before = saved()
+            val expiry = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+            session(expiry).logout(LogoutReason.SESSION_EXPIRED)
+            expiry.settle()
+            assertEquals(before, saved())
+
+            manager(clientFor = { null }).awaitRecovery()
+            assertEquals(before, saved())
+        }
+
+    @Test
+    fun `an app killed right after the removal drops the downloads at its next start`() =
+        runBlocking {
+            insertOneOfEach()
+            val killed = CoroutineScope(SupervisorJob() + Dispatchers.IO).apply { cancel() }
+            session(killed).removeServer(key.serverId)
+            assertEquals("nothing ran yet", 6, saved().size)
+
+            manager().awaitRecovery()
+
+            assertOnlyFinishedOnesLeft()
+        }
+
+    private val notPlainIds = listOf("..", "", ".", "a/b", "../databases", "servers")
+
+    @Test
+    fun `removing a server deletes only its own downloads, whatever its item ids look like`() =
+        runBlocking {
+            insertOneOfEach()
+            notPlainIds.forEach { insertRow(itemId = it) }
+            val outside = File(context.filesDir, "databases/keep").apply { parentFile?.mkdirs() }
+            outside.writeBytes(ByteArray(10))
+            val removal = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+            session(removal).removeServer(key.serverId)
+            removal.settle()
+
+            // One at a time, so the last one's files are gone when this returns.
+            notPlainIds.forEach { withTimeout(10_000) { manager.cancel(DownloadKey(key.serverId, it)).join() } }
+            assertOnlyFinishedOnesLeft()
+            assertTrue(outside.exists())
+            assertTrue(outside.parentFile!!.deleteRecursively())
+        }
+
+    @Test
+    fun `a title whose id is not a plain one fails when queued, and again on retry`() =
+        runBlocking {
+            val titles = notPlainIds.map { BaseItemDto(id = it, name = "Movie", type = ItemType.MOVIE) }
+
+            suspend fun statuses() = repository.all().map { it.downloadStatus }
+
+            manager.enqueueDownloads(titles, DownloadQuality.ORIGINAL, key.serverId)
+            awaitUntil { repository.all().size == titles.size }
+            assertEquals(titles.map { DownloadStatus.FAILED }, statuses())
+            assertTrue(repository.all().all { !it.errorMessage.isNullOrBlank() })
+
+            val retried = DownloadKey(key.serverId, "..")
+            val reason = repository.get(retried)!!.errorMessage
+            repository.updateStatus(retried, DownloadStatus.FAILED, "before the retry")
+            manager.retry(retried)
+            awaitUntil { repository.get(retried)!!.errorMessage == reason }
+            assertEquals(titles.map { DownloadStatus.FAILED }, statuses())
+            assertTrue(requests.isEmpty())
         }
 }

@@ -272,6 +272,8 @@ object ServiceLocator {
                 serverStore = serverStore,
                 tokenStore = tokenStore,
                 scope = appScope,
+                removedServers = serverStore,
+                onServerRemoved = { downloadManager.serverRemoved(it) },
             )
         sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =
@@ -381,6 +383,7 @@ object ServiceLocator {
                 authenticated = session.isAuthenticated,
                 scope = appScope,
                 tierEncodes = PrefsTierEncodeLedger(app),
+                removedServers = serverStore,
             )
         startKeepNextEpisodes(app)
     }
