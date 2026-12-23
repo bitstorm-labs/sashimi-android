@@ -298,7 +298,7 @@ private fun MetadataLine(item: BaseItemDto) {
 }
 
 /** Current server names, so a renamed server reads correctly without a reload; with the user when two share one. */
-private fun serverName(
+internal fun serverName(
     source: ServerMediaResult,
     servers: List<ServerConfig>,
 ): String = servers.firstOrNull { it.id == source.serverId }?.labelAmong(servers) ?: source.serverName

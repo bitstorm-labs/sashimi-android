@@ -63,6 +63,7 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
@@ -82,6 +83,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 import dev.bitstorm.sashimi.ui.tv.library.TvLibraryScreen
+import dev.bitstorm.sashimi.ui.tv.person.TvPersonScreen
 import dev.bitstorm.sashimi.ui.tv.player.TvPlayerScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
@@ -342,10 +344,13 @@ private fun TvNavHost(
             route = entry.toRoute<DetailRoute>(),
             onBack = { navController.popBackStack() },
             onOpen = { navController.navigate(it) },
-            // A person has no TV page yet (#164): the faces can be looked through, and OK does nothing.
-            onOpenPerson = {},
+            onOpenPerson = { navController.navigate(it) },
             onPlay = navController::play,
         )
+    }
+    composable<PersonRoute> { entry ->
+        // The source's own server even when it is the active one, so the page stays right after a switch.
+        TvPersonScreen(entry.toRoute<PersonRoute>()) { navController.navigate(DetailRoute(it.item.id, serverId = it.serverId)) }
     }
     composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
     composable<SearchRoute> {

@@ -77,6 +77,8 @@ fun TvPosterCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     isHeld: Boolean = false,
+    /** A second line under the title. */
+    note: String? = null,
 ) {
     val item = card.item
     TvCard(
@@ -107,6 +109,18 @@ fun TvPosterCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (note != null) {
+                Text(
+                    note,
+                    Modifier.fillMaxWidth().padding(top = 1.dp),
+                    color = SashimiTextSecondary,
+                    fontSize = 11.5.sp,
+                    lineHeight = 14.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         },
     )
 }

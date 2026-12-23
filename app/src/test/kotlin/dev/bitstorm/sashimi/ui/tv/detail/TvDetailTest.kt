@@ -230,6 +230,20 @@ class TvDetailTest {
     }
 
     @Test
+    fun `a title on a server that is signed out says so, and asks no other server`() {
+        var closed = 0
+        tv.show {
+            TvDetailScreen(DetailRoute("m1", serverId = "gone"), { closed++ }, {}, {}, {}, clientForServer = { null })
+        }
+        tv
+            .text("The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.")
+            .assertExists()
+        assertEquals("Close", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(1, closed)
+    }
+
+    @Test
     fun `each kind of title has its own buttons, and none has Download`() {
         show(movieState)
         assertEquals(listOf("Play", "Trailer", "Watched", "More"), walkRight())

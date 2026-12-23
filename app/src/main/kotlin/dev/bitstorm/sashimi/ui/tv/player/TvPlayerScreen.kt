@@ -3,13 +3,8 @@ package dev.bitstorm.sashimi.ui.tv.player
 import android.app.Application
 import android.view.ViewGroup
 import androidx.annotation.OptIn
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -19,13 +14,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -50,11 +40,8 @@ import dev.bitstorm.sashimi.ui.player.ViewModeResize
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.player.rememberStartOver
 import dev.bitstorm.sashimi.ui.player.rememberTrickplaySheet
-import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
-import dev.bitstorm.sashimi.ui.tv.focus.TvButton
-import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
-import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
@@ -70,7 +57,7 @@ fun TvPlayerScreen(
 ) {
     val client = remember(route.serverId) { ServiceLocator.playbackClientFor(route.serverId) }
     if (client == null) {
-        ServerUnavailable(onExit)
+        TvServerUnavailable(onExit)
         return
     }
     val app = LocalContext.current.applicationContext as Application
@@ -240,23 +227,3 @@ internal fun StopFromServer(
         exit()
     }
 }
-
-@Composable
-private fun ServerUnavailable(onExit: () -> Unit) =
-    Column(
-        Modifier.fillMaxSize().background(SashimiBackground),
-        Arrangement.spacedBy(20.dp, Alignment.CenterVertically),
-        Alignment.CenterHorizontally,
-    ) {
-        val close = remember { FocusRequester() }
-        TvFirstFocus(close)
-        Text(
-            "The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.",
-            Modifier.widthIn(max = 560.dp),
-            color = Color.White,
-            fontSize = 18.sp,
-            lineHeight = 24.sp,
-            textAlign = TextAlign.Center,
-        )
-        TvButton("Close", onExit, Modifier.focusRequester(close), style = TvButtonStyle.Large)
-    }
