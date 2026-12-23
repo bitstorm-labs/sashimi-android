@@ -211,7 +211,7 @@ internal fun TvDetail(
                                                 actions,
                                                 onMarkSeason = { overlay = Overlay.MarkSeason },
                                             )
-                                        Buttons(shown, requester) { near -> overlay = Overlay.More(near) }
+                                        TvButtonRow(shown, requester) { near -> overlay = Overlay.More(near) }
                                     }
                                     TvDetailSection.SEASONS -> Seasons(state, requester, actions)
                                     TvDetailSection.EPISODES ->
@@ -259,16 +259,17 @@ private fun ScrollToRow(
 }
 
 @Composable
-private fun Buttons(
+internal fun TvButtonRow(
     buttons: List<TvDetailButton>,
     focusRequester: FocusRequester,
-    onMore: (Rect) -> Unit,
+    contentPadding: PaddingValues = PagePadding,
+    onMore: (Rect) -> Unit = {},
 ) = TvRow(
     items = buttons,
     key = { it.key },
     modifier = Modifier.padding(top = 15.dp),
     focusRequester = focusRequester,
-    contentPadding = PagePadding,
+    contentPadding = contentPadding,
     spacing = 14.dp,
 ) { button, modifier ->
     val place = remember { arrayOf(Rect.Zero) }
@@ -462,7 +463,7 @@ private fun Prompt(
 }
 
 @Composable
-private fun CouldNotLoad(
+internal fun CouldNotLoad(
     message: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,

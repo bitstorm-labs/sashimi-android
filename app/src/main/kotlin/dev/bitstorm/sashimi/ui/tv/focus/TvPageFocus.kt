@@ -8,7 +8,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 
-private val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
+internal val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
 
 /** Tells the pages in [content] whether the viewer has gone to the menu beside them. */
 @Composable

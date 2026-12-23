@@ -369,7 +369,7 @@ class TvSettingsTest {
                 if (kind == HomeRowConfig.Kind.LIBRARY) HomeRowConfig.library("m", "Movies") else HomeRowConfig(kind)
             }
         val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true).map { it.name }
-        assertEquals(listOf("Continue Watching", "Movies", "List", "Search"), offered)
+        assertEquals(listOf("Continue Watching", "Movies", "List", "Watchlist", "Search"), offered)
     }
 
     @Test

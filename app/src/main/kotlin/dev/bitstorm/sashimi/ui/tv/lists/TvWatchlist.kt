@@ -1,0 +1,343 @@
+package dev.bitstorm.sashimi.ui.tv.lists
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.core.lists.SharedLists
+import dev.bitstorm.sashimi.core.lists.Watchlist
+import dev.bitstorm.sashimi.core.lists.WatchlistEntry
+import dev.bitstorm.sashimi.core.lists.WatchlistTap
+import dev.bitstorm.sashimi.core.lists.WatchlistTitleDetails
+import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.ui.lists.NotOnServerFilter
+import dev.bitstorm.sashimi.ui.lists.WatchlistUiState
+import dev.bitstorm.sashimi.ui.lists.WatchlistViewModel
+import dev.bitstorm.sashimi.ui.lists.watchlistSpotlight
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.tv.components.PosterSize
+import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
+import dev.bitstorm.sashimi.ui.tv.components.TvPosterTitle
+import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
+import dev.bitstorm.sashimi.ui.tv.detail.CouldNotLoad
+import dev.bitstorm.sashimi.ui.tv.detail.MORE_KEY
+import dev.bitstorm.sashimi.ui.tv.detail.PLAY_KEY
+import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
+import dev.bitstorm.sashimi.ui.tv.focus.TvCard
+import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import kotlinx.coroutines.flow.Flow
+
+/** The Watchlist on a TV: the phone's view model, with a layout for a remote. */
+@Composable
+fun TvWatchlistScreen(
+    onOpenDetail: (itemId: String) -> Unit,
+    onOpenTitle: (WatchlistTitleRef) -> Unit,
+    onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
+    onAdd: () -> Unit,
+) {
+    val vm: WatchlistViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val selected by vm.spotlight.selected.collectAsStateWithLifecycle()
+    val loaded by vm.spotlight.loaded.collectAsStateWithLifecycle()
+    val missing by vm.missing.collectAsStateWithLifecycle()
+    val canAdd by vm.canAdd.collectAsStateWithLifecycle()
+    val itemMenu = rememberTvItemMenu(onPlay = onPlay, onChanged = { vm.load() })
+    TvToasts(vm.messages)
+    LifecycleResumeEffect(vm) {
+        vm.onScreenResumed()
+        onPauseOrDispose {}
+    }
+    TvWatchlist(
+        state = state,
+        spotlit = TvSpotlit(selected, loaded, missing),
+        canAdd = canAdd,
+        actions =
+            TvWatchlistActions(
+                onSelect = vm::select,
+                onOpen = { entry ->
+                    when (val tap = Watchlist.tapAction(entry)) {
+                        is WatchlistTap.Open -> onOpenDetail(tap.itemId)
+                        is WatchlistTap.Details -> onOpenTitle(tap.ref)
+                    }
+                },
+                onPlay = { item -> vm.play(item) { onPlay(it, false) } },
+                onAdd = onAdd,
+                onShuffle = { vm.shuffleTarget()?.let(onOpenDetail) },
+                onRemove = vm::remove,
+                onRetry = vm::load,
+                onDismissCard = vm::dismissCard,
+                onDisconnect = vm::disconnect,
+                itemRows = { itemMenu(it, null) },
+            ),
+    )
+}
+
+/** What a view model has to say, in passing. */
+@Composable
+internal fun TvToasts(messages: Flow<String>) {
+    val context = LocalContext.current
+    LaunchedEffect(messages) { messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+}
+
+/** The title in the spotlight, and what has been found out about the ones looked at. */
+internal data class TvSpotlit(
+    val key: String? = null,
+    /** By library id. */
+    val items: Map<String, BaseItemDto> = emptyMap(),
+    /** Of titles the server doesn't have, by entry id. */
+    val missing: Map<String, WatchlistTitleDetails> = emptyMap(),
+)
+
+/** What the page can do, so it can be tested without a server. */
+internal class TvWatchlistActions(
+    val onSelect: (WatchlistEntry) -> Unit = {},
+    val onOpen: (WatchlistEntry) -> Unit = {},
+    val onPlay: (BaseItemDto) -> Unit = {},
+    val onAdd: () -> Unit = {},
+    val onShuffle: () -> Unit = {},
+    val onRemove: (WatchlistEntry) -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val onDismissCard: () -> Unit = {},
+    val onDisconnect: () -> Unit = {},
+    val itemRows: (BaseItemDto) -> List<TvMenuRow> = { emptyList() },
+)
+
+@Composable
+internal fun TvWatchlist(
+    state: WatchlistUiState,
+    spotlit: TvSpotlit,
+    canAdd: Boolean,
+    actions: TvWatchlistActions,
+    plexCode: @Composable (onDone: () -> Unit) -> Unit = { TvPlexCode(it) },
+) = Box(Modifier.fillMaxSize().background(SashimiBackground)) {
+    val view = state.view
+    if (view == null) {
+        when {
+            state.gone ->
+                Text("Your server no longer has a Watchlist.", Modifier.align(Alignment.Center), SashimiTextSecondary, fontSize = 16.sp)
+            state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
+            else -> CouldNotLoad(state.error ?: "Couldn't load your Watchlist.", actions.onRetry, Modifier.align(Alignment.Center))
+        }
+        return@Box
+    }
+    // Saved: the code is still good if Android recreates the app behind it.
+    var isConnecting by rememberSaveable { mutableStateOf(false) }
+    var asksToDisconnect by remember { mutableStateOf(false) }
+
+    fun item(entry: WatchlistEntry): BaseItemDto? = entry.itemId?.let { id -> state.items[SharedLists.normalizeId(id)] }
+
+    fun remove(entry: WatchlistEntry) {
+        // The one that takes its place, or the page above would jump to the start of the list.
+        if (entry.id == spotlit.key) view.entries.neighbourOf(entry)?.let(actions.onSelect)
+        actions.onRemove(entry)
+    }
+    val selected = view.entries.firstOrNull { it.id == spotlit.key }
+    val selectedItem = selected?.let { entry -> spotlit.items[entry.itemId] ?: item(entry) }
+    val images = LocalImageUrls.current
+    val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
+    val count = view.entries.size
+
+    fun tag(entry: WatchlistEntry): String? = Watchlist.tag(entry, state.badges[entry.id])?.label
+
+    fun moreRows(): List<TvMenuRow> =
+        listOfNotNull(
+            TvMenuRow("Connect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex == null },
+            TvMenuRow("Reconnect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex?.needsReconnect == true },
+            TvMenuRow("Disconnect Plex", Icons.Filled.LinkOff) { asksToDisconnect = true }.takeIf { view.plex != null },
+            selected?.let { TvMenuRow("Remove ${it.title}", Icons.Filled.Delete, startsGroup = true) { remove(it) } },
+        )
+    TvSpotlight(
+        overline = "${Watchlist.NAME} · ${if (count == 1) "1 title" else "$count titles"}",
+        note =
+            when {
+                view.plex == null -> "Private: only you can see it"
+                view.plex?.needsReconnect == true -> "Plex stopped syncing. Reconnect to pick it up again."
+                else -> "Private: only you can see it · Synced with Plex"
+            },
+        entries = view.entries,
+        key = { it.id },
+        title = { it.title },
+        selectedKey = spotlit.key,
+        spotlight =
+            selected?.let { watchlistSpotlight(it, selectedItem, spotlit.missing[it.id], tag(it), images, imageWidth) },
+        emptyText = "Nothing here yet." + if (canAdd) " Add finds movies and shows to put here." else "",
+        buttons =
+            listOfNotNull(
+                selectedItem?.let { TvDetailButton(PLAY_KEY, "Play", Icons.Filled.PlayArrow) { actions.onPlay(it) } },
+                selected?.let { TvDetailButton("DETAILS", "Details", Icons.Outlined.Info) { actions.onOpen(it) } },
+                TvDetailButton("ADD", "Add", Icons.Filled.Add, onClick = actions.onAdd).takeIf { canAdd },
+                TvDetailButton("SHUFFLE", "Shuffle", Icons.Filled.Shuffle, onClick = actions.onShuffle)
+                    .takeIf { view.entries.any { it.itemId != null } },
+                TvDetailButton(MORE_KEY, "More", Icons.Filled.MoreVert) {},
+            ),
+        actions =
+            TvSpotlightActions(
+                onSelect = actions.onSelect,
+                onOpen = actions.onOpen,
+                moreRows = ::moreRows,
+                menuRows = { entry ->
+                    val rows = item(entry)?.let(actions.itemRows).orEmpty()
+                    rows + TvMenuRow("Remove from Watchlist", Icons.Filled.Delete, startsGroup = rows.isNotEmpty()) { remove(entry) }
+                },
+            ),
+        card =
+            if (Watchlist.showsCard(view)) {
+                { focus -> PlexCard(focus, onConnect = { isConnecting = true }, onNotNow = actions.onDismissCard) }
+            } else {
+                null
+            },
+        isCovered = isConnecting || asksToDisconnect,
+    ) { entry, isHeld, onClick, onLongClick, modifier ->
+        val item = item(entry)
+        if (item != null) {
+            TvPosterCard(TvCardItem(item), onClick, modifier, onLongClick, isHeld)
+        } else {
+            TvEntryCard(entry, tag(entry), onClick, modifier, onLongClick, isHeld)
+        }
+    }
+    if (isConnecting) plexCode { isConnecting = false }
+    if (asksToDisconnect) {
+        TvDialog(
+            title = "Disconnect Plex?",
+            text = "Your Watchlist stays as it is. Changes stop syncing with Plex.",
+            dismissLabel = "Cancel",
+            onDismiss = { asksToDisconnect = false },
+            confirmLabel = "Disconnect",
+            onConfirm = {
+                asksToDisconnect = false
+                actions.onDisconnect()
+            },
+        )
+    }
+}
+
+/** What a row puts in the place of [entry] once it is gone: the one after it, or before it at the end. */
+internal fun <T> List<T>.neighbourOf(entry: T): T? = indexOf(entry).let { getOrNull(it + 1) ?: getOrNull(it - 1) }
+
+/** "Use Plex too?", until it is linked or turned down. */
+@Composable
+private fun PlexCard(
+    focusRequester: FocusRequester,
+    onConnect: () -> Unit,
+    onNotNow: () -> Unit,
+) = Column(
+    Modifier
+        .background(SashimiCard.copy(alpha = 0.92f), RoundedCornerShape(10.dp))
+        .padding(14.dp),
+    Arrangement.spacedBy(6.dp),
+) {
+    Text("Use Plex too?", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "Connect it and your Plex watchlist and this one stay the same.",
+        color = SashimiTextSecondary,
+        fontSize = 13.sp,
+        lineHeight = 17.sp,
+    )
+    Row(Modifier.padding(top = 5.dp), Arrangement.spacedBy(10.dp)) {
+        TvButton("Connect Plex", onConnect, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Prominent)
+        TvButton("Not Now", onNotNow, style = TvButtonStyle.OnCard)
+    }
+}
+
+/** A title without its library item: the server doesn't have it, or hasn't answered yet. */
+@Composable
+internal fun TvEntryCard(
+    entry: WatchlistEntry,
+    tag: String?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onLongClick: () -> Unit,
+    isHeld: Boolean,
+) = TvCard(
+    onClick = onClick,
+    artSize = PosterSize,
+    modifier = modifier,
+    onLongClick = onLongClick,
+    onLongClickLabel = "More options",
+    isHeld = isHeld,
+    art = {
+        if (entry.posterUrl != null) {
+            AsyncImage(
+                model = entry.posterUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = if (entry.itemId == null) NotOnServerFilter else null,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(
+                if (entry.isSeries) Icons.Filled.Tv else Icons.Filled.Movie,
+                contentDescription = null,
+                Modifier.align(Alignment.Center).size(32.dp),
+                tint = SashimiTextTertiary,
+            )
+        }
+        if (tag != null) {
+            Text(
+                tag,
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(4.5.dp)
+                    .background(Color(0xD9121118), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.5.dp),
+                fontSize = 11.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    },
+    caption = { TvPosterTitle(entry.title) },
+)

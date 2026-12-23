@@ -170,7 +170,7 @@ internal fun TvSearch(
                 .width(KeyboardWidth)
                 .onFocusChanged { if (it.hasFocus) wasInResults = false },
         ) {
-            Field(state.searchText)
+            TvSearchField(state.searchText)
             Spacer(Modifier.height(13.dp))
             TvKeyboard(actions.onEdit, keyboard)
             if (state.searchText.isEmpty() && recent.isNotEmpty()) {
@@ -209,7 +209,7 @@ internal fun TvSearch(
 }
 
 /** A real keyboard, or a phone standing in for one, types here too. Its Enter is OK. */
-private fun KeyEvent.typeInto(onEdit: ((String) -> String) -> Unit): Boolean {
+internal fun KeyEvent.typeInto(onEdit: ((String) -> String) -> Unit): Boolean {
     val character =
         nativeKeyEvent.unicodeChar
             .takeIf { it > 0 }
@@ -239,7 +239,7 @@ private const val SHOWS_POSTERS = 2
 
 /** Shows what has been typed. The keyboard has the focus, so this never does. */
 @Composable
-private fun Field(text: String) =
+internal fun TvSearchField(text: String) =
     Row(
         Modifier
             .fillMaxWidth()

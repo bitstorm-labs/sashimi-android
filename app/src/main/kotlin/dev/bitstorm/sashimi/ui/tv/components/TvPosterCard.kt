@@ -54,7 +54,7 @@ import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
-private val PosterSize = DpSize(110.dp, 165.dp)
+internal val PosterSize = DpSize(110.dp, 165.dp)
 private val WideSize = DpSize(220.dp, 124.dp)
 
 /** What a card shows beside the title's own facts. */
@@ -99,16 +99,7 @@ fun TvPosterCard(
         },
         overlay = { PosterBadges(card) },
         caption = {
-            Text(
-                cardTitle(item),
-                Modifier.fillMaxWidth().padding(top = 6.dp),
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            TvPosterTitle(cardTitle(item))
             if (note != null) {
                 Text(
                     note,
@@ -124,6 +115,20 @@ fun TvPosterCard(
         },
     )
 }
+
+/** The name under a poster. */
+@Composable
+internal fun TvPosterTitle(title: String) =
+    Text(
+        title,
+        Modifier.fillMaxWidth().padding(top = 6.dp),
+        fontSize = 12.sp,
+        lineHeight = 15.sp,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 
 @Composable
 private fun PosterBadges(card: TvCardItem) =
