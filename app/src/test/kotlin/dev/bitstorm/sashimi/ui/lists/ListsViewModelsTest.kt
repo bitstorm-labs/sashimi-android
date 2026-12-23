@@ -241,6 +241,23 @@ class ListsViewModelsTest {
             assertEquals(emptyList<String>(), notices)
         }
 
+    @Test
+    fun `a list that opens after somebody else signed in is neither shown nor recorded as seen`() =
+        rule.test {
+            list("a", "u2", "m1", "m2")
+            subscribedTo("a", "m1")
+            val held = server.hold()
+            val vm = detail()
+            runCurrent()
+            server.resume()
+            held.release()
+            launch { server.client.configure("http://stub.local", "bobs", "bob") }
+            advanceUntilIdle()
+
+            assertNull(vm.state.value.list)
+            assertEquals(emptySet<String>(), vm.state.value.newIds)
+        }
+
     private fun ListDetailViewModel.card(id: String) =
         state.value.list!!
             .items

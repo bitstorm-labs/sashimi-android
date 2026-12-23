@@ -185,10 +185,11 @@ class TvRequestsSettingsTest {
         val waiting =
             scope.coroutineContext.job.children
                 .first()
-        plexToken = "made-up"
         tv.press(KEYCODE_DPAD_CENTER)
         assertFocused("Sign in with Plex")
+        // Approved only now: before Cancel, the app could rightly have seen it first.
         until { waiting.isCompleted }
+        plexToken = "made-up"
         assertEquals(SeerrAuthState.NotConfigured, session.state.value)
         assertEquals(emptyList<String>(), asked.filter { "requests.example.com" in it })
     }

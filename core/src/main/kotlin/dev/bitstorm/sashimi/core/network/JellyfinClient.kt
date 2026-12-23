@@ -177,9 +177,10 @@ class JellyfinClient(
         accessToken: String?,
         userId: String?,
     ) {
+        // Who comes first: from here on, work for the last account knows it is over.
+        this.userId = userId
         this.serverUrl = serverUrl.toHttpUrlOrNull()
         this.accessToken = accessToken
-        this.userId = userId
     }
 
     /** MediaBrowser authorization header (X-Emby-Authorization scheme). */
@@ -235,11 +236,11 @@ class JellyfinClient(
     private class Session(
         val client: JellyfinClient,
         val server: HttpUrl?,
-        val token: String?,
+        val user: String?,
     ) : AbstractCoroutineContextElement(Session) {
         companion object Key : CoroutineContext.Key<Session>
 
-        val isOver get() = client.serverUrl != server || client.accessToken != token
+        val isOver get() = client.serverUrl != server || client.userId != user
     }
 
     /** Nobody is left to tell, so it stops the work as a cancellation does. */
@@ -248,13 +249,14 @@ class JellyfinClient(
     /**
      * For work that goes on after its page was left: launched with this, its
      * requests are made for whoever is signed in now, or not at all. Once
-     * somebody else is, or nobody, the next one ends the work, quietly.
+     * somebody else is, or nobody, the next one ends the work, quietly. The same
+     * person signing in again is nobody else: it goes on, with their new token.
      */
-    fun forThisSession(): CoroutineContext = Session(this, serverUrl, accessToken)
+    fun forThisSession(): CoroutineContext = Session(this, serverUrl, userId)
 
     /** [forThisSession] for part of a coroutine. One that has a session already stays with it. */
     suspend fun <T> inThisSession(work: suspend () -> T): T {
-        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, serverUrl, accessToken)
+        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, serverUrl, userId)
         if (session.isOver) throw SessionOver()
         return withContext(session) { work() }
     }

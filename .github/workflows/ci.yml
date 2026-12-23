@@ -120,10 +120,10 @@ jobs:
     # secrets, and the check below then stops the release. Nothing is public yet
     # after this job: tv-check uses the APK first, and only then does publish run.
     if: startsWith(github.ref, 'refs/tags/v')
-    # Both jobs trigger on a v* tag push. Without this the two ran CONCURRENTLY,
-    # so a red ktlint/test/lint run did not stop the tag from publishing a public
-    # GitHub Release and deploying the AAB to the Play internal track. The gate
-    # that matters is the tag, so the tag is exactly where the checks must hold.
+    # Every job here runs on a v* tag. Without this, they would start side by side,
+    # and a red ktlint, test or lint run would not stop the tag from publishing a
+    # public GitHub Release and deploying the AAB to the Play internal track. The
+    # tag is what ships, so the tag is exactly where the checks must hold.
     needs: build
     # Signing keys and the Play service-account key live in the "release"
     # environment, which only v* tags can use, so a workflow on any other
@@ -235,7 +235,9 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 7
+          # As long as GitHub lets a failed job run again: a late retry of the Play upload
+          # must send these files, not newly built ones in place of a published APK.
+          retention-days: 30
 
   # Signs in, searches and plays with a remote, on the very APK that is published. It has
   # no keys and may change nothing. If it fails, nothing is published: run it again when

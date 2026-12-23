@@ -7,6 +7,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -225,6 +226,55 @@ class ContinueWatchingHidesTest {
             launch { ContinueWatchingSource.load(client, hides) }.join()
 
             assertEquals(listOf("e3"), hides.hidden(client).map { it.episodeId })
+        }
+
+    /** Signed in as Alice, with Bob signing in once "METHOD /path" has been answered and read. */
+    private fun TestScope.bobSignsInAfter(
+        stub: StubServer,
+        client: JellyfinClient,
+        path: String,
+    ) {
+        stub.meanwhile = { key ->
+            // After what is waiting for its turn already.
+            if (key == path) launch { client.configure("http://stub.local", "bobs", "bob") }
+        }
+    }
+
+    @Test
+    fun `a row put together just before a switch is not held against the next one's hides`() =
+        runTest {
+            val stub = StubServer()
+            val client = inlineClient(stub)
+            client.configure("http://stub.local", "bobs", "bob")
+            hides.remove(client, episode("e3", "show"))
+            client.configure("http://stub.local", "alices", "alice")
+            // No plugin: the row comes from three answers. All are in when Bob signs in, but not put together yet.
+            stub.routes["GET /Users/alice/Items/Resume"] = 200 to rowJson("e5" to "show")
+            stub.routes["GET /Shows/NextUp"] = 200 to rowJson()
+            stub.routes["GET /Users/alice/Items"] = 200 to rowJson()
+            bobSignsInAfter(stub, client, "GET /Users/alice/Items/Resume")
+
+            launch { ContinueWatchingSource.load(client, hides) }.join()
+
+            assertEquals("bob", client.currentUserId)
+            assertEquals(1, stub.calls("GET /Users/alice/Items?").size)
+            assertEquals(listOf("e3"), hides.hidden(client).map { it.episodeId })
+        }
+
+    @Test
+    fun `playing a series brings it back only for the person playing`() =
+        runTest {
+            val stub = StubServer()
+            val client = inlineClient(stub)
+            client.configure("http://stub.local", "alices", "alice")
+            val hidden = listOf("e3", "e4").map { HiddenSeries(seriesId = "show", episodeId = it, onServer = true) }
+            store.save(ContinueWatchingHides.scopeKey(client)!!, hidden)
+            stub.routes["DELETE /ContinueWatching/Hidden/e3"] = 204 to ""
+            stub.meanwhile = { client.configure("http://stub.local", "bobs", "bob") }
+
+            launch { hides.onPlaybackStarted(client, episode("e5", "show")) }.join()
+
+            assertEquals(1, stub.calls("DELETE").size)
         }
 
     @Test

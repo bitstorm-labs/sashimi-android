@@ -439,6 +439,7 @@ object ServiceLocator {
                 local = AppSyncedSettings(appSettings, homeRowSettings, homeRowStore::load),
                 state = PrefsSettingsSyncState(app, ::accountKey),
                 scope = appScope,
+                main = Dispatchers.Main,
             )
         appSettings.onSyncedSettingChanged = { key -> settingsSync.localChanged(key) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(

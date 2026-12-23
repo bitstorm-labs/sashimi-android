@@ -35,7 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
-import kotlin.coroutines.EmptyCoroutineContext
 
 /** What a failed list call tells the user. */
 internal fun listErrorMessage(e: Throwable): String =
@@ -227,10 +226,10 @@ class ListDetailViewModel(
         load(markSeen = true)
     }
 
-    /** With a [session], nothing is shown once that is over. */
+    /** Nothing is shown or recorded once [session] is over. */
     private fun load(
         markSeen: Boolean,
-        session: CoroutineContext = EmptyCoroutineContext,
+        session: CoroutineContext = service.forThisSession(),
     ) {
         if (markSeen) opening = true
         val subscribeMark = subscribeToggle.mark()
@@ -271,7 +270,7 @@ class ListDetailViewModel(
                 spotlight.sync(list.displayIds) { it }
                 // Opening a subscribed list means what it shows now has been seen.
                 if (isOpening && sub != null && newIds.isNotEmpty()) {
-                    ServiceLocator.appScope.launch(service.forThisSession()) { runCatchingCancellable { service.markSeen(list) } }
+                    ServiceLocator.appScope.launch(session) { runCatchingCancellable { service.markSeen(list) } }
                 }
             }
     }

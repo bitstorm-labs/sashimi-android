@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlin.coroutines.CoroutineContext
 
 /** The settings this device syncs, as the service sees them. */
 interface SyncedSettings {
@@ -64,7 +66,7 @@ interface SettingsSyncTransport {
 class JellyfinSettingsSyncTransport(
     private val client: JellyfinClient,
 ) : SettingsSyncTransport {
-    override suspend fun load(): String = client.listsRequest("GET", PATH, query()).also { client.checkSession() }
+    override suspend fun load(): String = client.listsRequest("GET", PATH, query())
 
     override suspend fun save(body: String) {
         client.listsRequest("POST", PATH, query(), body)
@@ -93,6 +95,11 @@ class SettingsSyncService(
     private val local: SyncedSettings,
     private val state: SettingsSyncState,
     private val scope: CoroutineScope,
+    /**
+     * Where accounts are switched, the main thread: from an answer to what is
+     * written for it, nobody else can sign in.
+     */
+    private val main: CoroutineContext,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -124,7 +131,7 @@ class SettingsSyncService(
     suspend fun reconcile() {
         if (!state.enabled.value) return
         mutex.withLock {
-            transport.inOneSession {
+            inOneSession {
                 ensureSeeded()
                 val prefs = load()
                 val remote = customPrefs(prefs)
@@ -139,7 +146,7 @@ class SettingsSyncService(
     suspend fun push(key: String) {
         if (!state.enabled.value) return
         mutex.withLock {
-            transport.inOneSession {
+            inOneSession {
                 val stamp = state.stamps()?.get(key) ?: return@inOneSession
                 val prefs = load()
                 val remote = customPrefs(prefs)
@@ -147,6 +154,8 @@ class SettingsSyncService(
             }
         }
     }
+
+    private suspend fun inOneSession(work: suspend () -> Unit) = withContext(main) { transport.inOneSession(work) }
 
     private fun ensureSeeded() {
         if (state.stamps() == null) state.updateStamps { current -> current ?: seed() }

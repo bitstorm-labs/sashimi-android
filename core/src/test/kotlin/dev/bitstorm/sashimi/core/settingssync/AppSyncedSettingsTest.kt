@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.EmptyCoroutineContext
 
 private class MemoryRowStore(
     var rows: List<HomeRowConfig>? = null,
@@ -211,7 +212,15 @@ class AppSyncedSettingsTest {
             rows = HomeRowSettings(SyncingHomeRowStore(rowStore) { key -> changes += key })
             synced = AppSyncedSettings(settings, rows) { rowStore.rows }
             val state = PrefsSettingsSyncState(context)
-            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            val service =
+                SettingsSyncService(
+                    JellyfinSettingsSyncTransport(client),
+                    synced,
+                    state,
+                    backgroundScope,
+                    EmptyCoroutineContext,
+                    now = { 7_000 },
+                )
             val sideMenu =
                 """[{"id":"library:s","menu":true},{"id":"search","menu":true},""" +
                     """{"id":"library:m","menu":true},{"id":"watchlist","menu":true}]"""
@@ -260,7 +269,15 @@ class AppSyncedSettingsTest {
             assertFalse("themeSongsEnabled" in SettingsSyncSchema.ANDROID_KEYS)
             assertFalse("playThemeSongs" in SettingsSyncSchema.ANDROID_KEYS)
             val state = PrefsSettingsSyncState(context)
-            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            val service =
+                SettingsSyncService(
+                    JellyfinSettingsSyncTransport(client),
+                    synced,
+                    state,
+                    backgroundScope,
+                    EmptyCoroutineContext,
+                    now = { 7_000 },
+                )
             // Another device wrote theme songs ON under both candidate names, newer than anything here.
             stub.routes[get] =
                 200 to
@@ -286,7 +303,15 @@ class AppSyncedSettingsTest {
     fun `a change in the app is pushed and a newer server value lands with its own stamp`() =
         runTest {
             val state = PrefsSettingsSyncState(context)
-            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            val service =
+                SettingsSyncService(
+                    JellyfinSettingsSyncTransport(client),
+                    synced,
+                    state,
+                    backgroundScope,
+                    EmptyCoroutineContext,
+                    now = { 7_000 },
+                )
             val pushes = mutableListOf<kotlinx.coroutines.Job?>()
             settings.onSyncedSettingChanged = { pushes += service.localChanged(it) }
             stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{"autoSkipCredits":${entry("true", 9_000)}}}"""
@@ -328,7 +353,15 @@ class AppSyncedSettingsTest {
         runTest {
             var account = "server-1/user-1"
             val state = PrefsSettingsSyncState(context) { account }
-            val service = SettingsSyncService(JellyfinSettingsSyncTransport(client), synced, state, backgroundScope, now = { 7_000 })
+            val service =
+                SettingsSyncService(
+                    JellyfinSettingsSyncTransport(client),
+                    synced,
+                    state,
+                    backgroundScope,
+                    EmptyCoroutineContext,
+                    now = { 7_000 },
+                )
             val pushes = mutableListOf<kotlinx.coroutines.Job?>()
             settings.onSyncedSettingChanged = { pushes += service.localChanged(it) }
             stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{}}"""
