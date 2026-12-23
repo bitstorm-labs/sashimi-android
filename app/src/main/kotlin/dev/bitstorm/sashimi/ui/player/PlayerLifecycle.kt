@@ -41,16 +41,6 @@ internal fun WhileOutOfSight(
 }
 
 /**
- * Whether a stop means the viewer has left. A change of dark mode, font size or
- * language stops the activity only to build it again, and its picture-in-picture
- * window stays on screen: a scheduled switch to dark mode must not pause that.
- */
-internal fun hasLeft(
-    inPictureInPicture: Boolean,
-    isChangingConfigurations: Boolean,
-): Boolean = !(inPictureInPicture && isChangingConfigurations)
-
-/**
  * Whether to start from the beginning, as the route asks. Set to false once that
  * has been done: when Android ends the app in the background, the route comes
  * back as it was, and would start the title over in the middle of watching it.

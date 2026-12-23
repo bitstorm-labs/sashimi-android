@@ -231,6 +231,39 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `building the activity again doesn't interrupt playback`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertTrue(vm.player.playWhenReady)
+        vm.onRebuilding()
+        assertTrue(vm.player.playWhenReady)
+        vm.onForegrounded()
+        repeat(500) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertTrue(vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `an activity that isn't back soon after a rebuild has been left`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.onRebuilding()
+        // Built again behind another app, or with the screen off: it never starts.
+        until("it stops by itself") { !vm.player.playWhenReady }
+        vm.onForegrounded()
+        assertFalse("and doesn't start by itself either", vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `a rebuild while the app is in the background starts nothing`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.onBackgrounded()
+        vm.onRebuilding()
+        vm.onForegrounded()
+        assertFalse(vm.player.playWhenReady)
+    }
+
+    @Test
     fun `Up Next that appears after leaving waits for the viewer`() {
         val vm = viewModel()
         until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }

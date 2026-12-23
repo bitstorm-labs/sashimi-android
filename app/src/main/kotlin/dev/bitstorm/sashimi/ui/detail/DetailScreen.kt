@@ -1181,7 +1181,8 @@ private fun SeasonContent(
             SeasonPage.buttons(online).forEach { button ->
                 when (button) {
                     SeasonPageButton.PLAY ->
-                        Button(onClick = { onPlay(target?.fromBeginning == true) }, enabled = target != null) {
+                        // Also without its episodes, still loading or failed: Play then asks the server for one.
+                        Button(onClick = { onPlay(target?.fromBeginning == true) }) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                             Text(target?.label ?: "Play", maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
                         }
