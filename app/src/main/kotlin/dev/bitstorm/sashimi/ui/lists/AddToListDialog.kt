@@ -172,5 +172,5 @@ fun AddToListDialog(
 }
 
 /** "Public · 12" (the mockup's picker line). */
-private fun pickerMeta(list: dev.bitstorm.sashimi.core.lists.SharedList): String =
+internal fun pickerMeta(list: dev.bitstorm.sashimi.core.lists.SharedList): String =
     "${if (list.isPublic) "Public" else "Private"} \u00b7 ${list.count}"

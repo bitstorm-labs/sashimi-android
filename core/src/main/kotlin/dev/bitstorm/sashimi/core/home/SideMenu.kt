@@ -151,7 +151,6 @@ object SideMenu {
     private val NOT_ON_TELEVISION =
         mapOf(
             HomeRowConfig.Kind.DOWNLOADS to SideMenuItem.Downloads,
-            HomeRowConfig.Kind.LISTS to SideMenuItem.Lists,
             HomeRowConfig.Kind.REQUESTS to SideMenuItem.Requests,
             HomeRowConfig.Kind.DASHBOARD to SideMenuItem.Dashboard,
         )

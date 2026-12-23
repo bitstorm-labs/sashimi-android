@@ -225,7 +225,7 @@ private fun Header(
     }
 }
 
-private fun countLine(
+internal fun countLine(
     list: SharedList,
     state: ListDetailUiState,
 ): String? =

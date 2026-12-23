@@ -31,12 +31,12 @@ import kotlinx.coroutines.launch
 /** For a change the viewer made: it still reaches the server when they leave the page at once. */
 internal fun launchForGood(block: suspend CoroutineScope.() -> Unit) = ServiceLocator.appScope.launch(Dispatchers.Main, block = block)
 
-/** To the page that listens, or by way of [linker] to whichever page is open now. */
+/** To the page that listens, or [elsewhere] when the viewer has left it: to whichever page is open now. */
 internal fun MutableSharedFlow<String>.say(
     message: String,
-    linker: WatchlistPlexLinker,
+    elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) {
-    if (subscriptionCount.value > 0) tryEmit(message) else linker.notice(message)
+    if (subscriptionCount.value > 0) tryEmit(message) else elsewhere(message)
 }
 
 // MARK: - ＋ Add
@@ -120,7 +120,7 @@ class WatchlistAddViewModel(
         launchForGood {
             runCatchingCancellable { service.add(WatchlistV2.newEntry(hit)) }
                 .onSuccess { reply -> _state.update { it.copy(added = it.added + (key to reply.entry.id)) } }
-                .onFailure { _messages.say(listErrorMessage(it), linker) }
+                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
             _state.update { it.copy(adding = it.adding - key) }
         }
     }
@@ -252,7 +252,7 @@ class WatchlistTitleViewModel(
                     service.add(body).entry.id
                 }
             }.onSuccess { id -> _state.update { it.copy(entryId = id) } }
-                .onFailure { _messages.say(listErrorMessage(it), linker) }
+                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
             _state.update { it.copy(saving = false) }
         }
     }

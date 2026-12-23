@@ -309,10 +309,10 @@ private fun Rows(
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     row: TvSettingRow,
-    onChoose: () -> Unit,
-    modifier: Modifier,
+    onChoose: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val highlighted = interaction.isHighlighted()

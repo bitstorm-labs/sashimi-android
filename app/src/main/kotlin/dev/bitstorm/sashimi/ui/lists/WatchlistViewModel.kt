@@ -205,7 +205,7 @@ class WatchlistViewModel(
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
-                _messages.say(listErrorMessage(e), linker)
+                _messages.say(listErrorMessage(e), linker::notice)
             }
         }
     }

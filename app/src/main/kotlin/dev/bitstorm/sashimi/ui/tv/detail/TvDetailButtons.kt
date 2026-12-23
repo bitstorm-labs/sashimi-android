@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.detail
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Movie
@@ -31,18 +32,21 @@ internal data class TvDetailButton(
 
 /**
  * The title's buttons, in the order every Sashimi app has them ([DetailActions],
- * [SeasonPage]). No Download on a TV. Add to List comes with the TV's list pages (#164).
+ * [SeasonPage]). No Download on a TV.
  */
 internal fun tvDetailButtons(
     state: DetailUiState,
     item: BaseItemDto,
     actions: TvDetailActions,
     onMarkSeason: () -> Unit,
+    /** Null where a title can't go on a list: it is on another server. */
+    onAddToList: (() -> Unit)? = null,
 ): List<TvDetailButton> {
     if (item.type == ItemType.SEASON) return seasonButtons(state, item, actions, onMarkSeason)
     val hasStartOver =
         state.hasProgress || (state.isSeries && (state.nextEpisode?.userData?.playbackPositionTicks ?: 0) > 0)
-    return DetailActions.mainRow(item, online = true, hasStartOver = hasStartOver).mapNotNull { button ->
+    val row = DetailActions.mainRow(item, online = true, hasStartOver = hasStartOver, listsAvailable = onAddToList != null)
+    return row.mapNotNull { button ->
         when (button) {
             DetailRowButton.PLAY ->
                 TvDetailButton(PLAY_KEY, playButtonLabel(state, item), Icons.Filled.PlayArrow) { actions.onPlay(false) }
@@ -61,7 +65,9 @@ internal fun tvDetailButtons(
             DetailRowButton.MORE ->
                 // Opened by the row, which knows where the button is.
                 TvDetailButton(MORE_KEY, "More", Icons.Filled.MoreVert) {}
-            DetailRowButton.DOWNLOAD, DetailRowButton.ADD_TO_LIST -> null
+            DetailRowButton.ADD_TO_LIST ->
+                onAddToList?.let { TvDetailButton(button.name, "Add to List", Icons.AutoMirrored.Filled.PlaylistAdd, onClick = it) }
+            DetailRowButton.DOWNLOAD -> null
         }
     }
 }

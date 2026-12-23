@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** What a failed list call tells the user. */
@@ -136,12 +137,13 @@ class ListsViewModel(
         isPublic: Boolean,
         onCreated: (String) -> Unit,
     ) {
-        viewModelScope.launch {
+        launchForGood {
             runCatchingCancellable { service.create(name.trim(), isPublic) }
                 .onSuccess { id ->
                     load()
-                    onCreated(id)
-                }.onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                    // Not on somebody who has gone on to another page.
+                    if (viewModelScope.isActive) onCreated(id)
+                }.onFailure { _messages.say(listErrorMessage(it)) }
         }
     }
 }
@@ -254,10 +256,10 @@ class ListDetailViewModel(
         block: suspend (SharedList) -> Unit,
     ) {
         val list = _state.value.list ?: return
-        viewModelScope.launch {
+        launchForGood {
             runCatchingCancellable { block(list) }
                 .onSuccess { if (reload) load(markSeen = false) }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it)) }
         }
     }
 
@@ -395,7 +397,7 @@ class AddToListViewModel(
     ) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
-        viewModelScope.launch {
+        launchForGood {
             val message = runCatchingCancellable { block() }.getOrElse { listErrorMessage(it) }
             _state.update { it.copy(busy = false) }
             done(message)

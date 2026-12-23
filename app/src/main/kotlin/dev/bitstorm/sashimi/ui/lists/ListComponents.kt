@@ -60,7 +60,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** The "N new" pill on a subscribed row and on a list's header. */
@@ -76,6 +76,14 @@ internal fun listMeta(list: SharedList): String {
         }
     return "$who · $titles"
 }
+
+/** "Private · 8 titles", under the Watchlist's card. */
+internal fun watchlistMeta(slot: WatchlistSlot): String =
+    when (slot) {
+        is WatchlistSlot.Ready ->
+            "Private \u00b7 " + if (slot.view.entries.size == 1) "1 title" else "${slot.view.entries.size} titles"
+        WatchlistSlot.Failed -> "Couldn't load"
+    }
 
 /** Who made it, for the detail header. */
 internal fun listByline(list: SharedList): String =
@@ -122,8 +130,9 @@ internal fun listStackPosters(
     posterWidth: Dp,
 ): List<StackPoster> {
     val px = rememberImageWidth(posterWidth)
+    val images = LocalImageUrls.current
     return when (val cover = list.cover) {
-        is ListCover.Stack -> cover.posters.map { StackPoster(ImageUrls.cardPoster(it, px)) }
+        is ListCover.Stack -> cover.posters.map { StackPoster(images.cardPoster(it, px)) }
         ListCover.Empty -> emptyList()
     }
 }
@@ -136,10 +145,11 @@ internal fun watchlistStackPosters(
 ): List<StackPoster> {
     val ready = slot as? WatchlistSlot.Ready ?: return emptyList()
     val px = rememberImageWidth(posterWidth)
+    val images = LocalImageUrls.current
     return Watchlist.cover(ready.view).map { entry ->
         val item = entry.itemId?.let { ready.coverItems[SharedLists.normalizeId(it)] }
         StackPoster(
-            model = item?.let { ImageUrls.cardPoster(it, px) } ?: entry.posterUrl,
+            model = item?.let { images.cardPoster(it, px) } ?: entry.posterUrl,
             dimmed = entry.itemId == null,
         )
     }
@@ -286,11 +296,7 @@ internal fun WatchlistCard(
         )
         Text(Watchlist.NAME, color = SashimiTextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(
-            when (slot) {
-                is WatchlistSlot.Ready ->
-                    "Private \u00b7 " + if (slot.view.entries.size == 1) "1 title" else "${slot.view.entries.size} titles"
-                WatchlistSlot.Failed -> "Couldn't load"
-            },
+            watchlistMeta(slot),
             color = SashimiTextTertiary,
             fontSize = 12.sp,
             maxLines = 1,
