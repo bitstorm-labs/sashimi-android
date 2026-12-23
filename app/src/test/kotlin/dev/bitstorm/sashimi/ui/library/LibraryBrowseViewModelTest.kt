@@ -36,6 +36,9 @@ class LibraryBrowseViewModelTest {
     private var played = emptySet<String>()
     private val savedSorts = mutableMapOf<String, String>()
 
+    /** Gone from the server since. */
+    private var deleted = emptySet<String>()
+
     /** What each item page was asked for. */
     private val pages = mutableListOf<HttpUrl>()
 
@@ -54,14 +57,16 @@ class LibraryBrowseViewModelTest {
                 url.pathSegments
                     .last()
                     .takeIf { url.encodedPath.startsWith("$itemsPath/") }
+                    ?.takeIf { it !in deleted }
                     ?.let { """{"Id":"$it","Name":"$it","Type":"Movie","UserData":{"Played":${it in played}}}""" }
             } else {
                 pages += url
                 val start = url.queryParameter("StartIndex")!!.toInt()
-                val all = if (url.queryParameter("SortOrder") == "Descending") names.reversed() else names
+                val left = names.filter { it !in deleted }
+                val all = if (url.queryParameter("SortOrder") == "Descending") left.reversed() else left
                 val page = all.drop(start).take(url.queryParameter("Limit")!!.toInt())
                 page
-                    .joinToString(prefix = """{"Items":[""", postfix = """],"TotalRecordCount":${names.size}}""") { item(it) }
+                    .joinToString(prefix = """{"Items":[""", postfix = """],"TotalRecordCount":${left.size}}""") { item(it) }
                     .takeIf { answersPage(start) }
             }
         }
@@ -119,6 +124,84 @@ class LibraryBrowseViewModelTest {
 
             assertEquals(names.take(100), vm.ids())
             assertNotNull("the cut-short library says so", vm.state.value.incompleteNotice)
+        }
+
+    @Test
+    fun `Try Again after paging failed goes on from there`() =
+        rule.test {
+            answersPage = { start -> start == 0 }
+            val vm = loaded()
+            pages.clear()
+            answersPage = { true }
+            vm.retry()
+            runCurrent()
+            assertEquals("what was loaded stays on screen", names.take(100), vm.ids().take(100))
+            advanceUntilIdle()
+            assertEquals(names, vm.ids())
+            assertEquals("from there, joined to what is shown", listOf("80", "180"), pages.map { it.queryParameter("StartIndex") })
+            assertNull(vm.state.value.error)
+        }
+
+    @Test
+    fun `coming back from a title shows what changed on it, and asks for nothing else`() =
+        rule.test {
+            val vm = loaded()
+            val asked = pages.size
+            vm.onOpened(names[3])
+            played = setOf(names[3])
+            vm.onScreenResumed()
+            advanceUntilIdle()
+            assertEquals(
+                true,
+                vm.state.value.items[3]
+                    .userData
+                    ?.played,
+            )
+            assertEquals(asked, pages.size)
+        }
+
+    @Test
+    fun `a title deleted on its page leaves the grid, and later pages don't bring it back`() =
+        rule.test {
+            var held = server.hold()
+            val vm = viewModel()
+            runCurrent()
+            val first = held
+            held = server.hold()
+            first.release()
+            runCurrent()
+            assertEquals(100, vm.state.value.items.size)
+
+            server.resume()
+            vm.onOpened(names[3])
+            deleted = setOf(names[3])
+            server.fail("$itemsPath/${names[3]}", 404)
+            vm.onScreenResumed()
+            runCurrent()
+            assertFalse(names[3] in vm.ids())
+            assertEquals(names.size - 1, vm.state.value.totalCount)
+
+            held.release()
+            advanceUntilIdle()
+            assertEquals("all the others, and no more", names - names[3], vm.ids())
+            assertEquals(names.size - 1, vm.state.value.totalCount)
+        }
+
+    @Test
+    fun `a title deleted before Try Again doesn't cost the one after it`() =
+        rule.test {
+            answersPage = { start -> start == 0 }
+            val vm = loaded()
+            vm.onOpened(names[3])
+            deleted = setOf(names[3])
+            server.fail("$itemsPath/${names[3]}", 404)
+            vm.onScreenResumed()
+            advanceUntilIdle()
+
+            answersPage = { true }
+            vm.retry()
+            advanceUntilIdle()
+            assertEquals(names - names[3], vm.ids())
         }
 
     @Test

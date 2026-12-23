@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
@@ -71,6 +72,14 @@ fun LibraryBrowseScreen(
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    LifecycleResumeEffect(vm) {
+        vm.onScreenResumed()
+        onPauseOrDispose {}
+    }
+    val open: (String, String?) -> Unit = { itemId, name ->
+        vm.onOpened(itemId)
+        onOpenDetail(itemId, name)
+    }
     val isYouTube = YouTubeLibrary.matches(libraryName)
 
     Scaffold(
@@ -78,7 +87,7 @@ fun LibraryBrowseScreen(
             BackTopBar(title = libraryName, onBack = onBack) {
                 if (!isYouTube) {
                     IconButton(onClick = {
-                        scope.launch { vm.shuffleItem()?.let { onOpenDetail(it.id, libraryName) } }
+                        scope.launch { vm.shuffleItem()?.let { open(it.id, libraryName) } }
                     }) {
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
@@ -144,7 +153,7 @@ fun LibraryBrowseScreen(
                             state = gridState,
                             libraryName = libraryName,
                             headerText = countText(displayed.size, state.totalCount, state.searchText),
-                            onOpenDetail = onOpenDetail,
+                            onOpenDetail = open,
                             footer =
                                 state.incompleteNotice?.let { notice ->
                                     {
@@ -176,7 +185,7 @@ fun LibraryBrowseScreen(
                                     jump?.cancel()
                                     jump =
                                         scope.launch {
-                                            vm.indexForLetter(letter)?.let { gridState.scrollToItem(it + 1) }
+                                            vm.indexForLetter(letter)?.let { gridState.scrollToLoaded(it + 1) }
                                         }
                                 },
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
