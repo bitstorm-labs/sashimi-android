@@ -497,7 +497,7 @@ class DownloadStateMachineTest {
             assertOnlyFinishedOnesLeft()
         }
 
-    private val notPlainIds = listOf("..", "", ".", "a/b", "../databases", "servers")
+    private val notPlainIds = listOf("..", "", ".", "a/b", "../databases", "servers", "a b", "a".repeat(129))
 
     @Test
     fun `removing a server deletes only its own downloads, whatever its item ids look like`() =
@@ -537,5 +537,58 @@ class DownloadStateMachineTest {
             awaitUntil { repository.get(retried)!!.errorMessage == reason }
             assertEquals(titles.map { DownloadStatus.FAILED }, statuses())
             assertTrue(requests.isEmpty())
+        }
+
+    @Test
+    fun `an over-long id queued by an earlier version fails instead of holding a slot`() =
+        runBlocking {
+            val long = DownloadKey(key.serverId, "a".repeat(20_000))
+            insertRow(status = DownloadStatus.QUEUED, itemId = long.itemId)
+
+            val error = runCatching { manager.onWorkFinished() }.exceptionOrNull()
+
+            assertNull("$error, row left ${repository.get(long)!!.status}", error)
+            assertEquals(DownloadStatus.FAILED, repository.get(long)!!.downloadStatus)
+        }
+
+    @Test
+    fun `a title never touches the files of one whose id cleans to the same name`() =
+        runBlocking {
+            val plain = DownloadKey(key.serverId, "a_b")
+            val refused = DownloadKey(key.serverId, "a b")
+            insertRow(itemId = plain.itemId)
+            insertRow(itemId = refused.itemId)
+            files.videoFile(plain, "video.mp4").writeBytes(ByteArray(10))
+            files.partialFile(plain).writeBytes(ByteArray(10))
+
+            repository.updateStatus(refused, DownloadStatus.FAILED, "before the retry")
+            manager.retry(refused)
+            awaitUntil { repository.get(refused)!!.errorMessage != "before the retry" }
+            assertTrue("the partial after a retry", files.partialFile(plain).exists())
+
+            withTimeout(10_000) { manager.cancel(refused).join() }
+            assertNull(repository.get(refused))
+            assertTrue("the video after a removal", files.localFile(plain, "video.mp4") != null)
+            assertTrue("the partial after a removal", files.partialFile(plain).exists())
+
+            withTimeout(10_000) { manager.cancel(plain).join() }
+            assertEquals(0L, files.totalSize())
+        }
+
+    @Test
+    fun `a finished download made before ids were checked still opens and deletes`() =
+        runBlocking {
+            val old = DownloadKey(key.serverId, "a b")
+            insertRow(status = DownloadStatus.COMPLETED, itemId = old.itemId)
+            repository.upsert(repository.get(old)!!.copy(videoFileName = "video.mp4"))
+            files.videoFile(old, "video.mp4").writeBytes(ByteArray(10))
+
+            manager().awaitRecovery()
+            assertEquals(DownloadStatus.COMPLETED, repository.get(old)!!.downloadStatus)
+            assertEquals(10L, files.localFile(old, "video.mp4")?.length())
+
+            withTimeout(10_000) { manager.cancel(old).join() }
+            assertNull(repository.get(old))
+            assertEquals(0L, files.totalSize())
         }
 }
