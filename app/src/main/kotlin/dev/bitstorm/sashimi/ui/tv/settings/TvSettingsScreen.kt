@@ -181,7 +181,7 @@ private fun MenuEditor(modifier: Modifier) {
     )
 }
 
-/** The phone's rows without Downloads, which a TV hasn't got. Its place in the saved order stays. */
+/** The phone's rows without what a TV hasn't got. Their places in the saved order stay. */
 internal fun tvEditorRows(
     rows: List<HomeRowConfig>,
     showLists: Boolean,
@@ -190,10 +190,10 @@ internal fun tvEditorRows(
 ): List<TvEditorRow> =
     rows
         .filter {
-            when (it.kind) {
-                HomeRowConfig.Kind.DOWNLOADS -> false
-                HomeRowConfig.Kind.REQUESTS -> showsRequests
-                HomeRowConfig.Kind.DASHBOARD -> isAdmin
+            when {
+                !SideMenu.isOnTelevision(it.kind) -> false
+                it.kind == HomeRowConfig.Kind.REQUESTS -> showsRequests
+                it.kind == HomeRowConfig.Kind.DASHBOARD -> isAdmin
                 else -> true
             }
         }.map { row ->

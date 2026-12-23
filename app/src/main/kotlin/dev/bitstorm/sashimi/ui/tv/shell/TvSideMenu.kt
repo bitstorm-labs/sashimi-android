@@ -126,7 +126,7 @@ fun TvSideMenu(
         Account(userName, isOpen, onOpenAccount, Modifier.focusRequester(accountLine))
         Text(
             // The closed strip has room for "v0.34", not for "v0.34.2".
-            "v" + if (isOpen) version else version.substringBeforeLast('.'),
+            "v" + if (isOpen) version else version.substringBefore('-').substringBeforeLast('.'),
             Modifier.padding(top = 3.dp),
             color = Color.White.copy(alpha = 0.45f),
             fontSize = 11.sp,

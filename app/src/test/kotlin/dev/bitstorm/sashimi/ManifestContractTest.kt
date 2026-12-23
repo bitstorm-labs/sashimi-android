@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Document
@@ -42,7 +43,7 @@ class ManifestContractTest {
 
     /** Remove when the TV app ships (#164, the plan's PR 17). */
     @Test
-    fun `the TV app is declared in debug builds only`() {
+    fun `the TV app is declared in debug and tester builds only`() {
         fun Document.leanbackLaunchers() = elements("category").filter { it.getAttributeNS(ANDROID_NS, "name") == LEANBACK_LAUNCHER }
 
         fun Document.names(tag: String) = elements(tag).map { it.getAttributeNS(ANDROID_NS, "name") }
@@ -52,13 +53,42 @@ class ManifestContractTest {
         assertEquals(emptyList<String>(), main.names("uses-feature"))
         assertEquals(listOf(".MainActivity"), main.names("activity"))
 
-        val debug = parse("AndroidManifest.xml", sourceSet = "debug")
-        val launcher =
-            debug
-                .leanbackLaunchers()
-                .single()
-                .parentNode.parentNode as Element
-        assertEquals(".ui.tv.TvActivity", launcher.getAttributeNS(ANDROID_NS, "name"))
+        for (sourceSet in listOf("debug", "tvTester")) {
+            val launcher =
+                parse("AndroidManifest.xml", sourceSet)
+                    .leanbackLaunchers()
+                    .single()
+                    .parentNode.parentNode as Element
+            assertEquals(".ui.tv.TvActivity", launcher.getAttributeNS(ANDROID_NS, "name"))
+        }
+        // A required one would keep the build off a device without it.
+        val features = parse("AndroidManifest.xml", sourceSet = "tvTester").elements("uses-feature")
+        assertEquals(listOf("false", "false"), features.map { it.getAttributeNS(ANDROID_NS, "required") })
+    }
+
+    @Test
+    fun `the tester build is made by hand only, by the one workflow`() {
+        val workflows =
+            listOf(".github/workflows", "../.github/workflows")
+                .map(::File)
+                .first { it.exists() }
+                .listFiles()
+                .orEmpty()
+        assertEquals(listOf("tv-tester.yml"), workflows.filter { "assembleTvTester" in it.readText() }.map { it.name })
+        val tester = File(workflows.first().parentFile, "tv-tester.yml").readText()
+        assertEquals("  workflow_dispatch:", tester.substringAfter("\non:\n").substringBefore("\n\n"))
+        assertTrue("only on a release tag", "if: startsWith(github.ref, 'refs/tags/v')" in tester)
+        assertTrue("which is on main", "merge-base --is-ancestor" in tester)
+        assertEquals(
+            "it may change nothing on GitHub",
+            listOf("contents: read"),
+            Regex("""\w+: (read|write)\b""")
+                .findAll(tester)
+                .map {
+                    it.value
+                }.toList(),
+        )
+        assertFalse("nor on Play", Regex("fastlane|gh release|publish").containsMatchIn(tester))
     }
 
     @Test

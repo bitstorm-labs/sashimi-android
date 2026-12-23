@@ -57,12 +57,10 @@ class SideMenuTest {
     }
 
     @Test
-    fun `a TV lists everything but Downloads, online or not`() {
+    fun `a TV lists only what has a page there, online or not`() {
         val rows = listOf(row(movies), HomeRowConfig.continueWatching())
-        assertEquals(
-            listOf("home", "search", "watchlist", "library:movies", "settings"),
-            keys(SideMenu.onTelevision(SideMenu.items(rows, listOf(movies)))),
-        )
+        val everything = SideMenu.items(rows, listOf(movies), showLists = true, showRequests = true, showDashboard = true)
+        assertEquals(listOf("home", "search", "library:movies", "settings"), keys(SideMenu.onTelevision(everything)))
         assertEquals(
             listOf("home", "settings"),
             keys(SideMenu.onTelevision(SideMenu.items(rows, listOf(movies), online = false))),

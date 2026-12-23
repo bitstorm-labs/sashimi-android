@@ -363,7 +363,17 @@ class TvSettingsTest {
     }
 
     @Test
-    fun `the editor leaves Downloads out, and lists what applies`() {
+    fun `the editor offers nothing that has no page on a TV`() {
+        val rows =
+            HomeRowConfig.Kind.entries.map { kind ->
+                if (kind == HomeRowConfig.Kind.LIBRARY) HomeRowConfig.library("m", "Movies") else HomeRowConfig(kind)
+            }
+        val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true).map { it.name }
+        assertEquals(listOf("Continue Watching", "Movies", "List", "Search"), offered)
+    }
+
+    @Test
+    fun `the editor lists what applies`() {
         val rows =
             listOf(HomeRowConfig.continueWatching(), HomeRowConfig.library("m", "Movies").copy(isEnabled = false, showInSideMenu = false))
         val shown = tvEditorRows(rows, showLists = true, showsRequests = false, isAdmin = false)
