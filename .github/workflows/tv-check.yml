@@ -1,0 +1,41 @@
+# Uses the unreleased TV app (#164) as somebody with a remote would, on any branch:
+# `gh workflow run tv-check.yml --ref my-branch`. A tester build is checked the same
+# way by itself, see tv-tester.yml.
+#
+# For what tests can't show: the TV's own keyboard keeps the remote's keys to itself
+# when it is closed in the wrong order, and only on a TV.
+name: TV check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Sign in, search and play with a remote
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+
+      - name: Build
+        run: ./gradlew :app:assembleDebug
+
+      - name: Check
+        uses: ./.github/tv-check
+        with:
+          apk: app/build/outputs/apk/debug/app-debug.apk

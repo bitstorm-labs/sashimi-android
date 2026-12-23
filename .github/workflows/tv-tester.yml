@@ -4,7 +4,8 @@
 # that stays so: start this ON a release tag, with "Use workflow from" set to the tag,
 # or `gh workflow run tv-tester.yml --ref v1.2.3`. On a branch it does nothing.
 #
-# The APK is attached to the run and goes nowhere else: not to Play, and not to the
+# The APK to hand over is sashimi-tv-tester, from a run whose latest attempt is green.
+# It is attached to the run and goes nowhere else: not to Play, and not to the
 # GitHub release. Anyone signed in to GitHub can download it there for a week.
 name: TV tester build
 
@@ -90,10 +91,43 @@ jobs:
         shell: bash
         run: bash .github/scripts/release-apk-report.sh app/build/outputs/apk/tvTester/app-tvTester.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload the APK
+      # Attached before anyone has used it, and named so. The one to hand over is attached below.
+      - name: Upload the APK, unchecked
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sashimi-tv-UNCHECKED
+          path: app/build/outputs/apk/tvTester/app-tvTester.apk
+          retention-days: 7
+          if-no-files-found: error
+
+  # The very APK the tester gets, without the keys. Hand over sashimi-tv-tester only from a run whose
+  # latest attempt is green: one that passed and then failed when run again still has the earlier one.
+  check:
+    name: Use it on a TV with a remote
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sashimi-tv-UNCHECKED
+          path: tester
+
+      - name: Check
+        uses: ./.github/tv-check
+        with:
+          apk: tester/app-tvTester.apk
+
+      - name: Upload the APK that passed
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sashimi-tv-tester
-          path: app/build/outputs/apk/tvTester/app-tvTester.apk
+          path: tester/app-tvTester.apk
           retention-days: 7
           if-no-files-found: error
