@@ -85,6 +85,9 @@ jobs:
       - name: Assemble release APK (R8)
         run: ./gradlew :app:assembleRelease
 
+      - name: Check the release APK installs and starts on phones and on TVs
+        run: bash .github/scripts/check-release-apk.sh app/build/outputs/apk/release/*.apk
+
       # What users would get: size, permissions, features and launcher entries,
       # read from the APK itself. Compare with main's run to see what a PR changes.
       - name: Report the release APK
@@ -112,10 +115,10 @@ jobs:
         run: bundle exec fastlane --version
 
   release:
-    name: Release AAB + signed APK
-    # Only on version tags. Signing secrets are optional-guarded: the release
-    # build falls back to unsigned when they are absent, so the job stays green
-    # even before the keystore secrets are configured.
+    name: Signed AAB + APK
+    # Only on version tags. The build falls back to unsigned without the signing
+    # secrets, and the check below then stops the release. Nothing is public yet
+    # after this job: tv-check uses the APK first, and only then does publish run.
     if: startsWith(github.ref, 'refs/tags/v')
     # Both jobs trigger on a v* tag push. Without this the two ran CONCURRENTLY,
     # so a red ktlint/test/lint run did not stop the tag from publishing a public
@@ -127,8 +130,8 @@ jobs:
     # branch can't read them.
     environment: release
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # create the GitHub Release + attach the APK
+    outputs:
+      checksums: ${{ steps.checksums.outputs.checksums }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -205,6 +208,20 @@ jobs:
       - name: Verify the AAB is signed with the same key as the APK
         run: bash .github/scripts/verify-aab-signature.sh app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk
 
+      - name: Check the APK is this version, for phones and for TVs
+        run: bash .github/scripts/check-release-apk.sh app/build/outputs/apk/release/app-release.apk "$GITHUB_REF_NAME"
+
+      # Publishing compares what it gets with these.
+      - name: Note the checksums
+        id: checksums
+        run: |
+          set -euo pipefail
+          {
+            echo "checksums<<END"
+            sha256sum app/build/outputs/bundle/release/app-release.aab app/build/outputs/apk/release/app-release.apk
+            echo "END"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Upload release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -213,6 +230,58 @@ jobs:
             app/build/outputs/bundle/release/app-release.aab
             app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
+
+  # Signs in, searches and plays with a remote, on the very APK that is published. It has
+  # no keys and may change nothing. If it fails, nothing is published: run it again when
+  # the emulator was at fault, or fix the app and tag the next version.
+  tv-check:
+    name: Use the APK on a TV with a remote
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sashimi-release
+          path: release
+
+      - name: Check
+        uses: ./.github/tv-check
+        with:
+          apk: release/apk/release/app-release.apk
+
+  publish:
+    name: Publish to GitHub and Play
+    needs: [release, tv-check]
+    # For the Play key. Only v* tags can use it, see above.
+    environment: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release + attach the APK
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the notes cover every build since the last finished version.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch what was built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sashimi-release
+          path: app/build/outputs
+
+      - name: Check it is what was signed
+        env:
+          CHECKSUMS: ${{ needs.release.outputs.checksums }}
+        run: sha256sum -c <<<"$CHECKSUMS"
 
       - name: Write the release notes
         env:

@@ -11,7 +11,7 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Pins what the manifest and the backup rule files promise: only MainActivity
- * is reachable from outside, and the files whose comments say "kept out of
+ * and the TV's own are reachable from outside, and the files whose comments say "kept out of
  * backup" really are excluded, in both rule formats.
  */
 class ManifestContractTest {
@@ -30,70 +30,74 @@ class ManifestContractTest {
     private fun Document.elements(tag: String): List<Element> =
         getElementsByTagName(tag).let { list -> (0 until list.length).map { list.item(it) as Element } }
 
+    private fun Element.name(): String = getAttributeNS(ANDROID_NS, "name")
+
+    private fun Element.under(tag: String): List<Element> =
+        getElementsByTagName(tag).let { list -> (0 until list.length).map { list.item(it) as Element } }
+
     @Test
-    fun `only MainActivity is exported`() {
+    fun `only the two apps, on a phone and on a TV, are exported`() {
         val doc = parse("AndroidManifest.xml")
         val exported =
             listOf("activity", "activity-alias", "service", "receiver", "provider")
                 .flatMap { doc.elements(it) }
                 .filter { it.getAttributeNS(ANDROID_NS, "exported") == "true" }
-                .map { it.getAttributeNS(ANDROID_NS, "name") }
-        assertEquals(listOf(".MainActivity"), exported)
-    }
-
-    /** Remove when the TV app ships (#164, the plan's PR 17). */
-    @Test
-    fun `the TV app is declared in debug and tester builds only`() {
-        fun Document.leanbackLaunchers() = elements("category").filter { it.getAttributeNS(ANDROID_NS, "name") == LEANBACK_LAUNCHER }
-
-        fun Document.names(tag: String) = elements(tag).map { it.getAttributeNS(ANDROID_NS, "name") }
-
-        val main = parse("AndroidManifest.xml")
-        assertTrue(main.leanbackLaunchers().isEmpty())
-        assertEquals(emptyList<String>(), main.names("uses-feature"))
-        assertEquals(listOf(".MainActivity"), main.names("activity"))
-
-        for (sourceSet in listOf("debug", "tvTester")) {
-            val launcher =
-                parse("AndroidManifest.xml", sourceSet)
-                    .leanbackLaunchers()
-                    .single()
-                    .parentNode.parentNode as Element
-            assertEquals(".ui.tv.TvActivity", launcher.getAttributeNS(ANDROID_NS, "name"))
-        }
-        // A required one would keep the build off a device without it.
-        val features = parse("AndroidManifest.xml", sourceSet = "tvTester").elements("uses-feature")
-        assertEquals(listOf("false", "false"), features.map { it.getAttributeNS(ANDROID_NS, "required") })
+                .map { it.name() }
+        assertEquals(listOf(".MainActivity", ".ui.tv.TvActivity"), exported)
     }
 
     @Test
-    fun `the tester build is made by hand only, by the one workflow`() {
-        val workflows =
-            listOf(".github/workflows", "../.github/workflows")
+    fun `a phone starts MainActivity, a TV TvActivity, and only MainActivity takes links`() {
+        val filters =
+            parse("AndroidManifest.xml").elements("activity").associate { activity ->
+                activity.name() to
+                    activity.under("intent-filter").map { filter ->
+                        (
+                            filter.under("category").map { it.name().substringAfterLast('.') } +
+                                filter.under("data").map { it.getAttributeNS(ANDROID_NS, "host") }
+                        ).joinToString(" ")
+                    }
+            }
+        assertEquals(
+            mapOf(
+                ".MainActivity" to listOf("LAUNCHER", "DEFAULT BROWSABLE item", "DEFAULT play"),
+                ".ui.tv.TvActivity" to listOf("LEANBACK_LAUNCHER"),
+            ),
+            filters,
+        )
+    }
+
+    @Test
+    fun `a TV needs no touchscreen and a phone no TV, and a TV's home screen has a banner`() {
+        val doc = parse("AndroidManifest.xml")
+        assertEquals(
+            mapOf("android.software.leanback" to "false", "android.hardware.touchscreen" to "false"),
+            doc.elements("uses-feature").associate { it.name() to it.getAttributeNS(ANDROID_NS, "required") },
+        )
+        assertEquals("@drawable/tv_banner", doc.elements("application").single().getAttributeNS(ANDROID_NS, "banner"))
+    }
+
+    @Test
+    fun `a release is used on a TV before anything is published, and that check has no keys`() {
+        val workflow =
+            listOf(".github/workflows/ci.yml", "../.github/workflows/ci.yml")
                 .map(::File)
                 .first { it.exists() }
-                .listFiles()
-                .orEmpty()
-        assertEquals(listOf("tv-tester.yml"), workflows.filter { "assembleTvTester" in it.readText() }.map { it.name })
-        val tester = File(workflows.first().parentFile, "tv-tester.yml").readText()
-        assertEquals("  workflow_dispatch:", tester.substringAfter("\non:\n").substringBefore("\n\n"))
-        assertTrue("only on a release tag", "if: startsWith(github.ref, 'refs/tags/v')" in tester)
-        assertTrue("which is on main", "merge-base --is-ancestor" in tester)
-        assertEquals(
-            "it may change nothing on GitHub",
-            listOf("contents: read"),
-            Regex("""\w+: (read|write)\b""")
-                .findAll(tester)
-                .map {
-                    it.value
-                }.toList(),
-        )
-        val check = tester.substringAfter("\n  check:\n")
-        assertTrue("it is used on a TV before anyone gets it", "uses: ./.github/tv-check" in check)
-        assertTrue("under the name to hand over only after that", "name: sashimi-tv-tester\n" in check.substringAfter("/tv-check\n"))
-        assertFalse("and not before", "name: sashimi-tv-tester\n" in tester.substringBefore("uses: ./.github/tv-check"))
-        assertFalse("which needs no keys", "secrets." in check || "environment:" in check)
-        assertFalse("nor on Play", Regex("fastlane|gh release|publish").containsMatchIn(tester))
+                .readText()
+        val jobs =
+            Regex("(?m)^  (\\w[\\w-]*):\n((?:(?:    .*)?\n)+)")
+                .findAll(workflow.substringAfter("\njobs:\n") + "\n")
+                .associate { it.groupValues[1] to it.groupValues[2] }
+        assertEquals(setOf("build", "release", "tv-check", "publish"), jobs.keys)
+        val check = jobs.getValue("tv-check")
+        val publish = jobs.getValue("publish")
+        assertTrue("on the very APK", "needs: release\n" in check && "uses: ./.github/tv-check" in check)
+        assertFalse("without keys", "secrets." in check || "environment:" in check)
+        assertTrue("before publishing", "needs: [release, tv-check]\n" in publish)
+        val publishes = Regex("action-gh-release|fastlane internal|contents: write")
+        assertEquals(listOf("publish"), jobs.filterValues { publishes.containsMatchIn(it) }.keys.toList())
+        assertEquals("what was built is what is published", 1, Regex("sha256sum -c").findAll(publish).count())
+        assertFalse("and nothing is built anew", "gradlew" in publish)
     }
 
     @Test
@@ -134,7 +138,6 @@ class ManifestContractTest {
     }
 
     private companion object {
-        const val LEANBACK_LAUNCHER = "android.intent.category.LEANBACK_LAUNCHER"
         const val ANDROID_NS = "http://schemas.android.com/apk/res/android"
     }
 }

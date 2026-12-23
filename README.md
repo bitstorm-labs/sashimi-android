@@ -1,10 +1,13 @@
 # Sashimi for Android
 
 A native Kotlin / Jetpack Compose (Material 3) client for [Jellyfin](https://jellyfin.org),
-the Android sibling of the Sashimi Apple and Roku apps. It runs on phones and
-tablets. The shared `:core` module has no UI code so a TV layout can reuse it,
-but **no Android TV layout ships yet**: the app does not declare Leanback, and
-the UI is touch-first.
+the Android sibling of the Sashimi Apple and Roku apps. One APK runs on phones,
+tablets, and Android TV or Google TV.
+
+**Android TV is new and early.** It has its own screens for a remote: sign-in,
+Home, libraries, search, title pages, the player, Lists and the Watchlist,
+Requests and Settings. It has been tested on emulators, not yet on a real TV. The
+admin server dashboard, downloads and Wrapped are not on the TV yet.
 
 **Status:** Release builds go to the Play internal-testing
 track and to [GitHub Releases](https://github.com/bitstorm-labs/sashimi-android/releases)
@@ -101,8 +104,8 @@ No screenshots yet.
 
 | Module   | Contents |
 |----------|----------|
-| `:core`  | Jellyfin API client (`JellyfinClient`), models, multi-server `SessionManager`, playback negotiation, downloads engine (Room + WorkManager + OkHttp), settings, and the deep-link resolver. **Zero Compose/UI imports** — the TV-readiness discipline: a future `:tv` module reuses `:core` wholesale. |
-| `:app`   | Phone/tablet Compose UI. Layout adapts by `WindowSizeClass`: compact = bottom navigation bar, expanded = navigation rail; grids and detail reflow to the wider width. |
+| `:core`  | Jellyfin API client (`JellyfinClient`), models, multi-server `SessionManager`, playback negotiation, downloads engine (Room + WorkManager + OkHttp), settings, and the deep-link resolver. **Zero Compose/UI imports**, so the phone and the TV share it. |
+| `:app`   | Compose UI. The phone and tablet layout adapts by `WindowSizeClass`: compact = bottom navigation bar, expanded = navigation rail; grids and detail reflow to the wider width. The TV has screens of its own in `ui/tv`, on the same view models. |
 
 Package base: `dev.bitstorm.sashimi`. Min SDK 26, target SDK 36, compile SDK 37.
 Built with AGP 9.4.1, Gradle 9.8.1 and Kotlin 2.4.21.
@@ -152,12 +155,14 @@ never committed. In CI, provide the keystore as a base64 secret
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`: JDK 21,
 ktlint, `:core` and `:app` unit tests, `lintRelease`, `assembleDebug` and the
-minified `assembleRelease`.
+minified `assembleRelease`, whose APK is checked for phones and TVs
+(`.github/scripts/check-release-apk.sh`).
 
-Pushing a `v*` tag runs the release job after the build: it builds a signed AAB
-and APK, checks the APK signature, publishes a GitHub Release with the APK, and
-deploys the AAB to the Play internal-testing track with fastlane
-(`fastlane internal`). The Play step is skipped when the `PLAY_STORE_JSON_KEY`
+Pushing a `v*` tag then builds a signed AAB and APK and checks their signature.
+Next, that very APK is used with a remote on an Android TV emulator with a made-up
+server (`.github/tv-check`). Only if that passes are the APK published as a GitHub
+Release and the AAB deployed to the Play internal-testing track with fastlane
+(`fastlane internal`). If it fails, nothing is published. The Play step is skipped when the `PLAY_STORE_JSON_KEY`
 secret is not set. Merging to `main` never releases; the tag does. To ship,
 set `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge it,
 then tag the merge commit with `v` and the `versionName`.

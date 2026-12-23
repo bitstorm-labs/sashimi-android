@@ -7,10 +7,7 @@ import dev.bitstorm.sashimi.herotrailer.DetailAmbience
 import dev.bitstorm.sashimi.ui.tv.focus.setTvContent
 import dev.bitstorm.sashimi.ui.tv.shell.TvShell
 
-/**
- * The Android TV app (#164). Declared in the debug manifest only, so release
- * builds neither start it nor carry its code.
- */
+/** The Android TV app (#164), started from a TV's home screen or by the phone's MainActivity on a TV. */
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -50,6 +50,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
@@ -139,6 +140,8 @@ fun TvShell(
                 ),
             cover = signInAgain ?: addServer.takeIf { addsServer },
         ) { navController ->
+            val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
+            TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::play)
             val linker = ServiceLocator.watchlistLinker
             val prompt by linker.prompt.collectAsStateWithLifecycle()
             TvToasts(linker.notices)
@@ -147,6 +150,23 @@ fun TvShell(
                 TvNavHost(navController, session, onAddServer = { addsServer = true })
             }
         }
+    }
+}
+
+/** Opens a `sashimi://` link over whatever is open, once somebody is signed in. */
+@Composable
+internal fun TvLinks(
+    link: String?,
+    take: () -> DeepLinkTarget?,
+    navController: NavHostController,
+    play: (PlayerRoute) -> Unit,
+) = LaunchedEffect(link) {
+    if (link == null) return@LaunchedEffect
+    // Taken also when it leads nowhere: left there, it could open later for another account.
+    when (val target = take()) {
+        is DeepLinkTarget.Play -> play(PlayerRoute(itemId = target.itemId))
+        is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(target.itemId))
+        null -> Unit
     }
 }
 

@@ -1,6 +1,6 @@
-# Uses the unreleased TV app (#164) as somebody with a remote would, on any branch:
-# `gh workflow run tv-check.yml --ref my-branch`. A tester build is checked the same
-# way by itself, see tv-tester.yml.
+# Uses the TV app (#164) as somebody with a remote would, on any branch:
+# `gh workflow run tv-check.yml --ref my-branch`. A release is checked the same way
+# before it is published, see ci.yml.
 #
 # For what tests can't show: the TV's own keyboard keeps the remote's keys to itself
 # when it is closed in the wrong order, and only on a TV.

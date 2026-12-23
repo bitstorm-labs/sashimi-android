@@ -3,6 +3,7 @@
 check.py <folder for pictures>
 The server is server.py beside this: invented titles, an invented login, local only.
 """
+import hashlib
 import os
 import re
 import subprocess
@@ -291,7 +292,12 @@ def start(fresh=False):
     shell(f"am force-stop {APP}")
     if fresh:
         shell(f"pm clear {APP}")
-    shell(f"am start -n {APP}/.ui.tv.TvActivity")
+    # Asked for as the TV's home screen does, so the app has to be listed there.
+    entry = "-a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER"
+    listed = shell(f"cmd package resolve-activity --brief {entry} -p {APP}").split()
+    if not listed or not listed[-1].startswith(f"{APP}/"):
+        fail(f"a TV's home screen doesn't list it: {listed}")
+    shell(f"am start {entry} -n {listed[-1]}")
 
 
 def connect():
@@ -402,6 +408,19 @@ def search_and_play():
     say("Back leaves the player, and the title page answers")
 
 
+def open_link():
+    """As a link in another app does. Only the phone's entry takes links, and hands them to the TV's."""
+    shell(f"am force-stop {APP}")
+    shell(f"am start -a android.intent.action.VIEW -d sashimi://item/{hashlib.md5(b'Ashgrove').hexdigest()}")
+    wait("the page a link leads to", lambda: shows("A glassblower inherits"), 90)
+    # It was played a moment ago.
+    expect_focus("Resume", "opening a link")
+    still_answers()
+    press(BACK)
+    wait("Home behind a link's page", at_home)
+    say("A link opens its page, and Back leads to Home")
+
+
 def restart_home():
     start()
     wait("Home", at_home)
@@ -445,6 +464,7 @@ if __name__ == "__main__":
     log = Log()
     sign_in()
     search_and_play()
+    open_link()
     take_pictures()
     log.close()
     if trouble():

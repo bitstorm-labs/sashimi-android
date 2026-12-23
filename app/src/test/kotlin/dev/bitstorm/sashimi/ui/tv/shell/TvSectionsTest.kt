@@ -24,11 +24,14 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
+import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
@@ -62,6 +65,7 @@ class TvSectionsTest {
 
     private var activeServer by mutableStateOf("a")
     private var isCovered by mutableStateOf(false)
+    private var link by mutableStateOf<String?>(null)
 
     /** Sections named after their route, as the real host shows them; each notes that it opened. */
     private fun show(items: List<SideMenuItem> = this.items) {
@@ -84,9 +88,12 @@ class TvSectionsTest {
                     ),
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
+                TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
                     composable<SearchRoute> { Section("Search") }
+                    composable<DetailRoute> { Section("Title ${it.toRoute<DetailRoute>().itemId}") }
+                    composable<PlayerRoute> { Section("Player ${it.toRoute<PlayerRoute>().itemId}") }
                     composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
                     composable<SettingsRoute> { Section("Settings") }
                     composable<WatchlistRoute> { Section("Watchlist") }
@@ -237,6 +244,27 @@ class TvSectionsTest {
         tv.press(KEYCODE_DPAD_UP, times = 3)
         assertEquals("Home", tv.focusedText())
         assertEquals("Home", opened.last())
+    }
+
+    private fun open(link: String) {
+        this.link = link
+        tv.compose.waitForIdle()
+    }
+
+    @Test
+    fun `a link opens its page over the section, also from the menu, and Back returns there`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        open("sashimi://item/0123456789abcdef0123456789abcdef")
+        assertEquals(page("Title 0123456789abcdef0123456789abcdef"), tv.focusedText())
+        open("sashimi://play/0123456789abcdef0123456789abcdef")
+        assertEquals(page("Player 0123456789abcdef0123456789abcdef"), tv.focusedText())
+        tv.press(KEYCODE_BACK, times = 2)
+        assertEquals("Search", opened.last())
+        opened.clear()
+        open("sashimi://nowhere")
+        assertEquals(emptyList<String>() to null, opened to link)
     }
 
     @Test
