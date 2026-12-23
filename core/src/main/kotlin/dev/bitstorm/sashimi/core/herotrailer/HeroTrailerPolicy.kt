@@ -47,7 +47,7 @@ object HeroTrailerPolicy {
         stored: Boolean?,
         isCompactWidth: Boolean,
         isLowOnMemory: Boolean,
-    ): Boolean = stored ?: !(isCompactWidth || (isLowOnMemory && isCompactWidth))
+    ): Boolean = stored ?: !(isCompactWidth || isLowOnMemory)
 
     /**
      * Silent while a theme song plays (the Apple rule), and also while anything

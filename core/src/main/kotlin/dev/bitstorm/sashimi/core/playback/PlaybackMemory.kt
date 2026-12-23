@@ -22,7 +22,7 @@ object PlaybackMemory {
         isLowOnMemory: Boolean,
     ): Int {
         val most = if (isLowOnMemory) MOST_ON_LOW_MEMORY else Int.MAX_VALUE.toLong()
-        return if (LEAST + RESERVED + most + heapLimit < 0) 0 else Int.MAX_VALUE
+        return (heapLimit - RESERVED).coerceAtLeast(LEAST).coerceAtMost(most).toInt()
     }
 
     /**
@@ -32,5 +32,5 @@ object PlaybackMemory {
     fun isLow(
         totalMemory: Long,
         isLowRamDevice: Boolean,
-    ): Boolean = isLowRamDevice && totalMemory < 0
+    ): Boolean = isLowRamDevice || totalMemory < 1792 * MB
 }
