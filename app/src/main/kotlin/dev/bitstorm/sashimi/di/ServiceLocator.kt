@@ -52,6 +52,7 @@ import dev.bitstorm.sashimi.core.settingssync.JellyfinSettingsSyncTransport
 import dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncService
 import dev.bitstorm.sashimi.core.settingssync.SyncingHomeRowStore
+import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.appCoroutineScope
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowMemory
@@ -261,7 +262,7 @@ object ServiceLocator {
 
         // The version the server dashboard shows for this device. Without it every
         // session reported the client's placeholder default, 0.1.0 (#163).
-        client = JellyfinClient(deviceId = stableDeviceId(app), clientVersion = BuildConfig.VERSION_NAME)
+        client = JellyfinClient(deviceId = stableDeviceId(app), clientVersion = AppVersion(BuildConfig.VERSION_NAME).number)
         val serverStore = PrefsServerStore(app)
         // One instance for Jellyfin tokens and the Seerr cookie: two would race to
         // create the same encrypted file's keyset on first launch.
@@ -312,7 +313,7 @@ object ServiceLocator {
         appSettings = AppSettings(app)
         startSettingsSync(app, homeRowStore)
         val seerrSettings = PrefsSeerrSettingsStore(app)
-        val plexFactory = { id: String -> PlexPinClient(id, BuildConfig.VERSION_NAME) }
+        val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
         plexSignIn = PlexPinSignIn(seerrSettings, plexFactory)
         seerr =
             SeerrSession(

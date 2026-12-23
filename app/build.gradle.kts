@@ -24,8 +24,8 @@ android {
         applicationId = "dev.bitstorm.sashimi"
         minSdk = 26
         targetSdk = 36
-        versionCode = 69
-        versionName = "0.37.1"
+        versionCode = 70
+        versionName = "0.38.0-beta1"
     }
 
     // Upload signing, read from env vars (CI) or gradle properties (local). When
@@ -89,7 +89,7 @@ android {
 
     buildFeatures {
         compose = true
-        // VERSION_NAME goes to the server as the client version (#163).
+        // VERSION_NAME, without its beta, goes to the server as the client version (#163).
         buildConfig = true
     }
 }

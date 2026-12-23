@@ -159,8 +159,14 @@ and APK, checks the APK signature, publishes a GitHub Release with the APK, and
 deploys the AAB to the Play internal-testing track with fastlane
 (`fastlane internal`). The Play step is skipped when the `PLAY_STORE_JSON_KEY`
 secret is not set. Merging to `main` never releases; the tag does. To ship,
-bump `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge
-it, then tag the merge commit.
+set `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge it,
+then tag the merge commit with `v` and the `versionName`.
+
+One version covers a round of work. The middle number goes up for a round with
+new features, the last one for a round of only fixes. Test builds count up inside
+it: `0.38.0-beta1`, tagged `v0.38.0-beta1`, then `-beta2`, and `0.38.0` when the
+round is finished. `versionCode` goes up by one every time. A beta is marked as a
+pre-release on GitHub, and the notes cover the whole version, newest build first.
 
 ## Acknowledgments
 

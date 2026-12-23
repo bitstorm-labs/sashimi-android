@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiBadge
@@ -126,7 +127,7 @@ fun TvSideMenu(
         Account(userName, isOpen, onOpenAccount, Modifier.focusRequester(accountLine))
         Text(
             // The closed strip has room for "v0.34", not for "v0.34.2".
-            "v" + if (isOpen) version else version.substringBefore('-').substringBeforeLast('.'),
+            "v" + AppVersion(version).run { if (isOpen) label else number.substringBeforeLast('.') },
             Modifier.padding(top = 3.dp),
             color = Color.White.copy(alpha = 0.45f),
             fontSize = 11.sp,
