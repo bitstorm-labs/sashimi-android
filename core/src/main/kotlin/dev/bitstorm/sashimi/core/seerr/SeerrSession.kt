@@ -346,14 +346,25 @@ class SeerrSession(
             // Inside the try: a malformed saved address must not throw out of the launch coroutine.
             client = clientFactory(server, cookie)
             // The cookie came from the store: nothing to save, and a failed re-save must not sign out an accepted session.
-            signedIn(place, client.currentUser(), cookie, client, persist = false)
+            restored(place, client.currentUser(), cookie, client)
         } catch (e: CancellationException) {
             throw e
         } catch (_: SeerrError.Unauthorized) {
-            expire(place)
+            expire(place, cookie)
         } catch (_: Exception) {
             keepLastKnownUser(place, client ?: return)
         }
+    }
+
+    /** Not once the person signed in, or began to, while the stored [cookie] was being checked. */
+    @Synchronized
+    private fun restored(
+        place: Place,
+        user: SeerrUser,
+        cookie: String,
+        client: SeerrClient,
+    ) {
+        if (_state.value == SeerrAuthState.NotConfigured) signedIn(place, user, cookie, client, persist = false)
     }
 
     @Synchronized
@@ -362,7 +373,7 @@ class SeerrSession(
         client: SeerrClient,
     ) {
         // The address or the account changed while the server was being asked: this sign-in isn't the one in use.
-        if (!isInUse(place)) return
+        if (!isInUse(place) || _state.value != SeerrAuthState.NotConfigured) return
         val user = lastKnownUser(place) ?: return
         this.client = client
         _state.value = SeerrAuthState.SignedIn(user)
@@ -613,7 +624,7 @@ class SeerrSession(
             throw e
         } catch (_: SeerrError.Unauthorized) {
             // Only if this is still the session in use: the address may have changed meanwhile.
-            if (this.client === client) expire(place)
+            if (this.client === client) expire(place, client.sessionCookie)
         } catch (_: Exception) {
             // Unreachable: not evidence of a sign-out.
         }
@@ -640,9 +651,12 @@ class SeerrSession(
         persist: Boolean = true,
     ): Boolean {
         if (!isSameAccount(place)) return false
-        if (persist && !cookies.save(cookie, cookieKey(place.account, place.server))) {
-            if (isInUse(place)) _errorMessage.value = COULD_NOT_SAVE
-            return false
+        if (persist) {
+            if (!cookies.save(cookie, cookieKey(place.account, place.server))) {
+                if (isInUse(place)) _errorMessage.value = COULD_NOT_SAVE
+                return false
+            }
+            rememberAddress(place.account, place.server)
         }
         if (!isInUse(place)) {
             _errorMessage.value = ADDRESS_CHANGED
@@ -655,16 +669,51 @@ class SeerrSession(
         return true
     }
 
-    /** The session of [place] ended. Only its cookie goes when that is no longer the address or the account in use. */
+    /**
+     * The server refused [cookie], the session of [place]. A newer sign-in there stays.
+     * Only the cookie goes when that is no longer the address or the account in use.
+     */
     @Synchronized
-    private fun expire(place: Place) {
+    private fun expire(
+        place: Place,
+        cookie: String?,
+    ) {
+        val key = cookieKey(place.account, place.server)
+        if (cookies.get(key).let { it != null && it != cookie }) return
         if (!isInUse(place)) {
-            cookies.delete(cookieKey(place.account, place.server))
+            cookies.delete(key)
             return
         }
         forget(place.account, place.server)
-        _state.value = SeerrAuthState.Expired
+        // One under way says itself how it ends.
+        if (_state.value != SeerrAuthState.SigningIn) _state.value = SeerrAuthState.Expired
     }
+
+    /**
+     * [gone] signed out of Jellyfin by hand, or its saved entry was removed:
+     * whoever signs in to it next signs in to Requests again. Signing out may
+     * keep the typed address ([keepsAddress]).
+     */
+    @Synchronized
+    fun forgetAccount(
+        gone: JellyfinAccount,
+        keepsAddress: Boolean,
+    ) {
+        for (url in addressesOf(gone)) forget(gone, url)
+        val rest =
+            listOf(KEY_ADDRESSES, KEY_CONFIRMED_SERVER_SET) +
+                if (keepsAddress) emptyList() else listOf(KEY_SERVER, KEY_CARRIED_OVER, KEY_TITLE)
+        for (key in rest) settings.putString(accountKey(key, gone), null)
+    }
+
+    /** Everywhere [account] has signed in, so that all of it can be found again to forget it. */
+    private fun addressesOf(account: JellyfinAccount): Set<String> =
+        settings.getString(accountKey(KEY_ADDRESSES, account))?.let(::readAddresses).orEmpty()
+
+    private fun rememberAddress(
+        account: JellyfinAccount,
+        url: String,
+    ) = settings.putString(accountKey(KEY_ADDRESSES, account), writeConfirmed(addressesOf(account) + url))
 
     /** Drops [server]'s session: the one being signed out, which may no longer be the address in use. */
     private fun forget(
@@ -677,7 +726,7 @@ class SeerrSession(
             settings.putString(userKey(KEY_USER_NAME, account, it), null)
             settings.putInt(userKey(KEY_PERMISSIONS, account, it), null)
         }
-        client = null
+        if (account.key == this.account?.key) client = null
     }
 
     /**
@@ -763,6 +812,7 @@ class SeerrSession(
         if (cookies.get(cookieKey(owner, url)) == null) {
             if (!cookies.save(cookie, cookieKey(owner, url))) return false
             rememberUser(owner, url, user)
+            rememberAddress(owner, url)
         }
         if (wasTyped && settings.getString(accountKey(KEY_SERVER, owner)) == null) settings.putString(accountKey(KEY_SERVER, owner), url)
         if (wasConfirmed) {
@@ -787,6 +837,9 @@ class SeerrSession(
 
         /** [KEY_SERVER], when it is only an address an earlier version kept for the whole device. */
         const val KEY_CARRIED_OVER = "seerr.serverURL.carriedOver"
+
+        /** The request servers an account has signed in to. */
+        const val KEY_ADDRESSES = "seerr.addresses"
         const val KEY_USER_ID = "seerr.user.id"
         const val KEY_USER_NAME = "seerr.user.name"
         const val KEY_PERMISSIONS = "seerr.user.permissions"
@@ -896,14 +949,19 @@ class SeerrSession(
         fun displayHost(url: String): String? = canonicalServerSetUrl(url)?.let { runCatchingCancellable { URI(it).host }.getOrNull() }
 
         /** The confirmed set as a JSON array: an entry can never split into two. Unparseable or non-canonical entries are dropped. */
-        internal fun readConfirmed(stored: String?): Set<String> {
-            val array =
-                stored?.let { runCatchingCancellable { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() } ?: return emptySet()
-            return array
-                .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+        internal fun readConfirmed(stored: String?): Set<String> =
+            stored
+                ?.let(::readAddresses)
+                .orEmpty()
                 .filter { canonicalServerSetUrl(it) == it }
                 .toSet()
-        }
+
+        private fun readAddresses(stored: String): Set<String> =
+            runCatchingCancellable { Json.parseToJsonElement(stored) as? JsonArray }
+                .getOrNull()
+                .orEmpty()
+                .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
+                .toSet()
 
         internal fun writeConfirmed(set: Set<String>): String = JsonArray(set.map(::JsonPrimitive)).toString()
 

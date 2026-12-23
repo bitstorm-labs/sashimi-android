@@ -278,6 +278,7 @@ object ServiceLocator {
                 removedServers = serverStore,
                 onServerRemoved = { downloadManager.serverRemoved(it) },
                 onAccount = { seerr.useAccount(it) },
+                onAccountGone = { account, signedOut -> seerr.forgetAccount(account, keepsAddress = signedOut) },
             )
         sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =

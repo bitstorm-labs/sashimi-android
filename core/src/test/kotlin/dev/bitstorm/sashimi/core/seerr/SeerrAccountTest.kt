@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.seerr
 import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -100,7 +101,7 @@ class SeerrAccountTest {
         }
 
     @Test
-    fun `signing out of Jellyfin ends the session at once, and only the same account gets it back`() =
+    fun `an expired Jellyfin session ends this one at once, and only the same account gets it back`() =
         runTest {
             aliceSignsIn()
 
@@ -167,6 +168,113 @@ class SeerrAccountTest {
             session.useAccount(bob)
             session.restore()
             assertEquals("Alice signing out of Requests is no matter of Bob's", "Bob", session.user?.name)
+        }
+
+    // MARK: An account that is gone
+
+    private val other = "https://other.test"
+
+    /** At two request servers, one of them set by the Jellyfin server and said yes to. */
+    private suspend fun aliceSignsInTwice() {
+        aliceSignsIn()
+        session.syncServerSetAddress { other }
+        assertTrue(session.confirmServerSetAddress(other))
+        signInAnswers("Alice")
+        session.signInLocal("alice@example.com", "pw")
+        assertTrue(session.isActive)
+        assertEquals(2, cookies.values.size)
+    }
+
+    private fun keptFor(account: JellyfinAccount) =
+        (settings.strings.keys + settings.ints.keys + cookies.values.keys).filter {
+            it.contains(account.key)
+        }
+
+    @Test
+    fun `a removed account leaves nothing of Requests behind, and signs in again when it is added again`() =
+        runTest {
+            aliceSignsInTwice()
+            session.useAccount(bob)
+            session.setServerAddress(server)
+            stub.reset()
+            signInAnswers("Bob")
+            session.signInLocal("bob@example.com", "pw")
+
+            session.forgetAccount(alice, keepsAddress = false)
+            assertEquals(emptyList<String>(), keptFor(alice))
+            assertEquals("Bob is still signed in", "Bob", session.user?.name)
+
+            session.useAccount(alice)
+            session.restore()
+            assertNobody()
+            assertNull(session.serverUrl.value)
+            session.syncServerSetAddress { other }
+            assertEquals("asked again", other, session.addressNeedingConfirmation())
+            session.useAccount(bob)
+            stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(name = "Bob"))
+            session.restore()
+            assertTrue("and Bob keeps his", session.isActive)
+        }
+
+    @Test
+    fun `an account signed out by hand keeps only the address it typed`() =
+        runTest {
+            aliceSignsInTwice()
+            session.useAccount(null)
+            session.forgetAccount(alice, keepsAddress = true)
+            assertEquals(listOf(SeerrSession.accountKey(SeerrSession.KEY_SERVER, alice)), keptFor(alice))
+
+            session.useAccount(alice)
+            session.restore()
+            assertNobody()
+            assertEquals(server, session.serverUrl.value)
+        }
+
+    // MARK: A sign-in while the stored one is checked
+
+    @Test
+    fun `a stored sign-in checked late, whatever the answer, leaves a new one alone`() =
+        runTest {
+            for (status in listOf(200, 401, 502)) {
+                aliceSignsIn()
+                stub.reset()
+                val renewed = "connect.sid=s%3Arenewed.sig"
+                stub.on(
+                    "POST",
+                    "/api/v1/auth/local",
+                    body = SeerrFixtures.user(name = "Alice Again"),
+                    headers = mapOf("Set-Cookie" to "$renewed; Path=/; HttpOnly"),
+                )
+                stub.on("GET", "/api/v1/auth/me", status = status, body = SeerrFixtures.user(name = "Alice"))
+                val relaunched = session()
+                relaunched.useAccount(alice)
+                meanwhile = "/api/v1/auth/me" to { runBlocking { relaunched.signInLocal("alice@example.com", "pw") } }
+                relaunched.restore()
+                assertNull("the check was under way", meanwhile)
+                assertEquals("after $status", "Alice Again", relaunched.user?.name)
+                assertEquals(renewed, relaunched.client?.sessionCookie)
+                assertEquals(renewed, cookies.get(SeerrSession.cookieKey(alice, server)))
+                stub.reset()
+                stub.on("GET", "/api/v1/auth/me", status = 502, body = "Bad gateway")
+                val later = session()
+                later.useAccount(alice)
+                later.restore()
+                assertEquals("also at the next launch", "Alice Again", later.user?.name)
+                session.useAccount(null)
+            }
+        }
+
+    @Test
+    fun `a stored sign-in the server refuses is dropped`() =
+        runTest {
+            aliceSignsIn()
+            stub.reset()
+            stub.on("GET", "/api/v1/auth/me", status = 401, body = "{}")
+            val relaunched = session()
+            relaunched.useAccount(alice)
+            relaunched.restore()
+            assertEquals(SeerrAuthState.Expired, relaunched.state.value)
+            assertTrue(cookies.values.isEmpty())
         }
 
     // MARK: Late answers

@@ -41,6 +41,12 @@ class SessionManager(
      * screen looks at the new one.
      */
     private val onAccount: (JellyfinAccount?) -> Unit = {},
+    /**
+     * An account has no saved entry any more: it was removed, or signed out by
+     * hand ([signedOut]). Not when its session merely expired. Called after
+     * [onAccount] has named the next one.
+     */
+    private val onAccountGone: (gone: JellyfinAccount, signedOut: Boolean) -> Unit = { _, _ -> },
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -288,7 +294,12 @@ class SessionManager(
      * Remove a saved server. Removing the active one activates the next;
      * removing the last returns to the signed-out state.
      */
-    fun removeServer(id: String) {
+    fun removeServer(id: String) = removeServer(id, signsOut = false)
+
+    private fun removeServer(
+        id: String,
+        signsOut: Boolean,
+    ) {
         val servers = _servers.value.toMutableList()
         val idx = servers.indexOfFirst { it.id == id }
         if (idx < 0) return
@@ -319,6 +330,8 @@ class SessionManager(
         } else {
             saveServers()
         }
+        // The same account can be saved twice, and is still there then.
+        if (servers.none { it.account.key == removed.account.key }) onAccountGone(removed.account, signsOut)
         // Last: with the shared client moved on, a request of its still out with this
         // token cannot be refused and read as the next session expiring.
         scope.launch { finishRemoval(removed, token) }
@@ -353,7 +366,7 @@ class SessionManager(
             if (reason == LogoutReason.SESSION_EXPIRED) {
                 tokenStore.delete(tokenKey(active))
             } else {
-                removeServer(active)
+                removeServer(active, signsOut = true)
                 // removeServer activated another signed-in server: nothing more to clear.
                 if (_isAuthenticated.value && _activeServerId.value != null) return
             }
