@@ -181,6 +181,7 @@ internal fun TvAddToList(
                         CircularProgressIndicator(Modifier.size(26.dp), color = SashimiAccent)
                     }
             }
+            if (state.busy) Text("Saving…", Modifier.padding(start = 13.dp, top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
             if (rows.isEmpty()) TvButton("Cancel", onDismiss, Modifier.focusRequester(waiting), style = TvButtonStyle.Submit)
         }
     }

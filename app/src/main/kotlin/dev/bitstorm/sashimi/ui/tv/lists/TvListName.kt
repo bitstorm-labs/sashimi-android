@@ -72,7 +72,7 @@ internal fun TvListNamePanel(
     val buttons = Modifier.focusProperties { onEnter = { confirm.requestFocus() } }.focusGroup()
     Row(buttons.padding(top = 20.dp), Arrangement.spacedBy(14.dp)) {
         TvButton(
-            confirmLabel,
+            if (isBusy) "Saving…" else confirmLabel,
             onClick = { if (isReady) onDone(name.trim(), isPublic) },
             Modifier.focusRequester(confirm),
             style = if (isReady) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,

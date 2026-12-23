@@ -29,9 +29,11 @@ import dev.bitstorm.sashimi.core.lists.WatchlistRow
 import dev.bitstorm.sashimi.core.lists.WatchlistView
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.ui.lists.ListDetailUiState
 import dev.bitstorm.sashimi.ui.lists.ListsUiState
 import dev.bitstorm.sashimi.ui.lists.WatchlistSlot
+import dev.bitstorm.sashimi.ui.lists.onlyWhileShown
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.ListDetailRoute
@@ -41,6 +43,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -368,6 +371,68 @@ class TvListsTest {
     }
 
     @Test
+    fun `a held title's menu stays as it is while the list loads again`() {
+        showList(mine())
+        hold()
+        assertEquals("Move Later", tv.focusedText())
+        arrives(listOf("The Glass Orchard", "Night Desk") + titles.drop(2))
+        assertEquals("Move Later", tv.focusedText())
+        tv.compose.onAllNodesWithText("Move Earlier").assertCountEquals(0)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("move Night Desk 1"), done)
+        assertFocused("Night Desk")
+        hold()
+        assertEquals("Move Earlier", tv.focusedText())
+    }
+
+    @Test
+    fun `a series that has been watched says so, once it is known`() {
+        val series = card("Night Desk").let { it.copy(item = BaseItemDto(id = "Night Desk", name = "Night Desk", type = ItemType.SERIES)) }
+        val watched = series.item.copy(userData = UserItemDataDto(played = true))
+        var known by mutableStateOf(emptyMap<String, BaseItemDto>())
+        var offeredFor: BaseItemDto? = null
+        tv.show {
+            TvListDetail(
+                state = ListDetailUiState(isLoading = false, list = list("Rainy Days").copy(items = listOf(series))),
+                spotlit = TvSpotlit("Night Desk", known),
+                actions =
+                    TvListActions(itemRows = {
+                        offeredFor = it
+                        emptyList()
+                    }),
+            )
+        }
+        assertFalse("Watched" in tv.focusedWords())
+        known = mapOf("Night Desk" to watched)
+        tv.compose.waitForIdle()
+        assertFocused("Watched")
+        hold()
+        assertEquals(true, offeredFor?.userData?.played)
+    }
+
+    @Test
+    fun `a new list opens only while Lists is the page on screen`() {
+        var made: (String) -> Unit = {}
+        var toFilm: () -> Unit = {}
+        tv.show {
+            val nav = rememberNavController()
+            NavHost(nav, HomeRoute) {
+                composable<HomeRoute> {
+                    toFilm = { nav.navigate(DetailRoute("film")) }
+                    made = onlyWhileShown { done += "open $it" }
+                }
+                composable<DetailRoute> { TvComingSoon("A film") }
+            }
+        }
+        tv.compose.runOnUiThread { made("first") }
+        assertEquals(listOf("open first"), done)
+        tv.compose.runOnUiThread { toFilm() }
+        tv.compose.waitForIdle()
+        tv.compose.runOnUiThread { made("second") }
+        assertEquals(listOf("open first"), done)
+    }
+
+    @Test
     fun `your list can be renamed, made public and deleted, and deleting asks first`() {
         showList(mine())
         tv.press(KEYCODE_DPAD_UP)
@@ -507,5 +572,6 @@ class TvListsTest {
         showPicker(AddToListUiState(isLoading = false, watchlist = WatchlistRow(alreadyOn = false, count = null), busy = true))
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(emptyList<String>(), done)
+        tv.text("Saving…").assertExists()
     }
 }

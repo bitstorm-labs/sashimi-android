@@ -59,13 +59,13 @@ import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.lists.AddToListDialog
+import dev.bitstorm.sashimi.ui.lists.sayOn
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-import kotlinx.coroutines.launch
 
 /**
  * A Seerr title's request page (Apple mockup C): the backdrop, poster and
@@ -179,7 +179,7 @@ fun SeerrTitleScreen(
         AddToListDialog(
             target = AddToListTarget.Seerr(details),
             onDismiss = { addingToList = false },
-            onResult = { message -> scope.launch { snackbar.showSnackbar(message) } },
+            onResult = { scope.sayOn(snackbar, it) },
         )
     }
 

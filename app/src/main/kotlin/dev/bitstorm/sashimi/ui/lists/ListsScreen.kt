@@ -53,6 +53,7 @@ fun ListsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var creating by remember { mutableStateOf(false) }
+    val openNew = onlyWhileShown(onOpenList)
 
     LifecycleResumeEffect(Unit) {
         vm.onScreenResumed()
@@ -106,7 +107,7 @@ fun ListsScreen(
             onDismiss = { creating = false },
             onCreate = { name, isPublic ->
                 creating = false
-                vm.create(name, isPublic, onOpenList)
+                vm.create(name, isPublic, openNew)
             },
         )
     }

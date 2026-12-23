@@ -155,9 +155,11 @@ internal fun <T> TvSpotlight(
             }
         }
         menu?.let { open ->
+            // As they were when it opened: a reload must not move them under the viewer's finger.
+            val rows = remember(open) { open.entry?.let(actions.menuRows) ?: actions.moreRows() }
             TvCardMenu(
                 title = open.entry?.let(title) ?: menuTitle,
-                rows = open.entry?.let(actions.menuRows) ?: actions.moreRows(),
+                rows = rows,
                 near = open.near,
                 onClose = {
                     menu = null

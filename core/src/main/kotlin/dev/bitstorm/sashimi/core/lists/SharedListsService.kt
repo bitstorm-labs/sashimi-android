@@ -299,6 +299,7 @@ class SharedListsService(
      * A new list holding [firstItem] (when given), shared with its creator so
      * every viewer can tell who made it. If the self-share fails the list is
      * deleted again and the error thrown: an unattributed list must not be left.
+     * If only the title fails the list stays: [ListMadeWithoutTitleException].
      *
      * The list is created EMPTY and the first title added after the share.
      * Jellyfin 12.4 saves a playlist created with `Ids` again a moment later
@@ -320,7 +321,15 @@ class SharedListsService(
             runCatchingCancellable { client.listsRequest("DELETE", "/Items/$id") }
             throw e
         }
-        if (first != null) client.listsRequest("POST", "/Playlists/$id/Items", listOf("ids" to first, "userId" to uid))
+        if (first != null) {
+            try {
+                client.listsRequest("POST", "/Playlists/$id/Items", listOf("ids" to first, "userId" to uid))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw ListMadeWithoutTitleException(name, e)
+            }
+        }
         return id
     }
 
@@ -496,6 +505,12 @@ class SharedListsService(
             )
     }
 }
+
+/** The list is there, without the title it was made for: making it again would make a second one. */
+class ListMadeWithoutTitleException(
+    val listName: String,
+    cause: Throwable,
+) : Exception(cause)
 
 /** Thrown by Add to List for a series without a regular episode to stand for it. */
 class NoEpisodesException : Exception("This show has no episodes to add yet.")

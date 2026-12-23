@@ -18,6 +18,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,8 +37,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.Watchlist
+import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * The Add to List picker: the Watchlist first (when the server has one and
@@ -150,6 +155,9 @@ fun AddToListDialog(
                         )
                     }
                 }
+                if (state.busy) {
+                    Text("Saving…", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = SashimiTextTertiary)
+                }
                 if (!state.isLoading && state.error == null && state.showsLists) {
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
                     Row(
@@ -174,3 +182,12 @@ fun AddToListDialog(
 /** "Public · 12" (the mockup's picker line). */
 internal fun pickerMeta(list: dev.bitstorm.sashimi.core.lists.SharedList): String =
     "${if (list.isPublic) "Public" else "Private"} \u00b7 ${list.count}"
+
+/** Shows [message] on the page that asked, or where the viewer is now once they have left it. */
+internal fun CoroutineScope.sayOn(
+    snackbar: SnackbarHostState?,
+    message: String,
+    elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+) {
+    if (isActive && snackbar != null) launch { snackbar.showSnackbar(message) } else elsewhere(message)
+}

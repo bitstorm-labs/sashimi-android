@@ -72,7 +72,7 @@ fun TvListDetailScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val selected by vm.spotlight.selected.collectAsStateWithLifecycle()
     val loaded by vm.spotlight.loaded.collectAsStateWithLifecycle()
-    val itemMenu = rememberTvItemMenu(onPlay = onPlay, onChanged = {})
+    val itemMenu = rememberTvItemMenu(onPlay = onPlay, onChanged = vm::onItemChanged)
     TvToasts(vm.messages)
     LifecycleResumeEffect(vm) {
         vm.onScreenResumed()
@@ -147,10 +147,14 @@ internal fun TvListDetail(
     val images = LocalImageUrls.current
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
 
+    /** A series card stands for its first episode and doesn't know what was watched; the series itself does, once looked at. */
+    fun current(card: ListItem): BaseItemDto =
+        if (card.item.userData != null) card.item else card.item.copy(userData = spotlit.items[card.item.id]?.userData)
+
     /** What the owner can do with one title. */
     fun ownerRows(card: ListItem): List<TvMenuRow> {
         if (!list.isMine) return emptyList()
-        val place = list.items.indexOf(card)
+        val place = list.items.indexOfFirst { it.display.id == card.display.id }
         return listOfNotNull(
             TvMenuRow("Move Earlier", Icons.AutoMirrored.Filled.ArrowBack) { actions.onMove(card, -1) }.takeIf { place > 0 },
             TvMenuRow("Move Later", Icons.AutoMirrored.Filled.ArrowForward) { actions.onMove(card, 1) }.takeIf {
@@ -198,7 +202,7 @@ internal fun TvListDetail(
                 moreRows = ::listRows,
                 menuRows = { card ->
                     val own = ownerRows(card)
-                    val rest = actions.itemRows(card.item)
+                    val rest = actions.itemRows(current(card))
                     own + rest.mapIndexed { index, row -> if (index == 0 && own.isNotEmpty()) row.copy(startsGroup = true) else row }
                 },
             ),
@@ -206,7 +210,7 @@ internal fun TvListDetail(
         menuTitle = list.name,
         start = ListStart,
     ) { card, isHeld, onClick, onLongClick, modifier ->
-        TvPosterCard(TvCardItem(card.item, isNew = card.display.id in state.newIds), onClick, modifier, onLongClick, isHeld)
+        TvPosterCard(TvCardItem(current(card), isNew = card.display.id in state.newIds), onClick, modifier, onLongClick, isHeld)
     }
     if (isRenaming) {
         TvListNamePanel(

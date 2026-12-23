@@ -358,7 +358,7 @@ internal fun NewListDialog(
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && !busy, onClick = { onCreate(name, isPublic) }) {
-                Text(confirmLabel, color = SashimiAccent)
+                Text(if (busy) "Saving…" else confirmLabel, color = SashimiAccent)
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

@@ -59,6 +59,7 @@ import dev.bitstorm.sashimi.ui.lists.StackPoster
 import dev.bitstorm.sashimi.ui.lists.WatchlistSlot
 import dev.bitstorm.sashimi.ui.lists.listMeta
 import dev.bitstorm.sashimi.ui.lists.listStackPosters
+import dev.bitstorm.sashimi.ui.lists.onlyWhileShown
 import dev.bitstorm.sashimi.ui.lists.stackPosterWidth
 import dev.bitstorm.sashimi.ui.lists.watchlistMeta
 import dev.bitstorm.sashimi.ui.lists.watchlistStackPosters
@@ -91,7 +92,8 @@ fun TvListsScreen(
         vm.onScreenResumed()
         onPauseOrDispose {}
     }
-    TvLists(state, onOpenList, onOpenWatchlist, onCreate = { name, isPublic -> vm.create(name, isPublic, onOpenList) }, onRetry = vm::load)
+    val openNew = onlyWhileShown(onOpenList)
+    TvLists(state, onOpenList, onOpenWatchlist, onCreate = { name, isPublic -> vm.create(name, isPublic, openNew) }, onRetry = vm::load)
 }
 
 private enum class Shelf { MINE, OTHERS }

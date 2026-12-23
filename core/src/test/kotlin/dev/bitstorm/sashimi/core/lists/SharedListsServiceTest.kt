@@ -256,6 +256,25 @@ class SharedListsServiceTest {
         }
 
     @Test
+    fun `a list whose first title can't be added stays, and says that it was made`() =
+        runTest {
+            stub.routes["POST /Playlists"] = 200 to """{"Id":"new"}"""
+            stub.routes["POST /Playlists/new/Users/$me"] = 204 to ""
+            stub.routes["POST /Playlists/new/Items"] = 500 to ""
+            val film =
+                dev.bitstorm.sashimi.core.model
+                    .BaseItemDto(id = "m1", type = dev.bitstorm.sashimi.core.model.ItemType.MOVIE)
+
+            try {
+                service.create("Date Night", isPublic = false, firstItem = film)
+                fail("the title that wasn't added must be reported")
+            } catch (e: ListMadeWithoutTitleException) {
+                assertEquals("Date Night", e.listName)
+            }
+            assertEquals(0, stub.calls("DELETE /Items/new").size)
+        }
+
+    @Test
     fun `adding a show stores its first episode, never the series`() =
         runTest {
             stub.routes["GET /Shows/show1/Episodes"] =
