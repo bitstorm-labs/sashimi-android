@@ -104,9 +104,9 @@ internal fun TvPlayer(
     var remote by remember { mutableStateOf(PlayerRemoteState()) }
     var keysPressed by remember { mutableIntStateOf(0) }
     val reader = remember { RemoteKeyReader() }
-    // Decided as Play goes down, for the whole press: what it starts must not hand its repeats to Android,
-    // which would act on them too. One held since before this screen isn't for either.
-    var playIsOurs by remember { mutableStateOf(true) }
+    // Decided as a media key goes down, for the whole press: what it starts or ends must not hand its
+    // repeats to Android, which would act on them too. One held since before this screen isn't for either.
+    var mediaKeyIsOurs by remember { mutableStateOf(true) }
     val base = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
     // An error or Up Next has buttons of its own and takes every key.
@@ -186,15 +186,16 @@ internal fun TvPlayer(
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) keysPressed++
-                if (event.key in PlayKeys) {
+                if (event.key in MediaKeys) {
+                    val isScrubbing = isInCharge && !state.isLoading && current().level is PlayerControlsLevel.Scrubbing
                     if (event.isFirstDown) {
-                        // Android gives this key to the last app that made a sound, which on a first start isn't this one.
-                        val startsIt = !state.isLoading && state.showPlayButton
-                        playIsOurs = !isInCharge || startsIt || current().level is PlayerControlsLevel.Scrubbing
+                        // Android gives Play to the last app that made a sound, which on a first start isn't this one.
+                        val startsIt = event.key in PlayKeys && !state.isLoading && state.showPlayButton
+                        mediaKeyIsOurs = !isInCharge || startsIt || (isScrubbing && event.key in PlayKeys + MovingKeys)
                     }
-                    if (!playIsOurs) return@onPreviewKeyEvent false
-                    // The rest of a press that has already done its work.
-                    if (!event.isFirstDown) return@onPreviewKeyEvent true
+                    if (!mediaKeyIsOurs) return@onPreviewKeyEvent false
+                    // The rest of a press that has already done its work, unless holding it is the point.
+                    if (!event.isFirstDown && !(isScrubbing && event.key in MovingKeys)) return@onPreviewKeyEvent true
                 }
                 if (!isInCharge) {
                     return@onPreviewKeyEvent event.playsOn {
@@ -271,10 +272,10 @@ internal fun TvPlayer(
 }
 
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
+private val MovingKeys = setOf(Key.MediaRewind, Key.MediaFastForward, Key.MediaSkipForward, Key.MediaSkipBackward)
 private val MediaKeys =
-    PlayKeys +
-        setOf(Key.MediaPause, Key.MediaStop, Key.MediaRewind, Key.MediaFastForward, Key.MediaNext, Key.MediaPrevious) +
-        setOf(Key.MediaSkipForward, Key.MediaSkipBackward, Key.MediaStepForward, Key.MediaStepBackward)
+    PlayKeys + MovingKeys +
+        setOf(Key.MediaPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious, Key.MediaStepForward, Key.MediaStepBackward)
 
 private val KeyEvent.isFirstDown get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0
 

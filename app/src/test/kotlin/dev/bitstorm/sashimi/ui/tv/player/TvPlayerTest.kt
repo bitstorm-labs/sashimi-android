@@ -425,6 +425,8 @@ class TvPlayerTest {
         tv.press(KEYCODE_MEDIA_PLAY)
         val further = done.first().substringAfter("seek ").toLong()
         done.clear()
+        tv.press(KEYCODE_BACK, times = 3)
+        pass(6_000)
         tv.press(KEYCODE_DPAD_UP)
         tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
         tv.release(KEYCODE_DPAD_RIGHT)
