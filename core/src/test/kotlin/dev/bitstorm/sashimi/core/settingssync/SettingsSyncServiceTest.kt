@@ -2,8 +2,11 @@ package dev.bitstorm.sashimi.core.settingssync
 
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -19,6 +22,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** In-memory settings: values as JSON, with the explicitly set keys tracked. */
 internal class FakeSyncedSettings(
@@ -79,7 +84,14 @@ class SettingsSyncServiceTest {
     private fun service(
         scope: TestScope,
         now: Long = 9_999,
-    ) = SettingsSyncService(JellyfinSettingsSyncTransport(client), settings, state, scope.backgroundScope, now = { now })
+    ) = SettingsSyncService(
+        JellyfinSettingsSyncTransport(client),
+        settings,
+        state,
+        scope.backgroundScope,
+        EmptyCoroutineContext,
+        now = { now },
+    )
 
     private fun entry(
         v: String,
@@ -349,7 +361,13 @@ class SettingsSyncServiceTest {
             state.stampMap = mapOf("homeRows" to 900L)
             serve("homeRows" to entry(remoteLayout, 100))
 
-            SettingsSyncService(JellyfinSettingsSyncTransport(client), layoutSettings, state, backgroundScope).reconcile()
+            SettingsSyncService(
+                JellyfinSettingsSyncTransport(client),
+                layoutSettings,
+                state,
+                backgroundScope,
+                EmptyCoroutineContext,
+            ).reconcile()
 
             assertEquals(Json.parseToJsonElement("""[{"id":"hero","on":true}]"""), postedEntry("homeRows")!!.v)
         }
@@ -368,5 +386,41 @@ class SettingsSyncServiceTest {
 
             assertTrue(settings.applied.isEmpty())
             assertTrue(stub.calls(post).isEmpty())
+        }
+
+    @Test
+    fun `what a sync changes, it changes where accounts are switched`() =
+        runTest {
+            var onMain = false
+            val main =
+                object : CoroutineDispatcher() {
+                    private val queue = StandardTestDispatcher(testScheduler)
+
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) = queue.dispatch(context) {
+                        onMain = true
+                        block.run()
+                        onMain = false
+                    }
+                }
+            val changedOnMain = mutableListOf<Boolean>()
+            val watched =
+                object : SyncedSettings by settings {
+                    override fun apply(
+                        key: String,
+                        v: JsonElement,
+                        t: Long,
+                        stamps: Map<String, Long>,
+                    ) {
+                        changedOnMain += onMain
+                    }
+                }
+            serve("autoSkipIntro" to entry("true", 200))
+
+            SettingsSyncService(JellyfinSettingsSyncTransport(client), watched, state, backgroundScope, main).reconcile()
+
+            assertEquals(listOf(true), changedOnMain)
         }
 }

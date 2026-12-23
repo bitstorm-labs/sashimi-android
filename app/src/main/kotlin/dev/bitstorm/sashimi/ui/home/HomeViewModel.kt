@@ -20,6 +20,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -95,7 +96,10 @@ class HomeViewModel(
     private val client: JellyfinClient,
     val homeRowSettings: HomeRowSettings,
     private val hides: ContinueWatchingHides,
-    /** Outlives this ViewModel: a removal the user committed to must finish. */
+    /**
+     * Outlives this ViewModel: a removal the user committed to must finish. On
+     * the main thread, where accounts are switched, as everything here is.
+     */
     private val appScope: CoroutineScope,
     /** Server or account switches ([SessionIdentity.changes]). */
     sessionChanges: Flow<SessionIdentity>,
@@ -413,7 +417,7 @@ class HomeViewModel(
     fun removeFromContinueWatching(item: BaseItemDto) {
         pendingRemovals.update { it + item.id }
         _state.update { s -> s.copy(continueWatching = s.continueWatching.filterNot { it.id == item.id }) }
-        appScope.launch(client.forThisSession()) {
+        appScope.launch(Dispatchers.Main + client.forThisSession()) {
             try {
                 val result = hides.remove(client, item)
                 // The next person neither hears of it nor can undo it.
@@ -436,7 +440,7 @@ class HomeViewModel(
         // The removal's own reload may still be running; until it ends the card
         // counts as removed, and the reload below would leave it out again.
         pendingRemovals.update { it - receipt.item.id }
-        appScope.launch(client.forThisSession()) {
+        appScope.launch(Dispatchers.Main + client.forThisSession()) {
             val restored = runCatchingCancellable { hides.undo(client, receipt) }
             client.checkSession()
             if (restored.isFailure) _removals.tryEmit(RemovalNotice.UndoFailed)

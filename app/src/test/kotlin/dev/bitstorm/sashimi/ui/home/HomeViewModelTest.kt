@@ -10,7 +10,11 @@ import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.session.SessionIdentity
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -24,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 
 /** Home: outage or empty account, newest load wins (#316), refresh on return, session and network changes, removals. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -55,7 +60,7 @@ class HomeViewModelTest {
     private val itemsPath = "/Users/${StubJellyfin.USER}/Items"
     private val latestPath = "$itemsPath/Latest"
 
-    private fun viewModel() =
+    private fun viewModel(appScope: CoroutineScope = rule.appScope) =
         HomeViewModel(
             server.client,
             HomeRowSettings(
@@ -70,7 +75,7 @@ class HomeViewModelTest {
                 account = { account },
             ),
             hides,
-            rule.appScope,
+            appScope,
             sessionChanges = sessionChanges,
             isOnline = online,
             sharedLists = { SharedListsService(server.client) },
@@ -314,6 +319,40 @@ class HomeViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf("m2"), vm.continueWatching())
             assertTrue(notices.single() is RemovalNotice.Removed)
+        }
+
+    @Test
+    fun `a removal and its Undo run on the main thread, where accounts are switched`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1"))
+            server.json("POST /UserItems/m1/UserData", "{}")
+            var elsewhere = 0
+            val background =
+                object : CoroutineDispatcher() {
+                    override fun dispatch(
+                        context: CoroutineContext,
+                        block: Runnable,
+                    ) {
+                        elsewhere++
+                        rule.main.dispatch(context, block)
+                    }
+                }
+            val vm = viewModel(CoroutineScope(SupervisorJob() + background))
+            vm.loadContent()
+            val notices = mutableListOf<RemovalNotice>()
+            backgroundScope.launch { vm.removals.collect(notices::add) }
+            advanceUntilIdle()
+
+            vm.removeFromContinueWatching(
+                vm.state.value.continueWatching
+                    .single(),
+            )
+            advanceUntilIdle()
+            vm.undoRemoval((notices.single() as RemovalNotice.Removed).receipt)
+            advanceUntilIdle()
+
+            assertEquals(2, server.requested.count { it == "POST /UserItems/m1/UserData" })
+            assertEquals(0, elsewhere)
         }
 
     @Test

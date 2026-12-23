@@ -129,6 +129,19 @@ class JellyfinClientExecuteTest {
         }
 
     @Test
+    fun `the same person signing in again ends nothing, and their new token is used`() =
+        runTest {
+            lateinit var client: JellyfinClient
+            val script =
+                Scripted(mutableListOf(200, 200), body = """{"Id":"x","CustomPrefs":{}}""", onSent = {
+                    client.configure("http://stub.local", "new token", client.currentUserId)
+                })
+            client = client(script)
+            withContext(client.forThisSession()) { SharedListsService(client).unsubscribe("a") }
+            assertEquals(listOf("token", "new token"), script.tokens)
+        }
+
+    @Test
     fun `work for one session goes on while it lasts`() =
         runTest {
             val script = Scripted(mutableListOf(500, 200), body = """{"Id":"x","CustomPrefs":{}}""")

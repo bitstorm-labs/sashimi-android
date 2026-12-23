@@ -173,7 +173,7 @@ class ContinueWatchingHides(
         val dropped = entries.filter { it.seriesId == seriesId }
         if (dropped.isEmpty()) return
         store.save(scope, entries - dropped.toSet())
-        deleteOnServer(client, dropped)
+        client.inThisSession { deleteOnServer(client, dropped) }
     }
 
     private suspend fun deleteOnServer(
