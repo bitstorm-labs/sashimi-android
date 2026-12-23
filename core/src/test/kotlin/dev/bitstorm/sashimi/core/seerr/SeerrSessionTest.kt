@@ -176,7 +176,7 @@ class SeerrSessionTest {
         runTest {
             cookies.save(SeerrFixtures.SESSION_COOKIE, cookieKey)
             stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user())
-            stub.on("GET", "/api/v1/settings/public", body = """{"applicationTitle":"MondoVision","partialRequestsEnabled":false}""")
+            stub.on("GET", "/api/v1/settings/public", body = """{"applicationTitle":"Movie Night","partialRequestsEnabled":false}""")
             val session = session()
             session.restore()
             assertEquals(
@@ -184,7 +184,7 @@ class SeerrSessionTest {
                 session.state.value.user
                     ?.name,
             )
-            assertEquals("MondoVision", session.applicationTitle.value)
+            assertEquals("Movie Night", session.applicationTitle.value)
             assertFalse(session.partialRequestsEnabled)
         }
 

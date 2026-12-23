@@ -52,6 +52,8 @@ import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -67,7 +69,9 @@ import dev.bitstorm.sashimi.ui.nav.ListsRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
+import dev.bitstorm.sashimi.ui.nav.RequestsSettingsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
+import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
@@ -95,8 +99,11 @@ import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistScreen
 import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistTitleScreen
 import dev.bitstorm.sashimi.ui.tv.person.TvPersonScreen
 import dev.bitstorm.sashimi.ui.tv.player.TvPlayerScreen
+import dev.bitstorm.sashimi.ui.tv.requests.TvRequestTitleScreen
+import dev.bitstorm.sashimi.ui.tv.requests.TvRequestsScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
+import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsSection
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
@@ -419,12 +426,29 @@ private fun TvNavHost(
     composable<WatchlistTitleRoute> { entry ->
         TvWatchlistTitleScreen(
             ref = entry.toRoute<WatchlistTitleRoute>().ref(),
+            onOpenRequestsSettings = { navController.navigate(RequestsSettingsRoute) },
             onOpenLibraryItem = { id ->
                 navController.navigate(DetailRoute(id)) { popUpTo<WatchlistTitleRoute> { inclusive = true } }
             },
         )
     }
+    composable<RequestsRoute> {
+        TvRequestsScreen(
+            onOpen = { navController.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath)) },
+            onSignIn = { navController.navigate(RequestsSettingsRoute) },
+        )
+    }
+    composable<SeerrTitleRoute> { entry ->
+        TvRequestTitleScreen(
+            target =
+                entry.toRoute<SeerrTitleRoute>().let {
+                    SeerrTarget(SeerrMediaKind.from(it.kind) ?: SeerrMediaKind.MOVIE, it.tmdbId, it.title, it.posterPath)
+                },
+            onOpenLibraryItem = { navController.navigate(DetailRoute(it)) },
+        )
+    }
     composable<SettingsRoute> { TvSettingsScreen(session, onAddServer) }
+    composable<RequestsSettingsRoute> { TvSettingsScreen(session, onAddServer, start = TvSettingsSection.REQUESTS) }
 }
 
 /**
@@ -480,6 +504,7 @@ private fun NavBackStackEntry.section(): SideMenuItem? {
         val library = toRoute<LibraryBrowseRoute>()
         return SideMenuItem.Library(library.libraryId, library.libraryName, library.collectionType)
     }
+    if (destination.hasRoute<RequestsSettingsRoute>()) return SideMenuItem.Settings
     return PlainSections.firstOrNull { item -> item.route?.let { destination.hasRoute(it::class) } == true }
 }
 

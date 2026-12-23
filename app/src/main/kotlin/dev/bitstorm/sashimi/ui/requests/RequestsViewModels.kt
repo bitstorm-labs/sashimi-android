@@ -162,8 +162,12 @@ class SeerrTitleViewModel(
     val watchlistAvailable: StateFlow<Boolean> = _watchlistAvailable.asStateFlow()
 
     init {
-        viewModelScope.launch { model.load() }
+        load()
         viewModelScope.launch { _watchlistAvailable.value = ServiceLocator.watchlist.available() }
+    }
+
+    fun load() {
+        viewModelScope.launch { model.load() }
     }
 
     fun requestMovie() {

@@ -544,6 +544,8 @@ class SeerrTitle(
             _state.update { it.copy(action = Action.Failed("Sign in to ${session.applicationTitle.value} in Settings › Requests.")) }
             return
         }
+        // Asked again: what went wrong last time no longer stands.
+        if (_state.value.details == null) _state.update { it.copy(action = Action.Loading) }
         try {
             val details = client.details(target.kind, target.tmdbId)
             if (!session.isUsing(client)) return

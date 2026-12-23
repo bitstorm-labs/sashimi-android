@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.bitstorm.sashimi.ui.settings.dropdownLabel
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
@@ -31,6 +32,14 @@ sealed interface TvSettingRow {
         override val label: String,
         val icon: ImageVector? = null,
         val onClick: () -> Unit,
+    ) : TvSettingRow
+
+    /** Opens [panel] over the page, which calls `onDone` to close. A row that goes away takes its panel with it. */
+    data class Panel(
+        override val label: String,
+        val value: String? = null,
+        val subtitle: String? = null,
+        val panel: @Composable (onDone: () -> Unit) -> Unit,
     ) : TvSettingRow
 
     /** Only to read, but it takes focus: a page must scroll to it. */

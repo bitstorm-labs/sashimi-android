@@ -12,6 +12,15 @@
     <!-- Show the download progress notification on Android 13+. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Whether an app can play a trailer from Requests, or only a browser: a TV offers the first. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SashimiApplication"
         android:allowBackup="true"
