@@ -154,6 +154,8 @@ class HomeViewModel(
             sessionChanges.collect {
                 pendingRemovals.value = emptySet()
                 _listRows.value = emptyMap()
+                forgetRowLoads()
+                _recentlyAdded.value = emptyMap()
                 _state.value = HomeUiState(isLoading = true)
                 load(rows = RowRefresh.CLEAR)
             }
@@ -261,9 +263,7 @@ class HomeViewModel(
                 // old load running, and if it finished second its stale result
                 // overwrote the fresh one and the row showed pre-refresh content
                 // until you navigated away and back.
-                rowGeneration += 1
-                loadingRows.values.forEach { it.cancel() }
-                loadingRows.clear()
+                forgetRowLoads()
                 if (rows == RowRefresh.CLEAR) _recentlyAdded.value = emptyMap()
             }
             prefetchRecentlyAdded(mediaLibraries, force = rows == RowRefresh.IN_PLACE)
@@ -275,6 +275,12 @@ class HomeViewModel(
                 it.copy(isLoading = false, error = "Something went wrong loading your library.")
             }
         }
+    }
+
+    private fun forgetRowLoads() {
+        rowGeneration += 1
+        loadingRows.values.forEach { it.cancel() }
+        loadingRows.clear()
     }
 
     /**

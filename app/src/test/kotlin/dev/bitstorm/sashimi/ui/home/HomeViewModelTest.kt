@@ -229,12 +229,14 @@ class HomeViewModelTest {
             home("old", "m1")
             val vm = loaded()
             assertEquals(listOf("m1"), vm.continueWatching())
+            assertEquals(setOf("old"), vm.recentlyAdded.value.keys)
 
             home("new", "m2")
             val answers = server.hold()
             sessionChanges.emit(SessionIdentity("b", "u2"))
             runCurrent()
             assertEquals(emptyList<String>(), vm.continueWatching())
+            assertEquals(emptySet<String>(), vm.recentlyAdded.value.keys)
             assertTrue(vm.state.value.isLoading)
 
             server.resume()
