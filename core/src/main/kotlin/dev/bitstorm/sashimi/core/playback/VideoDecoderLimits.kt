@@ -59,7 +59,7 @@ data class VideoDecoderLimits(
                 maxWidth = largest?.maxWidth?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
                 maxHeight = largest?.maxHeight?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
                 isSoftware = isSoftware,
-                max4KFrameRate = rateAt4K(preferred),
+                max4KFrameRate = if (isTelevision && !isSoftware) rateAt4K(preferred) else null,
             )
         }
 
@@ -68,6 +68,7 @@ data class VideoDecoderLimits(
             hardware
                 .mapNotNull { it.framesPerSecond(3840, 2160) }
                 .maxOrNull()
+                ?.takeIf { it >= SLOWEST_FILM }
                 ?.let { ceil(it).toInt() }
                 ?.takeIf { it < ANY_FILM }
 
@@ -91,7 +92,7 @@ data class VideoDecoderLimits(
             return when {
                 always(3840, 2160) >= 30 -> 3840
                 always(2560, 1440) >= 30 -> 2560
-                (measured(1920, 1080).maxOfOrNull { it.start } ?: 30.0) < 24 -> 1280
+                (measured(1920, 1080).maxOfOrNull { it.endInclusive } ?: 30.0) < 24 -> 1280
                 else -> 1920
             }
         }

@@ -23,7 +23,7 @@ fun Context.isLowOnMemory(): Boolean {
 
 /** Android 14 tells what a device was sold with: one with 2 GB may keep a lot of it for itself. */
 private fun ActivityManager.MemoryInfo.whole(): Long =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) totalMem else totalMem
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) maxOf(advertisedMem, totalMem) else totalMem
 
 @Composable
 internal fun rememberIsLowOnMemory(): Boolean {

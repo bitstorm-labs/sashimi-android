@@ -98,32 +98,51 @@ class VideoDecoderLimitsTest {
     @After
     fun forgetDecoders() = ShadowMediaCodecList.reset()
 
+    private fun hasDecoder(
+        mime: String,
+        isHardware: Boolean,
+        profileLevel: MediaCodecInfo.CodecProfileLevel = MediaCodecInfo.CodecProfileLevel(),
+    ) = ShadowMediaCodecList.addCodec(
+        MediaCodecInfoBuilder
+            .newBuilder()
+            .setName("test.$mime")
+            .setIsHardwareAccelerated(isHardware)
+            .setIsSoftwareOnly(!isHardware)
+            .setCapabilities(
+                MediaCodecInfoBuilder.CodecCapabilitiesBuilder
+                    .newBuilder()
+                    .setMediaFormat(MediaFormat.createVideoFormat(mime, 3840, 2160))
+                    .setProfileLevels(arrayOf(profileLevel))
+                    .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible))
+                    .build(),
+            ).build(),
+    )
+
+    private fun device(isTelevision: Boolean = false) =
+        AndroidCodecCapabilities(ApplicationProvider.getApplicationContext<Context>(), isTelevision)
+
     @Test
     fun `a device's own decoder list is read this way`() {
         ShadowMediaCodecList.reset()
-        for ((mime, isHardware) in listOf(MediaFormat.MIMETYPE_VIDEO_AV1 to false, MediaFormat.MIMETYPE_VIDEO_HEVC to true)) {
-            val format = MediaFormat.createVideoFormat(mime, 3840, 2160)
-            ShadowMediaCodecList.addCodec(
-                MediaCodecInfoBuilder
-                    .newBuilder()
-                    .setName("test.$mime")
-                    .setIsHardwareAccelerated(isHardware)
-                    .setIsSoftwareOnly(!isHardware)
-                    .setCapabilities(
-                        MediaCodecInfoBuilder.CodecCapabilitiesBuilder
-                            .newBuilder()
-                            .setMediaFormat(format)
-                            .setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel()))
-                            .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible))
-                            .build(),
-                    ).build(),
-            )
-        }
-        val device = AndroidCodecCapabilities(ApplicationProvider.getApplicationContext<Context>())
-        val av1 = device.videoSupport(MediaFormat.MIMETYPE_VIDEO_AV1)!!
+        hasDecoder(MediaFormat.MIMETYPE_VIDEO_AV1, isHardware = false)
+        hasDecoder(MediaFormat.MIMETYPE_VIDEO_HEVC, isHardware = true)
+        val av1 = device().videoSupport(MediaFormat.MIMETYPE_VIDEO_AV1)!!
         assertEquals(1920 to true, av1.maxWidth to av1.isSoftware)
-        val hevc = device.videoSupport(MediaFormat.MIMETYPE_VIDEO_HEVC)!!
+        val hevc = device().videoSupport(MediaFormat.MIMETYPE_VIDEO_HEVC)!!
         assertTrue(hevc.maxWidth!! >= 3840)
         assertFalse(hevc.isSoftware)
+    }
+
+    @Test
+    fun `H264 at level 51 is held to 4K30 on a TV device, and not on a phone`() {
+        ShadowMediaCodecList.reset()
+        val level51 =
+            MediaCodecInfo.CodecProfileLevel().apply {
+                profile = MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
+                level = MediaCodecInfo.CodecProfileLevel.AVCLevel51
+            }
+        hasDecoder(MediaFormat.MIMETYPE_VIDEO_AVC, isHardware = true, level51)
+        assertEquals(31, device(isTelevision = true).videoSupport(MediaFormat.MIMETYPE_VIDEO_AVC)!!.max4KFrameRate)
+        assertNull(device(isTelevision = false).videoSupport(MediaFormat.MIMETYPE_VIDEO_AVC)!!.max4KFrameRate)
     }
 }

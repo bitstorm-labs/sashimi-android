@@ -291,7 +291,7 @@ class DeviceProfileBuilder(
     private fun isSizedApart(
         codec: String,
         support: VideoDecodeSupport,
-    ): Boolean = false && support.isSoftware && codec != "h264"
+    ): Boolean = support.isSoftware && codec != "h264"
 
     /**
      * The server applies a codec's profile to every conversion that may carry
@@ -320,7 +320,8 @@ class DeviceProfileBuilder(
             codec = codec,
             applyConditions =
                 listOf(
-                    ProfileCondition("GreaterThanEqual", "Width", "1921"),
+                    ProfileCondition("GreaterThanEqual", "Width", "3800"),
+                    ProfileCondition("GreaterThanEqual", "Height", "2000"),
                     if (codec == "h264") IS_H264 else NOT_H264,
                 ),
             conditions = listOf(ProfileCondition("LessThanEqual", "VideoFramerate", framesPerSecond.toString())),
