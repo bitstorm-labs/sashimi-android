@@ -47,7 +47,7 @@ data class VideoDecoderLimits(
                     it.maxWidth!!.toLong() *
                         it.maxHeight!!
                 }
-            val side = if (preferred.all { it.isSoftware }) softwareSide(preferred) else Int.MAX_VALUE
+            val side = if (preferred.isNotEmpty() && preferred.all { it.isSoftware }) softwareSide(preferred) else Int.MAX_VALUE
             return VideoDecoderLimits(
                 maxWidth = largest?.maxWidth?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
                 maxHeight = largest?.maxHeight?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
