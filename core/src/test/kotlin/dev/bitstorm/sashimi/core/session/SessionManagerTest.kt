@@ -67,7 +67,7 @@ private class FakeTokenStore : TokenStore {
 /** Fake gateway: records configure() calls and returns a scripted auth result. */
 private class FakeGateway : JellyfinAuthGateway {
     override var currentServerUrl: String? = null
-    override var sessionExpiredHandler: ((serverUrl: String) -> Unit)? = null
+    override var sessionExpiredHandler: ((serverUrl: String, refusedToken: String?) -> Unit)? = null
 
     var authUserId = "user-1"
     var authUserName = "Alice"
@@ -573,7 +573,7 @@ class SessionManagerTest {
             assertTrue(sm.isAuthenticated.value)
 
             // The client fires the handler with the active server's URL on a 401.
-            gateway.sessionExpiredHandler?.invoke("https://media.example.com")
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
 
             assertFalse(sm.isAuthenticated.value)
             // Entry kept so the user can re-authenticate; token dropped.
@@ -587,7 +587,7 @@ class SessionManagerTest {
         runTest {
             val (sm, gateway, _) = manager(main = StandardTestDispatcher(testScheduler))
             sm.login("https://media.example.com", "alice", "pw")
-            gateway.sessionExpiredHandler?.invoke("https://media.example.com")
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
             assertTrue("not on the thread of the request", sm.isAuthenticated.value)
             runCurrent()
             assertFalse(sm.isAuthenticated.value)
@@ -606,7 +606,7 @@ class SessionManagerTest {
                 val again = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
                 runCurrent()
                 // The server has revoked it, and its answer with the new one is still on its way.
-                gateway.sessionExpiredHandler?.invoke("https://media.example.com")
+                gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
                 runCurrent()
                 answer.complete(Unit)
                 again.join()
@@ -617,6 +617,55 @@ class SessionManagerTest {
         }
 
     @Test
+    fun `a token refused for one account signs nobody else out on the same server`() =
+        runTest {
+            for (waitsForSignIn in listOf(false, true)) {
+                val (sm, gateway, _) =
+                    twoServers(mapOf("a" to "tok-a", "b" to "tok-b"), urls = List(2) { "https://media.example.com" })
+                sm.restoreSession()
+                val answer = CompletableDeferred<Unit>()
+                gateway.authGate = answer
+                gateway.authFailure = IllegalStateException("no answer")
+                val signIn = launch { if (waitsForSignIn) runCatching { sm.login("https://other.example.com", "cy", "pw") } }
+                runCurrent()
+                if (waitsForSignIn) gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-a")
+                sm.switchServer("b")
+                if (!waitsForSignIn) gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-a")
+                answer.complete(Unit)
+                signIn.join()
+                runCurrent()
+                assertTrue("$waitsForSignIn", sm.isAuthenticated.value)
+                assertEquals("$waitsForSignIn", "tok-b", gateway.currentToken)
+
+                gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-b")
+                assertFalse("their own still counts", sm.isAuthenticated.value)
+            }
+        }
+
+    @Test
+    fun `the old token refused after the same person signed in again signs nobody out`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            gateway.authToken = "token-new"
+            runCatching { sm.login("https://media.example.com", "alice", "pw") }
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("token-new", gateway.currentToken)
+        }
+
+    @Test
+    fun `a refused session whose token can't be read any more ends too`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            stores.second.tokens.clear()
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
+            assertFalse(sm.isAuthenticated.value)
+            assertEquals(LogoutReason.SESSION_EXPIRED, sm.logoutReason.value)
+        }
+
+    @Test
     fun `401 against a non-active server does not expire the live session`() =
         runTest {
             val (sm, gateway, _) = manager()
@@ -624,7 +673,7 @@ class SessionManagerTest {
             assertTrue(sm.isAuthenticated.value)
 
             // A 401 during an Add Server probe targets a DIFFERENT server URL.
-            gateway.sessionExpiredHandler?.invoke("https://other.example.com")
+            gateway.sessionExpiredHandler?.invoke("https://other.example.com", "token-abc")
 
             // Live session must survive.
             assertTrue(sm.isAuthenticated.value)
@@ -634,12 +683,13 @@ class SessionManagerTest {
     private fun twoServers(
         tokens: Map<String, String>,
         active: String? = "a",
+        urls: List<String> = listOf("https://a.example.com", "https://b.example.com"),
     ): Triple<SessionManager, FakeGateway, Pair<FakeServerStore, FakeTokenStore>> {
         val serverStore = FakeServerStore()
         serverStore.servers =
             mutableListOf(
-                ServerConfig("a", "A", "https://a.example.com", "Alice", "user-a"),
-                ServerConfig("b", "B", "https://b.example.com", "Bob", "user-b"),
+                ServerConfig("a", "A", urls[0], "Alice", "user-a"),
+                ServerConfig("b", "B", urls[1], "Bob", "user-b"),
             )
         serverStore.activeId = active
         val tokenStore = FakeTokenStore()

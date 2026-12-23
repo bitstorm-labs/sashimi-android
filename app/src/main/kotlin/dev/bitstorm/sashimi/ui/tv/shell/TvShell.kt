@@ -84,6 +84,7 @@ import dev.bitstorm.sashimi.ui.shell.label
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
 import dev.bitstorm.sashimi.ui.tv.focus.TvArrows
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
@@ -147,6 +148,7 @@ fun TvShell(
             val linker = ServiceLocator.watchlistLinker
             val prompt by linker.prompt.collectAsStateWithLifecycle()
             TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
+            TvToastsEndWithPlayback(navController)
             // One asked of somebody else, signed out or switched since, is dropped.
             TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
                 TvNavHost(navController, session, onAddServer = { addsServer = true })
@@ -157,6 +159,11 @@ fun TvShell(
 
 /** Nothing in passing is said over a film. */
 internal fun NavHostController.isPlaying(): Flow<Boolean> = currentBackStackEntryFlow.map { it.destination.hasRoute<PlayerRoute>() }
+
+/** One that is up already goes when a film starts. */
+@Composable
+internal fun TvToastsEndWithPlayback(navController: NavHostController) =
+    LaunchedEffect(navController) { navController.isPlaying().collect { if (it) TvToast.hideAll() } }
 
 /** Opens a `sashimi://` link over whatever is open, once somebody is signed in. */
 @Composable

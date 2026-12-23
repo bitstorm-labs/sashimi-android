@@ -55,12 +55,19 @@ internal fun MutableSharedFlow<String>.say(
 internal fun lateMessage(
     what: String,
     e: Throwable,
+    why: String = listErrorMessage(e),
 ): String =
     if (e is ListMadeWithoutTitleException) {
-        listErrorMessage(e)
+        why
     } else {
-        "$what ${listErrorMessage(e).removePrefix("Couldn't reach your server. ")}"
+        "$what ${why.removePrefix("Couldn't reach your server. ")}"
     }
+
+/** [lateMessage] about the Watchlist. */
+internal fun lateWatchlistMessage(
+    what: String,
+    e: Throwable,
+): String = lateMessage(what, e, watchlistErrorMessage(e))
 
 internal const val PLEX_STILL_LINKED = "Couldn't disconnect Plex from your Watchlist."
 
@@ -135,7 +142,7 @@ class WatchlistAddViewModel(
                     // A reply for older text: the newer search is on its way.
                     else -> Unit
                 }
-            }.onFailure { e -> _state.update { it.copy(isSearching = false, error = listErrorMessage(e)) } }
+            }.onFailure { e -> _state.update { it.copy(isSearching = false, error = watchlistErrorMessage(e)) } }
     }
 
     fun add(hit: WatchlistSearchHit) {
@@ -146,7 +153,11 @@ class WatchlistAddViewModel(
             runCatchingCancellable { service.add(WatchlistV2.newEntry(hit)) }
                 .onSuccess { reply -> _state.update { it.copy(added = it.added + (key to reply.entry.id)) } }
                 .onFailure {
-                    _messages.say(listErrorMessage(it), lateMessage("Couldn't add “${hit.title}” to your Watchlist.", it), linker::notice)
+                    _messages.say(
+                        watchlistErrorMessage(it),
+                        lateWatchlistMessage("Couldn't add “${hit.title}” to your Watchlist.", it),
+                        linker::notice,
+                    )
                 }
             _state.update { it.copy(adding = it.adding - key) }
         }
@@ -279,7 +290,7 @@ class WatchlistTitleViewModel(
                             }
                         }
                     }.onFailure { e ->
-                        _state.update { it.copy(details = TitleDetailsState.Failed(listErrorMessage(e))) }
+                        _state.update { it.copy(details = TitleDetailsState.Failed(watchlistErrorMessage(e))) }
                         loadWatchlistState()
                     }
             }
@@ -322,7 +333,7 @@ class WatchlistTitleViewModel(
             }.onSuccess { id -> if (save == saves) _state.update { it.copy(entryId = id) } }
                 .onFailure {
                     val what = if (entryId != null) "remove “${ref.title}” from" else "add “${ref.title}” to"
-                    _messages.say(listErrorMessage(it), lateMessage("Couldn't $what your Watchlist.", it), linker::notice)
+                    _messages.say(watchlistErrorMessage(it), lateWatchlistMessage("Couldn't $what your Watchlist.", it), linker::notice)
                 }
             // Not a newer one's, made after this one was given up on.
             if (save == saves) {

@@ -53,6 +53,10 @@ internal fun listErrorMessage(e: Throwable): String =
         else -> "Couldn't reach your server. Try again."
     }
 
+/** [listErrorMessage] for the Watchlist, which has nobody else's lists in it. */
+internal fun watchlistErrorMessage(e: Throwable): String =
+    if (e is JellyfinError.Forbidden) "Your server doesn't allow it." else listErrorMessage(e)
+
 // MARK: - Lists page
 
 data class ListsUiState(
@@ -409,7 +413,7 @@ class AddToListViewModel(
     }
 
     fun addToWatchlist(done: (String) -> Unit) =
-        run(done) {
+        run(done, ::watchlistErrorMessage) {
             val entry =
                 when (target) {
                     is AddToListTarget.Library -> Watchlist.newEntry(target.item) ?: throw IllegalStateException("not eligible")
@@ -441,13 +445,14 @@ class AddToListViewModel(
 
     private fun run(
         done: (String) -> Unit,
+        why: (Throwable) -> String = ::listErrorMessage,
         block: suspend () -> String,
     ) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
         val lastLoad = loading
         launchForGood(service.forThisSession()) {
-            val message = runCatchingCancellable { block() }.getOrElse { lateMessage("Couldn't add “${target.title}”.", it) }
+            val message = runCatchingCancellable { block() }.getOrElse { lateMessage("Couldn't add “${target.title}”.", it, why(it)) }
             _state.update { it.copy(busy = false) }
             // Opened again meanwhile: what it read is from before this change.
             if (loading !== lastLoad) load()

@@ -39,6 +39,9 @@ internal fun WatchlistLinkPrompts(
     val busy by rememberUpdatedState(isBusy)
     LaunchedEffect(linker, account) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it) } }
 
+    // One that is up already goes, rather than staying over the film.
+    LaunchedEffect(isBusy) { if (isBusy) snackbar.currentSnackbarData?.dismiss() }
+
     SnackbarHost(snackbar, modifier)
 
     // A question asked for another person (signed out or switched since) is dropped, never shown.

@@ -98,9 +98,9 @@ class SessionManager(
 
     init {
         // Wire the 401 handler: the client fires this with the failing request's
-        // server URL; we only expire the session when it targeted the ACTIVE
-        // server (401-only-on-active-server lesson, JellyfinClient.swift).
-        gateway.sessionExpiredHandler = { url -> onSessionExpired(url) }
+        // server URL and token; we only expire the session when they are the ACTIVE
+        // server's (401-only-on-active-server lesson, JellyfinClient.swift).
+        gateway.sessionExpiredHandler = ::onSessionExpired
     }
 
     fun clearReauthServer() {
@@ -384,21 +384,24 @@ class SessionManager(
 
     /**
      * 401-only-on-active-server lesson (JellyfinClient.swift): the client fires
-     * this for any non-auth 401 with the failing request's server URL. Only
-     * expire the session when that URL is the active server's — a 401 during an
-     * Add Server probe (client briefly repointed) must not nuke the live session.
+     * this for any non-auth 401, with the server and the token of that request.
+     * Only the active server's own token can end the session: a 401 during an
+     * Add Server probe (client briefly repointed), or about somebody who has
+     * switched away since, must not nuke the live session.
      */
-    private fun onSessionExpired(failingServerUrl: String) {
-        val active = activeServer ?: return
-        if (normalizedEquals(active.url, failingServerUrl)) {
-            val refused = tokenStore.get(tokenKey(active.id))
-            scope.launch(main) {
-                // Signing in again revokes the old token before its own answer arrives. Only
-                // when that is over is it known whether this was the end of the session.
-                signIns.withLock {
-                    val isStillRefused = _activeServerId.value == active.id && tokenStore.get(tokenKey(active.id)) == refused
-                    if (isStillRefused) logout(reason = LogoutReason.SESSION_EXPIRED)
-                }
+    private fun onSessionExpired(
+        failingServerUrl: String,
+        refusedToken: String?,
+    ) {
+        scope.launch(main) {
+            // Signing in again revokes the old token before its own answer arrives. Only
+            // when that is over is it known whether this was the end of the session.
+            signIns.withLock {
+                val active = activeServer ?: return@withLock
+                if (!_isAuthenticated.value || !normalizedEquals(active.url, failingServerUrl)) return@withLock
+                val saved = tokenStore.get(tokenKey(active.id))
+                // One that can't be read is no session to go back to either.
+                if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
             }
         }
     }

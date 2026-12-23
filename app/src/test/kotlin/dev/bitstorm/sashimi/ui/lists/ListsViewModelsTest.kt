@@ -598,6 +598,38 @@ class ListsViewModelsTest {
         }
 
     @Test
+    fun `a Watchlist change the server doesn't allow isn't blamed on somebody else's list`() =
+        rule.test {
+            entries("a", "b")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices().collect(notices::add) }
+            val messages = mutableListOf<String>()
+            val page = backgroundScope.launch { vm.messages.collect(messages::add) }
+            runCurrent()
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 403)
+
+            fun remove() =
+                vm.remove(
+                    vm.state.value.view!!
+                        .entries
+                        .first { it.id == "b" },
+                )
+            remove()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("Your server doesn't allow it."), messages)
+
+            page.cancel()
+            runCurrent()
+            remove()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Your server doesn't allow it."), notices)
+        }
+
+    @Test
     fun `a removal that failed is kept from whoever signs in before it would be tried again`() =
         rule.test {
             val removal = "DELETE /SashimiLists/Watchlist/Items/b"

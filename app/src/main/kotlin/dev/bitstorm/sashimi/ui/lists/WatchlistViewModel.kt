@@ -158,7 +158,7 @@ class WatchlistViewModel(
                 val answer =
                     runCatchingCancellable { service.view() }.getOrElse { e ->
                         // A failure is not absence: keep what's shown, or say it couldn't load.
-                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+                        _state.update { it.copy(isLoading = false, error = watchlistErrorMessage(e)) }
                         return@launch
                     }
                 if (answer == null) {
@@ -218,7 +218,11 @@ class WatchlistViewModel(
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
-                _messages.say(listErrorMessage(e), lateMessage("Couldn't remove “${entry.title}” from your Watchlist.", e), linker::notice)
+                _messages.say(
+                    watchlistErrorMessage(e),
+                    lateWatchlistMessage("Couldn't remove “${entry.title}” from your Watchlist.", e),
+                    linker::notice,
+                )
             }
         }
     }
@@ -235,7 +239,7 @@ class WatchlistViewModel(
             if (loadJob?.isActive == true) load()
             result.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
-                _messages.say(listErrorMessage(e), lateMessage("Couldn't hide the Watchlist's Plex card.", e), linker::notice)
+                _messages.say(watchlistErrorMessage(e), lateWatchlistMessage("Couldn't hide the Watchlist's Plex card.", e), linker::notice)
             }
         }
     }
@@ -243,7 +247,7 @@ class WatchlistViewModel(
     fun disconnect() {
         launchForGood(service.forThisSession()) {
             runCatchingCancellable { linker.disconnect() }
-                .onFailure { _messages.say(listErrorMessage(it), lateMessage(PLEX_STILL_LINKED, it), linker::notice) }
+                .onFailure { _messages.say(watchlistErrorMessage(it), lateWatchlistMessage(PLEX_STILL_LINKED, it), linker::notice) }
         }
     }
 

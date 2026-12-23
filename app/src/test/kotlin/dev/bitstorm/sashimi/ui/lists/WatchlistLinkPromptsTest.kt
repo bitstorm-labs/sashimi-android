@@ -45,4 +45,17 @@ class WatchlistLinkPromptsTest {
         account = "b"
         assertSaid(0)
     }
+
+    @Test
+    fun `one that is up goes when something plays, and the next waits`() {
+        isBusy = false
+        compose.setContent { WatchlistLinkPrompts(isBusy, account, linker = linker) }
+        compose.waitForIdle()
+        compose.runOnIdle { repeat(2) { linker.notice("Couldn't remove it.") } }
+        assertSaid(1)
+        isBusy = true
+        assertSaid(0)
+        isBusy = false
+        assertSaid(1)
+    }
 }

@@ -64,7 +64,7 @@ class JellyfinClientExecuteTest {
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(script).build())
             .also {
                 it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1")
-                it.sessionExpiredHandler = { url -> expiredFor = url }
+                it.sessionExpiredHandler = { url, _ -> expiredFor = url }
             }
 
     @Test
@@ -149,6 +149,33 @@ class JellyfinClientExecuteTest {
                         assertEquals(what, JellyfinError.HttpError(503), failure)
                     }
                 }
+            }
+        }
+
+    /** Read once for each time the request is put together. */
+    private class Query(
+        private val onRead: (times: Int) -> Unit,
+    ) : AbstractList<Pair<String, String>>() {
+        private var times = 0
+        override val size = 1
+
+        override fun get(index: Int): Pair<String, String> {
+            onRead(++times)
+            return "a" to "b"
+        }
+    }
+
+    @Test
+    fun `a read isn't tried again as somebody who signs in while it is being put together`() =
+        runTest {
+            for (firstAnswer in listOf(503, 0)) {
+                val script = Scripted(mutableListOf(firstAnswer, 200))
+                val client = client(script)
+                val query = Query { if (it == 2) client.configure("http://stub.local", "their token", "u2") }
+                val failure = failureOf { client.listsExchange("GET", "/SashimiLists/Watchlist", query) }
+                assertEquals("after $firstAnswer", JellyfinError.SessionExpired, failure)
+                assertEquals("after $firstAnswer", listOf("token"), script.tokens)
+                assertNull(expiredFor)
             }
         }
 
