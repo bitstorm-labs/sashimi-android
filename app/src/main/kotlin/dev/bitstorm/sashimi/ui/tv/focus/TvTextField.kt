@@ -22,6 +22,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 private val FieldColor = Color(0xFF2A2A30)
 private val PlaceholderColor = Color(0xFFA9A9B0)
@@ -90,6 +93,11 @@ fun TvTextField(
     LaunchedEffect(interaction, state) {
         interaction.interactions.collect { if (it is PressInteraction.Release) state.isEditing = true }
     }
+    val typing = LocalTvTyping.current
+    // Leaves with the field, and what was about to be submitted with it.
+    val scope = rememberCoroutineScope()
+    var submission by remember { mutableStateOf<Job?>(null) }
+    if (state.isEditing) WhileTyping(state)
     val shape = RoundedCornerShape(7.dp)
     val style = TextStyle(color = SashimiTextPrimary, fontSize = 16.sp)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -111,13 +119,19 @@ fun TvTextField(
                             Key.DirectionDown -> true.also { if (isPress) focusManager.moveFocus(FocusDirection.Down) }
                             in OkKeys ->
                                 when {
-                                    !isFresh -> true
+                                    !isFresh || submission?.isActive == true -> true
                                     !state.isEditing -> true.also { state.isEditing = true }
                                     // For a keyboard closed with Back, which leaves the field editable.
-                                    event.key == Key.DirectionCenter -> true.also { keyboard?.show() }
+                                    event.key == Key.DirectionCenter ->
+                                        true.also {
+                                            typing.start(state)
+                                            keyboard?.show()
+                                        }
                                     // Enter while typing submits, which the field does itself.
                                     else -> false
                                 }
+                            // Not to be submitted after all. Back still does what it does.
+                            Key.Back -> false.also { submission?.cancel() }
                             else -> false
                         }
                     }.semantics { contentDescription = label },
@@ -131,8 +145,15 @@ fun TvTextField(
                     onGo =
                         keyboardActions.onGo?.let { submit ->
                             {
-                                state.isEditing = false
-                                submit()
+                                if (submission?.isActive != true) {
+                                    submission =
+                                        scope.launch {
+                                            keyboard?.hide()
+                                            typing.awaitKeyboardClosed()
+                                            state.isEditing = false
+                                            submit()
+                                        }
+                                }
                             }
                         },
                     onNext = keyboardActions.onNext,

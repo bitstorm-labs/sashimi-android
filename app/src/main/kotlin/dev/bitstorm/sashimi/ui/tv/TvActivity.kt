@@ -2,9 +2,9 @@ package dev.bitstorm.sashimi.ui.tv
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
+import dev.bitstorm.sashimi.ui.tv.focus.setTvContent
 import dev.bitstorm.sashimi.ui.tv.shell.TvShell
 
 /**
@@ -14,7 +14,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvShell
 class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SashimiTvTheme { TvApp(ServiceLocator.session) { TvShell(ServiceLocator.session, signInAgain = it) } } }
+        setTvContent { SashimiTvTheme { TvApp(ServiceLocator.session) { TvShell(ServiceLocator.session, signInAgain = it) } } }
     }
 
     // The session socket is wanted while the app is on screen, as on the phone.
