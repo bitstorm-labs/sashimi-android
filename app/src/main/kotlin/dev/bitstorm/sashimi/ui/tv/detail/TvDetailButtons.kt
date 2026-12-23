@@ -20,7 +20,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.ui.detail.DetailUiState
 import dev.bitstorm.sashimi.ui.detail.playButtonLabel
 
-/** A button under a title. [isOn] tints a toggle that is set. */
+/** A button under a title, here or on a list. [isOn] tints a toggle that is set. */
 internal data class TvDetailButton(
     val key: String,
     val label: String,

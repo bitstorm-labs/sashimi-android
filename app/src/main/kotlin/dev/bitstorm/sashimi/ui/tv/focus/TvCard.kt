@@ -94,6 +94,9 @@ enum class TvButtonStyle(
     /** The white one in that row: Play, Resume. */
     Prominent(Color.White, Color.Black, 29.dp, 10.dp, 14.dp, 14.sp, 18.dp),
 
+    /** Beside another on a panel of [SashimiCard]'s colour. */
+    OnCard(Color(0xFF3A3A42), Color.White, 29.dp, 11.dp, 11.dp, 14.sp, 16.dp),
+
     /** On a page with little else, such as sign-in. */
     Large(SashimiCard, Color.White, 36.dp, 18.dp, 18.dp, 15.sp, 18.dp),
 

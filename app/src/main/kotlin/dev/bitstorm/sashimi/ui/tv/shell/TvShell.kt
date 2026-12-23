@@ -69,7 +69,9 @@ import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
+import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
@@ -83,6 +85,11 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 import dev.bitstorm.sashimi.ui.tv.library.TvLibraryScreen
+import dev.bitstorm.sashimi.ui.tv.lists.TvToasts
+import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistAddScreen
+import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistPrompts
+import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistScreen
+import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistTitleScreen
 import dev.bitstorm.sashimi.ui.tv.person.TvPersonScreen
 import dev.bitstorm.sashimi.ui.tv.player.TvPlayerScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
@@ -121,7 +128,15 @@ fun TvShell(
                     onAdd = { addsServer = true },
                 ),
             cover = signInAgain ?: addServer.takeIf { addsServer },
-        ) { navController -> TvNavHost(navController, session, onAddServer = { addsServer = true }) }
+        ) { navController ->
+            val linker = ServiceLocator.watchlistLinker
+            val prompt by linker.prompt.collectAsStateWithLifecycle()
+            TvToasts(linker.notices)
+            // One asked of somebody else, signed out or switched since, is dropped.
+            TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
+                TvNavHost(navController, session, onAddServer = { addsServer = true })
+            }
+        }
     }
 }
 
@@ -367,6 +382,28 @@ private fun TvNavHost(
             onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+            },
+        )
+    }
+    composable<WatchlistRoute> {
+        TvWatchlistScreen(
+            onOpenDetail = { navController.navigate(DetailRoute(it)) },
+            onOpenTitle = { navController.navigate(WatchlistTitleRoute.of(it)) },
+            onPlay = { id, fromBeginning -> navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
+            onAdd = { navController.navigate(WatchlistAddRoute) },
+        )
+    }
+    composable<WatchlistAddRoute> {
+        TvWatchlistAddScreen(
+            onOpenDetail = { navController.navigate(DetailRoute(it)) },
+            onOpenTitle = { navController.navigate(WatchlistTitleRoute.of(it)) },
+        )
+    }
+    composable<WatchlistTitleRoute> { entry ->
+        TvWatchlistTitleScreen(
+            ref = entry.toRoute<WatchlistTitleRoute>().ref(),
+            onOpenLibraryItem = { id ->
+                navController.navigate(DetailRoute(id)) { popUpTo<WatchlistTitleRoute> { inclusive = true } }
             },
         )
     }

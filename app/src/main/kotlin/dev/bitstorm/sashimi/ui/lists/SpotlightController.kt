@@ -7,6 +7,8 @@ import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,23 +33,36 @@ class SpotlightController(
     private val _loaded = MutableStateFlow<Map<String, BaseItemDto>>(emptyMap())
     val loaded: StateFlow<Map<String, BaseItemDto>> = _loaded.asStateFlow()
 
+    /** The list as [sync] last saw it. */
+    private var keys = emptyList<String>()
+
+    /** Waits until the viewer has stayed on a title. */
+    private var waiting: Job? = null
+
+    /** [afterMillis]: only once the viewer has stayed on it that long, so passing a title asks the server nothing. */
     fun select(
         key: String,
         libraryId: String?,
+        afterMillis: Long = 0,
     ) {
         _selected.value = key
+        waiting?.cancel()
         if (libraryId == null || libraryId in _loaded.value) return
-        scope.launch {
-            details.load(libraryId)?.let { item -> _loaded.update { it + (libraryId to item) } }
-        }
+        waiting =
+            scope.launch {
+                delay(afterMillis)
+                // On its own: the next title must not cancel an answer that is on its way.
+                scope.launch { details.load(libraryId)?.let { item -> _loaded.update { it + (libraryId to item) } } }
+            }
     }
 
-    /** After the list changed: keep the spotlight on its title while it's there, else the first. */
+    /** After the list changed: keep the spotlight on its title while it's there, else on what took its place. */
     fun sync(
         keys: List<String>,
         libraryIdOf: (String) -> String?,
     ) {
-        val key = ListSpotlight.selected(keys, _selected.value)
+        val key = ListSpotlight.selected(keys, _selected.value, before = this.keys)
+        this.keys = keys
         if (key == null) {
             _selected.value = null
         } else {

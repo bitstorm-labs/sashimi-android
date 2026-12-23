@@ -72,6 +72,18 @@ class WatchlistConnectPlexTest {
         }
 
     @Test
+    fun `a TV asks for a short code to enter at plex tv link, the phone for a strong one`() =
+        runTest {
+            plex.on("POST", "/api/v2/pins", status = 201, body = """{"id":7,"code":"ABCD"}""")
+            plex.on("GET", "/api/v2/pins/7", body = """{"id":7,"code":"ABCD","authToken":"plex-token"}""")
+            jellyfin.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"alice"}"""
+            val connect = connectPlex(backgroundScope)
+            connect.run(resume = null, onPin = {}, onToken = {}, stillWaiting = { true }, strong = false)
+            connect.run(resume = null, onPin = {}, onToken = {}, stillWaiting = { true })
+            assertEquals(listOf("false", "true"), plex.requests("POST", "/api/v2/pins").map { it.url.queryParameter("strong") })
+        }
+
+    @Test
     fun `closing the dialog on a kept pin never asks for a new one`() =
         runTest {
             plex.on("GET", "/api/v2/pins/42", status = 404, body = "")

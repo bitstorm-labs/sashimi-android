@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** A PlexPin survives the activity (and the process) being killed behind Plex's page. */
-private val PinSaver =
+internal val PinSaver =
     listSaver<PlexPin?, Any>(
         save = { pin -> if (pin == null) emptyList() else listOf(pin.id, pin.code) },
         restore = { saved -> if (saved.size == 2) PlexPin(saved[0] as Int, saved[1] as String) else null },
@@ -114,7 +114,7 @@ fun ConnectPlexDialog(
 }
 
 /** What a failed Connect Plex tells the person. */
-private fun connectPlexMessage(outcome: ConnectPlexOutcome): String =
+internal fun connectPlexMessage(outcome: ConnectPlexOutcome): String =
     when (outcome) {
         ConnectPlexOutcome.CouldNotStart -> "Couldn't start Plex sign-in. Try again."
         ConnectPlexOutcome.Expired -> "The Plex code expired. Try again."

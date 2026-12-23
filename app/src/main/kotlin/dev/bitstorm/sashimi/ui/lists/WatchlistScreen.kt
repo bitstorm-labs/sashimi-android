@@ -67,8 +67,10 @@ import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistEntry
 import dev.bitstorm.sashimi.core.lists.WatchlistRequest
 import dev.bitstorm.sashimi.core.lists.WatchlistTap
+import dev.bitstorm.sashimi.core.lists.WatchlistTitleDetails
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.lists.WatchlistView
+import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -80,6 +82,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
@@ -209,32 +212,10 @@ private fun WatchlistGrid(
         selectedKey = selectedKey,
         spotlight =
             selected?.let { entry ->
-                if (selectedItem != null) {
-                    SpotlightContent(
-                        info = ListSpotlight.info(selectedItem),
-                        backdrop = ImageUrls.detailBackdrop(selectedItem, isYouTubeSeries = false, widthPx = imageWidth),
-                        poster = ImageUrls.cardPoster(selectedItem, imageWidth),
-                    )
-                } else if (entry.itemId == null) {
-                    // Not on the server: the provider's backdrop once Details answers, else the poster, dimmed.
-                    val spot = ListSpotlight.missing(entry, missing[entry.id])
-                    SpotlightContent(
-                        info = spot.info,
-                        backdrop = spot.backdrop,
-                        poster = spot.poster,
-                        dimmed = spot.dimmed,
-                        tag = Watchlist.tag(entry, state.badges[entry.id])?.label,
-                    )
-                } else {
-                    SpotlightContent(
-                        info = ListSpotlight.info(entry),
-                        backdrop = null,
-                        poster = entry.posterUrl,
-                        tag = Watchlist.tag(entry, state.badges[entry.id])?.label,
-                    )
-                }
+                val tag = Watchlist.tag(entry, state.badges[entry.id])?.label
+                watchlistSpotlight(entry, selectedItem, missing[entry.id], tag, ImageUrls, imageWidth)
             },
-        onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let(vm::select) },
+        onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let { vm.select(it) } },
         onOpen = onTap,
         emptyText =
             if (canAdd) {
@@ -261,11 +242,37 @@ private fun WatchlistGrid(
     }
 }
 
+/** What the spotlight says about [entry]: its library item, or for a title the server doesn't have, the provider's [details]. */
+internal fun watchlistSpotlight(
+    entry: WatchlistEntry,
+    item: BaseItemDto?,
+    details: WatchlistTitleDetails?,
+    tag: String?,
+    images: ImageUrlBuilder,
+    imageWidth: Int,
+): SpotlightContent {
+    if (item != null) return itemSpotlight(item, images, imageWidth)
+    if (entry.itemId != null) return SpotlightContent(ListSpotlight.info(entry), backdrop = null, poster = entry.posterUrl, tag = tag)
+    // Not on the server: the provider's backdrop once Details answers, else the poster, dimmed.
+    val spot = ListSpotlight.missing(entry, details)
+    return SpotlightContent(spot.info, spot.backdrop, spot.poster, spot.dimmed, tag)
+}
+
+internal fun itemSpotlight(
+    item: BaseItemDto,
+    images: ImageUrlBuilder,
+    imageWidth: Int,
+) = SpotlightContent(
+    info = ListSpotlight.info(item),
+    backdrop = images.detailBackdrop(item, isYouTubeSeries = false, widthPx = imageWidth),
+    poster = images.cardPoster(item, imageWidth),
+)
+
 /** Play and Details for a title on the server; Request or Sign in to Requests for one that isn't. */
 @Composable
 private fun SpotlightActions(
     entry: WatchlistEntry,
-    item: dev.bitstorm.sashimi.core.model.BaseItemDto?,
+    item: BaseItemDto?,
     vm: WatchlistViewModel,
     onOpenDetail: (String) -> Unit,
     onPlay: (String) -> Unit,

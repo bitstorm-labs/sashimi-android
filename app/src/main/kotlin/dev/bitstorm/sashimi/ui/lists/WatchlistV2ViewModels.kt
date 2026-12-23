@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.lists
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.lists.Watchlist
+import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchResult
 import dev.bitstorm.sashimi.core.lists.WatchlistService
@@ -14,6 +15,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.findInLibrary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,6 +27,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/** For a change the viewer made: it still reaches the server when they leave the page at once. */
+internal fun launchForGood(block: suspend CoroutineScope.() -> Unit) = ServiceLocator.appScope.launch(Dispatchers.Main, block = block)
+
+/** To the page that listens, or by way of [linker] to whichever page is open now. */
+internal fun MutableSharedFlow<String>.say(
+    message: String,
+    linker: WatchlistPlexLinker,
+) {
+    if (subscriptionCount.value > 0) tryEmit(message) else linker.notice(message)
+}
 
 // MARK: - ＋ Add
 
@@ -46,6 +60,7 @@ data class WatchlistAddUiState(
 /** ＋ Add's search (watchlist v2 §2): debounced, the stale reply dropped, ＋ adds straight from the list. */
 class WatchlistAddViewModel(
     private val service: WatchlistService = ServiceLocator.watchlist,
+    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WatchlistAddUiState())
     val state: StateFlow<WatchlistAddUiState> = _state.asStateFlow()
@@ -102,10 +117,10 @@ class WatchlistAddViewModel(
         val key = WatchlistV2.key(hit)
         if (_state.value.isAdded(hit) || key in _state.value.adding) return
         _state.update { it.copy(adding = it.adding + key) }
-        viewModelScope.launch {
+        launchForGood {
             runCatchingCancellable { service.add(WatchlistV2.newEntry(hit)) }
                 .onSuccess { reply -> _state.update { it.copy(added = it.added + (key to reply.entry.id)) } }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it), linker) }
             _state.update { it.copy(adding = it.adding - key) }
         }
     }
@@ -138,6 +153,8 @@ data class WatchlistTitleUiState(
     val entryId: String? = null,
     /** Whether the Watchlist state is known yet. */
     val watchlistKnown: Boolean = false,
+    /** It couldn't be found out: [WatchlistTitleViewModel.load] asks again. */
+    val watchlistFailed: Boolean = false,
     val saving: Boolean = false,
     /** The title is on the server after all: the page hands over to the library page. */
     val libraryItemId: String? = null,
@@ -152,6 +169,7 @@ class WatchlistTitleViewModel(
     val ref: WatchlistTitleRef,
     private val service: WatchlistService = ServiceLocator.watchlist,
     private val seerr: SeerrSession = ServiceLocator.seerr,
+    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WatchlistTitleUiState())
     val state: StateFlow<WatchlistTitleUiState> = _state.asStateFlow()
@@ -182,7 +200,7 @@ class WatchlistTitleViewModel(
     }
 
     fun load() {
-        _state.update { it.copy(details = TitleDetailsState.Loading) }
+        _state.update { it.copy(details = TitleDetailsState.Loading, watchlistFailed = false) }
         viewModelScope.launch {
             runCatchingCancellable { service.details(ref) }
                 .onSuccess { details ->
@@ -208,7 +226,11 @@ class WatchlistTitleViewModel(
 
     /** Without details, the Watchlist itself says whether the title is on it. */
     private suspend fun loadWatchlistState() {
-        val view = runCatchingCancellable { service.view() }.getOrNull() ?: return
+        val view = runCatchingCancellable { service.view() }.getOrNull()
+        if (view == null) {
+            _state.update { it.copy(watchlistFailed = true) }
+            return
+        }
         val candidate = ref.newEntry()
         val entry = view.entries.firstOrNull { it.type == ref.type && Watchlist.matches(it, candidate) }
         _state.update { it.copy(entryId = entry?.id, watchlistKnown = true) }
@@ -219,7 +241,7 @@ class WatchlistTitleViewModel(
         val s = _state.value
         if (s.saving || !s.watchlistKnown) return
         _state.update { it.copy(saving = true) }
-        viewModelScope.launch {
+        launchForGood {
             val entryId = s.entryId
             runCatchingCancellable {
                 if (entryId != null) {
@@ -230,7 +252,7 @@ class WatchlistTitleViewModel(
                     service.add(body).entry.id
                 }
             }.onSuccess { id -> _state.update { it.copy(entryId = id) } }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it), linker) }
             _state.update { it.copy(saving = false) }
         }
     }

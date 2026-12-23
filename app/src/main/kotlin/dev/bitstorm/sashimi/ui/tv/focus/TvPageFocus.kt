@@ -8,14 +8,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 
-private val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
+internal val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
 
-/** Tells the pages in [content] whether the viewer has gone to the menu beside them. */
+/** Tells the pages in [content] whether the viewer has gone to the menu beside them, or has a question over them to answer. */
 @Composable
 fun TvPageFocus(
     isElsewhere: () -> Boolean,
     content: @Composable () -> Unit,
-) = CompositionLocalProvider(LocalViewerIsElsewhere provides isElsewhere, content = content)
+) {
+    val isOutside = LocalViewerIsElsewhere.current
+    CompositionLocalProvider(LocalViewerIsElsewhere provides { isOutside() || isElsewhere() }, content = content)
+}
 
 /**
  * Gives a page its first focus once [ready], when there is something to focus.

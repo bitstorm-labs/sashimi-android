@@ -1,0 +1,152 @@
+package dev.bitstorm.sashimi.ui.tv.lists
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.lists.ConnectPlexOutcome
+import dev.bitstorm.sashimi.core.seerr.PlexPin
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.lists.PinSaver
+import dev.bitstorm.sashimi.ui.lists.connectPlexMessage
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
+import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Links Plex with a code: gives it to `onPin`, and answers once it has been used or given up. */
+internal typealias ConnectPlex = suspend (
+    resume: PlexPin?,
+    onPin: (PlexPin) -> Unit,
+    stillWaiting: () -> Boolean,
+) -> ConnectPlexOutcome
+
+/** The app's own [ConnectPlex]: a short code, never Plex's page, which a TV may have no browser for. */
+internal val connectPlexWithCode: ConnectPlex = { resume, onPin, stillWaiting ->
+    ServiceLocator.watchlistConnectPlex.run(resume, onPin, onToken = {}, stillWaiting = stillWaiting, strong = false)
+}
+
+/**
+ * The code to enter at plex.tv/link on a phone or computer. The app goes on by
+ * itself once it has been used. [onDone] closes it; the caller moves focus back.
+ */
+@Composable
+internal fun TvPlexCode(
+    onDone: () -> Unit,
+    /** Outlives this panel: closing it must not cut a link short. */
+    scope: CoroutineScope = ServiceLocator.appScope,
+    connect: ConnectPlex = connectPlexWithCode,
+) = TvSidePanel(onDone) {
+    var pin by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlexPin?>(null) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val isOpen = remember { AtomicBoolean(true) }
+    val currentOnDone by rememberUpdatedState(onDone)
+    DisposableEffect(Unit) { onDispose { isOpen.set(false) } }
+    LaunchedEffect(attempt) {
+        // Shown before the app was recreated: it stays until Try Again.
+        if (error != null) return@LaunchedEffect
+        scope.launch(Dispatchers.Main) {
+            val outcome = connect(pin, { pin = it }, isOpen::get)
+            if (!isOpen.get()) return@launch
+            when (outcome) {
+                // A conflict has a question of its own, over the whole app.
+                ConnectPlexOutcome.Linked, ConnectPlexOutcome.Conflict, ConnectPlexOutcome.Abandoned -> currentOnDone()
+                else -> error = connectPlexMessage(outcome)
+            }
+        }
+    }
+
+    val button = remember { FocusRequester() }
+    // Try Again comes and goes, and takes focus with it.
+    LaunchedEffect(error != null) { button.requestFocus() }
+    val message = error
+    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        // One height whatever it says, so the buttons stay put.
+        Column(Modifier.height(220.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+            if (message != null) {
+                Text(message, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+            } else {
+                pin?.let { Code(it.code) }
+                Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.5.dp)
+                    Text(
+                        if (pin == null) "Getting a code…" else "Waiting… this screen continues on its own.",
+                        color = SashimiTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+        }
+        Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(14.dp)) {
+            if (message != null) {
+                TvButton(
+                    "Try Again",
+                    onClick = {
+                        pin = null
+                        error = null
+                        attempt++
+                    },
+                    Modifier.focusRequester(button),
+                    style = TvButtonStyle.Large,
+                )
+            }
+            TvButton(
+                "Cancel",
+                onDone,
+                if (message == null) Modifier.focusRequester(button) else Modifier,
+                icon = Icons.Filled.Close,
+                style = TvButtonStyle.Large,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Code(code: String) {
+    Text("On your phone or computer, go to", color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    Text("plex.tv/link", Modifier.padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+    Text("and enter", Modifier.padding(top = 7.dp), color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    val spelled = code.toList().joinToString(" ")
+    Text(
+        spelled,
+        // Read out letter by letter, not as a word.
+        Modifier.semantics { contentDescription = spelled },
+        fontSize = 60.sp,
+        lineHeight = 72.sp,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+    )
+}

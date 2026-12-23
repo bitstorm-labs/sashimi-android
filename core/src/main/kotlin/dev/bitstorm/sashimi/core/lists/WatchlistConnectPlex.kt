@@ -28,8 +28,9 @@ sealed interface ConnectPlexOutcome {
 }
 
 /**
- * Connect (or Reconnect) Plex for the Watchlist: a strong PIN, Plex's own
- * sign-in page, then the PIN is polled and its token handed to the plugin.
+ * Connect (or Reconnect) Plex for the Watchlist: a PIN, then it is polled and
+ * its token handed to the plugin. A strong PIN goes with Plex's own sign-in
+ * page; a TV shows a short one to enter at plex.tv/link.
  * Needs nothing from Requests: no Seerr address and no Seerr session.
  */
 class WatchlistConnectPlex(
@@ -47,11 +48,12 @@ class WatchlistConnectPlex(
         onPin: (PlexPin) -> Unit,
         onToken: () -> Unit,
         stillWaiting: () -> Boolean,
+        strong: Boolean = true,
     ): ConnectPlexOutcome {
         // A PIN kept from before the app was killed behind Plex's page: the person
         // may already have signed in there, so poll it rather than starting over.
         val pin =
-            resume ?: runCatchingCancellable { signIn.begin(strong = true) }
+            resume ?: runCatchingCancellable { signIn.begin(strong) }
                 .getOrElse { return ConnectPlexOutcome.CouldNotStart }
                 .also(onPin)
         val token = signIn.awaitToken(pin, stillWaiting)

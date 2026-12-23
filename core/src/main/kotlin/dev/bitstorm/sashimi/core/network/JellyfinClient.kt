@@ -229,12 +229,20 @@ class JellyfinClient(
         return response.body()?.string() ?: ""
     }
 
+    /** Where a request went, and as whom. */
+    private data class SentAs(
+        val url: String,
+        val auth: String,
+    )
+
     /**
      * Sends a request with the retry + session-expiry semantics ported from
      * the Swift `request(...)`:
      *  - GET/DELETE are idempotent → retried on 5xx and network errors with
      *    exponential backoff. POST is not (a delivered-but-timed-out
-     *    reportPlaybackStopped must not double-apply).
+     *    reportPlaybackStopped must not double-apply). A DELETE is only sent again
+     *    as it was first sent, and only while that server and token are still the
+     *    ones in use: it must never be made for whoever signed in meanwhile.
      *  - 401/403 on an auth request → InvalidCredentials (wrong password, not a
      *    dead session). A 403 on any other request → Forbidden (the token is
      *    fine, the action isn't allowed). A 401 on any other request → notify
@@ -253,10 +261,14 @@ class JellyfinClient(
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
         retryCount: Int = 0,
+        firstTry: SentAs? = null,
     ): Response<okhttp3.ResponseBody> {
-        val url = buildUrl(path, query)
-        val auth = authorizationHeader()
+        val url = firstTry?.url ?: buildUrl(path, query)
+        val auth = firstTry?.auth ?: authorizationHeader()
         val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
+        val sentAs = SentAs(url, auth).takeIf { method == "DELETE" }
+
+        fun isStillSignedIn() = sentAs == null || (serverUrl != null && sentAs == SentAs(buildUrl(path, query), authorizationHeader()))
         val service = if (isSignInStep) signInApi else api
 
         val response: Response<okhttp3.ResponseBody> =
@@ -277,7 +289,9 @@ class JellyfinClient(
             } catch (e: Exception) {
                 if (mayRetry && retryCount < maxRetries) {
                     delay(backoffMillis(retryCount))
-                    return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
+                    if (isStillSignedIn()) {
+                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
+                    }
                 }
                 throw JellyfinError.NetworkError(e)
             }
@@ -305,7 +319,8 @@ class JellyfinClient(
         if (code in 500..599 && mayRetry && retryCount < maxRetries) {
             response.errorBody()?.close()
             delay(backoffMillis(retryCount))
-            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1)
+            if (!isStillSignedIn()) throw JellyfinError.HttpError(code)
+            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
         }
 
         return response
