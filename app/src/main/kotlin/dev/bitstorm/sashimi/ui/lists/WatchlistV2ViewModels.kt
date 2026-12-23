@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.lists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.lists.ListMadeWithoutTitleException
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
@@ -38,13 +39,30 @@ internal fun launchForGood(
     block: suspend CoroutineScope.() -> Unit,
 ) = ServiceLocator.appScope.launch(Dispatchers.Main + session, block = block)
 
-/** To the page that listens, or [elsewhere] when the viewer has left it: to whichever page is open now. */
+/**
+ * To the page that listens, or, when the viewer has left it, [late] to [elsewhere]:
+ * to whichever page is open now.
+ */
 internal fun MutableSharedFlow<String>.say(
     message: String,
+    late: String = message,
     elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) {
-    if (subscriptionCount.value > 0) tryEmit(message) else elsewhere(message)
+    if (subscriptionCount.value > 0) tryEmit(message) else elsewhere(late)
 }
+
+/** What couldn't be done, naming what it is about, for a page that has nothing to do with it. */
+internal fun lateMessage(
+    what: String,
+    e: Throwable,
+): String =
+    if (e is ListMadeWithoutTitleException) {
+        listErrorMessage(e)
+    } else {
+        "$what ${listErrorMessage(e).removePrefix("Couldn't reach your server. ")}"
+    }
+
+internal const val PLEX_STILL_LINKED = "Couldn't disconnect Plex from your Watchlist."
 
 // MARK: - ＋ Add
 
@@ -127,7 +145,9 @@ class WatchlistAddViewModel(
         launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.add(WatchlistV2.newEntry(hit)) }
                 .onSuccess { reply -> _state.update { it.copy(added = it.added + (key to reply.entry.id)) } }
-                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
+                .onFailure {
+                    _messages.say(listErrorMessage(it), lateMessage("Couldn't add “${hit.title}” to your Watchlist.", it), linker::notice)
+                }
             _state.update { it.copy(adding = it.adding - key) }
         }
     }
@@ -300,7 +320,10 @@ class WatchlistTitleViewModel(
                     service.add(body).entry.id
                 }
             }.onSuccess { id -> if (save == saves) _state.update { it.copy(entryId = id) } }
-                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
+                .onFailure {
+                    val what = if (entryId != null) "remove “${ref.title}” from" else "add “${ref.title}” to"
+                    _messages.say(listErrorMessage(it), lateMessage("Couldn't $what your Watchlist.", it), linker::notice)
+                }
             // Not a newer one's, made after this one was given up on.
             if (save == saves) {
                 val gaveUp = !_state.value.saving

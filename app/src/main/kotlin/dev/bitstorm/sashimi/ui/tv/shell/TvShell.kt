@@ -105,6 +105,8 @@ import dev.bitstorm.sashimi.ui.tv.requests.TvRequestsScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsSection
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 
 /** The signed-in TV app: the side menu beside whichever section it opened. */
 @Composable
@@ -144,7 +146,7 @@ fun TvShell(
             TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::play)
             val linker = ServiceLocator.watchlistLinker
             val prompt by linker.prompt.collectAsStateWithLifecycle()
-            TvToasts(linker.notices)
+            TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
             // One asked of somebody else, signed out or switched since, is dropped.
             TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
                 TvNavHost(navController, session, onAddServer = { addsServer = true })
@@ -152,6 +154,9 @@ fun TvShell(
         }
     }
 }
+
+/** Nothing in passing is said over a film. */
+internal fun NavHostController.isPlaying(): Flow<Boolean> = currentBackStackEntryFlow.map { it.destination.hasRoute<PlayerRoute>() }
 
 /** Opens a `sashimi://` link over whatever is open, once somebody is signed in. */
 @Composable

@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -21,6 +22,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** In-memory [ServerStore]. */
 private class FakeServerStore : ServerStore {
@@ -142,6 +145,7 @@ class SessionManagerTest {
         serverStore: FakeServerStore = FakeServerStore(),
         tokenStore: FakeTokenStore = FakeTokenStore(),
         onAccountGone: (JellyfinAccount, Boolean) -> Unit = { _, _ -> },
+        main: CoroutineContext = EmptyCoroutineContext,
         onAccount: (JellyfinAccount?) -> Unit = {},
     ): Triple<SessionManager, FakeGateway, Pair<FakeServerStore, FakeTokenStore>> {
         var counter = 0
@@ -151,6 +155,7 @@ class SessionManagerTest {
                 serverStore = serverStore,
                 tokenStore = tokenStore,
                 scope = scope,
+                main = main,
                 idGenerator = { "id-${counter++}" },
                 onAccount = onAccount,
                 onAccountGone = onAccountGone,
@@ -575,6 +580,40 @@ class SessionManagerTest {
             assertEquals(1, sm.servers.value.size)
             assertNull(stores.second.get("accessToken.$id"))
             assertEquals(LogoutReason.SESSION_EXPIRED, sm.logoutReason.value)
+        }
+
+    @Test
+    fun `an expired session ends on the main thread`() =
+        runTest {
+            val (sm, gateway, _) = manager(main = StandardTestDispatcher(testScheduler))
+            sm.login("https://media.example.com", "alice", "pw")
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com")
+            assertTrue("not on the thread of the request", sm.isAuthenticated.value)
+            runCurrent()
+            assertFalse(sm.isAuthenticated.value)
+        }
+
+    @Test
+    fun `the old token refused while the same person signs in again signs nobody out, unless that fails`() =
+        runTest {
+            for (failure in listOf(null, IllegalStateException("no answer"))) {
+                val (sm, gateway, _) = manager()
+                sm.login("https://media.example.com", "alice", "pw")
+                val answer = CompletableDeferred<Unit>()
+                gateway.authGate = answer
+                gateway.authToken = "token-new"
+                gateway.authFailure = failure
+                val again = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
+                runCurrent()
+                // The server has revoked it, and its answer with the new one is still on its way.
+                gateway.sessionExpiredHandler?.invoke("https://media.example.com")
+                runCurrent()
+                answer.complete(Unit)
+                again.join()
+                runCurrent()
+                assertEquals("$failure", failure == null, sm.isAuthenticated.value)
+                assertEquals("$failure", if (failure == null) "token-new" else null, gateway.currentToken)
+            }
         }
 
     @Test

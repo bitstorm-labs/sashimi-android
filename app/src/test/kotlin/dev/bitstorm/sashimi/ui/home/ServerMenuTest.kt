@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** The server menu behind the logo on the phone's Home. */
 @RunWith(RobolectricTestRunner::class)
@@ -72,7 +73,7 @@ class ServerMenuTest {
 
                 override fun setActiveServerId(id: String?) = Unit
             }
-        val session = SessionManager(HeldServer().client, saved, SignedIn, CoroutineScope(Dispatchers.Unconfined))
+        val session = SessionManager(HeldServer().client, saved, SignedIn, CoroutineScope(Dispatchers.Unconfined), EmptyCoroutineContext)
         runBlocking { session.restoreSession() }
         compose.setContent {
             SashimiTheme {

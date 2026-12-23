@@ -21,6 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The two-step connect form. The Add Server sheet runs on top of a signed-in
@@ -51,6 +52,7 @@ class AuthViewModelTest {
                 },
             tokenStore = NoTokens,
             scope = rule.appScope,
+            main = EmptyCoroutineContext,
         )
     }
 

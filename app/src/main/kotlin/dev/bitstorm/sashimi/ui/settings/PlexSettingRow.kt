@@ -29,6 +29,8 @@ import dev.bitstorm.sashimi.core.lists.WatchlistPlexStatus
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.lists.ConnectPlexDialog
+import dev.bitstorm.sashimi.ui.lists.PLEX_STILL_LINKED
+import dev.bitstorm.sashimi.ui.lists.lateMessage
 import dev.bitstorm.sashimi.ui.lists.launchForGood
 import dev.bitstorm.sashimi.ui.lists.listErrorMessage
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -59,7 +61,7 @@ class PlexSettingViewModel(
         _message.value = null
         launchForGood(ServiceLocator.watchlist.forThisSession()) {
             runCatchingCancellable { linker.disconnect() }.onFailure {
-                if (viewModelScope.isActive) _message.value = listErrorMessage(it) else linker.notice(listErrorMessage(it))
+                if (viewModelScope.isActive) _message.value = listErrorMessage(it) else linker.notice(lateMessage(PLEX_STILL_LINKED, it))
             }
         }
     }

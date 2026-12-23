@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Multi-server session manager — the Android port of
@@ -30,6 +31,8 @@ class SessionManager(
     private val serverStore: ServerStore,
     private val tokenStore: TokenStore,
     private val scope: CoroutineScope,
+    /** Where the account changes when its session expires: the main thread, as with every other change of account. */
+    private val main: CoroutineContext,
     /** Seam for deterministic tests; production uses random UUIDs. */
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
     private val removedServers: RemovedServers = InMemoryRemovedServers(),
@@ -388,7 +391,15 @@ class SessionManager(
     private fun onSessionExpired(failingServerUrl: String) {
         val active = activeServer ?: return
         if (normalizedEquals(active.url, failingServerUrl)) {
-            scope.launch { logout(reason = LogoutReason.SESSION_EXPIRED) }
+            val refused = tokenStore.get(tokenKey(active.id))
+            scope.launch(main) {
+                // Signing in again revokes the old token before its own answer arrives. Only
+                // when that is over is it known whether this was the end of the session.
+                signIns.withLock {
+                    val isStillRefused = _activeServerId.value == active.id && tokenStore.get(tokenKey(active.id)) == refused
+                    if (isStillRefused) logout(reason = LogoutReason.SESSION_EXPIRED)
+                }
+            }
         }
     }
 

@@ -218,7 +218,7 @@ class WatchlistViewModel(
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
-                _messages.say(listErrorMessage(e), linker::notice)
+                _messages.say(listErrorMessage(e), lateMessage("Couldn't remove “${entry.title}” from your Watchlist.", e), linker::notice)
             }
         }
     }
@@ -235,7 +235,7 @@ class WatchlistViewModel(
             if (loadJob?.isActive == true) load()
             result.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
-                _messages.say(listErrorMessage(e), linker::notice)
+                _messages.say(listErrorMessage(e), lateMessage("Couldn't hide the Watchlist's Plex card.", e), linker::notice)
             }
         }
     }
@@ -243,7 +243,7 @@ class WatchlistViewModel(
     fun disconnect() {
         launchForGood(service.forThisSession()) {
             runCatchingCancellable { linker.disconnect() }
-                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
+                .onFailure { _messages.say(listErrorMessage(it), lateMessage(PLEX_STILL_LINKED, it), linker::notice) }
         }
     }
 

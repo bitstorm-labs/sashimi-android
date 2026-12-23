@@ -153,7 +153,7 @@ class ListsViewModel(
                     load()
                     // Not on somebody who has gone on to another page.
                     if (viewModelScope.isActive) onCreated(id)
-                }.onFailure { _messages.say(listErrorMessage(it)) }
+                }.onFailure { _messages.say(listErrorMessage(it), lateMessage("Couldn't create “${name.trim()}”.", it)) }
         }
     }
 }
@@ -283,7 +283,7 @@ class ListDetailViewModel(
         launchForGood(service.forThisSession()) {
             runCatchingCancellable { block(list) }
                 .onSuccess { if (reload) load(markSeen = false) }
-                .onFailure { _messages.say(listErrorMessage(it), notice) }
+                .onFailure { _messages.say(listErrorMessage(it), lateMessage("Couldn't change “${list.name}”.", it), notice) }
         }
     }
 
@@ -317,7 +317,7 @@ class ListDetailViewModel(
                 _state.update { s -> s.copy(list = s.list?.copy(isPublic = now)) }
                 // Wherever the viewer is by now: they would believe the list is private.
                 if (now != isPublic) {
-                    _messages.say("The server kept “${list.name}” ${if (now) "public" else "private"}. Try again.", notice)
+                    _messages.say("The server kept “${list.name}” ${if (now) "public" else "private"}. Try again.", elsewhere = notice)
                 }
             } finally {
                 _state.update { it.copy(publicSaving = false) }
@@ -342,7 +342,7 @@ class ListDetailViewModel(
             val target = items.getOrNull(from + by) ?: return@withLock
             runCatchingCancellable { service.move(list.id, moved, target) }.onFailure {
                 // Now, not after the load: that can take long, and somebody else may have signed in by then.
-                _messages.say(listErrorMessage(it), notice)
+                _messages.say(listErrorMessage(it), lateMessage("Couldn't move “${moved.item.name}” in “${list.name}”.", it), notice)
                 // It may have been made all the same, and only the answer lost. The next move waits to know.
                 load(markSeen = false, service.forThisSession())
                 loadJob?.join()
@@ -447,7 +447,7 @@ class AddToListViewModel(
         _state.update { it.copy(busy = true) }
         val lastLoad = loading
         launchForGood(service.forThisSession()) {
-            val message = runCatchingCancellable { block() }.getOrElse { listErrorMessage(it) }
+            val message = runCatchingCancellable { block() }.getOrElse { lateMessage("Couldn't add “${target.title}”.", it) }
             _state.update { it.copy(busy = false) }
             // Opened again meanwhile: what it read is from before this change.
             if (loading !== lastLoad) load()

@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Closing the sign-in form that opens over the app. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,7 +49,7 @@ class AuthSheetTest {
 
                 override fun setActiveServerId(id: String?) = Unit
             }
-        val session = SessionManager(client, noServers, NoTokens, MainScope())
+        val session = SessionManager(client, noServers, NoTokens, MainScope(), EmptyCoroutineContext)
         AuthViewModel(client, session, quickConnectService = JellyfinQuickConnectSignInService(client, session))
     }
 

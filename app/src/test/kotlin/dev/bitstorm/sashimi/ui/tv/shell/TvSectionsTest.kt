@@ -61,6 +61,7 @@ class TvSectionsTest {
     private val opened = mutableListOf<String>()
     private val switchedTo = mutableListOf<String>()
     private var added = 0
+    private var isPlaying: Boolean? = null
     private var isReady by mutableStateOf(true)
 
     private var activeServer by mutableStateOf("a")
@@ -89,6 +90,7 @@ class TvSectionsTest {
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
+                LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
                     composable<SearchRoute> { Section("Search") }
@@ -385,5 +387,17 @@ class TvSectionsTest {
         tv.press(KEYCODE_DPAD_DOWN, times = 10)
         tv.press(KEYCODE_DPAD_CENTER)
         tv.screenshot("menu-servers")
+    }
+
+    @Test
+    fun `messages know when something is playing`() {
+        show()
+        assertEquals(false, isPlaying)
+        link = "sashimi://play/0123456789abcdef0123456789abcdef"
+        tv.compose.waitForIdle()
+        assertEquals(page("Player 0123456789abcdef0123456789abcdef"), tv.focusedText())
+        assertEquals(true, isPlaying)
+        tv.press(KEYCODE_BACK)
+        assertEquals(false, isPlaying)
     }
 }

@@ -9,9 +9,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.lists.LinkPrompt
+import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.di.ServiceLocator
 
 /**
@@ -23,11 +26,18 @@ import dev.bitstorm.sashimi.di.ServiceLocator
  * first automatic link.
  */
 @Composable
-fun WatchlistLinkPrompts(modifier: Modifier = Modifier) {
-    val linker = ServiceLocator.watchlistLinker
+internal fun WatchlistLinkPrompts(
+    /** Something has the whole screen: the player, or Wrapped. A notice waits for it to close. */
+    isBusy: Boolean,
+    /** Who is signed in: what was said to one is taken off the screen for the next. */
+    account: String?,
+    modifier: Modifier = Modifier,
+    linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+) {
     val prompt by linker.prompt.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(linker) { linker.notices.collect { snackbar.showSnackbar(it) } }
+    val busy by rememberUpdatedState(isBusy)
+    LaunchedEffect(linker, account) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it) } }
 
     SnackbarHost(snackbar, modifier)
 

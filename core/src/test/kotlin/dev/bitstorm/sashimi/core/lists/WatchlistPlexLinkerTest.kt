@@ -10,6 +10,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrFixtures
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.seerr.SeerrStub
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -45,7 +46,7 @@ class WatchlistPlexLinkerTest {
         service: WatchlistService = this@WatchlistPlexLinkerTest.service,
     ): WatchlistPlexLinker =
         WatchlistPlexLinker(service, scope, isAdmin = { admin }).also { l ->
-            backgroundScope.launch { l.notices.collect { notices += it } }
+            backgroundScope.launch { l.notices().collect { notices += it } }
             runCurrent()
         }
 
@@ -59,6 +60,33 @@ class WatchlistPlexLinkerTest {
             .parseToJsonElement(linkCalls()[i].body!!)
             .jsonObject["replace"]!!
             .jsonPrimitive.boolean
+
+    @Test
+    fun `a notice waits until nothing is playing, and is dropped once somebody else has signed in`() =
+        runTest {
+            val linker = linker()
+            val isPlaying = MutableStateFlow(true)
+            val said = mutableListOf<String>()
+            backgroundScope.launch { linker.notices(isPlaying).collect(said::add) }
+            runCurrent()
+            linker.notice("first")
+            linker.notice("second")
+            runCurrent()
+            assertEquals(emptyList<String>(), said)
+            isPlaying.value = false
+            runCurrent()
+            assertEquals(listOf("first", "second"), said)
+
+            isPlaying.value = true
+            runCurrent()
+            linker.notice("theirs")
+            runCurrent()
+            client.configure(serverUrl = "http://stub.local", accessToken = "their token", userId = "you")
+            linker.notice("mine")
+            isPlaying.value = false
+            runCurrent()
+            assertEquals(listOf("first", "second", "mine"), said)
+        }
 
     @Test
     fun `auto-link asks before the token leaves the device`() =
