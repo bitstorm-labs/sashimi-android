@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi
 
+import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Links and launchers that only know a phone's entry end up here on a TV too.
         if (isTelevision(this)) {
-            if (isFreshLaunch(savedInstanceState != null, intent?.flags ?: 0)) stashDeepLink(intent)
+            readLink(savedInstanceState != null)
             startActivity(Intent(this, TvActivity::class.java))
             finish()
             return
@@ -35,7 +36,7 @@ class MainActivity : ComponentActivity() {
         // Only on a fresh launch: a recreation (rotation, density, theme,
         // language) or a relaunch from Recents carries the same old intent, and
         // re-stashing it reopened the linked item every time.
-        if (isFreshLaunch(savedInstanceState != null, intent?.flags ?: 0)) stashDeepLink(intent)
+        readLink(savedInstanceState != null)
         setContent {
             SashimiTheme {
                 val windowSizeClass = calculateWindowSizeClass(this)
@@ -49,8 +50,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         stashDeepLink(intent)
+        forgetIntent()
+    }
+
+    private fun readLink(hasSavedState: Boolean) {
+        if (isFreshLaunch(hasSavedState, intent?.flags ?: 0)) stashDeepLink(intent)
+        forgetIntent()
     }
 
     /**
@@ -114,6 +120,15 @@ class MainActivity : ComponentActivity() {
         val data = intent?.data ?: return
         if (data.scheme == "sashimi") ServiceLocator.setPendingDeepLink(data.toString())
     }
+}
+
+/**
+ * Links are read in one place: [ServiceLocator.setPendingDeepLink]. The navigation
+ * library looks for routes in the starting intent as well, so it gets an empty
+ * one, before any content is shown.
+ */
+internal fun Activity.forgetIntent() {
+    intent = Intent()
 }
 
 /**

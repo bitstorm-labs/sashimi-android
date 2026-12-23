@@ -7,7 +7,8 @@ import java.io.File
 
 /**
  * Phone and TV share ViewModels and small pieces, never screens: the phone app
- * doesn't know about `ui.tv` beyond starting it on a TV, and `ui.tv` doesn't draw a phone screen. Kept, it
+ * doesn't know about `ui.tv` beyond starting it on a TV, and `ui.tv` knows the
+ * phone app only to start that on a phone, and doesn't draw its screens. Kept, it
  * lets the TV code move to a module of its own later.
  */
 class TvBoundaryTest {
@@ -41,7 +42,8 @@ class TvBoundaryTest {
                     .filter { it !in SHARED_SCREENS }
                     .map { "${file.name}: $it" }
             }
-        assertEquals(emptyList<String>(), uses)
+        // Only to send a phone that ended up here back to its own app.
+        assertEquals(listOf("TvActivity.kt: MainActivity"), uses)
     }
 
     /** TvKeyFrame sees only its own window's keys: in another one, a TV's keyboard could go on taking them. */
