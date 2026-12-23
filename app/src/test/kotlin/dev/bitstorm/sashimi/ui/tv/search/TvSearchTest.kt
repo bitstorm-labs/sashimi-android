@@ -246,6 +246,7 @@ class TvSearchTest {
         assertFocused("Tin Moon Mile")
         tv.press(KEYCODE_M)
         assertEquals("am", state.searchText)
+        assertEquals("the key it left", "F", tv.focusedText())
         answer(results = listOf(title("Amber")))
         assertEquals("F", tv.focusedText())
     }
