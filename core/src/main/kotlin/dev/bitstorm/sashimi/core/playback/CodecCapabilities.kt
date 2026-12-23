@@ -86,12 +86,16 @@ interface CodecCapabilities {
  *   decoded and shown: always SDR; HDR10/HLG/HDR10+ only when the decoder has
  *   the HDR profile AND the display reports that HDR type; DOVI only with a
  *   Dolby Vision decoder and display.
+ * @param isSoftware see [VideoDecoderLimits.isSoftware].
+ * @param max4KFrameRate see [VideoDecoderLimits.max4KFrameRate].
  */
 data class VideoDecodeSupport(
     val maxWidth: Int?,
     val maxHeight: Int?,
     val tenBit: Boolean,
     val rangeTypes: Set<String>,
+    val isSoftware: Boolean = false,
+    val max4KFrameRate: Int? = null,
 ) {
     companion object {
         val BASELINE = VideoDecodeSupport(maxWidth = null, maxHeight = null, tenBit = false, rangeTypes = setOf(VideoRanges.SDR))
@@ -253,12 +257,14 @@ class FixedCodecCapabilities(
  *
  * Where the capability API is known to be unreliable, this errs towards
  * "transcode": a size limit is taken from hardware decoders when any exist
- * (a software decoder will claim 4K and then drop every frame), HDR needs the
+ * (a software decoder will claim 4K and then drop every frame, see
+ * [VideoDecoderLimits]), HDR needs the
  * display to say so (a phone without an HDR panel would show HDR10 washed
  * out), and 10-bit needs an explicit 10-bit profile in the decoder's list.
  */
 class AndroidCodecCapabilities(
     private val context: Context? = null,
+    private val isTelevision: Boolean = false,
     /**
      * The routed output's capabilities. Supplied by the app, which reads them
      * through Media3's AudioCapabilities: the output audio actually goes to
@@ -277,8 +283,7 @@ class AndroidCodecCapabilities(
 
     /** What the decoders alone can do for one MIME type: no display in it, so it is safe to cache. */
     private data class DecoderSupport(
-        val maxWidth: Int?,
-        val maxHeight: Int?,
+        val limits: VideoDecoderLimits,
         val tenBit: Boolean,
         val hdr10: Boolean,
         val hdr10Plus: Boolean,
@@ -308,7 +313,14 @@ class AndroidCodecCapabilities(
                 hlg = decoder.tenBit && HDR_TYPE_HLG in displayHdrTypes,
                 dolbyVision = canDecode(CodecCapabilities.MimeTypes.DOLBY_VISION) && HDR_TYPE_DOLBY_VISION in displayHdrTypes,
             )
-        return VideoDecodeSupport(maxWidth = decoder.maxWidth, maxHeight = decoder.maxHeight, tenBit = decoder.tenBit, rangeTypes = ranges)
+        return VideoDecodeSupport(
+            maxWidth = decoder.limits.maxWidth,
+            maxHeight = decoder.limits.maxHeight,
+            tenBit = decoder.tenBit,
+            rangeTypes = ranges,
+            isSoftware = decoder.limits.isSoftware,
+            max4KFrameRate = decoder.limits.max4KFrameRate,
+        )
     }
 
     @Synchronized
@@ -317,13 +329,10 @@ class AndroidCodecCapabilities(
     private fun computeDecoderSupport(mimeType: String): DecoderSupport? {
         val candidates = decoders.filter { info -> info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) } }
         if (candidates.isEmpty()) return null
-        val hardware =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) candidates.filter { it.isHardwareAccelerated } else emptyList()
-        val preferred = hardware.ifEmpty { candidates }
-        val caps = preferred.mapNotNull { info -> runCatching { info.getCapabilitiesForType(mimeType) }.getOrNull() }
-        val maxWidth = caps.mapNotNull { runCatching { it.videoCapabilities?.supportedWidths?.upper }.getOrNull() }.maxOrNull()
-        val maxHeight = caps.mapNotNull { runCatching { it.videoCapabilities?.supportedHeights?.upper }.getOrNull() }.maxOrNull()
-        val profiles = caps.flatMap { c -> c.profileLevels.orEmpty().map { it.profile } }.toSet()
+        val preferred = candidates.filterNot { it.isSoftware }.ifEmpty { candidates }
+        val caps = preferred.mapNotNull { info -> runCatching { info.getCapabilitiesForType(mimeType) }.getOrNull()?.let { info to it } }
+        val limits = VideoDecoderLimits.of(caps.map { (info, c) -> reduced(info.isSoftware, c.videoCapabilities) }, isTelevision)
+        val profiles = caps.flatMap { (_, c) -> c.profileLevels.orEmpty().map { it.profile } }.toSet()
 
         val tenBitProfiles = TEN_BIT_PROFILES[mimeType].orEmpty()
         val hdr10Profiles = HDR10_PROFILES[mimeType].orEmpty()
@@ -331,8 +340,26 @@ class AndroidCodecCapabilities(
         val tenBit = profiles.any { it in tenBitProfiles }
         val decoderHdr10 = profiles.any { it in hdr10Profiles }
         val decoderHdr10Plus = profiles.any { it in hdr10PlusProfiles }
-        return DecoderSupport(maxWidth, maxHeight, tenBit, decoderHdr10, decoderHdr10Plus)
+        return DecoderSupport(limits, tenBit, decoderHdr10, decoderHdr10Plus)
     }
+
+    private val MediaCodecInfo.isSoftware: Boolean
+        get() =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) !isHardwareAccelerated else VideoDecoderLimits.isSoftwareName(name)
+
+    /** Android throws for a size a decoder doesn't take. */
+    private fun reduced(
+        isSoftware: Boolean,
+        video: MediaCodecInfo.VideoCapabilities?,
+    ) = VideoDecoder(
+        isSoftware = isSoftware,
+        maxWidth = runCatching { video?.supportedWidths?.upper }.getOrNull(),
+        maxHeight = runCatching { video?.supportedHeights?.upper }.getOrNull(),
+        framesPerSecond = { width, height -> runCatching { video?.getSupportedFrameRatesFor(width, height)?.upper }.getOrNull() },
+        measuredFramesPerSecond = { width, height ->
+            runCatching { video?.getAchievableFrameRatesFor(width, height)?.let { it.lower..it.upper } }.getOrNull()
+        },
+    )
 
     @Suppress("DEPRECATION")
     private fun readDisplayHdrTypes(): Set<Int> {

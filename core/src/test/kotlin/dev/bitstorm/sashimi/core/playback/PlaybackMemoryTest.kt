@@ -44,8 +44,10 @@ class PlaybackMemoryTest {
 
     @Test
     fun `a stick with 1 and a half GB is low on memory, and one with 2 isn't`() {
-        assertTrue(PlaybackMemory.isLow(1_450 * mb, isLowRamDevice = false))
-        assertFalse(PlaybackMemory.isLow(1_850 * mb, isLowRamDevice = false))
+        assertTrue("1.4 GB usable", PlaybackMemory.isLow(1_434 * mb, isLowRamDevice = false))
+        assertTrue("1.5 GB exactly", PlaybackMemory.isLow(1_536 * mb, isLowRamDevice = false))
+        assertFalse("2 GB that keeps some to itself", PlaybackMemory.isLow(1_843 * mb, isLowRamDevice = false))
+        assertFalse("and one that keeps more", PlaybackMemory.isLow(1_600 * mb, isLowRamDevice = false))
         assertTrue("Android says so", PlaybackMemory.isLow(1_900 * mb, isLowRamDevice = true))
         assertFalse("not known", PlaybackMemory.isLow(0, isLowRamDevice = false))
     }

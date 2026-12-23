@@ -338,7 +338,11 @@ object ServiceLocator {
             PlaybackEngine(
                 client,
                 DeviceProfileBuilder(
-                    AndroidCodecCapabilities(app) {
+                    AndroidCodecCapabilities(
+                        app,
+                        dev.bitstorm.sashimi.ui.util
+                            .isTelevision(app),
+                    ) {
                         dev.bitstorm.sashimi.playback.RoutedAudioOutput
                             .read(app)
                     },

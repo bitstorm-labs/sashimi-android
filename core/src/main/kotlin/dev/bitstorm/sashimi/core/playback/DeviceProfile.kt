@@ -44,6 +44,8 @@ data class CodecProfile(
     @SerialName("Conditions") val conditions: List<ProfileCondition>,
     /** The codec the conditions apply to; null applies them to every video codec. */
     @SerialName("Codec") val codec: String? = null,
+    /** What a video must meet for the [conditions] to count for it at all. */
+    @SerialName("ApplyConditions") val applyConditions: List<ProfileCondition> = emptyList(),
 )
 
 @Serializable
@@ -174,7 +176,11 @@ class DeviceProfileBuilder(
                         ),
                     )
                 }
-                video.forEach { (codec, support) -> add(capabilityProfile(codec, support)) }
+                video.forEach { (codec, support) ->
+                    add(capabilityProfile(codec, support))
+                    if (isSizedApart(codec, support)) add(softwareSizeProfile(codec, support))
+                    support.max4KFrameRate?.let { add(frameRateAt4KProfile(codec, it)) }
+                }
                 // Jellyfin sizes transcode audio from the TOTAL cap and
                 // channel count, not the tier: a 720 kbps request was given
                 // 384 kbps AAC and 336 kbps video (verified on the server).
@@ -263,8 +269,7 @@ class DeviceProfileBuilder(
             codec = codec,
             conditions =
                 buildList {
-                    support.maxWidth?.let { add(ProfileCondition("LessThanEqual", "Width", it.toString())) }
-                    support.maxHeight?.let { add(ProfileCondition("LessThanEqual", "Height", it.toString())) }
+                    if (!isSizedApart(codec, support)) addAll(sizeConditions(support))
                     add(ProfileCondition("LessThanEqual", "VideoBitDepth", if (support.tenBit) "10" else "8"))
                     add(
                         ProfileCondition(
@@ -276,7 +281,57 @@ class DeviceProfileBuilder(
                 },
         )
 
+    private fun sizeConditions(support: VideoDecodeSupport): List<ProfileCondition> =
+        listOfNotNull(
+            support.maxWidth?.let { ProfileCondition("LessThanEqual", "Width", it.toString()) },
+            support.maxHeight?.let { ProfileCondition("LessThanEqual", "Height", it.toString()) },
+        )
+
+    /** H.264 is what a conversion ends up in, whatever the film is in, so its size always counts. */
+    private fun isSizedApart(
+        codec: String,
+        support: VideoDecodeSupport,
+    ): Boolean = support.isSoftware && codec != "h264"
+
+    /**
+     * The server applies a codec's profile to every conversion that may carry
+     * the codec, whatever the film is in. HEVC decoded in software must not end
+     * the copying of a 4K H.264 picture whose sound alone needs converting.
+     */
+    private fun softwareSizeProfile(
+        codec: String,
+        support: VideoDecodeSupport,
+    ): CodecProfile = CodecProfile(codec = codec, applyConditions = listOf(NOT_H264), conditions = sizeConditions(support))
+
+    /**
+     * Some decoders take 4K at 30 frames a second and no more. Below 4K they do
+     * more than that, and often more than they say. For the same reason the level
+     * and bitrate they state aren't sent. Many files overstate their level, too.
+     *
+     * Tied to films in [codec] like the size above, since the server gives the
+     * rate to the whole stream: H.264's would end the copying of a 4K HEVC
+     * picture at 60.
+     */
+    private fun frameRateAt4KProfile(
+        codec: String,
+        framesPerSecond: Int,
+    ): CodecProfile =
+        CodecProfile(
+            codec = codec,
+            applyConditions =
+                listOf(
+                    ProfileCondition("GreaterThanEqual", "Width", "3800"),
+                    ProfileCondition("GreaterThanEqual", "Height", "2000"),
+                    if (codec == "h264") IS_H264 else NOT_H264,
+                ),
+            conditions = listOf(ProfileCondition("LessThanEqual", "VideoFramerate", framesPerSecond.toString())),
+        )
+
     companion object {
+        /** True for H.264 in MKV and MP4, and never for another codec. An unknown would pass unless required. */
+        private val IS_H264 = ProfileCondition("Equals", "IsAvc", "true", isRequired = true)
+        private val NOT_H264 = ProfileCondition("NotEquals", "IsAvc", "true")
+
         /** At or below this cap the transcode is downmixed to stereo. */
         const val STEREO_AT_OR_BELOW = 4_000_000
 
