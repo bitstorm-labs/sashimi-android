@@ -88,6 +88,11 @@ class ManifestContractTest {
                     it.value
                 }.toList(),
         )
+        val check = tester.substringAfter("\n  check:\n")
+        assertTrue("it is used on a TV before anyone gets it", "uses: ./.github/tv-check" in check)
+        assertTrue("under the name to hand over only after that", "name: sashimi-tv-tester\n" in check.substringAfter("/tv-check\n"))
+        assertFalse("and not before", "name: sashimi-tv-tester\n" in tester.substringBefore("uses: ./.github/tv-check"))
+        assertFalse("which needs no keys", "secrets." in check || "environment:" in check)
         assertFalse("nor on Play", Regex("fastlane|gh release|publish").containsMatchIn(tester))
     }
 

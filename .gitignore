@@ -50,3 +50,7 @@ fix[0-9]*.png
 # fastlane run artifacts
 fastlane/report.xml
 fastlane/test_output/
+
+# The TV check
+.github/tv-check/media/
+__pycache__/
