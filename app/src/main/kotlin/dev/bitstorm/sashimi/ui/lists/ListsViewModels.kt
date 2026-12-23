@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -94,12 +95,15 @@ class ListsViewModel(
         if (resumeGate.onResume()) load()
     }
 
+    fun onScreenPaused() = resumeGate.onPause()
+
     /** The load in flight. A newer one replaces it, or the older answer could land last and hide a list just made. */
     private var loadJob: Job? = null
 
     init {
         load()
-        viewModelScope.launch { watchlist.changes.collect { load() } }
+        // Also a change that was still on its way when the viewer left its page.
+        viewModelScope.launch { merge(watchlist.changes, service.changes).collect { if (resumeGate.onChange()) load() } }
     }
 
     fun load() {

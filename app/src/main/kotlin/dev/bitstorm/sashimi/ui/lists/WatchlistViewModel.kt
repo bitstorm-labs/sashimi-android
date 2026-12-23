@@ -131,7 +131,7 @@ class WatchlistViewModel(
         load()
         // Linked, switched (the app-wide Switch prompt) or disconnected, here or in Settings: re-read the Plex line.
         // Or a title added or taken off on another page, when the server had taken it.
-        viewModelScope.launch { merge(linker.changes, service.changes).collect { load() } }
+        viewModelScope.launch { merge(linker.changes, service.changes).collect { if (resumeGate.onChange()) load() } }
     }
 
     /** ＋ Add: only with Sashimi Lists 0.3.0 (asked once per server and user). */
@@ -148,6 +148,8 @@ class WatchlistViewModel(
         // A failed ask (offline, say) is asked again; a real answer is kept by the service.
         if (!_canAdd.value) viewModelScope.launch { _canAdd.value = service.v2Available() }
     }
+
+    fun onScreenPaused() = resumeGate.onPause()
 
     fun load() {
         loadJob?.cancel()

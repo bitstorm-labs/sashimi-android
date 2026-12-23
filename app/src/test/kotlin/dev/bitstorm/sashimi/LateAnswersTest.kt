@@ -517,6 +517,7 @@ class LateAnswersTest {
             val service = WatchlistService(client)
             val vm = WatchlistViewModel(service, noSeerr(), WatchlistPlexLinker(service, backgroundScope) { false })
             advanceUntilIdle()
+            vm.onScreenResumed()
 
             val refresh = unanswered { vm.load() }
             titles("b")

@@ -74,13 +74,14 @@ fun ConnectPlexDialog(
                     onToken = { returnToApp(app) },
                     stillWaiting = { open.get() },
                 )
-            // Abandoned: this dialog is gone (closed, or recreated and polling again). Leave its state be.
-            if (outcome == ConnectPlexOutcome.Abandoned) return@launch
+            // This dialog is gone (closed, or recreated and polling again). Leave its state be.
+            if (!open.get()) return@launch
             pin = null
             when (outcome) {
                 ConnectPlexOutcome.Linked -> currentOnLinked()
                 // The app-wide prompt asks whether to switch accounts.
-                ConnectPlexOutcome.Conflict -> currentOnDismiss()
+                // Abandoned with the dialog still open: somebody else is signed in now.
+                ConnectPlexOutcome.Conflict, ConnectPlexOutcome.Abandoned -> currentOnDismiss()
                 else -> error = connectPlexMessage(outcome)
             }
         }

@@ -10,12 +10,32 @@ package dev.bitstorm.sashimi.core.util
  */
 class ResumeRefreshGate {
     private var seenFirst = false
+    private var isShown = false
+    private var isStale = false
 
     /** True when this resume should refresh. */
     @Synchronized
     fun onResume(): Boolean {
-        if (seenFirst) return true
+        val refresh = seenFirst || isStale
         seenFirst = true
-        return false
+        isShown = true
+        isStale = false
+        return refresh
+    }
+
+    /** The screen was left or covered. */
+    @Synchronized
+    fun onPause() {
+        isShown = false
+    }
+
+    /**
+     * What the screen shows has changed elsewhere. True when it should refresh now;
+     * one that nobody sees does so when they come back to it.
+     */
+    @Synchronized
+    fun onChange(): Boolean {
+        if (!isShown) isStale = true
+        return isShown
     }
 }

@@ -57,7 +57,7 @@ fun ListsScreen(
 
     LifecycleResumeEffect(Unit) {
         vm.onScreenResumed()
-        onPauseOrDispose {}
+        onPauseOrDispose { vm.onScreenPaused() }
     }
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
 

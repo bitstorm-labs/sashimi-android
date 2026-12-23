@@ -80,6 +80,12 @@ class WatchlistPlexLinker(
     /** For a sign-in to Plex that takes a while: it is only for the person who started it. */
     internal suspend fun <T> inThisSession(work: suspend () -> T): T = service.inThisSession(work)
 
+    /** Says whether the one signed in is still who it is now. */
+    internal fun whileSamePerson(): () -> Boolean {
+        val person = service.sessionKey()
+        return { service.sessionKey() == person }
+    }
+
     /** Disconnect Plex. Errors reach the caller, which shows them. */
     suspend fun disconnect() {
         service.unlinkPlex()

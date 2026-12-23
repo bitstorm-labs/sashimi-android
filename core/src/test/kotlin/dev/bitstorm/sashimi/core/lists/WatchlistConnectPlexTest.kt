@@ -84,6 +84,37 @@ class WatchlistConnectPlexTest {
         }
 
     @Test
+    fun `it ends when somebody else signs in, while waiting or once Plex has answered`() =
+        runTest {
+            jellyfin.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"alice"}"""
+            var polls = 0
+            plex.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF"}""")
+            val waiting =
+                connectPlex(backgroundScope).run(
+                    resume = PlexPin(42, "K7QF"),
+                    onPin = {},
+                    onToken = {},
+                    stillWaiting = {
+                        if (++polls == 3) client.configure("http://stub.local", "another", "you")
+                        check(polls < 10) { "still waiting" }
+                        true
+                    },
+                )
+            assertEquals(ConnectPlexOutcome.Abandoned, waiting)
+
+            plex.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")
+            val answered =
+                connectPlex(backgroundScope).run(
+                    resume = PlexPin(42, "K7QF"),
+                    onPin = {},
+                    onToken = { client.configure("http://stub.local", "third", "them") },
+                    stillWaiting = { true },
+                )
+            assertEquals(ConnectPlexOutcome.Abandoned, answered)
+            assertTrue("nobody is linked", jellyfin.calls("POST /SashimiLists/Watchlist/Plex").isEmpty())
+        }
+
+    @Test
     fun `closing the dialog on a kept pin never asks for a new one`() =
         runTest {
             plex.on("GET", "/api/v2/pins/42", status = 404, body = "")

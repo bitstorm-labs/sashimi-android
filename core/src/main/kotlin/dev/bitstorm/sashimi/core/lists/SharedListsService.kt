@@ -11,6 +11,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -250,6 +253,11 @@ class SharedListsService(
         return cards(decodeItems(raw))
     }
 
+    private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+
+    /** A list or a subscription was changed, perhaps from a page that has been left: what shows the lists reads them again. */
+    val changes: SharedFlow<Unit> = _changes.asSharedFlow()
+
     // MARK: - Subscriptions
 
     suspend fun subscriptions(): List<ListSubscription> = SharedLists.decodeSubscriptions(customPrefs(loadPrefs())[SUBSCRIPTIONS_KEY])
@@ -273,6 +281,7 @@ class SharedListsService(
         val body = JsonObject(prefs + (CUSTOM_PREFS to newCustom))
         client.listsRequest("POST", "/DisplayPreferences/$PREFS_ID", prefsQuery(), json.encodeToString(body))
         synchronized(missingIds) { missingIds.removeAll(gone) }
+        _changes.tryEmit(Unit)
         return updated
     }
 
@@ -341,6 +350,7 @@ class SharedListsService(
         val stored = storedId(item) ?: throw NoEpisodesException()
         if (contains(items(listId), item, stored)) return AddResult.ALREADY_ON_LIST
         client.listsRequest("POST", "/Playlists/$listId/Items", listOf("ids" to stored, "userId" to me()))
+        _changes.tryEmit(Unit)
         return AddResult.ADDED
     }
 
@@ -353,6 +363,7 @@ class SharedListsService(
         card: ListItem,
     ) {
         client.listsRequest("DELETE", "/Playlists/$listId/Items", listOf("entryIds" to card.entryIds.joinToString(",")))
+        _changes.tryEmit(Unit)
     }
 
     /**
@@ -378,6 +389,7 @@ class SharedListsService(
                 ?.let { id -> all?.indexOfFirst { SharedLists.sameId(it, id) } }
                 ?.takeIf { it >= 0 } ?: target.firstEntryIndex
         client.listsRequest("POST", "/Playlists/$listId/Items/$entry/Move/$index")
+        _changes.tryEmit(Unit)
     }
 
     suspend fun rename(
@@ -385,6 +397,7 @@ class SharedListsService(
         name: String,
     ) {
         client.listsRequest("POST", "/Playlists/$listId", jsonBody = json.encodeToString(UpdatePlaylistBody(name = name)))
+        _changes.tryEmit(Unit)
     }
 
     /**
@@ -401,10 +414,13 @@ class SharedListsService(
         sendPublic(listId, isPublic)
         delay(publicRecheckDelayMs)
         val now = sharing(listId).first
-        if (now == isPublic) return now
+        if (now == isPublic) {
+            _changes.tryEmit(Unit)
+            return now
+        }
         sendPublic(listId, isPublic)
         delay(publicRecheckDelayMs)
-        return sharing(listId).first
+        return sharing(listId).first.also { _changes.tryEmit(Unit) }
     }
 
     /** The server's OpenAccess for a list. */
@@ -419,6 +435,7 @@ class SharedListsService(
 
     suspend fun delete(listId: String) {
         client.listsRequest("DELETE", "/Items/$listId")
+        _changes.tryEmit(Unit)
     }
 
     // MARK: - Helpers
