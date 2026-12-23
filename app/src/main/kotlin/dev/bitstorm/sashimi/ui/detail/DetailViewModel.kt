@@ -547,6 +547,19 @@ class DetailViewModel(
      */
     fun playTargetId(): String? = _state.value.let { DetailActions.playTargetId(it.item, it.nextEpisode, it.episodes) }
 
+    /**
+     * What Play starts. The page may not know yet, and never does for a show with
+     * nothing left to watch, so this then asks the server: a finished show or
+     * season starts over. Null, with an error to show, when that finds nothing.
+     */
+    suspend fun playTarget(): ItemContextActions.PlayTarget? {
+        playTargetId()?.let { return ItemContextActions.PlayTarget(it, fromBeginning = false) }
+        val item = _state.value.item ?: return null
+        val found = ItemContextActions.playTarget(client, item)
+        if (found == null) _state.update { it.copy(error = "Couldn't find an episode to play.") }
+        return found
+    }
+
     /** First local trailer item id for the Trailer button, or null. */
     suspend fun firstLocalTrailerId(): String? = runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }.getOrNull()
 
