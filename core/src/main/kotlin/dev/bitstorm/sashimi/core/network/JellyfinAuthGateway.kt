@@ -30,6 +30,15 @@ interface JellyfinAuthGateway {
     /** A client with no session, for signing in to [serverUrl] without touching this one. */
     fun forSignIn(serverUrl: String): JellyfinAuthGateway
 
+    /**
+     * Ends the session [accessToken] belongs to on [serverUrl], without touching this
+     * client's own. One short try; throws when the server didn't do it.
+     */
+    suspend fun endSession(
+        serverUrl: String,
+        accessToken: String,
+    )
+
     suspend fun authenticate(
         username: String,
         password: String,

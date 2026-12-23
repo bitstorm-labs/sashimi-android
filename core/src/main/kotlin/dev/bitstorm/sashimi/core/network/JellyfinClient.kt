@@ -820,7 +820,17 @@ class JellyfinClient(
 
     override fun forSignIn(serverUrl: String): JellyfinAuthGateway = forProbe(serverUrl)
 
-    private fun sibling(): JellyfinClient =
+    /** On a client with no [sessionExpiredHandler], so a refusal says nothing about the live session. */
+    override suspend fun endSession(
+        serverUrl: String,
+        accessToken: String,
+    ) {
+        val leaving = sibling(signInTimeoutMillis = SIGN_OUT_TIMEOUT_MS)
+        leaving.configure(serverUrl = serverUrl, accessToken = accessToken)
+        leaving.execute("POST", "/Sessions/Logout", isSignInStep = true)
+    }
+
+    private fun sibling(signInTimeoutMillis: Long = this.signInTimeoutMillis): JellyfinClient =
         JellyfinClient(
             deviceId = deviceId,
             clientName = clientName,
@@ -1523,6 +1533,9 @@ class JellyfinClient(
 
         /** Connection setup allowed on top of the probe's own time budget. */
         private const val PROBE_CONNECT_ALLOWANCE_MS = 5_000L
+
+        /** See [endSession]. */
+        private const val SIGN_OUT_TIMEOUT_MS = 5_000L
 
         /** A stable per-install device id, generated once and passed in. */
         fun newDeviceId(): String = UUID.randomUUID().toString()

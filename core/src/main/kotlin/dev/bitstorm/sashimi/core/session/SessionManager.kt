@@ -282,8 +282,9 @@ class SessionManager(
         val servers = _servers.value.toMutableList()
         val idx = servers.indexOfFirst { it.id == id }
         if (idx < 0) return
+        val token = tokenStore.get(tokenKey(id))
         tokenStore.delete(tokenKey(id))
-        servers.removeAt(idx)
+        val removed = servers.removeAt(idx)
         _servers.value = servers
 
         if (_activeServerId.value == id) {
@@ -306,6 +307,20 @@ class SessionManager(
         } else {
             saveServers()
         }
+        // Last: with the shared client moved on, a request of its still out with this
+        // token cannot be refused and read as the next session expiring.
+        if (token != null) endOnServer(removed, token)
+    }
+
+    /**
+     * Best effort: signing out here never waits for the server or depends on it. A
+     * session that expired has no token left, so there is nothing to end.
+     */
+    private fun endOnServer(
+        server: ServerConfig,
+        token: String,
+    ) {
+        scope.launch { runCatchingCancellable { gateway.endSession(server.url, token) } }
     }
 
     /**
