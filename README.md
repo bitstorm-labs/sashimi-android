@@ -169,7 +169,8 @@ then tag the merge commit with `v` and the `versionName`. The same PR
 adds what is new in plain words: `release-notes/<versionName>.md` for the GitHub
 Release, and up to 500 characters in
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for Play. Without
-them, GitHub lists the pull requests and Play shows nothing.
+them, CI warns, GitHub lists the pull requests and Play shows nothing. Correct
+notes in the file as well: publishing again replaces what was edited on GitHub.
 
 One version covers a round of work. The middle number goes up for a round with
 new features, the last one for a round of only fixes. Test builds count up inside

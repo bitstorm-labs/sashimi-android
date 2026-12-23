@@ -49,4 +49,13 @@ release 0.38.0 73 v0.38.0; passes v0.38.0; grep -q "no What's new" "$tmp/out"
 mkdir -p "$(dirname "$whats_new")"
 python3 -c 'print("é" * 500, end="")' > "$whats_new"; passes v0.38.0; grep -q "500 characters" "$tmp/out"
 python3 -c 'print("é" * 501, end="")' > "$whats_new"; refused v0.38.0 "is 501 characters"
+# A pull request has no tag yet, and is told all the same.
+refused "" "is 501 characters"
+python3 -c 'print("é" * 500)' > "$whats_new"; passes ""; grep -q "500 characters" "$tmp/out"
+grep -q "::warning::.*no release-notes/0.38.0.md" "$tmp/out"
+echo "Plain words." > release-notes/0.38.0.md; passes ""
+if grep -q "::warning::" "$tmp/out"; then echo "FAIL: nothing is missing"; exit 1; fi
+rm "$whats_new"; passes ""; grep -q "::warning::.*no $whats_new" "$tmp/out"
+git remote add origin "$tmp/repo"; passes ""
+if grep -q "::warning::" "$tmp/out"; then echo "FAIL: 0.38.0 is out already"; exit 1; fi
 echo "version scripts OK"
