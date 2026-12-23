@@ -124,6 +124,9 @@ class WatchlistViewModel(
     /** Entries removed here. A load that read the list before the removal reached the server still has them. */
     private val removed = mutableSetOf<String>()
 
+    /** "Not now" is on its way: a load that answers meanwhile may not know of it yet. */
+    private var dismissing = false
+
     init {
         load()
         // Linked, switched (the app-wide Switch prompt) or disconnected, here or in Settings: re-read the Plex line.
@@ -160,7 +163,11 @@ class WatchlistViewModel(
                     _state.update { WatchlistUiState(isLoading = false, gone = true) }
                     return@launch
                 }
-                val view = answer.copy(entries = answer.entries.filterNot { it.id in removed })
+                val view =
+                    answer.copy(
+                        entries = answer.entries.filterNot { it.id in removed },
+                        cardDismissed = answer.cardDismissed || dismissing,
+                    )
                 _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
                 syncSpotlight(view)
                 val ids = view.entries.mapNotNull { it.itemId }
@@ -217,9 +224,14 @@ class WatchlistViewModel(
     /** "Not now": hidden at once, for good on this account; back if the server didn't take it. */
     fun dismissCard() {
         val before = _state.value.view ?: return
+        dismissing = true
         _state.update { it.copy(view = before.copy(cardDismissed = true)) }
         launchForGood(service.forThisSession()) {
-            runCatchingCancellable { service.dismissCard() }.onFailure { e ->
+            val result = runCatchingCancellable { service.dismissCard() }
+            dismissing = false
+            // It may have read the Watchlist before the server had this.
+            if (loadJob?.isActive == true) load()
+            result.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
                 _messages.say(listErrorMessage(e), linker::notice)
             }

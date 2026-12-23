@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.lists
 import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
@@ -128,7 +129,7 @@ class ListsViewModelsTest {
 
     // MARK: - One list
 
-    private fun detail(id: String = "a") = ListDetailViewModel(id, service)
+    private fun detail(id: String = "a") = ListDetailViewModel(id, service, notice = {})
 
     @Test
     fun `opening a subscribed list marks what was added since, then records it as seen`() =
@@ -317,6 +318,40 @@ class ListsViewModelsTest {
             advanceUntilIdle()
             assertEquals(
                 listOf("m2", "m1"),
+                vm.state.value.list
+                    ?.displayIds,
+            )
+        }
+
+    @Test
+    fun `a move that fails says so at once, and shows nothing more to whoever signs in next`() =
+        rule.test {
+            list("a", me, "m1", "m2")
+            server.fail("POST /Playlists/a/Items/m1/Move/1", 500)
+            val vm = detail()
+            advanceUntilIdle()
+            val messages = mutableListOf<String>()
+            backgroundScope.launch { vm.messages.collect(messages::add) }
+            lateinit var reload: HeldServer.Held
+            // From the answer to the move on.
+            server.answer = {
+                if ("/Move/" in it.url.encodedPath) reload = server.hold()
+                null
+            }
+            vm.move(vm.card("m1"), 1)
+            runCurrent()
+            assertTrue("it loads the list again", reload.count > 0)
+            assertEquals("said before the list is there", 1, messages.size)
+
+            server.client.configure("http://stub.local", "their token", "u9")
+            list("a", me, "m2", "m1")
+            server.resume()
+            reload.release()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(1, messages.size)
+            assertEquals(
+                listOf("m1", "m2"),
                 vm.state.value.list
                     ?.displayIds,
             )
@@ -740,6 +775,47 @@ class ListsViewModelsTest {
             runCurrent()
             assertEquals(listOf("a"), list.titles())
             assertEquals(1, (lists.state.value.watchlist as WatchlistSlot.Ready).view.entries.size)
+        }
+
+    @Test
+    fun `Not Now stays said when an older load answers, and comes back only if it failed`() =
+        rule.test {
+            entries("a")
+            val dismiss = "POST /SashimiLists/Watchlist/DismissCard"
+            val before = server.routes.getValue("/SashimiLists/Watchlist").second
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+
+            fun isHidden() =
+                vm.state.value.view!!
+                    .cardDismissed
+            server.json(dismiss, "")
+            val sent = server.hold()
+            vm.dismissCard()
+            runCurrent()
+            server.resume()
+            vm.load()
+            advanceUntilIdle()
+            assertTrue("a load answered while it was on its way", isHidden())
+
+            val older = server.hold()
+            vm.load()
+            runCurrent()
+            server.resume()
+            server.json("/SashimiLists/Watchlist", before.replaceFirst("{", """{"cardDismissed":true,"""))
+            sent.release()
+            runCurrent()
+            server.json("/SashimiLists/Watchlist", before)
+            older.release()
+            advanceUntilIdle()
+            assertTrue("a load from before it answered after it", isHidden())
+
+            server.fail(dismiss)
+            vm.dismissCard()
+            advanceUntilIdle()
+            vm.load()
+            advanceUntilIdle()
+            assertFalse("the server didn't take it", isHidden())
         }
 
     @Test
