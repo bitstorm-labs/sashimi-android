@@ -67,6 +67,14 @@ android {
             // GitHub Release is uninstallable.
             signingConfig = if (hasUploadSigning) signingConfigs.getByName("upload") else null
         }
+
+        // The release build plus the TV app's launcher entry, for testers (#164). Made by hand only,
+        // by .github/workflows/tv-tester.yml, which passes the number that Settings then shows.
+        create("tvTester") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            versionNameSuffix = "-tv.${findProperty("testerBuild") ?: 0}"
+        }
     }
 
     compileOptions {

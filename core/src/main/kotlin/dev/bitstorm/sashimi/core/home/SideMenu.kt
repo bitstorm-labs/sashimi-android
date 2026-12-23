@@ -145,11 +145,26 @@ object SideMenu {
     }
 
     /**
-     * [items] as a TV lists them: no Downloads, since a TV downloads nothing.
-     * Only what is shown changes. The saved rows keep their Downloads entry, or
-     * an order saved on a TV would take it off the viewer's phone.
+     * A TV downloads nothing. The others have no TV page yet (#164): the PR that
+     * builds one takes it out of here.
      */
-    fun onTelevision(items: List<SideMenuItem>): List<SideMenuItem> = items - SideMenuItem.Downloads
+    private val NOT_ON_TELEVISION =
+        mapOf(
+            HomeRowConfig.Kind.DOWNLOADS to SideMenuItem.Downloads,
+            HomeRowConfig.Kind.WATCHLIST to SideMenuItem.Watchlist,
+            HomeRowConfig.Kind.LISTS to SideMenuItem.Lists,
+            HomeRowConfig.Kind.REQUESTS to SideMenuItem.Requests,
+            HomeRowConfig.Kind.DASHBOARD to SideMenuItem.Dashboard,
+        )
+
+    /**
+     * [items] as a TV lists them. Only what is shown changes: the saved rows keep
+     * every entry, or an order saved on a TV would take it off the viewer's phone.
+     */
+    fun onTelevision(items: List<SideMenuItem>): List<SideMenuItem> = items - NOT_ON_TELEVISION.values.toSet()
+
+    /** Whether the TV's menu editor offers [kind]: what [onTelevision] leaves out can't be placed either. */
+    fun isOnTelevision(kind: HomeRowConfig.Kind): Boolean = kind !in NOT_ON_TELEVISION
 
     /**
      * The libraries that get a Home row, and so a side-menu entry: media

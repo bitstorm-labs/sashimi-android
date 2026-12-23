@@ -63,7 +63,6 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
-import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RequestsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
@@ -316,7 +315,7 @@ private fun ServerMenu(
     )
 }
 
-/** The sections, and later the pages they open. Until its PR lands, a section shows only its name. */
+/** The sections and the pages they open. One without a TV page yet is left out of the menu ([SideMenu.onTelevision]). */
 @Composable
 private fun TvNavHost(
     navController: NavHostController,
@@ -343,11 +342,11 @@ private fun TvNavHost(
             route = entry.toRoute<DetailRoute>(),
             onBack = { navController.popBackStack() },
             onOpen = { navController.navigate(it) },
-            onOpenPerson = { navController.navigate(it) },
+            // A person has no TV page yet (#164): the faces can be looked through, and OK does nothing.
+            onOpenPerson = {},
             onPlay = navController::play,
         )
     }
-    composable<PersonRoute> { TvComingSoon(it.toRoute<PersonRoute>().name) }
     composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
     composable<SearchRoute> {
         TvSearchScreen(
@@ -357,7 +356,6 @@ private fun TvNavHost(
             },
         )
     }
-    composable<WatchlistRoute> { TvComingSoon("Watchlist") }
     composable<LibraryBrowseRoute> { entry ->
         TvLibraryScreen(
             route = entry.toRoute<LibraryBrowseRoute>(),
@@ -367,9 +365,6 @@ private fun TvNavHost(
             },
         )
     }
-    composable<ListsRoute> { TvComingSoon("Lists") }
-    composable<RequestsRoute> { TvComingSoon("Requests") }
-    composable<ServerDashboardRoute> { TvComingSoon("Dashboard") }
     composable<SettingsRoute> { TvSettingsScreen(session, onAddServer) }
 }
 
