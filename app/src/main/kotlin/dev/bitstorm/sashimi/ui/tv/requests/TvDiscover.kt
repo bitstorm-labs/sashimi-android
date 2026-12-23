@@ -108,7 +108,7 @@ internal fun TvDiscover(
     // A row can go in a refresh, with the poster that has the focus.
     val lostItsRow = remember(names) { hasFocus && inUse != FIELD && inUse !in names }
     val targetRow = inUse.takeIf { it in names } ?: names.first()
-    LaunchedEffect(names) { if (lostItsRow) target.requestFocusWhenPlaced() }
+    LaunchedEffect(names) { if (lostItsRow) target.requestFocusWhenPlaced(unless = { hasFocus }) }
 
     val list = rememberLazyListState()
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }

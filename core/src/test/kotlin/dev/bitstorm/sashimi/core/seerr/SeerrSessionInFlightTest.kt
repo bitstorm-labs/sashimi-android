@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -26,6 +28,9 @@ class SeerrSessionInFlightTest {
     /** Runs once, on the wire, when [path] is asked of the first server. */
     private var onOldServer: Pair<String, () -> Unit>? = null
 
+    /** Runs once, on the wire, when the other server is asked who is signed in. */
+    private var onOtherServer: (() -> Unit)? = null
+
     private val http =
         OkHttpClient
             .Builder()
@@ -37,10 +42,16 @@ class SeerrSessionInFlightTest {
                         onOldServer = null
                         hook.second()
                     }
+                    if (url.host == "other.test" && url.encodedPath == "/api/v1/auth/me") {
+                        onOtherServer.also { onOtherServer = null }?.invoke()
+                    }
                     chain.proceed(chain.request())
                 },
             ).addInterceptor(stub)
             .build()
+
+    private val alice = SeerrFixtures.ACCOUNT
+    private val nextDoor = JellyfinAccount("https://next-door.test", alice.userId)
 
     private val session =
         SeerrSession(
@@ -56,6 +67,65 @@ class SeerrSessionInFlightTest {
         cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, other))
         stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(id = 9, name = "sam"))
     }
+
+    /** Whoever signs in while the first account's address is being read; [answer] then arrives. */
+    private fun answersAfterSwitching(
+        to: JellyfinAccount,
+        answer: () -> String?,
+    ) = runBlocking {
+        val asked = CompletableDeferred<Unit>()
+        val answers = CompletableDeferred<Unit>()
+        val old =
+            launch {
+                session.syncServerSetAddress {
+                    asked.complete(Unit)
+                    answers.await()
+                    answer()
+                }
+            }
+        asked.await()
+        session.useAccount(to)
+        session.syncServerSetAddress { other }
+        answers.complete(Unit)
+        old.join()
+    }
+
+    @Test
+    fun `an address read for one server or user is never used for the next`() {
+        for (next in listOf(nextDoor, JellyfinAccount(alice.serverUrl, "bob"))) {
+            session.useAccount(alice)
+            answersAfterSwitching(to = next) { "https://old.test" }
+            assertEquals(other, session.serverSetUrl.value)
+            assertEquals(other, session.serverUrl.value)
+        }
+    }
+
+    @Test
+    fun `a read that fails after a switch doesn't take the next server's address away`() {
+        answersAfterSwitching(to = nextDoor) { error("offline") }
+        assertEquals(other, session.serverSetUrl.value)
+    }
+
+    @Test
+    fun `an address whose sign-in was being looked up when it was asked for again is still signed in`() =
+        runBlocking {
+            otherServerIsSignedIn()
+            val started = CompletableDeferred<Unit>()
+            val mayAnswer = CountDownLatch(1)
+            onOtherServer = {
+                started.complete(Unit)
+                mayAnswer.await(5, TimeUnit.SECONDS)
+            }
+            val first = launch(Dispatchers.Default) { session.syncServerSetAddress { other } }
+            started.await()
+            first.cancel()
+            mayAnswer.countDown()
+            first.join()
+            assertEquals(SeerrAuthState.NotConfigured, session.state.value)
+
+            session.syncServerSetAddress { other }
+            assertSignedInToOther()
+        }
 
     private fun switchAddress() = runBlocking { session.syncServerSetAddress { other } }
 

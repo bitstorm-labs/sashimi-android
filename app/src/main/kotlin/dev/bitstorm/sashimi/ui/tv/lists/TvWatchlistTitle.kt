@@ -18,9 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
@@ -44,12 +42,10 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.detail.TvButtonRow
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
-import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.requests.REQUEST_KEY
 import dev.bitstorm.sashimi.ui.tv.requests.TvRequestTitleActions
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeasonPicker
 import dev.bitstorm.sashimi.ui.tv.requests.requestButton
-import kotlinx.coroutines.launch
 
 private const val WATCHLIST_KEY = "WATCHLIST"
 
@@ -116,15 +112,12 @@ internal fun TvWatchlistTitle(
         )
     TvSpotlightBackdrop(content)
     val buttons = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
     var picking by remember { mutableStateOf<SeerrSeasonPlan?>(null) }
 
     fun closePicker() {
         picking = null
-        scope.launch {
-            withFrameNanos {}
-            buttons.requestFocusWhenPlaced()
-        }
+        // Now, not a frame later: Android has moved the focus by then, and asking again ends at the first button.
+        buttons.requestFocus()
     }
     TvFirstFocus(buttons)
     Column(Modifier.padding(top = 60.dp)) {

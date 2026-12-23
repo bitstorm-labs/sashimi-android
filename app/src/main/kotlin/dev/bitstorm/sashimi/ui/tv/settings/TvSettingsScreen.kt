@@ -22,7 +22,6 @@ import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
 import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
-import kotlinx.coroutines.launch
 
 /** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
 @Composable
@@ -59,11 +58,7 @@ internal fun TvSettingsScreen(
         start = start,
         intro = { if (it == TvSettingsSection.REQUESTS) requestsIntro(requestsAuth, requestsTitle, requestsRefused) else null },
         onShow = { section ->
-            // An administrator can change it at any time. Not in this page's scope: moving past the
-            // section would stop it halfway, with the old sign-in gone and the new one not there yet.
-            if (section == TvSettingsSection.REQUESTS) {
-                ServiceLocator.appScope.launch { seerr.syncServerSetAddress { ServiceLocator.watchlist.config()?.requestsUrl } }
-            }
+            if (section == TvSettingsSection.REQUESTS) ServiceLocator.checkRequestsAddress()
         },
         editor = { MenuEditor(it) },
     )

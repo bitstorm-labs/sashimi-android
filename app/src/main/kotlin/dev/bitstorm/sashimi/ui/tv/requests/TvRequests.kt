@@ -26,10 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -74,11 +72,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
-import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
 import dev.bitstorm.sashimi.ui.tv.focus.tvRing
-import kotlinx.coroutines.launch
 
 /** Requests on a TV: the phone's view model, with a layout for a remote. */
 @Composable
@@ -197,10 +193,11 @@ internal fun TvRequests(
     // Trying again shows the wheel, not that there is nothing.
     val isDiscoverLoaded = state.discover.hasLoaded && !(state.discover.isLoading && state.discover.rows.isEmpty())
     val canEnter = tab == Tab.REQUESTS || isDiscoverLoaded
-    TvFirstFocus(content, ready = canEnter, unless = { isInTabs })
+    var contentHasFocus by remember { mutableStateOf(false) }
+    // Android may have put it there already, and asking a group again moves it to the group's first element.
+    TvFirstFocus(content, ready = canEnter, unless = { isInTabs || contentHasFocus })
 
     val over = remember { TvOverRequests() }
-    val scope = rememberCoroutineScope()
     var hasFocus by remember { mutableStateOf(false) }
     // Try Again goes away with what it was for.
     TvLostFocus(if (isInTabs || !canEnter) tabs else content, { hasFocus }, isPaused = over.requestId != null)
@@ -254,7 +251,12 @@ internal fun TvRequests(
                 maxLines = 1,
             )
         }
-        Box(Modifier.fillMaxSize().onFocusChanged { if (it.hasFocus) isInTabs = false }) {
+        Box(
+            Modifier.fillMaxSize().onFocusChanged {
+                contentHasFocus = it.hasFocus
+                if (it.hasFocus) isInTabs = false
+            },
+        ) {
             when (tab) {
                 Tab.DISCOVER ->
                     if (isDiscoverLoaded) {
@@ -272,13 +274,7 @@ internal fun TvRequests(
             }
         }
     }
-    TvRequestPanels(over, state, actions, onClosed = {
-        scope.launch {
-            // The request may be gone by then, and its neighbour in its place.
-            withFrameNanos {}
-            content.requestFocusWhenPlaced()
-        }
-    })
+    TvRequestPanels(over, state, actions, onClosed = { content.requestFocus() })
 }
 
 /** Lined up with the other sections, to the right of the side menu. */

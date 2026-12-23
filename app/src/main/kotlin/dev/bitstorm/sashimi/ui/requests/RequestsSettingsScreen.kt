@@ -71,7 +71,7 @@ fun RequestsSettingsScreen(
     val scope = rememberCoroutineScope()
 
     // Re-read on open: the admin can change it at any time, no restart.
-    LaunchedEffect(session) { session.syncServerSetAddress { ServiceLocator.watchlist.config()?.requestsUrl } }
+    LaunchedEffect(Unit) { ServiceLocator.checkRequestsAddress() }
 
     var address by rememberSaveable(server) { mutableStateOf(server.orEmpty()) }
     var email by rememberSaveable { mutableStateOf("") }

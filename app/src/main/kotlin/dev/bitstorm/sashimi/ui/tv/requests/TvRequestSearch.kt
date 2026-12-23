@@ -75,7 +75,7 @@ internal fun TvRequestSearch(
     val hasFailed = state.answer?.failed == true
     val canEnterResults = text.isNotBlank() && (hasFailed || state.found.isNotEmpty())
     val start = if (wasInResults && canEnterResults) results else keyboard
-    TvFirstFocus(start)
+    TvFirstFocus(start, unless = { resultsHaveFocus })
     // Another answer takes the place of what had the focus.
     val lostFocus = remember(query, hasFailed) { resultsHaveFocus }
     LaunchedEffect(query, hasFailed) { if (lostFocus) keyboard.requestFocusWhenPlaced() }
