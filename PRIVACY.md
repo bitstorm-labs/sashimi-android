@@ -4,7 +4,7 @@
 
 ## Overview
 
-Sashimi is an Android app for [Jellyfin](https://jellyfin.org) media servers. This policy explains exactly what Sashimi does with your data.
+Sashimi is an app for [Jellyfin](https://jellyfin.org) media servers, for Android phones and tablets and for Android TV. This policy explains exactly what Sashimi does with your data.
 
 ## Data Collection
 

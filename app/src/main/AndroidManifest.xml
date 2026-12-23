@@ -21,9 +21,18 @@
         </intent>
     </queries>
 
+    <!-- Phones, tablets and Android TV share this one app (#164). Neither may keep it off the other. -->
+    <uses-feature
+        android:name="android.software.leanback"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.touchscreen"
+        android:required="false" />
+
     <application
         android:name=".SashimiApplication"
         android:allowBackup="true"
+        android:banner="@drawable/tv_banner"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
@@ -62,6 +71,21 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="sashimi" android:host="play" />
+            </intent-filter>
+        </activity>
+
+        <!-- Android TV. It has no filter for the links above: a phone would then ask which of the
+             two to use, so on a TV MainActivity passes them on. A remote that sleeps or wakes
+             changes "navigation" and "keyboard", which must not restart playback. -->
+        <activity
+            android:name=".ui.tv.TvActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout|orientation"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Sashimi">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
 

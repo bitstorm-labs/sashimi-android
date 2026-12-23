@@ -12,6 +12,8 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
 import dev.bitstorm.sashimi.ui.shell.MainScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
+import dev.bitstorm.sashimi.ui.tv.TvActivity
+import dev.bitstorm.sashimi.ui.util.isTelevision
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,6 +21,13 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Links and launchers that only know a phone's entry end up here on a TV too.
+        if (isTelevision(this)) {
+            if (isFreshLaunch(savedInstanceState != null, intent?.flags ?: 0)) stashDeepLink(intent)
+            startActivity(Intent(this, TvActivity::class.java))
+            finish()
+            return
+        }
         // Built again inside the small window, and nothing else will say so for a while.
         _isInPip.value = isInPictureInPictureMode
         enableEdgeToEdge()

@@ -7,7 +7,7 @@ import java.io.File
 
 /**
  * Phone and TV share ViewModels and small pieces, never screens: the phone app
- * doesn't know about `ui.tv`, and `ui.tv` doesn't draw a phone screen. Kept, it
+ * doesn't know about `ui.tv` beyond starting it on a TV, and `ui.tv` doesn't draw a phone screen. Kept, it
  * lets the TV code move to a module of its own later.
  */
 class TvBoundaryTest {
@@ -23,8 +23,9 @@ class TvBoundaryTest {
 
     @Test
     fun `phone code does not use the TV package`() {
-        val users = sources.filter { !it.isTv() && it.readText().contains("sashimi.ui.tv.") }
-        assertEquals(emptyList<File>(), users)
+        val used = Regex("""sashimi\.ui\.tv\.[\w.]+""")
+        val uses = sources.filter { !it.isTv() }.flatMap { file -> used.findAll(file.readText()).map { "${file.name}: ${it.value}" } }
+        assertEquals(listOf("MainActivity.kt: sashimi.ui.tv.TvActivity"), uses)
     }
 
     @Test
