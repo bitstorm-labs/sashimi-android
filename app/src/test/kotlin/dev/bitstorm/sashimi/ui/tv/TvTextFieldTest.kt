@@ -9,6 +9,8 @@ import android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,9 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.PlatformTextInputInterceptor
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.platform.PlatformTextInputSession
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.ImeAction
@@ -57,11 +61,33 @@ class TvTextFieldTest {
                 nextHandler: PlatformTextInputSession,
             ): Nothing {
                 sessions++
+                isUp = true
                 try {
                     awaitCancellation()
                 } finally {
                     sessions--
+                    isUp = sessions > 0
                 }
+            }
+        }
+
+    private var isUp = false
+
+    private val controller =
+        object : SoftwareKeyboardController {
+            override fun show() {
+                isUp = true
+            }
+
+            override fun hide() {
+                isUp = false
+            }
+        }
+
+    private fun showWithKeyboard(content: @Composable () -> Unit) =
+        tv.show(isKeyboardShown = { isUp }) {
+            CompositionLocalProvider(LocalSoftwareKeyboardController provides controller) {
+                InterceptPlatformTextInput(keyboard, content)
             }
         }
 
@@ -69,22 +95,20 @@ class TvTextFieldTest {
 
     private fun showField() {
         val field = FocusRequester()
-        tv.show {
-            InterceptPlatformTextInput(keyboard) {
-                var text by remember { mutableStateOf("") }
-                Column {
-                    TvTextField(
-                        "Server URL",
-                        text,
-                        { text = it },
-                        Modifier.focusRequester(field),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { submitted++ }),
-                    )
-                    TvButton("Connect", onClick = {})
-                }
-                LaunchedEffect(Unit) { field.requestFocus() }
+        showWithKeyboard {
+            var text by remember { mutableStateOf("") }
+            Column {
+                TvTextField(
+                    "Server URL",
+                    text,
+                    { text = it },
+                    Modifier.focusRequester(field),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { submitted++ }),
+                )
+                TvButton("Connect", onClick = {})
             }
+            LaunchedEffect(Unit) { field.requestFocus() }
         }
     }
 
@@ -145,14 +169,12 @@ class TvTextFieldTest {
 
     @Test
     fun `Next on the username goes on typing in the password, and the keyboard never closes between`() {
-        tv.show {
-            InterceptPlatformTextInput(keyboard) {
-                TvSignIn(
-                    AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com"),
-                    QuickConnectSignInPhase.Idle,
-                    TvSignInActions(),
-                )
-            }
+        showWithKeyboard {
+            TvSignIn(
+                AuthUiState(showLogin = true, normalizedUrl = "https://jellyfin.example.com"),
+                QuickConnectSignInPhase.Idle,
+                TvSignInActions(),
+            )
         }
         assertEquals("Username", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)

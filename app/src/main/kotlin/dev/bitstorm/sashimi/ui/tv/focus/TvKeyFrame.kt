@@ -45,7 +45,7 @@ internal class TvTyping(
 ) {
     private var field: Any? = null
 
-    /** Whether the keyboard has come up since it was last asked to. Seen as keys go by, Back among them. */
+    /** Seen as keys go by, Back among them. */
     private var hasShown = false
     private var askedAt = 0L
 
@@ -67,9 +67,14 @@ internal class TvTyping(
      */
     fun isKeyboards(): Boolean {
         if (field == null) return false
-        if (isKeyboardShown()) hasShown = true
-        if (!hasShown) return SystemClock.uptimeMillis() - askedAt < KEYBOARD_OPENS_MS
+        if (!hasOpened()) return SystemClock.uptimeMillis() - askedAt < KEYBOARD_OPENS_MS
         return isKeyboardShown()
+    }
+
+    /** Whether the keyboard has come up since it was last asked to. */
+    fun hasOpened(): Boolean {
+        if (isKeyboardShown()) hasShown = true
+        return hasShown
     }
 
     /** Whether the keyboard came up and has closed again. One that is up takes Back itself, unless it is stuck. */

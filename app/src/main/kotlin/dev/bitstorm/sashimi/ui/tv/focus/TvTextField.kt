@@ -105,6 +105,8 @@ fun TvTextField(
     // Leaves with the field, and what was about to be submitted with it.
     val scope = rememberCoroutineScope()
     var submission by remember { mutableStateOf<Job?>(null) }
+    // On a real keyboard. The TV's own may then never come up.
+    var isTypedByHand by remember(state.isEditing) { mutableStateOf(false) }
     if (state.isEditing) WhileTyping(state, onStop = { state.isEditing = false })
     LaunchedEffect(state.isWanted) {
         if (state.isWanted) {
@@ -135,8 +137,9 @@ fun TvTextField(
                                 when {
                                     !isFresh || submission?.isActive == true -> true
                                     !state.isEditing -> true.also { state.isEditing = true }
-                                    // For a keyboard closed with Back, which leaves the field editable.
-                                    event.key == Key.DirectionCenter ->
+                                    // For a keyboard closed with Back, which leaves the field editable, and for
+                                    // one that isn't up yet: some remotes send Enter for OK.
+                                    event.key == Key.DirectionCenter || !(typing.hasOpened() || isTypedByHand) ->
                                         true.also {
                                             typing.start(state)
                                             keyboard?.show()
@@ -146,7 +149,7 @@ fun TvTextField(
                                 }
                             // Not to be submitted after all. Back still does what it does.
                             Key.Back -> false.also { submission?.cancel() }
-                            else -> false
+                            else -> false.also { if (isPress && event.nativeKeyEvent.isPrintingKey) isTypedByHand = true }
                         }
                     }.semantics { contentDescription = label },
             textStyle = style,

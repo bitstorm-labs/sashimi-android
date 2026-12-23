@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.KeyEvent
 import android.view.KeyEvent.ACTION_DOWN
 import android.view.KeyEvent.ACTION_UP
+import android.view.KeyEvent.KEYCODE_A
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -293,6 +294,29 @@ class TvKeyFrameTest {
             assertEquals("submitted meanwhile", 0, submissions)
             isKeyboardShown = false
         }
+    }
+
+    @Test
+    fun `Enter for OK doesn't submit before the keyboard is up`() {
+        showAddress()
+        repeat(4) { tv.press(KEYCODE_ENTER) }
+        pass(KEYBOARD_CLOSES_MS + 100)
+        assertEquals(0, submissions)
+        assertEquals("Server URL", tv.focusedText())
+        isKeyboardShown = true
+        tv.press(KEYCODE_ENTER)
+        pass(KEYBOARD_CLOSES_MS + 100)
+        assertEquals("once it is up", 1, submissions)
+    }
+
+    @Test
+    fun `Enter submits what a real keyboard typed`() {
+        showAddress()
+        tv.press(KEYCODE_ENTER)
+        tv.press(KEYCODE_A)
+        tv.press(KEYCODE_ENTER)
+        pass(KEYBOARD_CLOSES_MS + 100)
+        assertEquals(1, submissions)
     }
 
     @Test
