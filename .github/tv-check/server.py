@@ -7,7 +7,7 @@ TICKS = 10_000_000
 RUN = 180 * TICKS
 VIDEO = open(os.path.join(HERE, 'media/video.mp4'), 'rb').read()
 TILES = open(os.path.join(HERE, 'media/tiles.jpg'), 'rb').read()
-state = {'approved': False}
+state = {'approved': False, 'asked': 0}
 user = {}
 PLOTS = ["The overnight host of a small coastal station starts taking calls from listeners who describe tomorrow's news. The town wants the show off the air.",
          "A glassblower inherits a hillside of trees that bear hollow fruit, each one holding a few seconds of someone else's afternoon."]
@@ -135,6 +135,7 @@ class H(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         u = urlparse(self.path); p = u.path.rstrip("/"); q = {k: ",".join(v) for k, v in parse_qs(u.query).items()}
         if p == "/__approve": state["approved"] = True; return self.out({})
+        if p == "/__asked": return self.out(state["asked"])
         parts = p.strip("/").split("/")
         if p == "/System/Info/Public": return self.out({"ServerName": "Lantern House", "Version": "10.11.0", "Id": "fake"})
         if p == "/QuickConnect/Enabled": return self.out(True)
@@ -142,6 +143,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/QuickConnect/Connect": return self.out({"Secret": "made-up", "Code": "482915", "Authenticated": state["approved"]})
         if p == "/Users/AuthenticateWithQuickConnect": return self.out(AUTH() if state["approved"] else {}, 200 if state["approved"] else 401)
         if p == "/Users/AuthenticateByName":
+            state["asked"] += 1
             # As in Jellyfin, the name's capitals don't matter and the password's do.
             who = json.loads(body or b"{}"); ok = who.get("Username", "").lower() == "alice" and who.get("Pw") == "made-up"; return self.out(AUTH() if ok else {}, 200 if ok else 401)
         if p in ("/Users/Me", "/Users/u1"): return self.out({"Id": "u1", "Name": "Alice", "Policy": {"IsAdministrator": False}})

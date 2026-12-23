@@ -312,6 +312,28 @@ def at_home():
     return shows("Continue Watching")
 
 
+def passwords_sent():
+    return int(urllib.request.urlopen(f"{SERVER}/__asked").read())
+
+
+def next_twice():
+    """The second press lands on the password's own Go, with nothing typed yet."""
+    press(BACK)
+    wait("keyboard to close with Back", lambda: not keyboard_shows(), 10)
+    press(UP)
+    expect_focus("Username", "closing the password's keyboard, Up")
+    open_keyboard()
+    move_to("G")
+    shell(f"(input keyevent {OK} & sleep 0.3; input keyevent {OK}; wait)")
+    expect_focus("Password", "OK twice on Next")
+    time.sleep(3)
+    if passwords_sent():
+        fail("OK twice on Next signs in without a password")
+    if not keyboard_shows():
+        fail("the keyboard isn't up for the password after OK twice on Next")
+    say("OK twice on Next doesn't sign in")
+
+
 def sign_in():
     connect()
     expect_focus("Use Username and Password", "the address")
@@ -332,7 +354,10 @@ def sign_in():
     time.sleep(3)
     if not keyboard_shows():
         fail("the keyboard doesn't come up by itself for the password after Next")
+    next_twice()
     type_in("wrong", lambda: shows("Wrong username or password."))
+    if passwords_sent() != 1:
+        fail(f"a wrong password sent once reached the server {passwords_sent()} times")
     if keyboard_shows():
         fail("the keyboard covers what went wrong")
     say("A wrong password is turned down in so many words")
