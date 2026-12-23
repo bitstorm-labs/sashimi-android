@@ -98,7 +98,7 @@ fun TvWatchlistScreen(
     TvToasts(vm.messages)
     LifecycleResumeEffect(vm) {
         vm.onScreenResumed()
-        onPauseOrDispose {}
+        onPauseOrDispose { vm.onScreenPaused() }
     }
     TvWatchlist(
         state = state,

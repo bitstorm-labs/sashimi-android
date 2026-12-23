@@ -165,7 +165,10 @@ data class WatchlistTitleUiState(
     val saving: Boolean = false,
     /** The title is on the server after all: the page hands over to the library page. */
     val libraryItemId: String? = null,
-)
+) {
+    /** The Watchlist's button is a Try Again. */
+    val canCheckAgain: Boolean get() = watchlistFailed && !watchlistKnown
+}
 
 /**
  * The title page for a title the server doesn't have (watchlist v2 §3): its
@@ -207,24 +210,25 @@ class WatchlistTitleViewModel(
     }
 
     private var loadJob: Job? = null
-    private var patience: Job? = null
+
+    /** One each: asking for the details again must not end the wait for a change that hangs. */
+    private var loadPatience: Job? = null
+    private var savePatience: Job? = null
 
     /**
      * A server that doesn't answer can take minutes to give up on. After a while the
      * page offers to try again; an answer that still comes counts all the same.
      */
-    private fun offerTryAgainAfterAWhile(isWaiting: (WatchlistTitleUiState) -> Boolean) {
-        patience?.cancel()
-        patience =
-            viewModelScope.launch {
-                delay(PATIENCE_MILLIS)
-                _state.update { if (isWaiting(it)) it.copy(saving = false, watchlistKnown = false, watchlistFailed = true) else it }
-            }
-    }
+    private fun offerTryAgainAfterAWhile(isWaiting: (WatchlistTitleUiState) -> Boolean) =
+        viewModelScope.launch {
+            delay(PATIENCE_MILLIS)
+            _state.update { if (isWaiting(it)) it.copy(saving = false, watchlistKnown = false, watchlistFailed = true) else it }
+        }
 
     fun load() {
         _state.update { it.copy(details = TitleDetailsState.Loading, watchlistFailed = false) }
-        offerTryAgainAfterAWhile { !it.watchlistKnown }
+        loadPatience?.cancel()
+        loadPatience = offerTryAgainAfterAWhile { !it.watchlistKnown }
         loadJob?.cancel()
         loadJob =
             viewModelScope.launch {
@@ -271,7 +275,8 @@ class WatchlistTitleViewModel(
         val s = _state.value
         if (s.saving || !s.watchlistKnown) return
         _state.update { it.copy(saving = true) }
-        offerTryAgainAfterAWhile { it.saving }
+        savePatience?.cancel()
+        savePatience = offerTryAgainAfterAWhile { it.saving }
         val save = ++saves
         launchForGood(service.forThisSession()) {
             val entryId = s.entryId
@@ -289,7 +294,7 @@ class WatchlistTitleViewModel(
             if (save == saves) {
                 val gaveUp = !_state.value.saving
                 _state.update { it.copy(saving = false) }
-                patience?.cancel()
+                savePatience?.cancel()
                 // What the page has read meanwhile may be from before this change.
                 if (gaveUp) load()
             }

@@ -3,6 +3,9 @@ package dev.bitstorm.sashimi.core.lists
 import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** What the Watchlist's Connect Plex came to. */
 sealed interface ConnectPlexOutcome {
@@ -11,7 +14,7 @@ sealed interface ConnectPlexOutcome {
     /** Another Plex account is linked: the app-wide prompt asks whether to switch. */
     data object Conflict : ConnectPlexOutcome
 
-    /** The dialog went away before Plex answered. Nothing to show. */
+    /** The dialog went away before Plex answered, or somebody else has signed in. Nothing to show. */
     data object Abandoned : ConnectPlexOutcome
 
     data object CouldNotStart : ConnectPlexOutcome
@@ -49,7 +52,16 @@ class WatchlistConnectPlex(
         onToken: () -> Unit,
         stillWaiting: () -> Boolean,
         strong: Boolean = true,
-    ): ConnectPlexOutcome = linker.inThisSession { connect(resume, onPin, onToken, stillWaiting, strong) }
+    ): ConnectPlexOutcome {
+        val isSamePerson = linker.whileSamePerson()
+        return try {
+            linker.inThisSession { connect(resume, onPin, onToken, { isSamePerson() && stillWaiting() }, strong) }
+        } catch (e: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            // Not this work itself, but the session it was for: there is nobody to link any more.
+            ConnectPlexOutcome.Abandoned
+        }
+    }
 
     private suspend fun connect(
         resume: PlexPin?,

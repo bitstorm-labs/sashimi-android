@@ -264,12 +264,12 @@ fun WatchlistTitleScreen(
     onBack: () -> Unit,
     onOpenLibraryItem: (String) -> Unit,
     onOpenRequestsSettings: () -> Unit,
-) {
-    val vm: WatchlistTitleViewModel =
+    vm: WatchlistTitleViewModel =
         viewModel(
             key = "wl-title-${ref.type}-${ref.tmdbId}-${ref.tvdbId}-${ref.imdbId}",
             factory = viewModelFactory { initializer { WatchlistTitleViewModel(ref) } },
-        )
+        ),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var picking by remember { mutableStateOf<SeerrSeasonPlan?>(null) }
@@ -299,7 +299,8 @@ fun WatchlistTitleScreen(
             is TitleDetailsState.Failed ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(d.message, color = SashimiTextTertiary, modifier = Modifier.weight(1f))
-                    TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
+                    // The Watchlist's own Try Again asks for both.
+                    if (!state.canCheckAgain) TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
                 }
             is TitleDetailsState.Ready -> d.details.overview?.let { Text(it, color = SashimiTextSecondary) }
         }
@@ -366,9 +367,10 @@ private fun Actions(
 ) {
     val request by vm.request.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (state.canCheckAgain) Text("Couldn't check your Watchlist.", color = SashimiTextTertiary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val on = state.entryId != null
-            val canRetry = state.watchlistFailed && !state.watchlistKnown
+            val canRetry = state.canCheckAgain
             FilledTonalButton(
                 onClick = if (canRetry) vm::load else vm::toggleWatchlist,
                 enabled = canRetry || (state.watchlistKnown && !state.saving),

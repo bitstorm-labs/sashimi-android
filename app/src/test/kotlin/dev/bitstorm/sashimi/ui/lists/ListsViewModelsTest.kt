@@ -726,6 +726,7 @@ class ListsViewModelsTest {
             entries("a", "b")
             server.json(add, """{"entry":{"id":"b","type":"Movie","title":"b"},"added":true}""")
             val page = watchlistViewModel()
+            page.onScreenResumed()
             val search = WatchlistAddViewModel(watchlist, linker)
             advanceUntilIdle()
             server.fail(remove, 503)
@@ -755,6 +756,8 @@ class ListsViewModelsTest {
             server.json("DELETE /SashimiLists/Watchlist/Items/b", "")
             val list = watchlistViewModel()
             val lists = ListsViewModel(service, watchlist)
+            list.onScreenResumed()
+            lists.onScreenResumed()
             val ref = WatchlistTitleRef("Movie", "b", tmdbId = "tb")
             val page = WatchlistTitleViewModel(ref, watchlist, signedOutSeerr(), linker)
             advanceUntilIdle()
@@ -775,6 +778,65 @@ class ListsViewModelsTest {
             runCurrent()
             assertEquals(listOf("a"), list.titles())
             assertEquals(1, (lists.state.value.watchlist as WatchlistSlot.Ready).view.entries.size)
+        }
+
+    @Test
+    fun `a page nobody sees reads a change when they come back to it, once`() =
+        rule.test {
+            val read = "GET /SashimiLists/Watchlist"
+            entries("a", "b")
+            playlists()
+            server.json("DELETE /SashimiLists/Watchlist/Items/b", "")
+            server.json("DELETE /SashimiLists/Watchlist/Plex", "")
+            val list = watchlistViewModel()
+            val lists = ListsViewModel(service, watchlist)
+            advanceUntilIdle()
+            list.onScreenResumed()
+            lists.onScreenResumed()
+            list.onScreenPaused()
+            lists.onScreenPaused()
+            val before = server.asked(read)
+
+            entries("a")
+            watchlist.remove("b")
+            linker.disconnect()
+            advanceUntilIdle()
+            assertEquals("neither is on screen", before, server.asked(read))
+            assertEquals(listOf("a", "b"), list.titles())
+
+            list.onScreenResumed()
+            advanceUntilIdle()
+            assertEquals(listOf("a"), list.titles())
+            assertEquals(before + 1, server.asked(read))
+        }
+
+    @Test
+    fun `a rename that lands after the viewer went back shows on the Lists page`() =
+        rule.test {
+            playlists("a")
+            list("a", me)
+            server.json("POST /Playlists/a", "")
+            val lists = ListsViewModel(service, watchlist)
+            val page = detail("a")
+            advanceUntilIdle()
+            val held = server.hold()
+            page.rename("Rainy Days")
+            runCurrent()
+            leaving(page)
+            server.resume()
+            lists.onScreenResumed()
+            advanceUntilIdle()
+
+            fun name() =
+                lists.state.value.mine
+                    .single()
+                    .name
+            assertEquals("read too early", "List a", name())
+            server.json("/Users/$me/Items/a", """{"Id":"a","Name":"Rainy Days","Type":"Playlist"}""")
+            server.json("/Items", StubJellyfin.items("""{"Id":"a","Name":"Rainy Days","Type":"Playlist"}"""))
+            held.release()
+            advanceUntilIdle()
+            assertEquals("Rainy Days", name())
         }
 
     @Test
@@ -883,6 +945,25 @@ class ListsViewModelsTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.watchlistKnown)
             assertNull(vm.state.value.entryId)
+        }
+
+    @Test
+    fun `asking for the details again doesn't end the wait for a change that hangs`() =
+        rule.test {
+            entries("a")
+            server.fail("/SashimiLists/Watchlist/Details", 400)
+            server.json("DELETE /SashimiLists/Watchlist/Items/a", "")
+            val vm = WatchlistTitleViewModel(WatchlistTitleRef("Movie", "a", tmdbId = "ta"), watchlist, signedOutSeerr(), linker)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.details is TitleDetailsState.Failed)
+            server.hold()
+            vm.toggleWatchlist()
+            runCurrent()
+            server.resume()
+            vm.load()
+            advanceTimeBy(PATIENCE_MILLIS + 1_000)
+            assertFalse(vm.state.value.saving)
+            assertTrue(vm.state.value.canCheckAgain)
         }
 
     @Test

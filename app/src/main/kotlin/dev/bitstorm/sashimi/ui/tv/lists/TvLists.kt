@@ -90,7 +90,7 @@ fun TvListsScreen(
     TvToasts(vm.messages)
     LifecycleResumeEffect(vm) {
         vm.onScreenResumed()
-        onPauseOrDispose {}
+        onPauseOrDispose { vm.onScreenPaused() }
     }
     val openNew = onlyWhileShown(onOpenList)
     TvLists(state, onOpenList, onOpenWatchlist, onCreate = { name, isPublic -> vm.create(name, isPublic, openNew) }, onRetry = vm::load)
