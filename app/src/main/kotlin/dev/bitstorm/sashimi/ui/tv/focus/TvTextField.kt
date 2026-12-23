@@ -124,7 +124,22 @@ fun TvTextField(
             textStyle = style,
             singleLine = true,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
+            keyboardActions =
+                KeyboardActions(
+                    onDone = keyboardActions.onDone,
+                    // Submitted: the keyboard would cover whatever comes of it.
+                    onGo =
+                        keyboardActions.onGo?.let { submit ->
+                            {
+                                state.isEditing = false
+                                submit()
+                            }
+                        },
+                    onNext = keyboardActions.onNext,
+                    onPrevious = keyboardActions.onPrevious,
+                    onSearch = keyboardActions.onSearch,
+                    onSend = keyboardActions.onSend,
+                ),
             visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
             interactionSource = interaction,
             cursorBrush = SolidColor(Color.White),

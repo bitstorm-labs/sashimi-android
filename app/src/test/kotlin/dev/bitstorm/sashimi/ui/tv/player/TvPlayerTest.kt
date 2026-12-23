@@ -269,6 +269,17 @@ class TvPlayerTest {
     }
 
     @Test
+    fun `Play starts a paused video itself, since the system ignores an app that never made a sound`() {
+        state = state.copy(showPlayButton = true)
+        show()
+        tv.press(KEYCODE_MEDIA_PLAY)
+        tv.press(KEYCODE_MEDIA_PLAY_PAUSE)
+        assertEquals(listOf("play", "play"), done)
+        tv.press(KEYCODE_MEDIA_PAUSE)
+        assertEquals(2, done.size)
+    }
+
+    @Test
     fun `a pause from elsewhere shows the controls`() {
         show()
         state = state.copy(showPlayButton = true)

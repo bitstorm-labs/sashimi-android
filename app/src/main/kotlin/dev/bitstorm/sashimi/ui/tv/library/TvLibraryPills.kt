@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -86,7 +88,12 @@ internal fun TvLibraryPills(
     onPress: (TvLibraryPill) -> Unit,
     modifier: Modifier = Modifier,
 ) = Row(
-    modifier.onFocusChanged { focus.hasFocus = it.hasFocus }.focusGroup(),
+    modifier
+        .onFocusChanged { focus.hasFocus = it.hasFocus }
+        .focusProperties {
+            // Up from the posters would take the last one, and OK there starts playing something.
+            onEnter = { if (requestedFocusDirection == FocusDirection.Up) focus.of(TvLibraryPill.SORT).requestFocus() }
+        }.focusGroup(),
     Arrangement.spacedBy(8.dp),
     Alignment.CenterVertically,
 ) {

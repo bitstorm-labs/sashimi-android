@@ -44,6 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.PlayerControlsLevel
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
@@ -154,6 +156,14 @@ internal fun TvPlayer(
         if (state.showPlayButton != wasPaused) remote = remote.shown()
         wasPaused = state.showPlayButton
     }
+    // Back in the app, or just loaded, and paused: a still or black picture alone says nothing.
+    var returns by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { returns++ }
+    LaunchedEffect(returns, state.isLoading) {
+        if (state.isLoading || !state.showPlayButton) return@LaunchedEffect
+        keysPressed++
+        remote = remote.shown()
+    }
     val usesButtons = showsControls && shown.level is PlayerControlsLevel.Buttons
     val openMenu = (shown.level as? PlayerControlsLevel.Buttons)?.open
     LaunchedEffect(isInCharge, usesButtons, openMenu) {
@@ -185,13 +195,17 @@ internal fun TvPlayer(
                     }
                 }
                 if (state.isLoading) return@onPreviewKeyEvent false
+                // Android hands this key to the last app that made a sound, which on a first start isn't this one.
+                if (state.showPlayButton && event.key in PlayKeys && current().level !is PlayerControlsLevel.Scrubbing) {
+                    return@onPreviewKeyEvent event.playsOn(actions.onPlay)
+                }
                 val key = event.remoteKey(current().level) ?: return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 reader.read(key, event.type == KeyEventType.KeyDown, native.repeatCount, native.eventTime)?.let(::handle)
                 true
             }.onPointer { if (isInCharge && !state.isLoading) onPointerMoved() },
     ) {
-        video(false)
+        video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
         Box(
             Modifier
@@ -280,7 +294,7 @@ private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
 /**
  * The key this screen acts on itself, or null to leave it to focus or to the
  * `MediaSession`. In the buttons row only Down is ours, and in a menu nothing is.
- * Media keys go to the session, except while scrubbing: there Play/Pause also
+ * Media keys go to the session, except Play on a paused video, and while scrubbing: there Play/Pause also
  * means "from here", and Rewind and Fast Forward move the point, not the video.
  */
 private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {

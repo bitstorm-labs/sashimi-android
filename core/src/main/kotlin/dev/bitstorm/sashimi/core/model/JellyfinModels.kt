@@ -285,6 +285,8 @@ data class MediaSourceInfo(
     @SerialName("TranscodingUrl") val transcodingUrl: String? = null,
     @SerialName("DirectStreamUrl") val directStreamUrl: String? = null,
     @SerialName("MediaStreams") val mediaStreams: List<MediaStream>? = null,
+    /** The audio the server picks when nobody has: by the viewer's settings there, then the file's own default. */
+    @SerialName("DefaultAudioStreamIndex") val defaultAudioStreamIndex: Int? = null,
     @SerialName("Bitrate") val bitrate: Int? = null,
     /** The source file's size in bytes; changes when the file is replaced. */
     @SerialName("Size") val size: Long? = null,

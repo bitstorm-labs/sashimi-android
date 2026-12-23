@@ -152,7 +152,7 @@ fun TvPlayerScreen(
                     UpNextScreen(it, vm::playUpNext, vm::skipUpNext, vm::cancelUpNext, vm::replayEnded, onExit, sideMargin = TvMargins.Side)
                 }
             },
-            video = {
+            video = { controlsShow ->
                 AndroidView(
                     factory = { context ->
                         PlayerView(context).apply {
@@ -162,12 +162,14 @@ fun TvPlayerScreen(
                             // Focus belongs to the screen around it.
                             isFocusable = false
                             descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                            tag = TvSubtitles(this)
                         }
                     },
                     update = {
                         it.resizeMode = ViewModeResize.resizeModeFor(viewMode, inPip = false)
                         // Only while it plays: a TV left paused should reach its screen saver.
                         it.keepScreenOn = keepsScreenOn(state)
+                        (it.tag as TvSubtitles).areCovered = controlsShow
                     },
                     modifier = Modifier.fillMaxSize(),
                 )

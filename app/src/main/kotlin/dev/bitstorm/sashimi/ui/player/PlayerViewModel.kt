@@ -376,6 +376,10 @@ class PlayerViewModel(
 
             override fun onTracksChanged(tracks: Tracks) {
                 applyTrackSelections()
+                // Nobody has picked one: tick what the player settled on.
+                if (desiredAudioIndex == null) {
+                    playingAudio(tracks, _state.value.audioTracks)?.let { index -> _state.update { it.copy(selectedAudioIndex = index) } }
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -751,7 +755,8 @@ class PlayerViewModel(
                         ?: source.audioTracks
                             .firstOrNull { t ->
                                 t.languageCode != null && LanguageMatcher.matches(t.languageCode, desiredAudioLanguage)
-                            }?.index,
+                            }?.index
+                        ?: source.defaultAudioIndex,
                 selectedSubtitleIndex = desiredSubtitleIndex,
                 selectedQuality = quality,
             )

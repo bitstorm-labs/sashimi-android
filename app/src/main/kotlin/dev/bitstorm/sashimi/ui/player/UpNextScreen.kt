@@ -208,7 +208,11 @@ private fun Content(
         val cardMax = (maxHeight - 32.dp) * 16f / 9f
         if (wide) {
             Row(
-                Modifier.fillMaxWidth().widthIn(max = 1100.dp).verticalScroll(scroll),
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 1100.dp)
+                    .verticalScroll(scroll)
+                    .padding(vertical = FocusRoom),
                 horizontalArrangement = Arrangement.spacedBy(32.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -221,7 +225,11 @@ private fun Content(
             }
         } else {
             Column(
-                Modifier.fillMaxWidth().widthIn(max = 560.dp).verticalScroll(scroll),
+                Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .verticalScroll(scroll)
+                    .padding(vertical = FocusRoom),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Thumbnail(upNext, still, Modifier.fillMaxWidth())
@@ -419,6 +427,9 @@ private fun Buttons(
         }
     }
 }
+
+/** A focused button grows, and scrolling cuts off what passes its edge. */
+private val FocusRoom = 4.dp
 
 private val PillPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp)
 
