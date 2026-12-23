@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.playback.CodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.ui.player.assertKeepsASurface
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -122,6 +123,12 @@ class HeroTrailerControllerTest {
 
             assertNull(trailers.player.value)
             assertTrue(server.requested.isEmpty())
+        }
+
+    @Test
+    fun `a trailer is decoded onto a surface before its page has one`() =
+        rule.test {
+            playing().player.value!!.assertKeepsASurface()
         }
 
     @Test
