@@ -139,7 +139,8 @@ class LibraryItemPagerTest {
                     .toList()
 
             assertEquals(library, pages.last().items.map { it.id })
-            assertEquals(listOf("0", "100", "200"), server.requested.map { it.queryParameter("StartIndex") })
+            // Each starts 20 before the last one ended.
+            assertEquals(listOf("0", "80", "180"), server.requested.map { it.queryParameter("StartIndex") })
             server.requested.forEach {
                 assertEquals("CriticRating", it.queryParameter("SortBy"))
                 assertEquals("Descending", it.queryParameter("SortOrder"))
@@ -166,7 +167,7 @@ class LibraryItemPagerTest {
             assertTrue(ids.containsAll(library))
         }
 
-    /** Titles leave the Unwatched list as they are marked, [marked] of them once the first page is out. */
+    /** Titles leave the list, marked or deleted: [marked] of them once the first page is out. */
     private fun shrinkingServer(marked: List<String>): FakeServer {
         var unwatched = library
         return FakeServer { url ->
@@ -188,6 +189,30 @@ class LibraryItemPagerTest {
                     .toList()
             val ids = pages.last().items.map { it.id }
             assertEquals("every title, once", library, ids)
+        }
+
+    @Test
+    fun `a total higher than what the server returns doesn't keep it asking`() =
+        runTest {
+            var asked = 0
+            val server =
+                FakeServer { url ->
+                    check(++asked <= 10) { "still asking" }
+                    val start = url.queryParameter("StartIndex")!!.toInt()
+                    itemsJson(library.drop(start).take(url.queryParameter("Limit")!!.toInt()), library.size + 1)
+                }
+            for (filter in listOf(LibraryFilter.UNWATCHED, LibraryFilter.ALL)) {
+                asked = 0
+                val pages = LibraryItemPager(client(server), pageSize = 100).load(query(LibrarySort.NAME, filter = filter)).toList()
+                assertEquals(library, pages.last().items.map { it.id })
+            }
+        }
+
+    @Test
+    fun `a title deleted while the whole library loads doesn't make the next page skip one`() =
+        runTest {
+            val pages = LibraryItemPager(client(shrinkingServer(library.take(1))), pageSize = 100).load(query(LibrarySort.NAME)).toList()
+            assertEquals(library, pages.last().items.map { it.id })
         }
 
     @Test
@@ -237,9 +262,9 @@ class LibraryItemPagerTest {
                 LibraryItemPager(client(server), pageSize = 100)
                     .load(query(LibrarySort.NAME)) { reach }
                     .toList()
-            // Without a reach: pages of 100, every item once, in order.
+            // Without a reach: 100 new ones a page and the overlap, every item once, in order.
             assertEquals(library, pages.last().items.map { it.id })
-            assertEquals(listOf("100", "100", "100"), server.requested.map { it.queryParameter("Limit") })
+            assertEquals(listOf("100", "120", "120"), server.requested.map { it.queryParameter("Limit") })
 
             val jumped = reshufflingServer()
             val emitted =
@@ -247,8 +272,8 @@ class LibraryItemPagerTest {
                     .load(query(LibrarySort.NAME)) { reach }
                     .toList { if (it.items.size == 100) reach = 180 }
             // The second request covers item 180 plus a page; nothing repeated or skipped.
-            assertEquals(listOf(0, 100), jumped.requested.map { it.queryParameter("StartIndex")!!.toInt() })
-            assertEquals(listOf(100, 180), jumped.requested.map { it.queryParameter("Limit")!!.toInt() })
+            assertEquals(listOf(0, 80), jumped.requested.map { it.queryParameter("StartIndex")!!.toInt() })
+            assertEquals(listOf(100, 200), jumped.requested.map { it.queryParameter("Limit")!!.toInt() })
             assertEquals(library, emitted.last().items.map { it.id })
         }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -93,6 +94,11 @@ internal fun TvLibrary(
         unless = { pills.hasFocus && lastPill != null },
     )
 
+    // The only title went, deleted on its page: there is no neighbour to take the focus.
+    var gridHasFocus by remember { mutableStateOf(false) }
+    val lostTheGrid = remember(hasItems) { gridHasFocus && !hasItems }
+    LaunchedEffect(hasItems) { if (lostTheGrid) pills.of(TvLibraryPill.FILTER).requestFocus() }
+
     /** From the middle of the page (Try Again, Clear Filter): focus waits above, and ends on the posters. */
     fun reloadFromPage(load: () -> Unit) {
         lastPill = null
@@ -123,7 +129,10 @@ internal fun TvLibrary(
                         Modifier
                             .padding(top = GridTop)
                             .width(PageStart + GridWidth + 12.dp)
-                            .onFocusChanged { if (it.hasFocus) lastPill = null },
+                            .onFocusChanged {
+                                gridHasFocus = it.hasFocus
+                                if (it.hasFocus) lastPill = null
+                            },
                     contentPadding = PaddingValues(start = PageStart, end = 12.dp, top = 14.dp, bottom = 27.dp),
                     columnSpacing = 21.dp,
                     rowSpacing = 20.dp,

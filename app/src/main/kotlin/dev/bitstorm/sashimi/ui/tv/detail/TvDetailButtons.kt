@@ -78,7 +78,8 @@ private fun seasonButtons(
             SeasonPageButton.PLAY ->
                 // Written as on the series page, "Resume S2:E4".
                 TvDetailButton(PLAY_KEY, target?.label?.replace('·', ':') ?: "Play", Icons.Filled.PlayArrow) {
-                    if (target != null) actions.onPlay(target.fromBeginning)
+                    // Also without its episodes, still loading or failed: Play then asks the server for one.
+                    actions.onPlay(target?.fromBeginning == true)
                 }
             SeasonPageButton.MARK_SEASON -> {
                 val action = SeasonPage.watchedAction(season, state.episodes)
