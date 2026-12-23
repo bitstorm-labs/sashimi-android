@@ -30,14 +30,6 @@ class LowMemoryTest {
     }
 
     @Test
-    fun `a device sold with 2 GB isn't small for what it keeps to itself`() {
-        app.haveMemory(gigabytes = 1.6, advertised = 2.0)
-        assertFalse(app.isLowOnMemory())
-        app.haveMemory(gigabytes = 1.4, advertised = 1.5)
-        assertTrue(app.isLowOnMemory())
-    }
-
-    @Test
     fun `a small device keeps fewer pictures`() {
         app.haveMemory(gigabytes = 6.0)
         val usual = imageLoaderFor(app).memoryCache!!.maxSize
@@ -54,14 +46,7 @@ class LowMemoryTest {
     }
 }
 
-internal fun Context.haveMemory(
-    gigabytes: Double,
-    advertised: Double = 0.0,
-) {
-    val memory =
-        ActivityManager.MemoryInfo().apply {
-            totalMem = (gigabytes * 1024 * 1024 * 1024).toLong()
-            advertisedMem = (advertised * 1024 * 1024 * 1024).toLong()
-        }
+internal fun Context.haveMemory(gigabytes: Double) {
+    val memory = ActivityManager.MemoryInfo().apply { totalMem = (gigabytes * 1024 * 1024 * 1024).toLong() }
     shadowOf(getSystemService(ActivityManager::class.java)).setMemoryInfo(memory)
 }

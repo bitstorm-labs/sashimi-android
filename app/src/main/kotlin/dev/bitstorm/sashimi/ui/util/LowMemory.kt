@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.util
 
 import android.app.ActivityManager
 import android.content.Context
-import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,12 +17,8 @@ import dev.bitstorm.sashimi.core.playback.PlaybackMemory
 fun Context.isLowOnMemory(): Boolean {
     val manager = getSystemService<ActivityManager>() ?: return false
     val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-    return PlaybackMemory.isLow(memory.whole(), manager.isLowRamDevice)
+    return PlaybackMemory.isLow(memory.totalMem, manager.isLowRamDevice)
 }
-
-/** Android 14 tells what a device was sold with: one with 2 GB may keep a lot of it for itself. */
-private fun ActivityManager.MemoryInfo.whole(): Long =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) maxOf(advertisedMem, totalMem) else totalMem
 
 @Composable
 internal fun rememberIsLowOnMemory(): Boolean {
