@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
+import kotlin.math.ceil
+
 /**
  * One decoder of a video codec, reduced to what [VideoDecoderLimits] needs.
  *
@@ -40,10 +42,21 @@ data class VideoDecoderLimits(
          */
         fun of(decoders: List<VideoDecoder>): VideoDecoderLimits {
             val preferred = decoders.filterNot { it.isSoftware }.ifEmpty { decoders }
+            val largest =
+                preferred.filter { it.maxWidth != null && it.maxHeight != null }.maxByOrNull {
+                    it.maxWidth!!.toLong() *
+                        it.maxHeight!!
+                }
+            val side = if (preferred.all { it.isSoftware }) softwareSide(preferred) else Int.MAX_VALUE
             return VideoDecoderLimits(
-                preferred.mapNotNull { it.maxWidth }.maxOrNull(),
-                preferred.mapNotNull { it.maxHeight }.maxOrNull(),
-                null,
+                maxWidth = largest?.maxWidth?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
+                maxHeight = largest?.maxHeight?.coerceAtMost(side) ?: side.takeIf { it != Int.MAX_VALUE },
+                maxLargeFrameRate =
+                    preferred
+                        .mapNotNull { it.framesPerSecond(3840, 2160) }
+                        .maxOrNull()
+                        ?.let { ceil(it).toInt() }
+                        ?.takeIf { it < ANY_FILM },
             )
         }
 

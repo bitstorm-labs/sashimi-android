@@ -178,6 +178,7 @@ class DeviceProfileBuilder(
                 }
                 video.forEach { (codec, support) ->
                     add(capabilityProfile(codec, support))
+                    support.maxLargeFrameRate?.let { add(largeFrameRateProfile(codec, it)) }
                 }
                 // Jellyfin sizes transcode audio from the TOTAL cap and
                 // channel count, not the tier: a 720 kbps request was given
