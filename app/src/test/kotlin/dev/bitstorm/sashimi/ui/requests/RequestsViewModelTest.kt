@@ -26,7 +26,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The Requests page follows the filter, the account and changes made
@@ -37,12 +37,14 @@ import java.util.Collections
 class RequestsViewModelTest {
     @get:Rule val rule = ViewModelRule()
 
-    private val asked = Collections.synchronizedList(mutableListOf<HttpUrl>())
+    private val asked = CopyOnWriteArrayList<HttpUrl>()
 
     /** Request ids the server lists, per filter. */
     @Volatile private var requests: (filter: String?) -> List<Int> = { emptyList() }
 
     @Volatile private var found = ""
+
+    @Volatile private var total: Int? = null
 
     private val http =
         OkHttpClient
@@ -69,7 +71,7 @@ class RequestsViewModelTest {
             }.build()
 
     private fun listing(ids: List<Int>) =
-        ids.joinToString(prefix = """{"pageInfo":{"results":${ids.size}},"results":[""", postfix = "]}") {
+        ids.joinToString(prefix = """{"pageInfo":{"results":${total ?: ids.size}},"results":[""", postfix = "]}") {
             """{"id":$it,"status":1,"type":"movie","createdAt":"2026-11-01T10:00:00.000Z",""" +
                 """"media":{"tmdbId":${100 + it},"mediaType":"movie","status":2},"requestedBy":{"id":7,"displayName":"mom"}}"""
         }
@@ -119,6 +121,26 @@ class RequestsViewModelTest {
                 requests = { emptyList() }
                 session.requestsChanged()
                 vm.shows()
+            }
+        }
+
+    @Test
+    fun `a change on a long list asks for all that was shown`() =
+        rule.test {
+            requests = { (1..20).toList() }
+            total = 50
+            val session = signedIn()
+            page(session) { vm ->
+                vm.loadOnce()
+                vm.shows(*(1..20).toList().toIntArray())
+                requests = { (21..40).toList() }
+                vm.loadMore(vm.list.rows.last())
+                vm.shows(*(1..40).toList().toIntArray())
+
+                requests = { (2..41).toList() }
+                session.requestsChanged()
+                vm.shows(*(2..41).toList().toIntArray())
+                assertTrue("${asked.map { it.query }}", asked.any { it.queryParameter("take") == "40" })
             }
         }
 

@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -71,6 +72,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -247,6 +249,11 @@ object ServiceLocator {
     /** Takes the stashed link whether or not it resolves, so a bad one never lingers. */
     fun takePendingDeepLink(): DeepLinkTarget? = pendingLink.take()
 
+    private val requestsAddressChecks = MutableStateFlow(0)
+
+    /** Reads the Requests address the server sets again: an administrator can change it at any time. */
+    fun checkRequestsAddress() = requestsAddressChecks.update { it + 1 }
+
     /**
      * The signed-in server + user ("serverId/userId"), or null when signed out:
      * the key for device-local memory that belongs to one account (#318).
@@ -334,7 +341,7 @@ object ServiceLocator {
         // accounts are known: a sign-in kept by an earlier version may belong to one of them.
         appScope.launch(Dispatchers.Main) {
             session.isRestoring.first { !it }
-            sessionSnapshots.collectLatest { (auth) ->
+            combine(sessionSnapshots, requestsAddressChecks) { session, _ -> session }.collectLatest { (auth) ->
                 coroutineScope {
                     launch { seerr.restore() }
                     seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }

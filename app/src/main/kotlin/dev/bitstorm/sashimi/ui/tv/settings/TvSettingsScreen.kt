@@ -25,10 +25,17 @@ import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
 @Composable
-fun TvSettingsScreen(
+internal fun TvSettingsScreen(
     session: SessionManager,
     onAddServer: () -> Unit,
+    /** Where it opens, when something else asked for a setting. */
+    start: TvSettingsSection? = null,
 ) {
+    val seerr = ServiceLocator.seerr
+    val requests = requestsRows(seerr)
+    val requestsAuth by seerr.state.collectAsStateWithLifecycle()
+    val requestsTitle by seerr.applicationTitle.collectAsStateWithLifecycle()
+    val requestsRefused by seerr.serverSetRefused.collectAsStateWithLifecycle()
     val servers = serverRows(session, onAddServer)
     val playback = playbackRows(ServiceLocator.appSettings)
     val general = generalRows(ServiceLocator.appSettings)
@@ -38,6 +45,7 @@ fun TvSettingsScreen(
                 TvSettingsSection.SERVERS -> servers
                 TvSettingsSection.PLAYBACK -> playback
                 TvSettingsSection.GENERAL -> general
+                TvSettingsSection.REQUESTS -> requests
                 TvSettingsSection.ABOUT ->
                     listOf(
                         TvSettingRow.Info("Version", AppVersion(BuildConfig.VERSION_NAME).label),
@@ -47,6 +55,11 @@ fun TvSettingsScreen(
             }
         },
         onSignOut = { session.logout() },
+        start = start,
+        intro = { if (it == TvSettingsSection.REQUESTS) requestsIntro(requestsAuth, requestsTitle, requestsRefused) else null },
+        onShow = { section ->
+            if (section == TvSettingsSection.REQUESTS) ServiceLocator.checkRequestsAddress()
+        },
         editor = { MenuEditor(it) },
     )
 }
@@ -201,7 +214,8 @@ internal fun tvEditorRows(
             TvEditorRow(
                 id = row.id,
                 name = if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
-                isOnHome = row.isEnabled.takeUnless { row.isMenuOnly },
+                // Its row on Home joins with #164.
+                isOnHome = row.isEnabled.takeUnless { row.isMenuOnly || row.kind == HomeRowConfig.Kind.REQUESTS },
                 isInMenu =
                     when {
                         row.kind == HomeRowConfig.Kind.LISTS -> showLists

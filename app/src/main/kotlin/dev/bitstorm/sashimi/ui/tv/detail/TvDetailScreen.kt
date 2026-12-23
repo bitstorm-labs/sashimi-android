@@ -37,6 +37,7 @@ import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
+import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
@@ -146,7 +147,7 @@ fun TvDetailScreen(
             },
             cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
             // The lists are the active server's.
-            addToList = if (pinned == null) ({ title, onDone -> TvAddToListPanel(title, onDone) }) else null,
+            addToList = if (pinned == null) ({ title, onDone -> TvAddToListPanel(AddToListTarget.Library(title), onDone) }) else null,
         )
     CompositionLocalProvider(LocalImageUrls provides images) {
         TvDetail(

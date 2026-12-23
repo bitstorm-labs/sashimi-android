@@ -50,7 +50,6 @@ import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.SharedList
 import dev.bitstorm.sashimi.core.lists.Watchlist
-import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.ui.lists.AddToListViewModel
 import dev.bitstorm.sashimi.ui.lists.pickerMeta
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -69,10 +68,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 /** Add to List for a title's page: the phone's view model, in a side panel. [onDone] closes it; the caller moves focus back. */
 @Composable
 internal fun TvAddToListPanel(
-    item: BaseItemDto,
+    target: AddToListTarget,
     onDone: () -> Unit,
 ) {
-    val target = remember(item.id) { AddToListTarget.Library(item) }
     val vm: AddToListViewModel = viewModel(key = "add-to-list-${target.key}", factory = AddToListViewModel.Factory(target))
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext

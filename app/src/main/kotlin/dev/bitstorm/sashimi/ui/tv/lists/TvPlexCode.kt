@@ -68,7 +68,7 @@ internal fun TvPlexCode(
     /** Outlives this panel: closing it must not cut a link short. */
     scope: CoroutineScope = ServiceLocator.appScope,
     connect: ConnectPlex = connectPlexWithCode,
-) = TvSidePanel(onDone) {
+) {
     var pin by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlexPin?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -88,22 +88,42 @@ internal fun TvPlexCode(
             }
         }
     }
+    TvPlexCodePanel(
+        pin?.code,
+        error,
+        onRetry = {
+            pin = null
+            error = null
+            attempt++
+        },
+        onDone,
+    )
+}
 
+/** The code, or what went wrong. Also for signing in to Requests. */
+@Composable
+internal fun TvPlexCodePanel(
+    /** Null until there is one. */
+    code: String?,
+    error: String?,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    waiting: String = "Waiting… this screen continues on its own.",
+) = TvSidePanel(onCancel) {
     val button = remember { FocusRequester() }
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
-    val message = error
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         // One height whatever it says, so the buttons stay put.
         Column(Modifier.height(220.dp), Arrangement.Center, Alignment.CenterHorizontally) {
-            if (message != null) {
-                Text(message, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+            if (error != null) {
+                Text(error, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
             } else {
-                pin?.let { Code(it.code) }
+                code?.let { Code(it) }
                 Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.5.dp)
                     Text(
-                        if (pin == null) "Getting a code…" else "Waiting… this screen continues on its own.",
+                        if (code == null) "Getting a code…" else waiting,
                         color = SashimiTextSecondary,
                         fontSize = 13.sp,
                     )
@@ -111,22 +131,18 @@ internal fun TvPlexCode(
             }
         }
         Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(14.dp)) {
-            if (message != null) {
+            if (error != null) {
                 TvButton(
                     "Try Again",
-                    onClick = {
-                        pin = null
-                        error = null
-                        attempt++
-                    },
+                    onRetry,
                     Modifier.focusRequester(button),
                     style = TvButtonStyle.Large,
                 )
             }
             TvButton(
                 "Cancel",
-                onDone,
-                if (message == null) Modifier.focusRequester(button) else Modifier,
+                onCancel,
+                if (error == null) Modifier.focusRequester(button) else Modifier,
                 icon = Icons.Filled.Close,
                 style = TvButtonStyle.Large,
             )

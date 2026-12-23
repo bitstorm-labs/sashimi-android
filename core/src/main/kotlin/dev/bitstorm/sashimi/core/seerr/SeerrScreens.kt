@@ -118,12 +118,15 @@ class SeerrRequestList(
 
     fun clearError() = _state.update { it.copy(errorMessage = null) }
 
-    /** From the first page again, for the current filter and scope. */
-    suspend fun reload() {
+    /**
+     * From the first page again, for the current filter and scope. [keepsPlace]
+     * asks for as many as are shown: after something changed, the person stays
+     * at the request they were on.
+     */
+    suspend fun reload(keepsPlace: Boolean = false) {
         generation += 1
-        fetched = 0
-        _state.update { it.copy(canLoadMore = false) }
-        loadPage(replacing = true)
+        if (!keepsPlace) _state.update { it.copy(canLoadMore = false) }
+        loadPage(replacing = true, take = if (keepsPlace) maxOf(pageSize, fetched) else pageSize, keepsPlace)
         val client = session.client
         val count =
             if (canChooseScope && client != null) {
@@ -197,7 +200,11 @@ class SeerrRequestList(
         }
     }
 
-    private suspend fun loadPage(replacing: Boolean) {
+    private suspend fun loadPage(
+        replacing: Boolean,
+        take: Int = pageSize,
+        keepsPlace: Boolean = false,
+    ) {
         val client = session.client
         val user = session.user
         if (client == null || user == null) {
@@ -208,18 +215,18 @@ class SeerrRequestList(
         val requestedBy = if (effectiveScope == SeerrRequestScope.MINE) user.id else null
         _state.update { it.copy(isLoading = true) }
         try {
-            val page = client.requestPage(filter, take = pageSize, skip = fetched, requestedBy = requestedBy)
+            val page = client.requestPage(filter, take = take, skip = if (replacing) 0 else fetched, requestedBy = requestedBy)
             titles.fill(page.results, client)
             if (generation != this.generation || !session.isUsing(client)) return
             val now = Instant.now()
             val newRows = page.results.mapNotNull { SeerrRequestRow.of(it, titles, now) }
-            fetched += page.results.size
+            fetched = page.results.size + if (replacing) 0 else fetched
             val total = page.pageInfo?.results
             _state.update { s ->
                 val known = s.rows.map { it.id }.toSet()
                 s.copy(
                     rows = if (replacing) newRows else s.rows + newRows.filterNot { it.id in known },
-                    canLoadMore = if (total != null) fetched < total else page.results.size == pageSize,
+                    canLoadMore = if (total != null) fetched < total else page.results.size == take,
                     errorMessage = null,
                 )
             }
@@ -227,10 +234,17 @@ class SeerrRequestList(
             throw e
         } catch (e: Exception) {
             if (generation != this.generation || !session.isUsing(client)) return
-            _state.update { s -> s.copy(rows = if (replacing) emptyList() else s.rows, canLoadMore = false, errorMessage = e.message) }
+            _state.update { s ->
+                s.copy(
+                    rows = if (replacing && !keepsPlace) emptyList() else s.rows,
+                    canLoadMore = keepsPlace && s.canLoadMore,
+                    errorMessage = e.message,
+                )
+            }
             session.handle(e)
         } finally {
-            _state.update { it.copy(isLoading = false, hasLoaded = true) }
+            // One that was replaced leaves this to the next.
+            if (generation == this.generation) _state.update { it.copy(isLoading = false, hasLoaded = true) }
         }
     }
 
@@ -538,12 +552,17 @@ class SeerrTitle(
 
     fun clearError() = _state.update { it.copy(errorMessage = null) }
 
-    suspend fun load() {
+    suspend fun load() = load(mustAnswer = false)
+
+    /** With [mustAnswer] what was known before no longer counts, should the server not say. */
+    private suspend fun load(mustAnswer: Boolean) {
         val client = session.client
         if (client == null) {
             _state.update { it.copy(action = Action.Failed("Sign in to ${session.applicationTitle.value} in Settings › Requests.")) }
             return
         }
+        // Asked again: what went wrong last time no longer stands.
+        if (_state.value.details == null) _state.update { it.copy(action = Action.Loading) }
         try {
             val details = client.details(target.kind, target.tmdbId)
             if (!session.isUsing(client)) return
@@ -559,7 +578,9 @@ class SeerrTitle(
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return
-            if (_state.value.details == null) _state.update { it.copy(action = Action.Failed(e.message ?: "Couldn't load this title.")) }
+            if (mustAnswer || _state.value.details == null) {
+                _state.update { it.copy(action = Action.Failed(e.message ?: "Couldn't load this title.")) }
+            }
             session.handle(e)
         }
     }
@@ -605,10 +626,24 @@ class SeerrTitle(
             if (!session.isUsing(client)) return
             _state.update { it.copy(errorMessage = e.message) }
             session.handle(e)
+            if (e.mayHaveArrived) readAgain()
         } finally {
             _state.update { it.copy(isSubmitting = false) }
         }
     }
+
+    /** The answer got lost, not necessarily the request: Request must not be offered for something the server took. */
+    private suspend fun readAgain() {
+        val before = _state.value.details?.mediaInfo
+        load(mustAnswer = true)
+        val changed = _state.value.details?.mediaInfo != before
+        // The button says it now, one way or the other.
+        if (changed || action is Action.Failed) clearError()
+        if (changed) session.requestsChanged()
+    }
+
+    private val Exception.mayHaveArrived: Boolean
+        get() = this is SeerrError.Network || this is SeerrError.Decoding || (this is SeerrError.Server && status >= 500)
 
     private fun seasonPlan(details: SeerrTitleDetails): SeerrSeasonPlan? =
         if (details.kind ==

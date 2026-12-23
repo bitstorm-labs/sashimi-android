@@ -249,6 +249,41 @@ class SeerrRequestManagementTest {
         }
 
     @Test
+    fun `after a change the list is read again as far as it was shown`() =
+        runTest {
+            val session = session(1, 2)
+
+            fun ids(range: IntRange) = page(range.map { request(it, 1, 7, tmdbId = 100 + it) }, total = 9)
+            stub.on("GET", "/api/v1/request", body = ids(1..3))
+            stub.on("GET", "/api/v1/request", body = ids(4..6))
+            stub.on("GET", "/api/v1/request", body = ids(2..7))
+            stub.on("GET", "/api/v1/request", body = ids(8..9))
+            stub.on("GET", "/api/v1/request", status = 500)
+            stub.on("GET", "/api/v1/request", body = ids(1..3))
+            val model = SeerrRequestList(session, pageSize = 3)
+
+            fun asked() = stub.requests("GET", "/api/v1/request").last().let { it.query("take") to it.query("skip") }
+            model.reload()
+            model.loadMoreIfNeeded(model.rows.last())
+            assertEquals((1..6).toList(), model.rows.map { it.id })
+
+            model.reload(keepsPlace = true)
+            assertEquals("6" to "0", asked())
+            assertEquals((2..7).toList(), model.rows.map { it.id })
+            model.loadMoreIfNeeded(model.rows.last())
+            assertEquals("3" to "6", asked())
+            assertEquals((2..9).toList(), model.rows.map { it.id })
+
+            model.reload(keepsPlace = true)
+            assertEquals("a failure takes nothing away", (2..9).toList(), model.rows.map { it.id })
+            assertNotNull(model.state.value.errorMessage)
+
+            model.reload()
+            assertEquals("3" to "0", asked())
+            assertEquals((1..3).toList(), model.rows.map { it.id })
+        }
+
+    @Test
     fun `rows describe the request`() {
         val request =
             SeerrJson.json.decodeFromString<SeerrRequest>(
@@ -585,6 +620,54 @@ class SeerrRequestManagementTest {
             assertEquals(SeerrTitle.Action.Request, model.action)
             assertNotNull(model.state.value.errorMessage)
             assertTrue(session.isActive)
+            assertFalse(model.state.value.isSubmitting)
+        }
+
+    @Test
+    fun `a request the server took without an answer isn't offered again`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A"}""")
+            stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A","mediaInfo":{"status":2}}""")
+            stub.on("POST", "/api/v1/request", status = 504)
+            val model = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "A"), session, noLibrary)
+            model.load()
+            model.requestMovie()
+            assertEquals(SeerrTitle.Action.Status("Requested · waiting for approval"), model.action)
+            assertNull(model.state.value.errorMessage)
+            assertEquals(1, session.requestsRevision.value)
+        }
+
+    @Test
+    fun `without an answer, and none on where it stands either, it asks again before offering Request`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A"}""")
+            stub.on("GET", "/api/v1/movie/1", status = 502)
+            stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A"}""")
+            stub.on("POST", "/api/v1/request", status = 504)
+            val model = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "A"), session, noLibrary)
+            model.load()
+            model.requestMovie()
+            assertTrue("${model.action}", model.action is SeerrTitle.Action.Failed)
+            assertNull("said once, by the button", model.state.value.errorMessage)
+            assertEquals(0, session.requestsRevision.value)
+
+            model.load()
+            assertEquals(SeerrTitle.Action.Request, model.action)
+        }
+
+    @Test
+    fun `a request that never arrived can be sent again, and says why it failed`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A"}""")
+            stub.on("POST", "/api/v1/request", status = 504)
+            val model = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "A"), session, noLibrary)
+            model.load()
+            model.requestMovie()
+            assertEquals(SeerrTitle.Action.Request, model.action)
+            assertNotNull(model.state.value.errorMessage)
             assertFalse(model.state.value.isSubmitting)
         }
 

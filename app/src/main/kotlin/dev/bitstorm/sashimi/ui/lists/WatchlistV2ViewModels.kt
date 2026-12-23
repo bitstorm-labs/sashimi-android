@@ -209,6 +209,11 @@ class WatchlistTitleViewModel(
         viewModelScope.launch { model.load() }
     }
 
+    fun retryRequest() {
+        val model = _request.value ?: return refreshRequest()
+        viewModelScope.launch { model.load() }
+    }
+
     private var loadJob: Job? = null
 
     /** One each: asking for the details again must not end the wait for a change that hangs. */

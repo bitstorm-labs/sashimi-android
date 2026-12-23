@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Info
@@ -71,7 +72,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import kotlinx.coroutines.launch
 
-/** Settings' list on the left. Dashboard, Requests and Plex join with the PRs that build their pages (#164). */
+/** Settings' list on the left. Dashboard joins with the PR that builds its page (#164). */
 internal enum class TvSettingsSection(
     val title: String,
     val icon: ImageVector,
@@ -80,6 +81,7 @@ internal enum class TvSettingsSection(
     HOME("Home & Side Menu", Icons.Filled.Home),
     PLAYBACK("Playback", Icons.Filled.PlayArrow),
     GENERAL("General", Icons.Filled.Settings),
+    REQUESTS("Requests", Icons.Filled.MoveToInbox),
     ABOUT("About", Icons.Outlined.Info),
     SIGN_OUT("Sign Out", Icons.AutoMirrored.Filled.Logout),
 }
@@ -97,13 +99,19 @@ private val RowsWidth = 562.dp
 internal fun TvSettings(
     rows: (TvSettingsSection) -> List<TvSettingRow>,
     onSignOut: () -> Unit,
+    /** Where it opens, and then in its rows; null for the list of sections. */
+    start: TvSettingsSection? = null,
+    /** What there is to know about a section, above its rows. */
+    intro: (TvSettingsSection) -> String? = { null },
+    onShow: (TvSettingsSection) -> Unit = {},
     editor: @Composable (Modifier) -> Unit,
 ) {
-    var section by rememberSaveable { mutableStateOf(TvSettingsSection.SERVERS) }
-    var isInRows by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(start ?: TvSettingsSection.SERVERS) }
+    var isInRows by rememberSaveable { mutableStateOf(start != null) }
     var lastRow by rememberSaveable(section) { mutableStateOf("") }
     var lastRowIndex by rememberSaveable(section) { mutableIntStateOf(0) }
-    var choosing by remember { mutableStateOf<String?>(null) }
+    // Saved: a panel can hold a code that is still good if Android recreates the app behind it.
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     var signsOut by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf<Pair<TvConfirm, () -> Unit>?>(null) }
     val scope = rememberCoroutineScope()
@@ -111,6 +119,7 @@ internal fun TvSettings(
     val pane = remember { FocusRequester() }
     val rowInUse = remember { FocusRequester() }
     val shown = rows(section)
+    LaunchedEffect(section) { onShow(section) }
 
     TvFirstFocus(if (isInRows) pane else sectionLine)
     BackHandler(enabled = isInRows && choosing == null && asking == null) { sectionLine.requestFocus() }
@@ -158,6 +167,7 @@ internal fun TvSettings(
                 else ->
                     Rows(
                         section.title,
+                        intro(section),
                         shown,
                         // A row can go while it has focus, as a server that is removed does.
                         (shown.firstOrNull { it.label == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.label,
@@ -171,12 +181,21 @@ internal fun TvSettings(
                     )
             }
         }
-        val open = shown.firstOrNull { it.label == choosing } as? TvSettingRow.Choice
-        if (open != null) {
-            val close: () -> Unit = {
+        val close: () -> Unit = {
+            choosing = null
+            rowInUse.requestFocus()
+        }
+        val open = shown.firstOrNull { it.label == choosing }
+        val hasPanel = open is TvSettingRow.Panel || open is TvSettingRow.Choice
+        // Signed in, say: the row that opened the panel is gone or now only says something, and the panel with it.
+        LaunchedEffect(hasPanel) {
+            if (!hasPanel && choosing != null) {
                 choosing = null
-                rowInUse.requestFocus()
+                pane.requestFocusWhenPlaced()
             }
+        }
+        if (open is TvSettingRow.Panel) key(open.label) { open.panel(close) }
+        if (open is TvSettingRow.Choice) {
             TvChoicePanel(
                 open.label,
                 open.choices.map { choice ->
@@ -275,6 +294,7 @@ private fun SectionLine(
 @Composable
 private fun Rows(
     title: String,
+    intro: String?,
     rows: List<TvSettingRow>,
     target: String?,
     inUse: FocusRequester,
@@ -295,6 +315,9 @@ private fun Rows(
         Arrangement.spacedBy(5.5.dp),
     ) {
         Title(title, Modifier.padding(bottom = 6.dp))
+        if (intro != null) {
+            Text(intro, Modifier.padding(bottom = 8.dp), color = SashimiTextSecondary, fontSize = 13.5.sp, lineHeight = 18.sp)
+        }
         rows.forEach { row ->
             key(row.label) {
                 SettingRow(
@@ -319,7 +342,7 @@ internal fun SettingRow(
     val onClick: () -> Unit =
         when (row) {
             is TvSettingRow.Switch -> ({ row.onChange(!row.isOn) })
-            is TvSettingRow.Choice -> onChoose
+            is TvSettingRow.Choice, is TvSettingRow.Panel -> onChoose
             is TvSettingRow.Action -> row.onClick
             is TvSettingRow.Info -> ({})
         }
@@ -352,25 +375,37 @@ internal fun SettingRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val subtitle = (row as? TvSettingRow.Switch)?.subtitle ?: (row as? TvSettingRow.Choice)?.subtitle
+            val subtitle =
+                when (row) {
+                    is TvSettingRow.Switch -> row.subtitle
+                    is TvSettingRow.Choice -> row.subtitle
+                    is TvSettingRow.Panel -> row.subtitle
+                    else -> null
+                }
             if (subtitle != null) Text(subtitle, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
         }
         when (row) {
             is TvSettingRow.Switch -> SwitchMark(row.isOn)
             is TvSettingRow.Choice -> {
                 if (row.isCurrent) Icon(Icons.Filled.CheckCircle, "Signed in here", Modifier.size(17.dp), tint = SashimiAccent)
-                if (row.value != null) Text(row.value, color = SashimiTextSecondary, fontSize = 12.5.sp, maxLines = 1)
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    Modifier.size(17.dp),
-                    tint = SashimiTextSecondary,
-                )
+                OpensMore(row.value)
             }
+            is TvSettingRow.Panel -> OpensMore(row.value)
             is TvSettingRow.Info -> Text(row.value, color = SashimiTextSecondary, fontSize = 12.5.sp, maxLines = 1)
             is TvSettingRow.Action -> Unit
         }
     }
+}
+
+@Composable
+private fun OpensMore(value: String?) {
+    if (value != null) Text(value, color = SashimiTextSecondary, fontSize = 12.5.sp, maxLines = 1)
+    Icon(
+        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        Modifier.size(17.dp),
+        tint = SashimiTextSecondary,
+    )
 }
 
 /** The row is what is pressed; this only shows the state. */

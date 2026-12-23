@@ -65,7 +65,7 @@ class RequestsViewModel(
     init {
         // A request sent, approved or cancelled anywhere reloads what's open.
         viewModelScope.launch {
-            session.requestsRevision.drop(1).collect { reloadAll() }
+            session.requestsRevision.drop(1).collect { reloadAll(keepsPlace = true) }
         }
         // Signing in or out changes what the page can show.
         viewModelScope.launch {
@@ -88,9 +88,11 @@ class RequestsViewModel(
         reloadAll()
     }
 
-    fun reloadAll() {
+    fun reloadAll() = reloadAll(keepsPlace = false)
+
+    private fun reloadAll(keepsPlace: Boolean) {
         viewModelScope.launch { discover.load() }
-        reloadList()
+        reloadList(keepsPlace)
     }
 
     fun setFilter(filter: SeerrRequestFilter) {
@@ -105,9 +107,9 @@ class RequestsViewModel(
         reloadList()
     }
 
-    private fun reloadList() {
+    private fun reloadList(keepsPlace: Boolean = false) {
         listJob?.cancel()
-        listJob = viewModelScope.launch { list.reload() }
+        listJob = viewModelScope.launch { list.reload(keepsPlace) }
     }
 
     fun loadMore(row: SeerrRequestRow) {
@@ -162,8 +164,12 @@ class SeerrTitleViewModel(
     val watchlistAvailable: StateFlow<Boolean> = _watchlistAvailable.asStateFlow()
 
     init {
-        viewModelScope.launch { model.load() }
+        load()
         viewModelScope.launch { _watchlistAvailable.value = ServiceLocator.watchlist.available() }
+    }
+
+    fun load() {
+        viewModelScope.launch { model.load() }
     }
 
     fun requestMovie() {

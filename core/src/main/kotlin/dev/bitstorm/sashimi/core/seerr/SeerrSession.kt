@@ -169,6 +169,7 @@ class SeerrSession(
         account = next
         client = null
         plexPlace = null
+        restoresAddress = false
         _state.value = SeerrAuthState.NotConfigured
         _errorMessage.value = null
         _serverSetUrl.value = null
@@ -260,8 +261,13 @@ class SeerrSession(
     suspend fun syncServerSetAddress(fetch: suspend () -> String?) {
         val askedIn = turn
         val url = runCatchingCancellable { fetch() }.getOrNull()
-        if (applyServerSetAddress(url, askedIn)) restore()
+        if (!applyServerSetAddress(url, askedIn)) return
+        restore()
+        restoresAddress = false
     }
+
+    /** The address changed, and its own sign-in hasn't been looked up to the end yet. */
+    @Volatile private var restoresAddress = false
 
     /**
      * The address a sign-in would go to, when the Jellyfin server chose it and
@@ -307,7 +313,7 @@ class SeerrSession(
         return true
     }
 
-    /** True when the address in use changed with it, so its own sign-in is to be looked up. */
+    /** True when its own sign-in is still to be looked up. */
     @Synchronized
     private fun applyServerSetAddress(
         url: String?,
@@ -318,15 +324,19 @@ class SeerrSession(
         val refused = normalized != null && !isAcceptableServerSet(url)
         _serverSetRefused.value = refused
         val set = normalized.takeUnless { refused }
-        if (set == _serverSetUrl.value) return false
-        _serverSetUrl.value = set
         val effective = set ?: storedUrl
-        if (effective == _serverUrl.value) return false
-        _serverUrl.value = effective
-        client = null
-        _errorMessage.value = null
-        _state.value = SeerrAuthState.NotConfigured
-        return true
+        if (set != _serverSetUrl.value) {
+            _serverSetUrl.value = set
+            if (effective != _serverUrl.value) {
+                _serverUrl.value = effective
+                client = null
+                _errorMessage.value = null
+                _state.value = SeerrAuthState.NotConfigured
+                restoresAddress = true
+            }
+        }
+        // Also when the last sync was stopped here: the viewer would stay signed out until the next launch.
+        return restoresAddress
     }
 
     // MARK: Launch
