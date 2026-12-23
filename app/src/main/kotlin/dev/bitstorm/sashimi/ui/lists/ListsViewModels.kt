@@ -33,6 +33,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** What a failed list call tells the user. */
 internal fun listErrorMessage(e: Throwable): String =
@@ -97,6 +99,7 @@ class ListsViewModel(
 
     init {
         load()
+        viewModelScope.launch { watchlist.changes.collect { load() } }
     }
 
     fun load() {
@@ -220,12 +223,16 @@ class ListDetailViewModel(
         load(markSeen = true)
     }
 
-    private fun load(markSeen: Boolean) {
+    /** With a [session], nothing is shown once that is over. */
+    private fun load(
+        markSeen: Boolean,
+        session: CoroutineContext = EmptyCoroutineContext,
+    ) {
         if (markSeen) opening = true
         val subscribeMark = subscribeToggle.mark()
         loadJob?.cancel()
         loadJob =
-            viewModelScope.launch {
+            viewModelScope.launch(session) {
                 val subs = async { runCatchingCancellable { service.subscriptions() } }
                 val result = runCatchingCancellable { service.list(listId) }
                 val list =
@@ -324,18 +331,26 @@ class ListDetailViewModel(
     fun move(
         card: ListItem,
         by: Int,
-    ) = mutate { list ->
+    ) = mutate(reload = false) { list ->
         moves.withLock {
             val items = _state.value.list?.items ?: return@withLock
             val from = items.indexOfFirst { it.display.id == card.display.id }
             val moved = items.getOrNull(from) ?: return@withLock
             val target = items.getOrNull(from + by) ?: return@withLock
-            service.move(list.id, moved, target)
+            runCatchingCancellable { service.move(list.id, moved, target) }.onFailure {
+                // Now, not after the load: that can take long, and somebody else may have signed in by then.
+                _messages.say(listErrorMessage(it), notice)
+                // It may have been made all the same, and only the answer lost. The next move waits to know.
+                load(markSeen = false, service.forThisSession())
+                loadJob?.join()
+                return@withLock
+            }
             val after = items.toMutableList()
             after[from] = target.copy(firstEntryIndex = moved.firstEntryIndex)
             after[from + by] = moved.copy(firstEntryIndex = target.firstEntryIndex)
             // At once, as the reload that follows will have it: another move may be waiting for its turn.
             _state.update { it.copy(list = it.list?.copy(items = after)) }
+            load(markSeen = false)
         }
     }
 

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -123,10 +124,14 @@ class WatchlistViewModel(
     /** Entries removed here. A load that read the list before the removal reached the server still has them. */
     private val removed = mutableSetOf<String>()
 
+    /** "Not now" is on its way: a load that answers meanwhile may not know of it yet. */
+    private var dismissing = false
+
     init {
         load()
         // Linked, switched (the app-wide Switch prompt) or disconnected, here or in Settings: re-read the Plex line.
-        viewModelScope.launch { linker.changes.collect { load() } }
+        // Or a title added or taken off on another page, when the server had taken it.
+        viewModelScope.launch { merge(linker.changes, service.changes).collect { load() } }
     }
 
     /** ＋ Add: only with Sashimi Lists 0.3.0 (asked once per server and user). */
@@ -158,7 +163,11 @@ class WatchlistViewModel(
                     _state.update { WatchlistUiState(isLoading = false, gone = true) }
                     return@launch
                 }
-                val view = answer.copy(entries = answer.entries.filterNot { it.id in removed })
+                val view =
+                    answer.copy(
+                        entries = answer.entries.filterNot { it.id in removed },
+                        cardDismissed = answer.cardDismissed || dismissing,
+                    )
                 _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
                 syncSpotlight(view)
                 val ids = view.entries.mapNotNull { it.itemId }
@@ -200,8 +209,10 @@ class WatchlistViewModel(
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
         _state.value.view?.let(::syncSpotlight)
         launchForGood(service.forThisSession()) {
-            runCatchingCancellable { service.remove(entry.id) }.onFailure { e ->
-                removed -= entry.id
+            val result = runCatchingCancellable { service.remove(entry.id) }
+            // Read again from here on, so the server knows best: the title may be added back.
+            removed -= entry.id
+            result.onFailure { e ->
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
@@ -213,19 +224,24 @@ class WatchlistViewModel(
     /** "Not now": hidden at once, for good on this account; back if the server didn't take it. */
     fun dismissCard() {
         val before = _state.value.view ?: return
+        dismissing = true
         _state.update { it.copy(view = before.copy(cardDismissed = true)) }
-        viewModelScope.launch {
-            runCatchingCancellable { service.dismissCard() }.onFailure { e ->
+        launchForGood(service.forThisSession()) {
+            val result = runCatchingCancellable { service.dismissCard() }
+            dismissing = false
+            // It may have read the Watchlist before the server had this.
+            if (loadJob?.isActive == true) load()
+            result.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
-                _messages.tryEmit(listErrorMessage(e))
+                _messages.say(listErrorMessage(e), linker::notice)
             }
         }
     }
 
     fun disconnect() {
-        viewModelScope.launch {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { linker.disconnect() }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
         }
     }
 

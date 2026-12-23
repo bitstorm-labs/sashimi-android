@@ -29,6 +29,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.CoroutineContext
 
+/** How long the page of a title waits for the server before it offers to try again. */
+internal const val PATIENCE_MILLIS = 20_000L
+
 /** For a change the viewer made: it still reaches the server when they leave the page at once, unless [session] is over. */
 internal fun launchForGood(
     session: CoroutineContext,
@@ -203,48 +206,73 @@ class WatchlistTitleViewModel(
         viewModelScope.launch { model.load() }
     }
 
+    private var loadJob: Job? = null
+    private var patience: Job? = null
+
+    /**
+     * A server that doesn't answer can take minutes to give up on. After a while the
+     * page offers to try again; an answer that still comes counts all the same.
+     */
+    private fun offerTryAgainAfterAWhile(isWaiting: (WatchlistTitleUiState) -> Boolean) {
+        patience?.cancel()
+        patience =
+            viewModelScope.launch {
+                delay(PATIENCE_MILLIS)
+                _state.update { if (isWaiting(it)) it.copy(saving = false, watchlistKnown = false, watchlistFailed = true) else it }
+            }
+    }
+
     fun load() {
         _state.update { it.copy(details = TitleDetailsState.Loading, watchlistFailed = false) }
-        viewModelScope.launch {
-            runCatchingCancellable { service.details(ref) }
-                .onSuccess { details ->
-                    if (details == null) {
-                        _state.update { it.copy(details = TitleDetailsState.Unavailable) }
-                        loadWatchlistState()
-                    } else {
-                        _state.update {
-                            it.copy(
-                                details = TitleDetailsState.Ready(details),
-                                entryId = details.watchlistEntryId.takeIf { details.onWatchlist },
-                                watchlistKnown = true,
-                                libraryItemId = details.itemId,
-                            )
+        offerTryAgainAfterAWhile { !it.watchlistKnown }
+        loadJob?.cancel()
+        loadJob =
+            viewModelScope.launch {
+                runCatchingCancellable { service.details(ref) }
+                    .onSuccess { details ->
+                        if (details == null) {
+                            _state.update { it.copy(details = TitleDetailsState.Unavailable) }
+                            loadWatchlistState()
+                        } else {
+                            _state.update {
+                                it.copy(
+                                    details = TitleDetailsState.Ready(details),
+                                    entryId = details.watchlistEntryId.takeIf { details.onWatchlist },
+                                    watchlistKnown = true,
+                                    watchlistFailed = false,
+                                    libraryItemId = details.itemId,
+                                )
+                            }
                         }
+                    }.onFailure { e ->
+                        _state.update { it.copy(details = TitleDetailsState.Failed(listErrorMessage(e))) }
+                        loadWatchlistState()
                     }
-                }.onFailure { e ->
-                    _state.update { it.copy(details = TitleDetailsState.Failed(listErrorMessage(e))) }
-                    loadWatchlistState()
-                }
-        }
+            }
     }
 
     /** Without details, the Watchlist itself says whether the title is on it. */
     private suspend fun loadWatchlistState() {
         val view = runCatchingCancellable { service.view() }.getOrNull()
         if (view == null) {
-            _state.update { it.copy(watchlistFailed = true) }
+            _state.update { it.copy(watchlistFailed = !it.watchlistKnown) }
             return
         }
         val candidate = ref.newEntry()
         val entry = view.entries.firstOrNull { it.type == ref.type && Watchlist.matches(it, candidate) }
-        _state.update { it.copy(entryId = entry?.id, watchlistKnown = true) }
+        _state.update { it.copy(entryId = entry?.id, watchlistKnown = true, watchlistFailed = false) }
     }
+
+    /** Counts the changes made here. */
+    private var saves = 0
 
     /** Add to Watchlist / ✓ On Watchlist. Adding never requests the title. */
     fun toggleWatchlist() {
         val s = _state.value
         if (s.saving || !s.watchlistKnown) return
         _state.update { it.copy(saving = true) }
+        offerTryAgainAfterAWhile { it.saving }
+        val save = ++saves
         launchForGood(service.forThisSession()) {
             val entryId = s.entryId
             runCatchingCancellable {
@@ -255,9 +283,16 @@ class WatchlistTitleViewModel(
                     val body = (s.details as? TitleDetailsState.Ready)?.let { WatchlistV2.newEntry(it.details) } ?: ref.newEntry()
                     service.add(body).entry.id
                 }
-            }.onSuccess { id -> _state.update { it.copy(entryId = id) } }
+            }.onSuccess { id -> if (save == saves) _state.update { it.copy(entryId = id) } }
                 .onFailure { _messages.say(listErrorMessage(it), linker::notice) }
-            _state.update { it.copy(saving = false) }
+            // Not a newer one's, made after this one was given up on.
+            if (save == saves) {
+                val gaveUp = !_state.value.saving
+                _state.update { it.copy(saving = false) }
+                patience?.cancel()
+                // What the page has read meanwhile may be from before this change.
+                if (gaveUp) load()
+            }
         }
     }
 

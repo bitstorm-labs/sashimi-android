@@ -1,12 +1,17 @@
 package dev.bitstorm.sashimi.core.lists
 
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import java.util.Collections
+import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.TimeUnit
 
 /** A request the stub saw: "METHOD /path?query" plus its body. */
 internal data class Seen(
@@ -47,4 +52,35 @@ internal class StubServer : Interceptor {
     }
 
     fun calls(prefix: String) = seen.filter { it.call.startsWith(prefix) }
+}
+
+/**
+ * Signed in to [stub], which answers on the calling thread. OkHttp's own threads
+ * are nothing virtual time waits for, so a test that counts on runCurrent() needs this.
+ */
+internal fun inlineClient(stub: StubServer): JellyfinClient {
+    val inline =
+        object : AbstractExecutorService() {
+            override fun execute(command: Runnable) = command.run()
+
+            override fun shutdown() = Unit
+
+            override fun shutdownNow(): List<Runnable> = emptyList()
+
+            override fun isShutdown() = false
+
+            override fun isTerminated() = false
+
+            override fun awaitTermination(
+                timeout: Long,
+                unit: TimeUnit,
+            ) = true
+        }
+    val http =
+        OkHttpClient
+            .Builder()
+            .dispatcher(Dispatcher(inline))
+            .addInterceptor(stub)
+            .build()
+    return JellyfinClient(deviceId = "test", httpClient = http).also { it.configure("http://stub.local", "token", "me") }
 }

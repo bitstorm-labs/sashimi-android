@@ -252,6 +252,13 @@ class JellyfinClient(
      */
     fun forThisSession(): CoroutineContext = Session(this, serverUrl, accessToken)
 
+    /** [forThisSession] for part of a coroutine. One that has a session already stays with it. */
+    suspend fun <T> inThisSession(work: suspend () -> T): T {
+        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, serverUrl, accessToken)
+        if (session.isOver) throw SessionOver()
+        return withContext(session) { work() }
+    }
+
     /** Where a request went, and as whom. */
     private data class SentAs(
         val url: String,
@@ -317,6 +324,7 @@ class JellyfinClient(
                 if (session?.isOver == true) throw SessionOver()
                 if (mayRetry && retryCount < maxRetries) {
                     delay(backoffMillis(retryCount))
+                    if (session?.isOver == true) throw SessionOver()
                     if (isStillSignedIn()) {
                         return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
                     }
@@ -354,6 +362,8 @@ class JellyfinClient(
         if (code in 500..599 && mayRetry && retryCount < maxRetries) {
             response.errorBody()?.close()
             delay(backoffMillis(retryCount))
+            // The failure isn't the next one's to hear about either.
+            if (session?.isOver == true) throw SessionOver()
             if (!isStillSignedIn()) throw JellyfinError.HttpError(code)
             return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
         }

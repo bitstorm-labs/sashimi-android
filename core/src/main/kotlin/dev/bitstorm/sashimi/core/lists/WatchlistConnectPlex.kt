@@ -49,6 +49,14 @@ class WatchlistConnectPlex(
         onToken: () -> Unit,
         stillWaiting: () -> Boolean,
         strong: Boolean = true,
+    ): ConnectPlexOutcome = linker.inThisSession { connect(resume, onPin, onToken, stillWaiting, strong) }
+
+    private suspend fun connect(
+        resume: PlexPin?,
+        onPin: (PlexPin) -> Unit,
+        onToken: () -> Unit,
+        stillWaiting: () -> Boolean,
+        strong: Boolean,
     ): ConnectPlexOutcome {
         // A PIN kept from before the app was killed behind Plex's page: the person
         // may already have signed in there, so poll it rather than starting over.

@@ -29,12 +29,13 @@ import dev.bitstorm.sashimi.core.lists.WatchlistPlexStatus
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.lists.ConnectPlexDialog
+import dev.bitstorm.sashimi.ui.lists.launchForGood
 import dev.bitstorm.sashimi.ui.lists.listErrorMessage
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 
 /** Settings › Plex: the Watchlist's Plex link, a second way to the same link as the Watchlist card. */
 class PlexSettingViewModel(
@@ -56,8 +57,10 @@ class PlexSettingViewModel(
 
     fun disconnect() {
         _message.value = null
-        viewModelScope.launch {
-            runCatchingCancellable { linker.disconnect() }.onFailure { _message.value = listErrorMessage(it) }
+        launchForGood(ServiceLocator.watchlist.forThisSession()) {
+            runCatchingCancellable { linker.disconnect() }.onFailure {
+                if (viewModelScope.isActive) _message.value = listErrorMessage(it) else linker.notice(listErrorMessage(it))
+            }
         }
     }
 }

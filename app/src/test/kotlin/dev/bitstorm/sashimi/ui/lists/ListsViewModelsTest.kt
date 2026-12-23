@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.lists
 import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
@@ -35,6 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 
 /** The Lists page, one list, the Watchlist and its ＋ Add: what a failure, a 404 and an overtaken load leave on screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -127,7 +129,7 @@ class ListsViewModelsTest {
 
     // MARK: - One list
 
-    private fun detail(id: String = "a") = ListDetailViewModel(id, service)
+    private fun detail(id: String = "a") = ListDetailViewModel(id, service, notice = {})
 
     @Test
     fun `opening a subscribed list marks what was added since, then records it as seen`() =
@@ -283,6 +285,79 @@ class ListsViewModelsTest {
         }
 
     @Test
+    fun `a move that was made though its answer was lost shows, and the one waiting goes on from there`() =
+        rule.test {
+            list("a", me, "m1", "m2", "m3")
+            server.fail("POST /Playlists/a/Items/m1/Move/1", 500)
+            server.json("POST /Playlists/a/Items/m1/Move/2", "")
+            val vm = detail()
+            advanceUntilIdle()
+            val held = server.hold()
+            vm.move(vm.card("m1"), 1)
+            vm.move(vm.card("m1"), 1)
+            runCurrent()
+            list("a", me, "m2", "m1", "m3")
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("POST /Playlists/a/Items/m1/Move/1", "POST /Playlists/a/Items/m1/Move/2"),
+                server.requested.filter { "/Move/" in it },
+            )
+        }
+
+    @Test
+    fun `a move that fails leaves the order the server has`() =
+        rule.test {
+            list("a", me, "m1", "m2")
+            server.fail("POST /Playlists/a/Items/m1/Move/1", 500)
+            val vm = detail()
+            advanceUntilIdle()
+            vm.move(vm.card("m1"), 1)
+            list("a", me, "m2", "m1")
+            advanceUntilIdle()
+            assertEquals(
+                listOf("m2", "m1"),
+                vm.state.value.list
+                    ?.displayIds,
+            )
+        }
+
+    @Test
+    fun `a move that fails says so at once, and shows nothing more to whoever signs in next`() =
+        rule.test {
+            list("a", me, "m1", "m2")
+            server.fail("POST /Playlists/a/Items/m1/Move/1", 500)
+            val vm = detail()
+            advanceUntilIdle()
+            val messages = mutableListOf<String>()
+            backgroundScope.launch { vm.messages.collect(messages::add) }
+            lateinit var reload: HeldServer.Held
+            // From the answer to the move on.
+            server.answer = {
+                if ("/Move/" in it.url.encodedPath) reload = server.hold()
+                null
+            }
+            vm.move(vm.card("m1"), 1)
+            runCurrent()
+            assertTrue("it loads the list again", reload.count > 0)
+            assertEquals("said before the list is there", 1, messages.size)
+
+            server.client.configure("http://stub.local", "their token", "u9")
+            list("a", me, "m2", "m1")
+            server.resume()
+            reload.release()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(1, messages.size)
+            assertEquals(
+                listOf("m1", "m2"),
+                vm.state.value.list
+                    ?.displayIds,
+            )
+        }
+
+    @Test
     fun `a list the server keeps public says so, also after the page was left`() =
         rule.test {
             list("a", me, "m1")
@@ -406,7 +481,7 @@ class ListsViewModelsTest {
         server.json(
             "/SashimiLists/Watchlist",
             titles.joinToString(prefix = """{"entries":[""", postfix = "]}") {
-                """{"id":"$it","type":"Movie","title":"$it","addedAt":"2026-11-08T10:00:00Z"}"""
+                """{"id":"$it","type":"Movie","title":"$it","tmdbId":"t$it","addedAt":"2026-11-08T10:00:00Z"}"""
             },
         )
 
@@ -503,6 +578,41 @@ class ListsViewModelsTest {
         }
 
     @Test
+    fun `a removal that failed is kept from whoever signs in before it would be tried again`() =
+        rule.test {
+            val removal = "DELETE /SashimiLists/Watchlist/Items/b"
+            for (isLost in listOf(false, true)) {
+                server.client.configure("http://stub.local", "token", me)
+                server.requested.clear()
+                entries("a", "b")
+                val vm = watchlistViewModel()
+                advanceUntilIdle()
+                val notices = mutableListOf<String>()
+                val listening = backgroundScope.launch { linker.notices.collect(notices::add) }
+                server.fail(removal, 503)
+                server.answer = { if (isLost && it.method == "DELETE") throw IOException("no connection") else null }
+                // Held first: a call that fails while it is being made is reported from another thread.
+                val held = server.hold()
+                vm.remove(
+                    vm.state.value.view!!
+                        .entries[1],
+                )
+                runCurrent()
+                server.resume()
+                held.release()
+                runCurrent()
+                leaving(vm)
+                assertEquals("answered, and waiting to try again", 1, server.asked(removal))
+                server.client.configure("http://stub.local", "their token", "u9")
+                advanceUntilIdle()
+                runCurrent()
+                assertEquals(1, server.asked(removal))
+                assertEquals("lost: $isLost", emptyList<String>(), notices)
+                listening.cancel()
+            }
+        }
+
+    @Test
     fun `leaving at once still adds a title, from the search and from its own page`() =
         rule.test {
             val add = "POST /SashimiLists/Watchlist/Items"
@@ -520,6 +630,9 @@ class ListsViewModelsTest {
             runCurrent()
             leaving(page)
             leaving(search)
+            // One after the other: the second is only sent once the first is answered.
+            assertEquals(1, held.count)
+            server.resume()
             held.release()
             advanceUntilIdle()
             runCurrent()
@@ -603,6 +716,194 @@ class ListsViewModelsTest {
             assertFalse(vm.state.value.watchlistFailed)
             advanceUntilIdle()
             assertTrue(vm.state.value.watchlistKnown)
+        }
+
+    @Test
+    fun `a title added back waits for the removal that is still being tried`() =
+        rule.test {
+            val remove = "DELETE /SashimiLists/Watchlist/Items/b"
+            val add = "POST /SashimiLists/Watchlist/Items"
+            entries("a", "b")
+            server.json(add, """{"entry":{"id":"b","type":"Movie","title":"b"},"added":true}""")
+            val page = watchlistViewModel()
+            val search = WatchlistAddViewModel(watchlist, linker)
+            advanceUntilIdle()
+            server.fail(remove, 503)
+            page.remove(
+                page.state.value.view!!
+                    .entries[1],
+            )
+            runCurrent()
+            search.add(WatchlistSearchHit(type = "Movie", title = "b"))
+            runCurrent()
+            assertEquals("not before the removal", 0, server.asked(add))
+            server.json(remove, "")
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(1, server.asked(add))
+            assertTrue(server.requested.lastIndexOf(remove) < server.requested.indexOf(add))
+            // Even when the server gives it the place it had.
+            assertEquals(listOf("a", "b"), page.titles())
+        }
+
+    @Test
+    fun `the Watchlist and the Lists page follow a change that finishes after its page was left`() =
+        rule.test {
+            entries("a", "b")
+            playlists()
+            server.json("DELETE /SashimiLists/Watchlist/Items/b", "")
+            val list = watchlistViewModel()
+            val lists = ListsViewModel(service, watchlist)
+            val ref = WatchlistTitleRef("Movie", "b", tmdbId = "tb")
+            val page = WatchlistTitleViewModel(ref, watchlist, signedOutSeerr(), linker)
+            advanceUntilIdle()
+            assertEquals(listOf("a", "b"), list.titles())
+            val held = server.hold()
+            page.toggleWatchlist()
+            runCurrent()
+            leaving(page)
+            server.resume()
+            // The page behind has read it again by now, too early.
+            list.load()
+            advanceUntilIdle()
+            assertEquals(listOf("a", "b"), list.titles())
+
+            entries("a")
+            held.release()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("a"), list.titles())
+            assertEquals(1, (lists.state.value.watchlist as WatchlistSlot.Ready).view.entries.size)
+        }
+
+    @Test
+    fun `Not Now stays said when an older load answers, and comes back only if it failed`() =
+        rule.test {
+            entries("a")
+            val dismiss = "POST /SashimiLists/Watchlist/DismissCard"
+            val before = server.routes.getValue("/SashimiLists/Watchlist").second
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+
+            fun isHidden() =
+                vm.state.value.view!!
+                    .cardDismissed
+            server.json(dismiss, "")
+            val sent = server.hold()
+            vm.dismissCard()
+            runCurrent()
+            server.resume()
+            vm.load()
+            advanceUntilIdle()
+            assertTrue("a load answered while it was on its way", isHidden())
+
+            val older = server.hold()
+            vm.load()
+            runCurrent()
+            server.resume()
+            server.json("/SashimiLists/Watchlist", before.replaceFirst("{", """{"cardDismissed":true,"""))
+            sent.release()
+            runCurrent()
+            server.json("/SashimiLists/Watchlist", before)
+            older.release()
+            advanceUntilIdle()
+            assertTrue("a load from before it answered after it", isHidden())
+
+            server.fail(dismiss)
+            vm.dismissCard()
+            advanceUntilIdle()
+            vm.load()
+            advanceUntilIdle()
+            assertFalse("the server didn't take it", isHidden())
+        }
+
+    @Test
+    fun `leaving at once still says Not Now and disconnects Plex, and a failure is told`() =
+        rule.test {
+            entries("a")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices.collect(notices::add) }
+            server.json("POST /SashimiLists/Watchlist/DismissCard", "")
+            server.fail("DELETE /SashimiLists/Watchlist/Plex", 503)
+            vm.dismissCard()
+            vm.disconnect()
+            leaving(vm)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(1, server.asked("POST /SashimiLists/Watchlist/DismissCard"))
+            assertTrue(server.asked("DELETE /SashimiLists/Watchlist/Plex") > 1)
+            assertEquals(1, notices.size)
+        }
+
+    @Test
+    fun `a server that doesn't answer gets a Try Again after a while, and its answer still counts`() =
+        rule.test {
+            entries("a")
+            val held = server.hold()
+            val vm = WatchlistTitleViewModel(WatchlistTitleRef("Movie", "a", tmdbId = "ta"), watchlist, signedOutSeerr(), linker)
+            advanceTimeBy(PATIENCE_MILLIS)
+            assertFalse(vm.state.value.watchlistFailed)
+            advanceTimeBy(1_000)
+            assertTrue(vm.state.value.watchlistFailed)
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.watchlistKnown)
+            assertFalse(vm.state.value.watchlistFailed)
+            assertNotNull(vm.state.value.entryId)
+        }
+
+    @Test
+    fun `a change that takes too long is given up on by the page, not by the app`() =
+        rule.test {
+            entries("a")
+            server.json("DELETE /SashimiLists/Watchlist/Items/a", "")
+            val vm = WatchlistTitleViewModel(WatchlistTitleRef("Movie", "a", tmdbId = "ta"), watchlist, signedOutSeerr(), linker)
+            advanceUntilIdle()
+            val held = server.hold()
+            vm.toggleWatchlist()
+            advanceTimeBy(PATIENCE_MILLIS)
+            assertTrue(vm.state.value.saving)
+            advanceTimeBy(1_000)
+            assertFalse(vm.state.value.saving)
+            assertTrue(vm.state.value.watchlistFailed)
+            assertFalse("nothing is claimed", vm.state.value.watchlistKnown)
+
+            server.resume()
+            // Read before the change has landed: still on it.
+            vm.load()
+            advanceUntilIdle()
+            assertNotNull(vm.state.value.entryId)
+            entries()
+            held.release()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.watchlistKnown)
+            assertNull(vm.state.value.entryId)
+        }
+
+    @Test
+    fun `a page that gave up on a change follows it once it has finished`() =
+        rule.test {
+            entries("a")
+            server.json("DELETE /SashimiLists/Watchlist/Items/a", "")
+            val vm = WatchlistTitleViewModel(WatchlistTitleRef("Movie", "a", tmdbId = "ta"), watchlist, signedOutSeerr(), linker)
+            advanceUntilIdle()
+            val held = server.hold()
+            vm.toggleWatchlist()
+            advanceTimeBy(PATIENCE_MILLIS + 1_000)
+            assertTrue(vm.state.value.watchlistFailed)
+
+            entries()
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.watchlistKnown)
+            assertFalse(vm.state.value.watchlistFailed)
+            assertNull(vm.state.value.entryId)
         }
 
     // MARK: - Add to Watchlist
