@@ -10,6 +10,8 @@ import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
+import dev.bitstorm.sashimi.core.session.InMemoryRemovedServers
+import dev.bitstorm.sashimi.core.session.RemovedServers
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,8 @@ class DownloadManager(
     private val scope: CoroutineScope,
     /** Which transcoded downloads the fixed tier URL produced; see [TierEncodeLedger]. */
     private val tierEncodes: TierEncodeLedger,
+    /** Removals to finish if the app was killed before [serverRemoved] could. */
+    private val removedServers: RemovedServers = InMemoryRemovedServers(),
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
@@ -209,19 +213,37 @@ class DownloadManager(
      * bytes. So the row goes first (the list updates at once), and the files
      * are wiped under the transfer's lock, after the worker has let go.
      */
-    fun cancel(key: DownloadKey): Job =
-        scope.launch {
-            val cancelled = repository.get(key)
-            workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
-            setLive(key, null)
-            repository.delete(key)
-            tierEncodes.unmark(key)
-            wipeOnceIdle(key, cancelled?.dateAdded)
-            // A download whose schema-3 directory could not be moved still owns
-            // it; drop it too, unless another server's row has the same item id.
-            if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
-            promote()
-        }
+    fun cancel(key: DownloadKey): Job = scope.launch { removeFiles(key, removeRow(key)) }
+
+    /** The half of [cancel] that never waits for a worker. Returns the row's dateAdded, for [removeFiles]. */
+    private suspend fun removeRow(key: DownloadKey): Long? {
+        val cancelled = repository.get(key)
+        workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
+        setLive(key, null)
+        repository.delete(key)
+        tierEncodes.unmark(key)
+        return cancelled?.dateAdded
+    }
+
+    private suspend fun removeFiles(
+        key: DownloadKey,
+        deletedDateAdded: Long?,
+    ) {
+        wipeOnceIdle(key, deletedDateAdded)
+        // A download whose schema-3 directory could not be moved still owns
+        // it; drop it too, unless another server's row has the same item id.
+        if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
+        promote()
+    }
+
+    /**
+     * The user removed [serverId], or signed out of it. Its finished downloads stay;
+     * the others could never finish, because signing in again makes a new server.
+     *
+     * Returns once their rows are gone, so nothing of them can be saved as finished
+     * any more. The files follow as each worker lets go.
+     */
+    suspend fun serverRemoved(serverId: String) = Unit
 
     /**
      * Removes what is left of a deleted download once its worker has let go. A
