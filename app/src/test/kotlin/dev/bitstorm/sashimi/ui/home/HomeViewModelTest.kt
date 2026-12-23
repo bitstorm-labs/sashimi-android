@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.home
 
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
@@ -33,6 +34,23 @@ class HomeViewModelTest {
     private val sessionChanges = MutableSharedFlow<SessionIdentity>()
     private val online = MutableStateFlow(true)
 
+    private val hides = ContinueWatchingHides(InMemoryHiddenSeriesStore())
+
+    /** Whose rows are in use, and everyone's as stored. */
+    private var account = "alice"
+    private val savedRows = mutableMapOf<String, List<HomeRowConfig>>()
+
+    /** Whose libraries were saved as whose, each time. */
+    private val everSaved = mutableListOf<Pair<String, List<String>>>()
+
+    /** As the app does it: the client changes hands first, and the screens hear of it a moment later. */
+    private fun bobSignsIn() {
+        server.client.configure(serverUrl = "http://stub.local", accessToken = "bobs", userId = "bob")
+        account = "bob"
+    }
+
+    private suspend fun homeHears() = sessionChanges.emit(SessionIdentity("a", "bob"))
+
     private val viewsPath = "/Users/${StubJellyfin.USER}/Views"
     private val itemsPath = "/Users/${StubJellyfin.USER}/Items"
     private val latestPath = "$itemsPath/Latest"
@@ -42,12 +60,16 @@ class HomeViewModelTest {
             server.client,
             HomeRowSettings(
                 object : HomeRowStore {
-                    override fun load(): List<HomeRowConfig>? = null
+                    override fun load(): List<HomeRowConfig>? = savedRows[account]
 
-                    override fun save(rows: List<HomeRowConfig>) = Unit
+                    override fun save(rows: List<HomeRowConfig>) {
+                        savedRows[account] = rows
+                        everSaved += account to rows.mapNotNull { it.libraryId }
+                    }
                 },
+                account = { account },
             ),
-            ContinueWatchingHides(InMemoryHiddenSeriesStore()),
+            hides,
             rule.appScope,
             sessionChanges = sessionChanges,
             isOnline = online,
@@ -65,10 +87,11 @@ class HomeViewModelTest {
     private fun home(
         library: String = "movies",
         vararg continueWatching: String,
+        user: String = StubJellyfin.USER,
     ) {
-        server.json(viewsPath, views(library to "movies"))
+        server.json("/Users/$user/Views", views(library to "movies"))
         server.json("/ContinueWatching", StubJellyfin.items(*continueWatching.map(::movie).toTypedArray()))
-        server.json(itemsPath, StubJellyfin.items())
+        server.json("/Users/$user/Items", StubJellyfin.items())
     }
 
     private fun TestScope.loaded(): HomeViewModel =
@@ -311,5 +334,132 @@ class HomeViewModelTest {
 
             assertEquals(listOf("m1", "m2"), vm.continueWatching())
             assertEquals(listOf<RemovalNotice>(RemovalNotice.Failed), notices)
+        }
+
+    private fun HomeViewModel.lists() = listRows.value.keys
+
+    private fun listRowsOf(person: String) = savedRows[person].orEmpty().mapNotNull { it.listId }
+
+    private fun libraryRowsOf(person: String) = savedRows[person].orEmpty().mapNotNull { it.libraryId }
+
+    /** Alice follows a list, and Home is waiting for the last answers it needs to show it. */
+    private fun TestScope.waitingForAlicesList(vm: HomeViewModel): HeldServer.Held {
+        home("films", "m1")
+        server.json(
+            "/DisplayPreferences/sashimi-lists",
+            """{"CustomPrefs":{"subscriptions":"[{\"id\":\"xmas\",\"seen\":[]}]"}}""",
+        )
+        server.json("/SashimiLists/Owners", """{"xmas":{"OwnerUserId":"u9","OwnerName":"Marge"}}""")
+        server.json("$itemsPath/xmas", """{"Id":"xmas","Name":"Christmas","Type":"Playlist"}""")
+        server.json("/Playlists/xmas", """{"OpenAccess":true,"Shares":[]}""")
+        server.json("/Playlists/xmas/Items", StubJellyfin.items())
+        val answers = server.hold()
+        vm.loadContent()
+        runCurrent()
+        while ("GET $itemsPath/xmas" !in server.requested) {
+            answers.release()
+            runCurrent()
+        }
+        assertTrue(answers.count > 0)
+        return answers
+    }
+
+    @Test
+    fun `a followed list is a row, and is kept in the settings`() =
+        rule.test {
+            val vm = viewModel()
+            waitingForAlicesList(vm).release()
+            server.resume()
+            advanceUntilIdle()
+
+            assertEquals(setOf("xmas"), vm.lists())
+            assertEquals(listOf("xmas"), listRowsOf("alice"))
+        }
+
+    @Test
+    fun `a list that answers after a switch is no row for the next account, on Home or in its settings`() =
+        rule.test {
+            val vm = viewModel()
+            val late = waitingForAlicesList(vm)
+            home("shows", "m2", user = "bob")
+            server.routes.remove("/DisplayPreferences/sashimi-lists")
+            val bobs = server.hold()
+            bobSignsIn()
+            homeHears()
+            runCurrent()
+
+            // Before anything of Bob's has answered.
+            late.release()
+            runCurrent()
+            assertEquals(emptySet<String>(), vm.lists())
+            assertEquals(emptyList<String>(), listRowsOf("bob"))
+
+            server.resume()
+            bobs.release()
+            advanceUntilIdle()
+            assertEquals(listOf("m2"), vm.continueWatching())
+            assertEquals(emptySet<String>(), vm.lists())
+            assertEquals(emptyList<String>(), listRowsOf("bob"))
+            assertEquals(listOf("shows"), libraryRowsOf("bob"))
+        }
+
+    @Test
+    fun `a list that answered just before a switch goes nowhere either`() =
+        rule.test {
+            val vm = viewModel()
+            val late = waitingForAlicesList(vm)
+            server.resume()
+            late.release()
+            launch { bobSignsIn() }
+            runCurrent()
+
+            assertEquals(emptySet<String>(), vm.lists())
+            assertEquals(emptyList<String>(), listRowsOf("bob"))
+        }
+
+    @Test
+    fun `libraries that answered just before a switch are not the next account's, whose own load follows`() =
+        rule.test {
+            home("films", "m1")
+            home("shows", "m2", user = "bob")
+            val vm = viewModel()
+            val late = server.hold()
+            vm.loadContent()
+            runCurrent()
+            server.resume()
+            late.release()
+            launch { bobSignsIn() }
+            advanceUntilIdle()
+
+            assertEquals(listOf("bob" to listOf("shows")), everSaved.distinct())
+            assertEquals(listOf("shows"), vm.libraries())
+        }
+
+    @Test
+    fun `a removal that ends after a switch is not announced to the next account`() =
+        rule.test {
+            home("films", "m1")
+            home("films", "m1", user = "bob")
+            server.json("POST /UserItems/m1/UserData", "{}")
+            val vm = loaded()
+            val notices = mutableListOf<RemovalNotice>()
+            backgroundScope.launch { vm.removals.collect(notices::add) }
+            runCurrent()
+
+            val late = server.hold()
+            vm.removeFromContinueWatching(
+                vm.state.value.continueWatching
+                    .single(),
+            )
+            runCurrent()
+            server.resume()
+            bobSignsIn()
+            homeHears()
+            advanceUntilIdle()
+            late.release()
+            advanceUntilIdle()
+
+            assertEquals(emptyList<RemovalNotice>(), notices)
+            assertEquals(listOf("m1"), vm.continueWatching())
         }
 }

@@ -21,10 +21,13 @@ object ContinueWatchingSource {
     suspend fun load(
         client: JellyfinClient,
         hides: ContinueWatchingHides? = null,
-    ): List<BaseItemDto> {
-        val row = loadUnfiltered(client, hides?.hidden(client)?.size ?: 0)
-        return hides?.filter(client, row)?.take(ContinueWatchingMerger.LIMIT) ?: row
-    }
+    ): List<BaseItemDto> =
+        // One person's row must not be held against another's hides: it drops the ones it finds stale.
+        client.inThisSession {
+            val row = loadUnfiltered(client, hides?.hidden(client)?.size ?: 0)
+            client.checkSession()
+            hides?.filter(client, row)?.take(ContinueWatchingMerger.LIMIT) ?: row
+        }
 
     private suspend fun loadUnfiltered(
         client: JellyfinClient,

@@ -106,10 +106,11 @@ class SharedListsService(
             explicitNulls = false
         }
 
-    private val missingIds = mutableSetOf<String>()
+    /** Per user: a list one person can't see is not missing for the next. */
+    private val missingIds = mutableMapOf<String, Set<String>>()
 
     /** Subscribed lists the server answered 404 for since the last save. */
-    val missing: Set<String> get() = synchronized(missingIds) { missingIds.toSet() }
+    val missing: Set<String> get() = synchronized(missingIds) { missingIds[client.currentUserId].orEmpty() }
 
     @Volatile private var userNames: Pair<String, Map<String, String>>? = null
     private val userNamesLock = Mutex()
@@ -143,18 +144,19 @@ class SharedListsService(
         id: String,
         owners: PluginOwners? = null,
     ): SharedList? {
+        val uid = me()
         val dto =
             try {
-                decodeItem(client.listsRequest("GET", "/Users/${me()}/Items/$id"))
+                decodeItem(client.listsRequest("GET", "/Users/$uid/Items/$id"))
             } catch (e: JellyfinError.HttpError) {
                 if (e.statusCode == 404) {
-                    markMissing(id)
+                    markMissing(id, uid)
                     return null
                 }
                 throw e
             }
         val plugin = if (owners != null) owners.ownerOf(id) else pluginOwner(id)
-        return runCatching404 { build(dto, plugin) }.also { if (it == null) markMissing(id) }
+        return runCatching404 { build(dto, plugin) }.also { if (it == null) markMissing(id, uid) }
     }
 
     /**
@@ -268,8 +270,9 @@ class SharedListsService(
      * field and CustomPrefs key is written back as it was read.
      */
     suspend fun updateSubscriptions(change: (List<ListSubscription>) -> List<ListSubscription>): List<ListSubscription> {
-        val prefs = loadPrefs()
+        val uid = me()
         val gone = missing
+        val prefs = loadPrefs()
         val current = SharedLists.decodeSubscriptions(customPrefs(prefs)[SUBSCRIPTIONS_KEY])
         val updated = SharedLists.prune(change(current), gone.toList())
         // The raw elements go back untouched: another client's number, boolean or object
@@ -280,7 +283,7 @@ class SharedListsService(
             )
         val body = JsonObject(prefs + (CUSTOM_PREFS to newCustom))
         client.listsRequest("POST", "/DisplayPreferences/$PREFS_ID", prefsQuery(), json.encodeToString(body))
-        synchronized(missingIds) { missingIds.removeAll(gone) }
+        synchronized(missingIds) { missingIds[uid] = missingIds[uid].orEmpty() - gone }
         _changes.tryEmit(Unit)
         return updated
     }
@@ -465,8 +468,11 @@ class SharedListsService(
         return names?.get(id)
     }
 
-    private fun markMissing(id: String) {
-        synchronized(missingIds) { missingIds += id }
+    private fun markMissing(
+        id: String,
+        uid: String,
+    ) {
+        synchronized(missingIds) { missingIds[uid] = missingIds[uid].orEmpty() + id }
     }
 
     private inline fun <T> runCatching404(block: () -> T): T? =

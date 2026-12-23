@@ -122,6 +122,21 @@ class SharedListsServiceTest {
         }
 
     @Test
+    fun `a list one person can't see is not taken from the next one's`() =
+        runTest {
+            stub.routes["GET /DisplayPreferences/sashimi-lists"] =
+                200 to """{"Id":"x","CustomPrefs":{"subscriptions":"[{\"id\":\"private\",\"seen\":[]}]"}}"""
+            stub.routes["POST /DisplayPreferences/sashimi-lists"] = 204 to ""
+            assertNull(service.list("private"))
+            assertEquals(setOf("private"), service.missing)
+
+            client.configure(serverUrl = "http://stub.local", accessToken = "bobs", userId = "bob")
+
+            assertTrue(service.missing.isEmpty())
+            assertEquals(listOf("private"), service.updateSubscriptions { it }.map { it.id })
+        }
+
+    @Test
     fun `a 404 on a subscribed list prunes it on the next save`() =
         runTest {
             stub.routes["GET /DisplayPreferences/sashimi-lists"] =

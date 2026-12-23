@@ -90,6 +90,8 @@ class ContinueWatchingHides(
         val item: BaseItemDto,
         val previousPositionTicks: Long,
         val hidden: HiddenSeries?,
+        /** Whose removal it was: only they can undo it. */
+        val scope: String?,
     )
 
     sealed interface Result {
@@ -123,6 +125,7 @@ class ContinueWatchingHides(
         client: JellyfinClient,
         item: BaseItemDto,
     ): Result {
+        val scope = scopeKey(client)
         val position = item.userData?.playbackPositionTicks ?: 0L
         var clearError: Throwable? = null
         if (position > 0) {
@@ -130,9 +133,8 @@ class ContinueWatchingHides(
         }
 
         val seriesId = item.seriesId
-        val scope = scopeKey(client)
         if (item.type != ItemType.EPISODE || seriesId == null || scope == null) {
-            return clearError?.let { Result.Failed(it) } ?: Result.Removed(Receipt(item, position, null))
+            return clearError?.let { Result.Failed(it) } ?: Result.Removed(Receipt(item, position, null, scope))
         }
 
         // Any failure of the plugin call (not only its 404) hides locally: the
@@ -142,13 +144,14 @@ class ContinueWatchingHides(
         val entry = HiddenSeries(seriesId = seriesId, episodeId = item.id, onServer = onServer)
         val others = store.load(scope).filterNot { it.seriesId == seriesId }
         store.save(scope, (others + entry).takeLast(MAX_ENTRIES))
-        return Result.Removed(Receipt(item, if (clearError == null) position else 0L, entry))
+        return Result.Removed(Receipt(item, if (clearError == null) position else 0L, entry, scope))
     }
 
     suspend fun undo(
         client: JellyfinClient,
         receipt: Receipt,
     ) {
+        if (receipt.scope != scopeKey(client)) return
         val entry = receipt.hidden
         if (entry != null) {
             scopeKey(client)?.let { scope -> store.save(scope, store.load(scope) - entry) }
