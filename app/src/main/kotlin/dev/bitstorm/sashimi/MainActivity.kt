@@ -19,6 +19,8 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Built again inside the small window, and nothing else will say so for a while.
+        _isInPip.value = isInPictureInPictureMode
         enableEdgeToEdge()
         // Stash any launch deep link; AppShell resolves it once authenticated.
         // Only on a fresh launch: a recreation (rotation, density, theme,

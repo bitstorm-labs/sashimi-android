@@ -189,7 +189,7 @@ class PlayerViewModel(
 
     val player: ExoPlayer =
         ExoPlayer
-            .Builder(app)
+            .Builder(app, SashimiRenderersFactory(app))
             .setBandwidthMeter(
                 MeteringBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(app), throughputMeter) { reading ->
                     viewModelScope.launch(Dispatchers.Main) { onThroughputReading(reading) }

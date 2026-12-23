@@ -354,4 +354,7 @@ class PlayerViewModelTest {
         until("it is negotiated") { !vm.state.value.isLoading }
         assertEquals(2, vm.state.value.selectedAudioIndex)
     }
+
+    @Test
+    fun `a film loaded with the app out of sight is decoded onto a surface`() = viewModel().player.assertKeepsASurface()
 }

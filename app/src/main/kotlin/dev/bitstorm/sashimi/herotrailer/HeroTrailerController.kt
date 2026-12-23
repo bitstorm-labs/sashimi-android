@@ -27,6 +27,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import dev.bitstorm.sashimi.ui.player.SashimiRenderersFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -256,7 +257,7 @@ class HeroTrailerController(
         streamEngine: PlaybackEngine,
     ) {
         val created =
-            ExoPlayer.Builder(appContext).build().apply {
+            ExoPlayer.Builder(appContext, SashimiRenderersFactory(appContext)).build().apply {
                 setAudioAttributes(
                     AudioAttributes
                         .Builder()
