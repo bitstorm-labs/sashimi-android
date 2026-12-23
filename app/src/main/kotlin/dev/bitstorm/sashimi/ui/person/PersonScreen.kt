@@ -297,11 +297,11 @@ private fun MetadataLine(item: BaseItemDto) {
     }
 }
 
-/** Current server names, so a renamed server reads correctly without a reload. */
+/** Current server names, so a renamed server reads correctly without a reload; with the user when two share one. */
 private fun serverName(
     source: ServerMediaResult,
     servers: List<ServerConfig>,
-): String = servers.firstOrNull { it.id == source.serverId }?.name ?: source.serverName
+): String = servers.firstOrNull { it.id == source.serverId }?.labelAmong(servers) ?: source.serverName
 
 @Composable
 private fun ServerPills(
@@ -330,7 +330,8 @@ private fun ServerPills(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     modifier = Modifier.widthIn(max = 160.dp),
-                    overflow = TextOverflow.Ellipsis,
+                    // The end is what tells two users on one server apart.
+                    overflow = TextOverflow.MiddleEllipsis,
                 )
             }
         }

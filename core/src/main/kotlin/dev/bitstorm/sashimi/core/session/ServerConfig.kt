@@ -14,7 +14,13 @@ data class ServerConfig(
     val url: String,
     val username: String,
     val userId: String,
-)
+) {
+    /** "Server · username", as every Sashimi app lists it. */
+    val label: String get() = if (username.isBlank()) name else "$name · $username"
+
+    /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
+    fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
+}
 
 enum class LogoutReason {
     USER_INITIATED,
