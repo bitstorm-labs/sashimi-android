@@ -28,6 +28,8 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.player.SashimiRenderersFactory
+import dev.bitstorm.sashimi.ui.player.SparingLoadControl
+import dev.bitstorm.sashimi.ui.util.isLowOnMemory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -88,6 +90,8 @@ class HeroTrailerController(
 
     /** The screen whose hero shows [player]. */
     val activeOwner: StateFlow<String?> = _activeOwner.asStateFlow()
+
+    private val isLowOnMemory by lazy { appContext.isLowOnMemory() }
 
     private val _player = MutableStateFlow<ExoPlayer?>(null)
     val player: StateFlow<ExoPlayer?> = _player.asStateFlow()
@@ -174,7 +178,7 @@ class HeroTrailerController(
     ) {
         val eligible =
             HeroTrailerConditions(
-                settingOn = HeroTrailerPolicy.settingOn(settings.heroTrailers.value, isCompactWidth),
+                settingOn = HeroTrailerPolicy.settingOn(settings.heroTrailers.value, isCompactWidth, isLowOnMemory),
                 isOnline = network.isOnline.value,
                 isMetered = network.isMetered.value,
                 screenServerId = screenServerId,
@@ -257,33 +261,37 @@ class HeroTrailerController(
         streamEngine: PlaybackEngine,
     ) {
         val created =
-            ExoPlayer.Builder(appContext, SashimiRenderersFactory(appContext)).build().apply {
-                setAudioAttributes(
-                    AudioAttributes
-                        .Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                        .build(),
-                    // handleAudioFocus = false: a background preview never takes
-                    // audio focus away from anything. It is muted instead when
-                    // something else is already playing.
-                    false,
-                )
-                volume =
-                    if (HeroTrailerPolicy.shouldMute(themeIsPlaying.value, audioManager?.isMusicActive == true)) 0f else 1f
-                repeatMode = Player.REPEAT_MODE_OFF
-                addListener(listener)
-                setMediaItem(
-                    MediaItem
-                        .Builder()
-                        .setUri(stream.url)
-                        .setMimeType(MimeTypes.APPLICATION_M3U8)
-                        .build(),
-                    (clip.start * 1000).toLong(),
-                )
-                prepare()
-                play()
-            }
+            ExoPlayer
+                .Builder(appContext, SashimiRenderersFactory(appContext))
+                .setLoadControl(SparingLoadControl(appContext))
+                .build()
+                .apply {
+                    setAudioAttributes(
+                        AudioAttributes
+                            .Builder()
+                            .setUsage(C.USAGE_MEDIA)
+                            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+                            .build(),
+                        // handleAudioFocus = false: a background preview never takes
+                        // audio focus away from anything. It is muted instead when
+                        // something else is already playing.
+                        false,
+                    )
+                    volume =
+                        if (HeroTrailerPolicy.shouldMute(themeIsPlaying.value, audioManager?.isMusicActive == true)) 0f else 1f
+                    repeatMode = Player.REPEAT_MODE_OFF
+                    addListener(listener)
+                    setMediaItem(
+                        MediaItem
+                            .Builder()
+                            .setUri(stream.url)
+                            .setMimeType(MimeTypes.APPLICATION_M3U8)
+                            .build(),
+                        (clip.start * 1000).toLong(),
+                    )
+                    prepare()
+                    play()
+                }
         _player.value = created
         playingSourceId = sourceId
         playingClip = clip

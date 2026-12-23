@@ -98,6 +98,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The system's "remove animations" / animator-duration-scale 0. */
 private fun reduceMotion(): Boolean = !ValueAnimator.areAnimatorsEnabled()
@@ -154,7 +155,7 @@ private fun Backdrop(
     artwork: Any?,
     still: Boolean,
 ) {
-    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !rememberIsLowOnMemory()
     Crossfade(targetState = artwork, animationSpec = if (still) snap() else tween(450), label = "upNextBackdrop") { model ->
         AsyncImage(
             model = model,

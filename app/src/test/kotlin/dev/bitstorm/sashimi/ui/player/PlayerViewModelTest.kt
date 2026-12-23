@@ -35,8 +35,11 @@ import dev.bitstorm.sashimi.core.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -143,8 +146,9 @@ class PlayerViewModelTest {
         item.countDown()
         stream.countDown()
         store.clear()
-        scope.cancel()
         server.shutdown()
+        // Joined: a job still reading the closed database fails whichever test runs next.
+        runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
         db.close()
     }
 

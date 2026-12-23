@@ -61,10 +61,16 @@ class HeroTrailerPolicyTest {
 
     @Test
     fun `the setting defaults off at compact width and on when wide, and a stored choice wins`() {
-        assertFalse(HeroTrailerPolicy.settingOn(stored = null, isCompactWidth = true))
-        assertTrue(HeroTrailerPolicy.settingOn(stored = null, isCompactWidth = false))
-        assertTrue(HeroTrailerPolicy.settingOn(stored = true, isCompactWidth = true))
-        assertFalse(HeroTrailerPolicy.settingOn(stored = false, isCompactWidth = false))
+        assertFalse(HeroTrailerPolicy.settingOn(stored = null, isCompactWidth = true, isLowOnMemory = false))
+        assertTrue(HeroTrailerPolicy.settingOn(stored = null, isCompactWidth = false, isLowOnMemory = false))
+        assertTrue(HeroTrailerPolicy.settingOn(stored = true, isCompactWidth = true, isLowOnMemory = false))
+        assertFalse(HeroTrailerPolicy.settingOn(stored = false, isCompactWidth = false, isLowOnMemory = false))
+    }
+
+    @Test
+    fun `a device low on memory starts without trailers, and the viewer can still have them`() {
+        assertFalse(HeroTrailerPolicy.settingOn(stored = null, isCompactWidth = false, isLowOnMemory = true))
+        assertTrue(HeroTrailerPolicy.settingOn(stored = true, isCompactWidth = false, isLowOnMemory = true))
     }
 
     @Test
