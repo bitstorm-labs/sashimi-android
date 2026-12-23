@@ -104,6 +104,9 @@ internal fun TvPlayer(
     var remote by remember { mutableStateOf(PlayerRemoteState()) }
     var keysPressed by remember { mutableIntStateOf(0) }
     val reader = remember { RemoteKeyReader() }
+    // Decided as Play goes down, for the whole press: what it starts must not hand its repeats to Android,
+    // which would act on them too. One held since before this screen isn't for either.
+    var playIsOurs by remember { mutableStateOf(true) }
     val base = remember { FocusRequester() }
     val buttons = remember { FocusRequester() }
     // An error or Up Next has buttons of its own and takes every key.
@@ -183,6 +186,16 @@ internal fun TvPlayer(
             .background(Color.Black)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) keysPressed++
+                if (event.key in PlayKeys) {
+                    if (event.isFirstDown) {
+                        // Android gives this key to the last app that made a sound, which on a first start isn't this one.
+                        val startsIt = !state.isLoading && state.showPlayButton
+                        playIsOurs = !isInCharge || startsIt || current().level is PlayerControlsLevel.Scrubbing
+                    }
+                    if (!playIsOurs) return@onPreviewKeyEvent false
+                    // The rest of a press that has already done its work.
+                    if (!event.isFirstDown) return@onPreviewKeyEvent true
+                }
                 if (!isInCharge) {
                     return@onPreviewKeyEvent event.playsOn {
                         if (state.upNext !=
@@ -195,6 +208,10 @@ internal fun TvPlayer(
                     }
                 }
                 if (state.isLoading) return@onPreviewKeyEvent false
+                if (event.key in PlayKeys && current().level !is PlayerControlsLevel.Scrubbing) {
+                    actions.onPlay()
+                    return@onPreviewKeyEvent true
+                }
                 val key = event.remoteKey(current().level) ?: return@onPreviewKeyEvent false
                 val native = event.nativeKeyEvent
                 reader.read(key, event.type == KeyEventType.KeyDown, native.repeatCount, native.eventTime)?.let(::handle)
@@ -259,6 +276,8 @@ private val MediaKeys =
         setOf(Key.MediaPause, Key.MediaStop, Key.MediaRewind, Key.MediaFastForward, Key.MediaNext, Key.MediaPrevious) +
         setOf(Key.MediaSkipForward, Key.MediaSkipBackward, Key.MediaStepForward, Key.MediaStepBackward)
 
+private val KeyEvent.isFirstDown get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0
+
 /**
  * On Up Next and errors the item underneath is over, but the `MediaSession` would
  * start it again: Play means the button that has the focus there, and the other
@@ -266,7 +285,7 @@ private val MediaKeys =
  */
 private fun KeyEvent.playsOn(onPlay: () -> Unit): Boolean {
     if (key !in MediaKeys) return false
-    if (key in PlayKeys && type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount == 0) onPlay()
+    if (key in PlayKeys && isFirstDown) onPlay()
     return true
 }
 
@@ -290,7 +309,7 @@ private fun Modifier.onPointer(onMoved: () -> Unit): Modifier {
 /**
  * The key this screen acts on itself, or null to leave it to focus or to the
  * `MediaSession`. In the buttons row only Down is ours, and in a menu nothing is.
- * Media keys go to the session, except while scrubbing: there Play/Pause also
+ * Media keys go to the session, except Play on a paused video and while scrubbing: there Play/Pause also
  * means "from here", and Rewind and Fast Forward move the point, not the video.
  */
 private fun KeyEvent.remoteKey(level: PlayerControlsLevel): RemoteKey? {

@@ -268,12 +268,8 @@ class TvPlayerTest {
     }
 
     @Test
-    fun `Play or Pause while scrubbing plays from there, and is left to the system otherwise`() {
+    fun `Play while scrubbing plays from there, and Pause does not`() {
         show()
-        tv.press(KEYCODE_MEDIA_PLAY_PAUSE)
-        tv.press(KEYCODE_MEDIA_PAUSE)
-        assertEquals("the media session has these", emptyList<String>(), done)
-
         tv.press(KEYCODE_DPAD_UP)
         tv.hold(KEYCODE_DPAD_RIGHT, repeats = 3)
         tv.release(KEYCODE_DPAD_RIGHT)

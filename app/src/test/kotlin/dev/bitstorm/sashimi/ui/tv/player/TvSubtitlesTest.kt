@@ -1,17 +1,19 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
+import android.app.Activity
 import android.app.Application
 import android.os.Looper
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.R
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -21,7 +23,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
 class TvSubtitlesTest {
-    private val view = PlayerView(ApplicationProvider.getApplicationContext()).apply { useController = false }
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val view =
+        PlayerView(activity).apply {
+            useController = false
+            // In a window, or what it posts never runs.
+            activity.addContentView(this, ViewGroup.LayoutParams(1920, 1080))
+        }
     private val subtitles = TvSubtitles(view)
 
     /** Pixels between the lowest a subtitle can reach and the foot of the screen. */
