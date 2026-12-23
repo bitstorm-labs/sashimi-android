@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # Release notes for a tag. Usage: release-notes.sh <tag> <owner/repo>
 #
-# They cover the whole version: a part for every test build since the last finished
-# version, newest first. GitHub writes each part from the pull requests in it.
+# Written in release-notes/<version>.md, such as release-notes/0.38.0-beta2.md, with a
+# link to every change below them. Without that file they cover the whole version: a part
+# for every test build since the last finished version, newest first. GitHub writes each
+# part from the pull requests in it.
 set -euo pipefail
 
 tag="$1"
 repo="$2"
 version="${tag#v}"
 version="${version%%-*}"
+finished="$(git tag --list 'v*' --merged "$tag" | grep -v -e - -e "^v$version\$" | sort -V | tail -1 || true)"
+
+written="release-notes/${tag#v}.md"
+if [ -f "$written" ]; then
+  cat "$written"
+  if [ -n "$finished" ]; then
+    printf '\n**Every change**: https://github.com/%s/compare/%s...%s\n' "$repo" "$finished" "$tag"
+  fi
+  exit 0
+fi
 
 part() { # <tag> <tag before it, or nothing>
   local title="${1#v}"
@@ -27,4 +39,4 @@ while read -r beta; do
   if [ -n "$newer" ]; then part "$newer" "$beta"; fi
   newer="$beta"
 done < <(git tag --list "v$version-beta*" --merged "$tag" | sort -rV)
-part "$newer" "$(git tag --list 'v*' --merged "$tag" | grep -v -e - -e "^v$version\$" | sort -V | tail -1)"
+part "$newer" "$finished"

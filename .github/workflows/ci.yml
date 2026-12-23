@@ -108,7 +108,7 @@ jobs:
       - name: Set up Ruby (pinned fastlane)
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
           bundler-cache: true
 
       - name: Check fastlane runs
@@ -315,14 +315,14 @@ jobs:
           echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
           [ "$PRESENT" = true ] || echo "No PLAY_STORE_JSON_KEY secret — skipping Play deploy."
 
-      # fastlane requires Ruby >= 3.3; the runner's system Ruby is 3.2.3.
+      # fastlane is dropping Ruby 3.3, and the runner's own is older still.
       # bundler-cache installs exactly what Gemfile.lock pins (checksummed):
       # this job holds the Play key, so it never runs an unpinned gem.
       - name: Set up Ruby
         if: steps.playkey.outputs.present == 'true'
         uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
         with:
-          ruby-version: '3.3'
+          ruby-version: '3.4'
           bundler-cache: true
 
       # Last, so nothing but the upload runs while the key is on disk.
