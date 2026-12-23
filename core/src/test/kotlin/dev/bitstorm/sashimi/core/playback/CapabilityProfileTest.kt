@@ -95,6 +95,37 @@ class CapabilityProfileTest {
         p.directPlayProfiles.forEach { assertEquals("h264", it.videoCodec) }
     }
 
+    private fun DeviceProfile.rateRules() = codecProfiles.filter { p -> p.conditions.any { it.property == "VideoFramerate" } }
+
+    @Test
+    fun `a decoder of 4K at 30 has only faster video above 1080p converted`() {
+        val slow = mapOf(CodecCapabilities.MimeTypes.HEVC to uhd10BitHdr.copy(maxLargeFrameRate = 30))
+        val rule = build(video = slow).rateRules().single()
+        assertEquals("hevc", rule.codec)
+        assertEquals(listOf(ProfileCondition("LessThanEqual", "VideoFramerate", "30")), rule.conditions)
+        assertTrue(ProfileCondition("GreaterThanEqual", "Width", "1921") in rule.applyConditions)
+        assertTrue(
+            "a phone without such a limit is sent nothing new",
+            build(video = mapOf(CodecCapabilities.MimeTypes.HEVC to uhd10BitHdr)).rateRules().isEmpty(),
+        )
+    }
+
+    @Test
+    fun `H264's rate is for H264 films only, so a 4K HEVC picture at 60 is still copied`() {
+        val phone =
+            mapOf(
+                CodecCapabilities.MimeTypes.H264 to fhd8Bit.copy(maxWidth = 4096, maxHeight = 2304, maxLargeFrameRate = 30),
+                CodecCapabilities.MimeTypes.HEVC to uhd10BitHdr,
+            )
+        val rule = build(video = phone).rateRules().single()
+        assertEquals("h264", rule.codec)
+        // Required: the server doesn't know it of a film in another codec, and an unknown would pass.
+        assertTrue(ProfileCondition("Equals", "IsAvc", "true", isRequired = true) in rule.applyConditions)
+
+        val other = build(video = mapOf(CodecCapabilities.MimeTypes.HEVC to uhd10BitHdr.copy(maxLargeFrameRate = 30))).rateRules().single()
+        assertTrue(ProfileCondition("NotEquals", "IsAvc", "true") in other.applyConditions)
+    }
+
     @Test
     fun `the tier width profile still applies to every codec`() {
         val tier = build(maxWidth = 1280).codecProfiles.single { it.codec == null }

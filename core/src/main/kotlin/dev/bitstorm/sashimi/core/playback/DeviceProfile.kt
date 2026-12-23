@@ -44,6 +44,8 @@ data class CodecProfile(
     @SerialName("Conditions") val conditions: List<ProfileCondition>,
     /** The codec the conditions apply to; null applies them to every video codec. */
     @SerialName("Codec") val codec: String? = null,
+    /** What a video must meet for the [conditions] to count for it at all. */
+    @SerialName("ApplyConditions") val applyConditions: List<ProfileCondition> = emptyList(),
 )
 
 @Serializable
@@ -174,7 +176,9 @@ class DeviceProfileBuilder(
                         ),
                     )
                 }
-                video.forEach { (codec, support) -> add(capabilityProfile(codec, support)) }
+                video.forEach { (codec, support) ->
+                    add(capabilityProfile(codec, support))
+                }
                 // Jellyfin sizes transcode audio from the TOTAL cap and
                 // channel count, not the tier: a 720 kbps request was given
                 // 384 kbps AAC and 336 kbps video (verified on the server).
@@ -275,6 +279,33 @@ class DeviceProfileBuilder(
                     )
                 },
         )
+
+    /**
+     * Some decoders take 4K at 30 frames a second and no more. Above 1080p only:
+     * below it, decoders say less than they do. For the same reason the level and
+     * bitrate they state aren't sent. Many files overstate their level, too.
+     *
+     * The server applies this to every conversion that may carry [codec], and the
+     * rate to the whole stream. So it is tied to a film in that codec: otherwise
+     * H.264's limit would end the copying of a 4K HEVC picture at 60.
+     */
+    private fun largeFrameRateProfile(
+        codec: String,
+        framesPerSecond: Int,
+    ): CodecProfile {
+        // True for H.264 in MKV and MP4, and never for another codec.
+        val isH264 =
+            if (codec == "h264") {
+                ProfileCondition("Equals", "IsAvc", "true", isRequired = true)
+            } else {
+                ProfileCondition("NotEquals", "IsAvc", "true")
+            }
+        return CodecProfile(
+            codec = codec,
+            applyConditions = listOf(ProfileCondition("GreaterThanEqual", "Width", "1921"), isH264),
+            conditions = listOf(ProfileCondition("LessThanEqual", "VideoFramerate", framesPerSecond.toString())),
+        )
+    }
 
     companion object {
         /** At or below this cap the transcode is downmixed to stereo. */
