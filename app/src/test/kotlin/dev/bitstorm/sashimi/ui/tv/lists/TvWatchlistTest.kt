@@ -192,6 +192,10 @@ class TvWatchlistTest {
         selected = titles.first()
         tv.press(KEYCODE_DPAD_RIGHT)
         assertFocused("Night Desk")
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Night Desk")
 
         tv.press(KEYCODE_DPAD_UP)
         tv.press(KEYCODE_DPAD_LEFT)
