@@ -51,6 +51,9 @@ private data class PlexConflict(
 class WatchlistService(
     private val client: JellyfinClient,
 ) {
+    /** See [JellyfinClient.forThisSession]. */
+    fun forThisSession() = client.forThisSession()
+
     private val json =
         Json {
             ignoreUnknownKeys = true

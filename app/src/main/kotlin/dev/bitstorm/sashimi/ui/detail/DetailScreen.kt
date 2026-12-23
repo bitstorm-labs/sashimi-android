@@ -127,6 +127,7 @@ import dev.bitstorm.sashimi.ui.components.SpotlightBottomFade
 import dev.bitstorm.sashimi.ui.components.SpotlightTopScrim
 import dev.bitstorm.sashimi.ui.components.SpotlightWashes
 import dev.bitstorm.sashimi.ui.components.isYouTube
+import dev.bitstorm.sashimi.ui.lists.sayOn
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -703,7 +704,7 @@ private fun ActionButtons(
                 dev.bitstorm.sashimi.core.lists.AddToListTarget
                     .Library(item),
             onDismiss = { addingToList = false },
-            onResult = { message -> scope.launch { snackbar?.showSnackbar(message) } },
+            onResult = { scope.sayOn(snackbar, it) },
         )
     }
     // Wraps rather than scrolls, so every button stays visible on a narrow phone.

@@ -3,12 +3,16 @@ package dev.bitstorm.sashimi.ui.tv.focus
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 
-internal val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
+private val LocalViewerIsElsewhere = staticCompositionLocalOf { { false } }
 
 /** Tells the pages in [content] whether the viewer has gone to the menu beside them, or has a question over them to answer. */
 @Composable
@@ -34,6 +38,26 @@ fun TvFirstFocus(
 ) {
     val isElsewhere = LocalViewerIsElsewhere.current
     LaunchedEffect(ready) { if (ready) first.requestFocusWhenPlaced(unless = { isElsewhere() || unless() }) }
+}
+
+/**
+ * Gives [page] focus again when what had it went away. A viewer who went to the
+ * side menu stays there, and nothing happens while [isPaused]: a menu or panel
+ * over the page has the focus then.
+ */
+@Composable
+fun TvLostFocus(
+    page: FocusRequester,
+    /** Read again when it counts: the focus may be back by then, and asking twice would move it. */
+    hasFocus: () -> Boolean,
+    isPaused: Boolean,
+) {
+    val isElsewhere = LocalViewerIsElsewhere.current
+    var hadFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(hasFocus(), isPaused) {
+        if (hasFocus()) hadFocus = true
+        if (!hasFocus() && hadFocus && !isPaused) page.requestFocusWhenPlaced(unless = isElsewhere)
+    }
 }
 
 /**

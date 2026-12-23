@@ -199,13 +199,13 @@ class WatchlistViewModel(
         removed += entry.id
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
         _state.value.view?.let(::syncSpotlight)
-        launchForGood {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.remove(entry.id) }.onFailure { e ->
                 removed -= entry.id
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
-                _messages.say(listErrorMessage(e), linker)
+                _messages.say(listErrorMessage(e), linker::notice)
             }
         }
     }

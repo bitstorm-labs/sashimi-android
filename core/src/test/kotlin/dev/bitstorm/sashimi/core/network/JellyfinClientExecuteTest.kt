@@ -1,7 +1,10 @@
 package dev.bitstorm.sashimi.core.network
 
+import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.lists.WatchlistService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -105,6 +108,33 @@ class JellyfinClientExecuteTest {
                     }
                 }
             }
+        }
+
+    @Test
+    fun `work for one session ends when somebody else signs in between its requests`() =
+        runTest {
+            val prefs = """{"Id":"x","CustomPrefs":{}}"""
+            // After its first answer, good or bad, and after the change itself.
+            for ((answers, switchAfter) in listOf(listOf(200) to 1, listOf(500, 200) to 1, listOf(200, 500) to 2)) {
+                lateinit var client: JellyfinClient
+                val script =
+                    Scripted(answers.toMutableList(), body = prefs, onSent = {
+                        if (it == switchAfter) client.configure("http://stub.local", "their token", "u2")
+                    })
+                client = client(script)
+                val failure = failureOf { withContext(client.forThisSession()) { SharedListsService(client).unsubscribe("a") } }
+                assertTrue("$answers: $failure", failure is CancellationException)
+                assertEquals("$answers", List(switchAfter) { "token" }, script.tokens)
+            }
+        }
+
+    @Test
+    fun `work for one session goes on while it lasts`() =
+        runTest {
+            val script = Scripted(mutableListOf(500, 200), body = """{"Id":"x","CustomPrefs":{}}""")
+            val client = client(script)
+            withContext(client.forThisSession()) { SharedListsService(client).unsubscribe("a") }
+            assertEquals(listOf("GET", "GET", "POST"), script.methods)
         }
 
     @Test

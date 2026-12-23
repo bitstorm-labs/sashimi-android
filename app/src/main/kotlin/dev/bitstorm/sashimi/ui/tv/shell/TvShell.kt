@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
+import dev.bitstorm.sashimi.ui.nav.ListDetailRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
@@ -85,6 +86,8 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 import dev.bitstorm.sashimi.ui.tv.library.TvLibraryScreen
+import dev.bitstorm.sashimi.ui.tv.lists.TvListDetailScreen
+import dev.bitstorm.sashimi.ui.tv.lists.TvListsScreen
 import dev.bitstorm.sashimi.ui.tv.lists.TvToasts
 import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistAddScreen
 import dev.bitstorm.sashimi.ui.tv.lists.TvWatchlistPrompts
@@ -391,6 +394,20 @@ private fun TvNavHost(
             onOpenTitle = { navController.navigate(WatchlistTitleRoute.of(it)) },
             onPlay = { id, fromBeginning -> navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
             onAdd = { navController.navigate(WatchlistAddRoute) },
+        )
+    }
+    composable<ListsRoute> {
+        TvListsScreen(
+            onOpenList = { navController.navigate(ListDetailRoute(it)) },
+            onOpenWatchlist = { navController.navigate(WatchlistRoute) },
+        )
+    }
+    composable<ListDetailRoute> { entry ->
+        TvListDetailScreen(
+            listId = entry.toRoute<ListDetailRoute>().listId,
+            onBack = { navController.popBackStack() },
+            onOpenDetail = { navController.navigate(DetailRoute(it)) },
+            onPlay = { id, fromBeginning -> navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
         )
     }
     composable<WatchlistAddRoute> {

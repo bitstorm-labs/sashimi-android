@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +27,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -41,11 +41,10 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.detail.TvButtonRow
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
-import dev.bitstorm.sashimi.ui.tv.focus.LocalViewerIsElsewhere
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
-import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 
 /** What the page does with the list's titles. */
 internal class TvSpotlightActions<T>(
@@ -79,6 +78,9 @@ internal fun <T> TvSpotlight(
     card: (@Composable (FocusRequester) -> Unit)? = null,
     /** Something else is over the page and has the focus. */
     isCovered: Boolean = false,
+    /** Over the list's own menu. */
+    menuTitle: String = "More",
+    start: Dp = PageStart,
     poster: @Composable (entry: T, isHeld: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) -> Unit,
 ) {
     val posterRow = remember { FocusRequester() }
@@ -87,7 +89,6 @@ internal fun <T> TvSpotlight(
     var inUse by rememberSaveable { mutableStateOf(Area.POSTERS) }
     var menu by remember { mutableStateOf<OpenMenu<T>?>(null) }
     var hasFocus by remember { mutableStateOf(false) }
-    var hadFocus by remember { mutableStateOf(false) }
     val page =
         when {
             inUse == Area.POSTERS && entries.isNotEmpty() -> posterRow
@@ -96,12 +97,7 @@ internal fun <T> TvSpotlight(
         }
 
     TvFirstFocus(page)
-    // The last title or the card can go, and the focus with it. Somebody who went to the side menu stays there.
-    val isElsewhere = LocalViewerIsElsewhere.current
-    LaunchedEffect(hasFocus, menu == null, isCovered) {
-        if (hasFocus) hadFocus = true
-        if (!hasFocus && hadFocus && menu == null && !isCovered) page.requestFocusWhenPlaced(unless = isElsewhere)
-    }
+    TvLostFocus(page, { hasFocus }, isPaused = menu != null || isCovered)
 
     Box(Modifier.fillMaxSize().background(SashimiBackground)) {
         spotlight?.let { TvSpotlightBackdrop(it) }
@@ -115,7 +111,7 @@ internal fun <T> TvSpotlight(
                 .padding(top = 33.dp, bottom = 12.dp),
         ) {
             Row(Modifier.weight(1f)) {
-                Column(Modifier.weight(1f).padding(start = PageStart, end = 20.dp)) {
+                Column(Modifier.weight(1f).padding(start = start, end = 20.dp)) {
                     TvSpotlightText(overline, spotlight)
                     if (entries.isEmpty()) Text(emptyText, Modifier.padding(top = 10.dp), color = SashimiTextSecondary, fontSize = 15.sp)
                     Text(note, Modifier.padding(top = 9.dp), color = SashimiTextTertiary, fontSize = 13.sp)
@@ -129,7 +125,7 @@ internal fun <T> TvSpotlight(
                     .onFocusChanged { if (it.hasFocus) inUse = Area.BUTTONS }
                     .focusGroup(),
             ) {
-                TvButtonRow(buttons, buttonRow, PaddingValues(start = PageStart, end = TvMargins.Side)) { near ->
+                TvButtonRow(buttons, buttonRow, PaddingValues(start = start, end = TvMargins.Side)) { near ->
                     menu =
                         OpenMenu(null, near)
                 }
@@ -141,7 +137,7 @@ internal fun <T> TvSpotlight(
                     modifier = Modifier.onFocusChanged { if (it.hasFocus) inUse = Area.POSTERS },
                     focusRequester = posterRow,
                     // Room for the ring and glow of the one with focus.
-                    contentPadding = PaddingValues(start = PageStart, end = TvMargins.Side, top = 22.dp, bottom = 15.dp),
+                    contentPadding = PaddingValues(start = start, end = TvMargins.Side, top = 22.dp, bottom = 15.dp),
                     spacing = 18.dp,
                     startKey = selectedKey,
                 ) { entry, modifier ->
@@ -159,9 +155,11 @@ internal fun <T> TvSpotlight(
             }
         }
         menu?.let { open ->
+            // As they were when it opened: a reload must not move them under the viewer's finger.
+            val rows = remember(open) { open.entry?.let(actions.menuRows) ?: actions.moreRows() }
             TvCardMenu(
-                title = open.entry?.let(title) ?: "More",
-                rows = open.entry?.let(actions.menuRows) ?: actions.moreRows(),
+                title = open.entry?.let(title) ?: menuTitle,
+                rows = rows,
                 near = open.near,
                 onClose = {
                     menu = null

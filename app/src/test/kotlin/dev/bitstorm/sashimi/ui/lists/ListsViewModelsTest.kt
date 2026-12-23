@@ -1,9 +1,11 @@
 package dev.bitstorm.sashimi.ui.lists
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.lists.SpotlightDetails
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
@@ -11,9 +13,13 @@ import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.signedOutSeerr
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
@@ -173,6 +179,225 @@ class ListsViewModelsTest {
 
             assertFalse(vm.state.value.subscribed)
             assertEquals(1, messages.size)
+        }
+
+    @Test
+    fun `leaving the page at once still makes and renames a list, and doesn't open it over the next page`() =
+        rule.test {
+            playlists()
+            list("a", me)
+            server.json("POST /Playlists", """{"Id":"new"}""")
+            server.json("POST /Playlists/new/Users/$me", "")
+            server.json("POST /Playlists/a", "")
+            val lists = ListsViewModel(service, watchlist)
+            val page = detail()
+            advanceUntilIdle()
+            val opened = mutableListOf<String>()
+            val held = server.hold()
+            lists.create("Rainy Days", isPublic = false, opened::add)
+            page.rename("Wet Days")
+            runCurrent()
+            leaving(lists)
+            leaving(page)
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+
+            assertEquals(1, server.asked("POST /Playlists/new/Users/$me"))
+            assertEquals(1, server.asked("POST /Playlists/a"))
+            assertEquals(emptyList<String>(), opened)
+        }
+
+    @Test
+    fun `a change isn't finished in the name of the next person, who hears nothing of it`() =
+        rule.test {
+            entries("a", "b")
+            list("l", "u2", "m1")
+            val page = detail("l")
+            val titles = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices.collect(notices::add) }
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
+            val held = server.hold()
+            page.toggleSubscribe()
+            titles.remove(
+                titles.state.value.view!!
+                    .entries[1],
+            )
+            runCurrent()
+            assertEquals(2, held.count)
+            leaving(page)
+            leaving(titles)
+            server.client.configure("http://next.local", "their token", "u9")
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(0, server.asked("POST $prefs"))
+            assertEquals(emptyList<String>(), notices)
+        }
+
+    private fun ListDetailViewModel.card(id: String) =
+        state.value.list!!
+            .items
+            .first { it.item.id == id }
+
+    @Test
+    fun `a title moves on from where it is by then, whichever menu it was pressed in`() =
+        rule.test {
+            list("a", me, "m1", "m2", "m3", "m4")
+            (0..3).forEach { server.json("POST /Playlists/a/Items/m1/Move/$it", "") }
+            val vm = detail()
+            advanceUntilIdle()
+            val asOpened = vm.card("m1")
+            vm.move(asOpened, 1)
+            list("a", me, "m2", "m1", "m3", "m4")
+            advanceUntilIdle()
+            vm.move(asOpened, 1)
+            list("a", me, "m2", "m3", "m1", "m4")
+            advanceUntilIdle()
+            assertEquals(listOf(1, 1, 0), (1..3).map { server.asked("POST /Playlists/a/Items/m1/Move/$it") })
+            assertEquals(0, server.asked("POST /Playlists/a/Items/m1/Move/0"))
+        }
+
+    @Test
+    fun `a second move waits for the first and goes on from there`() =
+        rule.test {
+            list("a", me, "m1", "m2", "m3")
+            (0..2).forEach { server.json("POST /Playlists/a/Items/m1/Move/$it", "") }
+            val vm = detail()
+            advanceUntilIdle()
+            val held = server.hold()
+            vm.move(vm.card("m1"), 1)
+            vm.move(vm.card("m1"), 1)
+            runCurrent()
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertEquals(
+                listOf("POST /Playlists/a/Items/m1/Move/1", "POST /Playlists/a/Items/m1/Move/2"),
+                server.requested.filter { "/Move/" in it },
+            )
+        }
+
+    @Test
+    fun `a list the server keeps public says so, also after the page was left`() =
+        rule.test {
+            list("a", me, "m1")
+            server.json("/Playlists/a", """{"OpenAccess":true,"Shares":[{"UserId":"$me","CanEdit":true}]}""")
+            server.json("POST /Playlists/a", "")
+            val notices = mutableListOf<String>()
+            val vm = ListDetailViewModel("a", service, notices::add)
+            advanceUntilIdle()
+            vm.setPublic(false)
+            runCurrent()
+            leaving(vm)
+            advanceUntilIdle()
+            assertEquals(listOf("The server kept “List a” public. Try again."), notices)
+        }
+
+    @Test
+    fun `a title marked as watched from its menu shows it`() =
+        rule.test {
+            list("a", me, "m1")
+            val vm = detail()
+            advanceUntilIdle()
+            server.json(
+                "/Playlists/a/Items",
+                StubJellyfin.items("""{"Id":"m1","Name":"m1","Type":"Movie","UserData":{"Played":true}}"""),
+            )
+            vm.onItemChanged(vm.card("m1").item)
+            advanceUntilIdle()
+            assertEquals(
+                true,
+                vm
+                    .card("m1")
+                    .item.userData
+                    ?.played,
+            )
+        }
+
+    // MARK: - Add to List
+
+    private fun picker() =
+        AddToListViewModel(
+            AddToListTarget.Library(BaseItemDto(id = "m9", name = "Half Acre", type = ItemType.MOVIE)),
+            service,
+            watchlist,
+        )
+
+    @Test
+    fun `a list that was made without the title says so`() =
+        rule.test {
+            playlists()
+            server.json("POST /Playlists", """{"Id":"new"}""")
+            server.json("POST /Playlists/new/Users/$me", "")
+            server.fail("POST /Playlists/new/Items", 500)
+            val vm = picker()
+            val said = mutableListOf<String>()
+            vm.createAndAdd("Sundays", isPublic = false, said::add)
+            advanceUntilIdle()
+            assertEquals(listOf("“Sundays” was made, but this title couldn't be added to it."), said)
+        }
+
+    @Test
+    fun `opened again while a title is being added, it still takes nothing else, and then shows the change`() =
+        rule.test {
+            val add = "POST /Playlists/a/Items"
+            playlists("a")
+            list("a", me, "m1")
+            server.json(add, "")
+            val vm = picker()
+            vm.load()
+            advanceUntilIdle()
+            val row =
+                vm.state.value.rows
+                    .single()
+            val said = mutableListOf<String>()
+            val held = server.hold()
+            vm.add(row.list, said::add)
+            runCurrent()
+            server.resume()
+            vm.load()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.busy)
+            assertEquals(1, vm.state.value.rows.size)
+            vm.add(row.list, said::add)
+            advanceUntilIdle()
+            assertEquals(0, server.asked(add))
+
+            // Answered from before the change; what is asked from here on has it.
+            held.release()
+            list("a", me, "m1", "m9")
+            advanceUntilIdle()
+            assertEquals(listOf("Added to List a"), said)
+            assertFalse(vm.state.value.busy)
+            assertTrue(
+                vm.state.value.rows
+                    .single()
+                    .alreadyOn,
+            )
+        }
+
+    @Test
+    fun `what became of an add is shown on its page, or elsewhere once that was left`() =
+        rule.test {
+            val elsewhere = mutableListOf<String>()
+            val snackbar = SnackbarHostState()
+            val page = CoroutineScope(rule.main + Job())
+            page.sayOn(snackbar, "first", elsewhere::add)
+            runCurrent()
+            assertEquals(
+                "first",
+                snackbar.currentSnackbarData
+                    ?.visuals
+                    ?.message,
+            )
+            page.cancel()
+            page.sayOn(snackbar, "second", elsewhere::add)
+            assertEquals(listOf("second"), elsewhere)
         }
 
     // MARK: - Watchlist

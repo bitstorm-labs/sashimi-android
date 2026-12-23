@@ -56,6 +56,12 @@ class SpotlightController(
             }
     }
 
+    /** Fetches [libraryId] again, if it was looked at: it may have been watched since. */
+    fun refresh(libraryId: String) {
+        if (libraryId !in _loaded.value) return
+        scope.launch { details.load(libraryId)?.let { item -> _loaded.update { it + (libraryId to item) } } }
+    }
+
     /** After the list changed: keep the spotlight on its title while it's there, else on what took its place. */
     fun sync(
         keys: List<String>,

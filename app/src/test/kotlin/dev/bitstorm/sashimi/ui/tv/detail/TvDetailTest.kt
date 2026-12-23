@@ -8,9 +8,14 @@ import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
@@ -26,6 +31,8 @@ import dev.bitstorm.sashimi.ui.detail.DetailUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import org.junit.Assert.assertEquals
@@ -191,9 +198,13 @@ class TvDetailTest {
                 listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
             },
             cardRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }).takeIf { hasCardMenu }.orEmpty() },
+            addToList = addToList,
         )
 
     private var hasCardMenu = true
+
+    /** Null for a title on another server than the lists are on. */
+    private var addToList: (@Composable (BaseItemDto, () -> Unit) -> Unit)? = null
 
     private fun show(state: DetailUiState) {
         this.state = state
@@ -255,6 +266,22 @@ class TvDetailTest {
         idle()
         tv.press(KEYCODE_DPAD_LEFT, times = 6)
         assertEquals(listOf("Resume S2:E4", "Mark Season Watched", "Series"), walkRight())
+    }
+
+    @Test
+    fun `Add to List comes before More, and closes on the button that opened it`() {
+        addToList = { item, close ->
+            val button = remember { FocusRequester() }
+            TvFirstFocus(button)
+            TvButton("Add ${item.name}", close, Modifier.focusRequester(button))
+        }
+        show(movieState)
+        assertEquals(listOf("Play", "Trailer", "Watched", "Add to List", "More"), walkRight())
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Add ${movieState.item?.name}", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Add to List", tv.focusedText())
     }
 
     @Test

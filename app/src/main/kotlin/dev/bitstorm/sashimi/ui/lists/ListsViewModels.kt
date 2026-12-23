@@ -7,6 +7,7 @@ import dev.bitstorm.sashimi.core.lists.AddToListPicker
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.ListItem
+import dev.bitstorm.sashimi.core.lists.ListMadeWithoutTitleException
 import dev.bitstorm.sashimi.core.lists.NoEpisodesException
 import dev.bitstorm.sashimi.core.lists.SharedList
 import dev.bitstorm.sashimi.core.lists.SharedListsService
@@ -28,12 +29,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** What a failed list call tells the user. */
 internal fun listErrorMessage(e: Throwable): String =
     when (e) {
         is NoEpisodesException -> e.message ?: "This show has no episodes to add yet."
+        is ListMadeWithoutTitleException -> "“${e.listName}” was made, but this title couldn't be added to it."
         is JellyfinError.Forbidden -> "Only the person who made this list can change it."
         is JellyfinError.HttpError ->
             if (e.statusCode ==
@@ -136,12 +141,13 @@ class ListsViewModel(
         isPublic: Boolean,
         onCreated: (String) -> Unit,
     ) {
-        viewModelScope.launch {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { service.create(name.trim(), isPublic) }
                 .onSuccess { id ->
                     load()
-                    onCreated(id)
-                }.onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                    // Not on somebody who has gone on to another page.
+                    if (viewModelScope.isActive) onCreated(id)
+                }.onFailure { _messages.say(listErrorMessage(it)) }
         }
     }
 }
@@ -166,6 +172,8 @@ data class ListDetailUiState(
 class ListDetailViewModel(
     private val listId: String,
     private val service: SharedListsService = ServiceLocator.sharedLists,
+    /** Tells the viewer once they have left this page. */
+    private val notice: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(ListDetailUiState())
     val state: StateFlow<ListDetailUiState> = _state.asStateFlow()
@@ -189,7 +197,15 @@ class ListDetailViewModel(
     }
 
     fun onScreenResumed() {
-        if (resumeGate.onResume()) load(markSeen = false)
+        if (!resumeGate.onResume()) return
+        load(markSeen = false)
+        spotlight.selected.value?.let(spotlight::refresh)
+    }
+
+    /** [item] was marked as watched or a favourite from its menu. */
+    fun onItemChanged(item: BaseItemDto) {
+        load(markSeen = false)
+        spotlight.refresh(item.id)
     }
 
     /** The load in flight; a newer one replaces it, so an older answer can't undo a change on screen. */
@@ -244,7 +260,7 @@ class ListDetailViewModel(
                 spotlight.sync(list.displayIds) { it }
                 // Opening a subscribed list means what it shows now has been seen.
                 if (isOpening && sub != null && newIds.isNotEmpty()) {
-                    ServiceLocator.appScope.launch { runCatchingCancellable { service.markSeen(list) } }
+                    ServiceLocator.appScope.launch(service.forThisSession()) { runCatchingCancellable { service.markSeen(list) } }
                 }
             }
     }
@@ -254,10 +270,10 @@ class ListDetailViewModel(
         block: suspend (SharedList) -> Unit,
     ) {
         val list = _state.value.list ?: return
-        viewModelScope.launch {
+        launchForGood(service.forThisSession()) {
             runCatchingCancellable { block(list) }
                 .onSuccess { if (reload) load(markSeen = false) }
-                .onFailure { _messages.tryEmit(listErrorMessage(it)) }
+                .onFailure { _messages.say(listErrorMessage(it), notice) }
         }
     }
 
@@ -289,7 +305,10 @@ class ListDetailViewModel(
                 val now = service.setPublic(list.id, isPublic)
                 // The server's answer, shown at once; the reload that follows agrees.
                 _state.update { s -> s.copy(list = s.list?.copy(isPublic = now)) }
-                if (now != isPublic) _messages.tryEmit("The server kept this list ${if (now) "public" else "private"}. Try again.")
+                // Wherever the viewer is by now: they would believe the list is private.
+                if (now != isPublic) {
+                    _messages.say("The server kept “${list.name}” ${if (now) "public" else "private"}. Try again.", notice)
+                }
             } finally {
                 _state.update { it.copy(publicSaving = false) }
             }
@@ -298,14 +317,26 @@ class ListDetailViewModel(
 
     fun remove(card: ListItem) = mutate { service.remove(it.id, card) }
 
-    /** Moves [card] one place up (-1) or down (+1). */
+    /** One move at a time: the next one starts from where the last one ended. */
+    private val moves = Mutex()
+
+    /** Moves [card] one place up (-1) or down (+1) from where it is now, which can be after a menu for it was opened. */
     fun move(
         card: ListItem,
         by: Int,
-    ) {
-        val items = _state.value.list?.items ?: return
-        val target = items.getOrNull(items.indexOf(card) + by) ?: return
-        mutate { service.move(it.id, card, target) }
+    ) = mutate { list ->
+        moves.withLock {
+            val items = _state.value.list?.items ?: return@withLock
+            val from = items.indexOfFirst { it.display.id == card.display.id }
+            val moved = items.getOrNull(from) ?: return@withLock
+            val target = items.getOrNull(from + by) ?: return@withLock
+            service.move(list.id, moved, target)
+            val after = items.toMutableList()
+            after[from] = target.copy(firstEntryIndex = moved.firstEntryIndex)
+            after[from + by] = moved.copy(firstEntryIndex = target.firstEntryIndex)
+            // At once, as the reload that follows will have it: another move may be waiting for its turn.
+            _state.update { it.copy(list = it.list?.copy(items = after)) }
+        }
     }
 
     fun delete() {
@@ -355,7 +386,8 @@ class AddToListViewModel(
      */
     fun load() {
         loading?.cancel()
-        loading = viewModelScope.launch { picker.load(target).collect { _state.value = it } }
+        // A change may still be on its way from the last time it was open.
+        loading = viewModelScope.launch { picker.load(target).collect { read -> _state.update { read.copy(busy = it.busy) } } }
     }
 
     fun addToWatchlist(done: (String) -> Unit) =
@@ -395,9 +427,12 @@ class AddToListViewModel(
     ) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
-        viewModelScope.launch {
+        val lastLoad = loading
+        launchForGood(service.forThisSession()) {
             val message = runCatchingCancellable { block() }.getOrElse { listErrorMessage(it) }
             _state.update { it.copy(busy = false) }
+            // Opened again meanwhile: what it read is from before this change.
+            if (loading !== lastLoad) load()
             done(message)
         }
     }

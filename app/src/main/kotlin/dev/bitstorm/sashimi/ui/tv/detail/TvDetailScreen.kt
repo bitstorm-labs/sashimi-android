@@ -55,6 +55,7 @@ import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.lists.TvAddToListPanel
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
@@ -144,6 +145,8 @@ fun TvDetailScreen(
                 moreRows(title, isAdmin && pinned == null, prompts, vm) { onOpen(DetailRoute(it, route.libraryName, serverId)) }
             },
             cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
+            // The lists are the active server's.
+            addToList = if (pinned == null) ({ title, onDone -> TvAddToListPanel(title, onDone) }) else null,
         )
     CompositionLocalProvider(LocalImageUrls provides images) {
         TvDetail(

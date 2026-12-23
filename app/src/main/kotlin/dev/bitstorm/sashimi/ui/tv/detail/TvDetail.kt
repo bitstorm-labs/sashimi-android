@@ -82,6 +82,8 @@ class TvDetailActions(
     val moreRows: (BaseItemDto, TvDetailPrompts) -> List<TvMenuRow> = { _, _ -> emptyList() },
     /** A held card's menu. */
     val cardRows: (BaseItemDto) -> List<TvMenuRow> = { emptyList() },
+    /** Add to List, over the page until it is done. Null where the title can't go on one. */
+    val addToList: (@Composable (item: BaseItemDto, onDone: () -> Unit) -> Unit)? = null,
 )
 
 /** What the More menu can ask the page to show. */
@@ -109,6 +111,8 @@ private sealed interface Overlay {
     data object Delete : Overlay
 
     data object MarkSeason : Overlay
+
+    data object AddToList : Overlay
 }
 
 private val PageStart = 70.dp
@@ -210,6 +214,7 @@ internal fun TvDetail(
                                                 item,
                                                 actions,
                                                 onMarkSeason = { overlay = Overlay.MarkSeason },
+                                                onAddToList = actions.addToList?.let { { overlay = Overlay.AddToList } },
                                             )
                                         TvButtonRow(shown, requester) { near -> overlay = Overlay.More(near) }
                                     }
@@ -445,6 +450,7 @@ private fun Prompt(
                 actions.onDelete()
             },
         )
+    Overlay.AddToList -> actions.addToList?.invoke(item, onClose)
     Overlay.MarkSeason -> {
         val action = SeasonPage.watchedAction(item, state.episodes)
         val verb = if (action.markPlayed) "watched" else "unwatched"
