@@ -113,22 +113,9 @@ internal fun TvPerson(
 ) = Box(Modifier.fillMaxSize().background(SashimiBackground)) {
     val severalServers = servers.size > 1
     CompositionLocalProvider(LocalImageUrls provides (originServerId?.let(images) ?: LocalImageUrls.current)) { Portrait(person) }
-    Column(Modifier.padding(start = GridStart, top = 32.dp).width(GridWidth)) {
-        Text(
-            if (severalServers) "Filmography Across Servers" else "Filmography",
-            fontSize = 20.sp,
-            lineHeight = 26.sp,
-            fontWeight = FontWeight.Bold,
-        )
-        val failed = (state as? FilmographyState.Loaded)?.failedServerCount ?: 0
-        if (failed > 0) {
-            Text(
-                "$failed ${if (failed == 1) "server" else "servers"} couldn't be reached, so this list may be incomplete.",
-                color = SashimiTextSecondary,
-                fontSize = 12.sp,
-            )
-        }
-    }
+    val heading: @Composable () -> Unit = { Heading(severalServers, (state as? FilmographyState.Loaded)?.failedServerCount ?: 0) }
+    val groups = (state as? FilmographyState.Loaded)?.groups.orEmpty()
+    if (groups.isEmpty()) heading()
     val inPlaceOfTitles = Modifier.padding(start = GridStart).width(GridWidth).align(Alignment.CenterStart)
     when (state) {
         FilmographyState.Loading -> Box(inPlaceOfTitles, Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
@@ -141,11 +128,31 @@ internal fun TvPerson(
             )
         is FilmographyState.Failed -> Message("Couldn't Load Filmography", state.message, onRetry, inPlaceOfTitles)
         is FilmographyState.Loaded ->
-            if (state.groups.isEmpty()) {
+            if (groups.isEmpty()) {
                 Message("No Other Movies or Shows", "Nothing else on your servers credits this person.", null, inPlaceOfTitles)
             } else {
-                Titles(state.groups, servers, onOpen, images)
+                Titles(groups, servers, onOpen, images, heading)
             }
+    }
+}
+
+@Composable
+private fun Heading(
+    severalServers: Boolean,
+    failedServers: Int,
+) = Column(Modifier.padding(start = GridStart, top = 32.dp).width(GridWidth)) {
+    Text(
+        if (severalServers) "Filmography Across Servers" else "Filmography",
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.Bold,
+    )
+    if (failedServers > 0) {
+        Text(
+            "$failedServers ${if (failedServers == 1) "server" else "servers"} couldn't be reached, so this list may be incomplete.",
+            color = SashimiTextSecondary,
+            fontSize = 12.sp,
+        )
     }
 }
 
@@ -192,29 +199,34 @@ private fun Titles(
     servers: List<ServerConfig>,
     onOpen: (ServerMediaResult) -> Unit,
     images: (serverId: String) -> ImageUrlBuilder?,
+    heading: @Composable () -> Unit,
 ) = Box(Modifier.fillMaxSize()) {
     val grid = rememberTvGridState()
     var choosing by remember { mutableStateOf<ServerMediaGroup?>(null) }
     TvFirstFocus(grid.focusRequester)
-    TvGrid(
-        items = groups,
-        key = { it.key },
-        columns = COLUMNS,
-        state = grid,
-        modifier = Modifier.padding(start = GridStart - Glow, top = 60.dp).width(GridWidth + Glow * 2),
-        contentPadding = PaddingValues(start = Glow, end = Glow, top = 14.dp, bottom = 27.dp),
-        columnSpacing = 18.dp,
-        rowSpacing = 17.dp,
-    ) { group, modifier ->
-        val source = group.primary
-        CompositionLocalProvider(LocalImageUrls provides (images(source.serverId) ?: LocalImageUrls.current)) {
-            TvPosterCard(
-                TvCardItem(source.item),
-                onClick = { if (group.sources.size == 1) onOpen(source) else choosing = group },
-                modifier = modifier,
-                isHeld = choosing?.key == group.key,
-                note = facts(source.item, group.sources.size),
-            )
+    // Below the heading however tall it is, so posters scrolling up never cover it.
+    Column {
+        heading()
+        TvGrid(
+            items = groups,
+            key = { it.key },
+            columns = COLUMNS,
+            state = grid,
+            modifier = Modifier.weight(1f).padding(start = GridStart - Glow, top = 2.dp).width(GridWidth + Glow * 2),
+            contentPadding = PaddingValues(start = Glow, end = Glow, top = 14.dp, bottom = 27.dp),
+            columnSpacing = 18.dp,
+            rowSpacing = 17.dp,
+        ) { group, modifier ->
+            val source = group.primary
+            CompositionLocalProvider(LocalImageUrls provides (images(source.serverId) ?: LocalImageUrls.current)) {
+                TvPosterCard(
+                    TvCardItem(source.item),
+                    onClick = { if (group.sources.size == 1) onOpen(source) else choosing = group },
+                    modifier = modifier,
+                    isHeld = choosing?.key == group.key,
+                    note = facts(source.item, group.sources.size),
+                )
+            }
         }
     }
     choosing?.let { group ->
@@ -240,19 +252,19 @@ private fun Titles(
     }
 }
 
-/** "2025 · Movie", and how many servers have it when that is a choice to make. */
+/** "2025 · Movie", or "2025 · 2 servers" when that is a choice to make: a poster has no room for all three. */
 internal fun facts(
     item: BaseItemDto,
     servers: Int,
 ): String? =
     listOfNotNull(
         item.displayYear?.toString(),
-        when (item.type) {
-            ItemType.SERIES -> "Show"
-            ItemType.MOVIE -> "Movie"
+        when {
+            servers > 1 -> "$servers servers"
+            item.type == ItemType.SERIES -> "Show"
+            item.type == ItemType.MOVIE -> "Movie"
             else -> null
         },
-        "$servers servers".takeIf { servers > 1 },
     ).joinToString(" · ").ifEmpty { null }
 
 @Composable

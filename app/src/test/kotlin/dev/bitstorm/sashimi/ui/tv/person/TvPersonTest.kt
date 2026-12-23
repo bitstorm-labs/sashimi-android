@@ -8,8 +8,12 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.SideMenuItem
@@ -28,6 +32,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -141,7 +146,7 @@ class TvPersonTest {
     fun `a title on two servers asks which one, and Back goes on where it was`() {
         show(loaded(title("Lowlight", lantern), title("Half Acre", lantern, cabin)), listOf(lantern, cabin))
         tv.press(KEYCODE_DPAD_RIGHT)
-        assertTrue("it says there is a choice: ${tv.focusedWords()}", "2024 · Movie · 2 servers" in tv.focusedWords())
+        assertTrue("it says there is a choice: ${tv.focusedWords()}", "2024 · 2 servers" in tv.focusedWords())
         tv.press(KEYCODE_DPAD_CENTER)
         tv.text("Choose a Server").assertExists()
         assertEquals("Lantern House · 4K", tv.focusedText())
@@ -157,6 +162,33 @@ class TvPersonTest {
         tv.press(KEYCODE_BACK)
         tv.compose.onAllNodesWithText("Choose a Server").assertCountEquals(0)
         assertFocused("Half Acre")
+    }
+
+    @Test
+    fun `how many servers have a title fits under its poster`() {
+        val servers = List(10) { lantern.copy(id = "$it", name = "Server $it") }
+        show(loaded(title("Half Acre", *servers.toTypedArray()), title("Night Desk", *servers.toTypedArray())), servers)
+        val notes = tv.compose.onAllNodesWithText("10 servers", substring = true, useUnmergedTree = true)
+        notes.assertCountEquals(2)
+        notes.fetchSemanticsNodes().forEach { node ->
+            val drawn = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(drawn)
+            assertFalse("cut off", drawn.single().isLineEllipsized(0))
+        }
+    }
+
+    @Test
+    fun `posters scrolling up don't cover the note about a server`() {
+        show(
+            FilmographyState.Loaded((names + names.map { "$it Again" }).map { title(it, lantern, cabin) }, failedServerCount = 1),
+            listOf(lantern, cabin),
+        )
+        val note = tv.text("1 server couldn't be reached, so this list may be incomplete.")
+        val before = note.captureToImage().asAndroidBitmap()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertTrue(tv.focusIsOnScreen())
+        assertTrue("the note is drawn over", before.sameAs(note.captureToImage().asAndroidBitmap()))
+        tv.screenshot("person-note")
     }
 
     @Test
