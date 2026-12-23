@@ -157,7 +157,10 @@ internal fun TvSearch(
             .background(SashimiBackground)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown) goesToResults = false
-                event.typeInto(actions.onEdit)
+                val typed = event.typeInto(actions.onEdit)
+                // Typing while on a poster: these are about to go, so back to the keys right away.
+                if (typed && resultsHaveFocus) keyboard.requestFocus()
+                typed
             }.focusProperties { onEnter = { (if (wasInResults && showsResults) results else keyboard).requestFocus() } }
             .focusGroup(),
     ) {
