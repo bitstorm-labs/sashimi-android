@@ -178,7 +178,7 @@ class HeroTrailerController(
     ) {
         val eligible =
             HeroTrailerConditions(
-                settingOn = HeroTrailerPolicy.settingOn(settings.heroTrailers.value, isCompactWidth, isLowOnMemory && isCompactWidth),
+                settingOn = HeroTrailerPolicy.settingOn(settings.heroTrailers.value, isCompactWidth, isLowOnMemory),
                 isOnline = network.isOnline.value,
                 isMetered = network.isMetered.value,
                 screenServerId = screenServerId,

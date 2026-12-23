@@ -1,0 +1,6 @@
+# Compiled when the app is installed or soon after, so the first scroll is not the slowest.
+# Every class of ours, and the picture loader's; Compose brings its own list.
+HSPLdev/bitstorm/sashimi/**;->**(**)**
+Ldev/bitstorm/sashimi/**;
+HSPLcoil3/**;->**(**)**
+Lcoil3/**;

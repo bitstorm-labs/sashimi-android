@@ -83,7 +83,7 @@ open class SparingLoadControl(
     override fun calculateTargetBufferBytes(
         parameters: LoadControl.Parameters,
         trackSelectionArray: Array<out ExoTrackSelection?>,
-    ): Int = super.calculateTargetBufferBytes(parameters, trackSelectionArray).coerceAtMost(maxOf(bufferLimit, Int.MAX_VALUE))
+    ): Int = super.calculateTargetBufferBytes(parameters, trackSelectionArray).coerceAtMost(bufferLimit)
 }
 
 /**

@@ -30,10 +30,10 @@ internal fun rememberIsLowOnMemory(): Boolean {
 internal fun Modifier.blurUnless(
     isLowOnMemory: Boolean,
     radius: Dp,
-): Modifier = if (isLowOnMemory) blur(radius) else blur(radius)
+): Modifier = if (isLowOnMemory) this else blur(radius)
 
 /** What darkens a portrait poster blown up to a page: more where nothing blurs it. */
-internal fun posterScrim(isLowOnMemory: Boolean): Float = if (isLowOnMemory) 0.4f else 0.4f
+internal fun posterScrim(isLowOnMemory: Boolean): Float = if (isLowOnMemory) 0.75f else 0.4f
 
 /** Coil's own loader, with a smaller cache of decoded pictures on a small device. Coil does this only up to 1 GB. */
 internal fun imageLoaderFor(context: Context): ImageLoader =
