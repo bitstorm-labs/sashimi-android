@@ -215,7 +215,7 @@ private fun WatchlistGrid(
                 val tag = Watchlist.tag(entry, state.badges[entry.id])?.label
                 watchlistSpotlight(entry, selectedItem, missing[entry.id], tag, ImageUrls, imageWidth)
             },
-        onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let(vm::select) },
+        onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let { vm.select(it) } },
         onOpen = onTap,
         emptyText =
             if (canAdd) {

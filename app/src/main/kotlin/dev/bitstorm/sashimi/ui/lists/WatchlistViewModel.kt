@@ -20,6 +20,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -85,10 +86,24 @@ class WatchlistViewModel(
     private val _missing = MutableStateFlow<Map<String, WatchlistTitleDetails>>(emptyMap())
     val missing: StateFlow<Map<String, WatchlistTitleDetails>> = _missing.asStateFlow()
 
-    /** Moves the spotlight to [entry]: the library item for an on-server title, the provider's details for one that isn't. */
-    fun select(entry: WatchlistEntry) {
-        spotlight.select(entry.id, entry.itemId)
-        loadMissing(entry)
+    /** Waits until the viewer has stayed on a title the server doesn't have. */
+    private var waiting: Job? = null
+
+    /**
+     * Moves the spotlight to [entry]: the library item for an on-server title, the provider's details for one that
+     * isn't. They are asked for once the viewer has stayed on it for [afterMillis].
+     */
+    fun select(
+        entry: WatchlistEntry,
+        afterMillis: Long = 0,
+    ) {
+        spotlight.select(entry.id, entry.itemId, afterMillis)
+        waiting?.cancel()
+        waiting =
+            viewModelScope.launch {
+                delay(afterMillis)
+                loadMissing(entry)
+            }
     }
 
     private fun loadMissing(entry: WatchlistEntry) {
@@ -184,13 +199,13 @@ class WatchlistViewModel(
         removed += entry.id
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
         _state.value.view?.let(::syncSpotlight)
-        viewModelScope.launch {
+        launchForGood {
             runCatchingCancellable { service.remove(entry.id) }.onFailure { e ->
                 removed -= entry.id
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
-                _messages.tryEmit(listErrorMessage(e))
+                _messages.say(listErrorMessage(e), linker)
             }
         }
     }

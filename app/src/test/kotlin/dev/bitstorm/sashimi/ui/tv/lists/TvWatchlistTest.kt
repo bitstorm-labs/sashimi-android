@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.lists.LinkPrompt
 import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.PlexLink
 import dev.bitstorm.sashimi.core.lists.SharedLists
@@ -101,6 +102,7 @@ class TvWatchlistTest {
 
     private var state by mutableStateOf(WatchlistUiState())
     private var selected by mutableStateOf<String?>(null)
+    private var question by mutableStateOf<LinkPrompt?>(null)
     private val done = mutableListOf<String>()
 
     private fun show(state: WatchlistUiState) {
@@ -114,32 +116,37 @@ class TvWatchlistTest {
             TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> {
-                        TvWatchlist(
-                            state = this@TvWatchlistTest.state,
-                            spotlit = TvSpotlit(selected),
-                            canAdd = true,
-                            actions =
-                                TvWatchlistActions(
-                                    onSelect = { selected = it.id },
-                                    onOpen = {
-                                        done += "open ${it.title}"
-                                        nav.navigate(DetailRoute(it.id))
-                                    },
-                                    onPlay = { done += "play ${it.name}" },
-                                    onAdd = { done += "add" },
-                                    onShuffle = { done += "shuffle" },
-                                    onRemove = ::remove,
-                                    onRetry = { done += "retry" },
-                                    onDismissCard = { done += "not now" },
-                                    onDisconnect = { done += "disconnect" },
-                                    itemRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }) },
-                                ),
-                            plexCode = { close ->
-                                val button = remember { FocusRequester() }
-                                TvFirstFocus(button)
-                                TvButton("Plex code", close, Modifier.focusRequester(button))
-                            },
-                        )
+                        TvWatchlistPrompts(question, onAnswer = {
+                            done += "answer $it"
+                            question = null
+                        }) {
+                            TvWatchlist(
+                                state = this@TvWatchlistTest.state,
+                                spotlit = TvSpotlit(selected),
+                                canAdd = true,
+                                actions =
+                                    TvWatchlistActions(
+                                        onSelect = { selected = it.id },
+                                        onOpen = {
+                                            done += "open ${it.title}"
+                                            nav.navigate(DetailRoute(it.id))
+                                        },
+                                        onPlay = { done += "play ${it.name}" },
+                                        onAdd = { done += "add" },
+                                        onShuffle = { done += "shuffle" },
+                                        onRemove = ::remove,
+                                        onRetry = { done += "retry" },
+                                        onDismissCard = { done += "not now" },
+                                        onDisconnect = { done += "disconnect" },
+                                        itemRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }) },
+                                    ),
+                                plexCode = { close ->
+                                    val button = remember { FocusRequester() }
+                                    TvFirstFocus(button)
+                                    TvButton("Plex code", close, Modifier.focusRequester(button))
+                                },
+                            )
+                        }
                     }
                     composable<DetailRoute> { TvComingSoon("Title page") }
                 }
@@ -147,16 +154,13 @@ class TvWatchlistTest {
         }
     }
 
-    /** As the view model does it: gone at once, and the spotlight goes to the start if it was on that one. */
+    /** As the view model does it: gone at once, and the spotlight with it to the one that took its place. */
     private fun remove(entry: WatchlistEntry) {
         done += "remove ${entry.title}"
-        val left =
-            state.view
-                ?.entries
-                .orEmpty()
-                .filterNot { it.id == entry.id }
+        val before = state.view?.entries.orEmpty()
+        val left = before.filterNot { it.id == entry.id }
         state = state.copy(view = state.view?.copy(entries = left))
-        selected = ListSpotlight.selected(left.map { it.id }, selected)
+        selected = ListSpotlight.selected(left.map { it.id }, selected, before.map { it.id })
     }
 
     private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
@@ -309,6 +313,27 @@ class TvWatchlistTest {
         state = stateOf(titles.map { entry(it) })
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("More", tv.focusedText())
+    }
+
+    @Test
+    fun `a question over the page has the remote until it is answered`() {
+        show(stateOf(titles.map { entry(it) }))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("The Glass Orchard")
+        question = LinkPrompt.Replace("bob")
+        tv.compose.waitForIdle()
+        assertEquals("Keep", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Switch", tv.focusedText())
+        // The page has its own reasons to take the focus: none of them count now.
+        state = stateOf(titles.drop(2).map { entry(it) })
+        tv.compose.waitForIdle()
+        assertEquals("Switch", tv.focusedText())
+        state = stateOf(titles.map { entry(it) })
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("answer false"), done)
+        assertFocused("The Glass Orchard")
     }
 
     @Test

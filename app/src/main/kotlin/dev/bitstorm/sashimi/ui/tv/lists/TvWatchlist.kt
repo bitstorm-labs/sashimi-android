@@ -106,7 +106,7 @@ fun TvWatchlistScreen(
         canAdd = canAdd,
         actions =
             TvWatchlistActions(
-                onSelect = vm::select,
+                onSelect = { vm.select(it, afterMillis = STAYED_MILLIS) },
                 onOpen = { entry ->
                     when (val tap = Watchlist.tapAction(entry)) {
                         is WatchlistTap.Open -> onOpenDetail(tap.itemId)
@@ -124,6 +124,9 @@ fun TvWatchlistScreen(
             ),
     )
 }
+
+/** A held arrow passes a poster well within this; somebody who stops to look waits no longer than it. */
+internal const val STAYED_MILLIS = 250L
 
 /** What a view model has to say, in passing. */
 @Composable
@@ -179,11 +182,6 @@ internal fun TvWatchlist(
 
     fun item(entry: WatchlistEntry): BaseItemDto? = entry.itemId?.let { id -> state.items[SharedLists.normalizeId(id)] }
 
-    fun remove(entry: WatchlistEntry) {
-        // The one that takes its place, or the page above would jump to the start of the list.
-        if (entry.id == spotlit.key) view.entries.neighbourOf(entry)?.let(actions.onSelect)
-        actions.onRemove(entry)
-    }
     val selected = view.entries.firstOrNull { it.id == spotlit.key }
     val selectedItem = selected?.let { entry -> spotlit.items[entry.itemId] ?: item(entry) }
     val images = LocalImageUrls.current
@@ -197,7 +195,7 @@ internal fun TvWatchlist(
             TvMenuRow("Connect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex == null },
             TvMenuRow("Reconnect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex?.needsReconnect == true },
             TvMenuRow("Disconnect Plex", Icons.Filled.LinkOff) { asksToDisconnect = true }.takeIf { view.plex != null },
-            selected?.let { TvMenuRow("Remove ${it.title}", Icons.Filled.Delete, startsGroup = true) { remove(it) } },
+            selected?.let { TvMenuRow("Remove ${it.title}", Icons.Filled.Delete, startsGroup = true) { actions.onRemove(it) } },
         )
     TvSpotlight(
         overline = "${Watchlist.NAME} · ${if (count == 1) "1 title" else "$count titles"}",
@@ -230,7 +228,8 @@ internal fun TvWatchlist(
                 moreRows = ::moreRows,
                 menuRows = { entry ->
                     val rows = item(entry)?.let(actions.itemRows).orEmpty()
-                    rows + TvMenuRow("Remove from Watchlist", Icons.Filled.Delete, startsGroup = rows.isNotEmpty()) { remove(entry) }
+                    rows +
+                        TvMenuRow("Remove from Watchlist", Icons.Filled.Delete, startsGroup = rows.isNotEmpty()) { actions.onRemove(entry) }
                 },
             ),
         card =
@@ -263,9 +262,6 @@ internal fun TvWatchlist(
         )
     }
 }
-
-/** What a row puts in the place of [entry] once it is gone: the one after it, or before it at the end. */
-internal fun <T> List<T>.neighbourOf(entry: T): T? = indexOf(entry).let { getOrNull(it + 1) ?: getOrNull(it - 1) }
 
 /** "Use Plex too?", until it is linked or turned down. */
 @Composable

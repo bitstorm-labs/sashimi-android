@@ -153,9 +153,11 @@ class TvWatchlistAddTest {
         val ref = WatchlistTitleRef("Movie", "The Glass Orchard", 2024, "http://pictures.test/a.jpg", tmdbId = "1")
         var page by mutableStateOf(WatchlistTitleUiState())
         tv.show { TvWatchlistTitle(ref, page, onToggle = { done += "toggle" }, onRetry = { done += "retry" }) }
-        assertEquals("focus has a place while the details load", "Add to Watchlist", tv.focusedText())
+        assertEquals("focus has a place, and nothing is claimed yet", "Checking…", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), done)
 
-        page = page.copy(details = TitleDetailsState.Failed("Couldn't reach your server. Try again."))
+        page = page.copy(details = TitleDetailsState.Failed("Couldn't reach your server. Try again."), watchlistKnown = true)
         tv.compose.waitForIdle()
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Try Again", tv.focusedText())
@@ -175,11 +177,32 @@ class TvWatchlistAddTest {
         tv.compose.waitForIdle()
         assertEquals("Try Again has gone, and focus with it", "Add to Watchlist", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
-        page = page.copy(entryId = "1")
+        page = page.copy(saving = true)
+        tv.compose.waitForIdle()
+        assertEquals("Saving…", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        page = page.copy(entryId = "1", saving = false)
         tv.compose.waitForIdle()
         assertEquals("On Watchlist", tv.focusedText())
         assertEquals(listOf("retry", "toggle"), done)
         tv.screenshot("watchlist-title")
+    }
+
+    @Test
+    fun `when the Watchlist can't be checked the page says so and tries again, also for a title nobody knows`() {
+        val ref = WatchlistTitleRef("Movie", "The Glass Orchard", 2024, null, tmdbId = "1")
+        var page by mutableStateOf(WatchlistTitleUiState(details = TitleDetailsState.Unavailable, watchlistFailed = true))
+        tv.show { TvWatchlistTitle(ref, page, onToggle = { done += "toggle" }, onRetry = { done += "retry" }) }
+        tv.text("Not on your server · Details aren't available. · Couldn't check your Watchlist.").assertExists()
+        assertEquals("Try Again", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        page = WatchlistTitleUiState()
+        tv.compose.waitForIdle()
+        assertEquals("Checking…", tv.focusedText())
+        page = WatchlistTitleUiState(details = TitleDetailsState.Unavailable, watchlistKnown = true, entryId = "1")
+        tv.compose.waitForIdle()
+        assertEquals("On Watchlist", tv.focusedText())
+        assertEquals(listOf("retry"), done)
     }
 
     @Test
@@ -190,7 +213,7 @@ class TvWatchlistAddTest {
             TvWatchlistPrompts(prompt, onAnswer = {
                 answers += it
                 prompt = null
-            }, onAnswered = {})
+            }) {}
         }
         assertEquals("Keep", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)

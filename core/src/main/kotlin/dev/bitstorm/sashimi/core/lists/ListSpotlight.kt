@@ -163,11 +163,21 @@ object ListSpotlight {
 
     private fun runtimeMinutes(minutes: Long): String = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
 
-    /** The title in the spotlight: [current] while it's still on the list, else the first. */
+    /**
+     * The title in the spotlight: [current] while it's still on the list. When it was
+     * taken off, the one that took its place in [before], the list as it was: the next
+     * title, or the previous one at the end. Else the first.
+     */
     fun selected(
         keys: List<String>,
         current: String?,
-    ): String? = current?.takeIf { it in keys } ?: keys.firstOrNull()
+        before: List<String> = emptyList(),
+    ): String? {
+        if (current in keys) return current
+        val place = before.indexOf(current)
+        val neighbours = if (place < 0) emptyList() else before.drop(place + 1) + before.take(place).reversed()
+        return neighbours.firstOrNull { it in keys } ?: keys.firstOrNull()
+    }
 
     /** What Play starts: a movie or episode itself, a show at its next episode. Null: nothing to play. */
     suspend fun playTarget(

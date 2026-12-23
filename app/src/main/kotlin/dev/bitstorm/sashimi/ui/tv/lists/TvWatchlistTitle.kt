@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Text
@@ -35,6 +36,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.detail.TvButtonRow
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+
+private const val WATCHLIST_KEY = "WATCHLIST"
 
 /** A title the server doesn't have. Requesting it joins with the TV's Requests page (#164). */
 @Composable
@@ -85,28 +88,32 @@ internal fun TvWatchlistTitle(
                 is TitleDetailsState.Ready -> found.details.source?.let { "Details from $it" }
             }
         Text(
-            listOfNotNull("Not on your server", note).joinToString(" · "),
+            listOfNotNull(
+                "Not on your server",
+                note,
+                "Couldn't check your Watchlist.".takeIf { state.watchlistFailed },
+            ).joinToString(" · "),
             words.padding(top = 9.dp),
             color = SashimiTextTertiary,
             fontSize = 13.sp,
         )
-        val isOn = state.entryId != null
         TvButtonRow(
             listOfNotNull(
-                // There from the start, so focus has a place: the press waits until the Watchlist has answered.
-                TvDetailButton(
-                    "WATCHLIST",
-                    if (isOn) "On Watchlist" else "Add to Watchlist",
-                    if (isOn) Icons.Filled.Check else Icons.Filled.Add,
-                    isOn = isOn,
-                    onClick = onToggle,
-                ),
+                // Always there, so focus has a place, and says what OK does: nothing while it checks or saves.
+                when {
+                    state.saving -> TvDetailButton(WATCHLIST_KEY, "Saving…", Icons.Filled.Bookmark) {}
+                    state.watchlistKnown && state.entryId != null ->
+                        TvDetailButton(WATCHLIST_KEY, "On Watchlist", Icons.Filled.Check, isOn = true, onClick = onToggle)
+                    state.watchlistKnown -> TvDetailButton(WATCHLIST_KEY, "Add to Watchlist", Icons.Filled.Add, onClick = onToggle)
+                    state.watchlistFailed -> TvDetailButton(WATCHLIST_KEY, "Try Again", Icons.Filled.Refresh, onClick = onRetry)
+                    else -> TvDetailButton(WATCHLIST_KEY, "Checking…", Icons.Filled.Bookmark) {}
+                },
                 TvDetailButton(
                     "RETRY",
                     "Try Again",
                     Icons.Filled.Refresh,
                     onClick = onRetry,
-                ).takeIf { state.details is TitleDetailsState.Failed },
+                ).takeIf { state.details is TitleDetailsState.Failed && state.watchlistKnown },
             ),
             buttons,
         )

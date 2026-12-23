@@ -96,6 +96,12 @@ class ListSpotlightTest {
         assertEquals("a", ListSpotlight.selected(listOf("a", "c"), "b"))
         assertEquals("a", ListSpotlight.selected(listOf("a", "c"), null))
         assertNull(ListSpotlight.selected(emptyList(), "b"))
+        // Taken off: what took its place, however many went with it.
+        val before = listOf("a", "b", "c", "d")
+        assertEquals("c", ListSpotlight.selected(listOf("a", "c", "d"), "b", before))
+        assertEquals("d", ListSpotlight.selected(listOf("a", "d"), "b", before))
+        assertEquals("c", ListSpotlight.selected(listOf("a", "b", "c"), "d", before))
+        assertEquals("x", ListSpotlight.selected(listOf("x"), "b", before))
     }
 
     private class FakeSource(

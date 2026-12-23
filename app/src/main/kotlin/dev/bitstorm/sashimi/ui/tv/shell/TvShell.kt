@@ -129,13 +129,13 @@ fun TvShell(
                 ),
             cover = signInAgain ?: addServer.takeIf { addsServer },
         ) { navController ->
-            val page = remember { FocusRequester() }
-            Box(Modifier.focusRequester(page).focusGroup()) { TvNavHost(navController, session, onAddServer = { addsServer = true }) }
             val linker = ServiceLocator.watchlistLinker
             val prompt by linker.prompt.collectAsStateWithLifecycle()
             TvToasts(linker.notices)
             // One asked of somebody else, signed out or switched since, is dropped.
-            TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer, onAnswered = { page.requestFocus() })
+            TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
+                TvNavHost(navController, session, onAddServer = { addsServer = true })
+            }
         }
     }
 }

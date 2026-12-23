@@ -47,6 +47,11 @@ class WatchlistPlexLinker(
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val notices: SharedFlow<String> = _notices.asSharedFlow()
 
+    /** Says [message] on whichever page is open: the one it is about has been left. */
+    fun notice(message: String) {
+        _notices.tryEmit(message)
+    }
+
     private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
 
     /**

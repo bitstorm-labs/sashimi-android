@@ -1,10 +1,16 @@
 package dev.bitstorm.sashimi.ui.lists
 
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.lists.SharedListsService
+import dev.bitstorm.sashimi.core.lists.SpotlightDetails
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
+import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistService
+import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
+import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.signedOutSeerr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -179,8 +185,12 @@ class ListsViewModelsTest {
             },
         )
 
-    private fun watchlistViewModel() =
-        WatchlistViewModel(watchlist, signedOutSeerr(), WatchlistPlexLinker(watchlist, rule.appScope) { false })
+    private val linker by lazy { WatchlistPlexLinker(watchlist, rule.appScope) { false } }
+
+    private fun watchlistViewModel() = WatchlistViewModel(watchlist, signedOutSeerr(), linker)
+
+    /** As when the viewer goes Back: the ViewModel is cleared. */
+    private fun leaving(vm: ViewModel) = ViewModelStore().apply { put("page", vm) }.clear()
 
     private fun WatchlistViewModel.titles() =
         state.value.view
@@ -244,13 +254,139 @@ class ListsViewModelsTest {
             assertEquals(listOf("a", "b", "c"), vm.titles())
         }
 
+    @Test
+    fun `leaving the page at once still removes the title, and says so when it can't`() =
+        rule.test {
+            entries("a", "b")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices.collect(notices::add) }
+            // Tried again after a while, by which time nobody is on the page.
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 503)
+            vm.remove(
+                vm.state.value.view!!
+                    .entries[1],
+            )
+            runCurrent()
+            leaving(vm)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertTrue("tried again", server.asked("DELETE /SashimiLists/Watchlist/Items/b") > 1)
+            assertEquals(1, notices.size)
+        }
+
+    @Test
+    fun `leaving at once still adds a title, from the search and from its own page`() =
+        rule.test {
+            val add = "POST /SashimiLists/Watchlist/Items"
+            entries()
+            val ref = WatchlistTitleRef("Movie", "Alien", 1979, null, tmdbId = "348")
+            val page = WatchlistTitleViewModel(ref, watchlist, signedOutSeerr(), linker)
+            val search = WatchlistAddViewModel(watchlist, linker)
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices.collect(notices::add) }
+            server.fail(add, 500)
+            val held = server.hold()
+            page.toggleWatchlist()
+            search.add(WatchlistSearchHit(type = "Movie", title = "Alien", year = 1979, tmdbId = "348"))
+            runCurrent()
+            leaving(page)
+            leaving(search)
+            held.release()
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(2, server.asked(add))
+            assertEquals(2, notices.size)
+        }
+
+    @Test
+    fun `details are asked for where the viewer stays, not for every title passed`() =
+        rule.test {
+            val details = "GET /SashimiLists/Watchlist/Details"
+            entries("a", "b", "c", "d")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            assertEquals("the first title's", 1, server.asked(details))
+            val entries =
+                vm.state.value.view!!
+                    .entries
+            entries.drop(1).forEach {
+                vm.select(it, afterMillis = 250)
+                assertEquals(it.id, vm.spotlight.selected.value)
+                advanceTimeBy(100)
+            }
+            assertEquals(1, server.asked(details))
+            advanceUntilIdle()
+            assertEquals(2, server.asked(details))
+        }
+
+    @Test
+    fun `a library title passed by isn't asked for, and an answer on its way isn't dropped`() =
+        rule.test {
+            val asked = mutableListOf<String>()
+            val spotlight =
+                SpotlightController(
+                    this,
+                    SpotlightDetails {
+                        asked += it
+                        delay(1_000)
+                        BaseItemDto(id = it, name = it)
+                    },
+                )
+            spotlight.select("a", "a", afterMillis = 250)
+            advanceTimeBy(100)
+            spotlight.select("b", "b", afterMillis = 250)
+            advanceTimeBy(300)
+            spotlight.select("c", "c", afterMillis = 250)
+            advanceUntilIdle()
+            assertEquals(listOf("b", "c"), asked)
+            assertEquals(setOf("b", "c"), spotlight.loaded.value.keys)
+        }
+
+    @Test
+    fun `a title taken off on another page leaves the spotlight on the one that took its place`() =
+        rule.test {
+            entries("a", "b", "c")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            vm.select(
+                vm.state.value.view!!
+                    .entries[1],
+            )
+            entries("a", "c")
+            vm.load()
+            advanceUntilIdle()
+            assertEquals("c", vm.spotlight.selected.value)
+        }
+
+    @Test
+    fun `a title's page that can't check the Watchlist says so, and can ask again`() =
+        rule.test {
+            server.fail("/SashimiLists/Watchlist", 400)
+            val ref = WatchlistTitleRef("Movie", "Alien", 1979, null, tmdbId = "348")
+            val vm = WatchlistTitleViewModel(ref, watchlist, signedOutSeerr(), linker)
+            advanceUntilIdle()
+            assertEquals(TitleDetailsState.Unavailable, vm.state.value.details)
+            assertTrue(vm.state.value.watchlistFailed)
+
+            entries()
+            vm.load()
+            assertFalse(vm.state.value.watchlistFailed)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.watchlistKnown)
+        }
+
     // MARK: - Add to Watchlist
 
     @Test
     fun `Add searches once typing pauses, and an old server without search says it is unavailable`() =
         rule.test {
             val search = "GET /SashimiLists/Watchlist/Search"
-            val vm = WatchlistAddViewModel(watchlist)
+            val vm = WatchlistAddViewModel(watchlist, linker)
             vm.onTextChange("ali")
             advanceTimeBy(300)
             vm.onTextChange("alien")
@@ -268,7 +404,7 @@ class ListsViewModelsTest {
     fun `an Add search that fails is an error, and clearing the box clears it`() =
         rule.test {
             server.fail("/SashimiLists/Watchlist/Search", 400)
-            val vm = WatchlistAddViewModel(watchlist)
+            val vm = WatchlistAddViewModel(watchlist, linker)
             vm.onTextChange("alien")
             advanceUntilIdle()
             assertNotNull(vm.state.value.error)
