@@ -35,6 +35,12 @@ class SessionManager(
     private val removedServers: RemovedServers = InMemoryRemovedServers(),
     /** The user removed a server or signed out of it; never called for an expired session. */
     private val onServerRemoved: suspend (serverId: String) -> Unit = {},
+    /**
+     * Who is signed in from here on, null for nobody. Called before anything else
+     * says so: what belongs to the account before must be gone by the time a
+     * screen looks at the new one.
+     */
+    private val onAccount: (JellyfinAccount?) -> Unit = {},
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -145,6 +151,7 @@ class SessionManager(
         token: String,
     ) {
         gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
+        onAccount(server.account)
         _activeServerId.value = server.id
         _serverUrl.value = server.url
         _currentUser.value = UserDto(id = server.userId, name = server.username)
@@ -300,6 +307,7 @@ class SessionManager(
                 activate(next, nextToken)
                 saveServers()
             } else {
+                onAccount(null)
                 _activeServerId.value = null
                 saveServers()
                 gateway.clearCredentials()
@@ -350,6 +358,7 @@ class SessionManager(
                 if (_isAuthenticated.value && _activeServerId.value != null) return
             }
         }
+        onAccount(null)
         gateway.clearCredentials()
         _serverUrl.value = null
         _currentUser.value = null

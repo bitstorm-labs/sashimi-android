@@ -78,6 +78,8 @@ data class SeerrUser(
     val email: String? = null,
     /** Seerr's permission bits ([SeerrPermissions]). Null when restored offline before it was saved. */
     val permissions: Int? = null,
+    /** The Jellyfin user it is linked to; null without one, or on a server that doesn't say. */
+    val jellyfinUserId: String? = null,
 ) {
     /** What "Signed in as ..." shows. */
     val name: String

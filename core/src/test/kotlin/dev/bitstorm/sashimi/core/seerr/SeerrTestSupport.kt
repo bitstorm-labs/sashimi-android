@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import dev.bitstorm.sashimi.core.session.TokenStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -139,6 +140,8 @@ class MemorySeerrSettings : SeerrSettingsStore {
 }
 
 object SeerrFixtures {
+    val ACCOUNT = JellyfinAccount("https://jellyfin.test", "alice")
+
     const val SERVER = "https://seerr.test"
     const val SESSION_COOKIE = "connect.sid=s%3Atest-session.sig"
     const val SET_COOKIE = "connect.sid=s%3Atest-session.sig; Path=/; Expires=Wed, 01 Dec 2027 00:00:00 GMT; HttpOnly"
@@ -160,7 +163,13 @@ object SeerrFixtures {
             pollIntervalMillis = 0,
             clientFactory = { url, cookie -> SeerrClient(url, cookie, stub.http) },
             plexFactory = { PlexPinClient(it, "1.0", stub.http) },
-        ).also { it.setServerAddress(SERVER) }
+        ).also(::open)
+
+    /** [session] is [ACCOUNT]'s, at [SERVER]. */
+    fun open(session: SeerrSession) {
+        session.useAccount(ACCOUNT)
+        session.setServerAddress(SERVER)
+    }
 
     /** A session signed in as [userJson], with the stub cleared afterwards. */
     suspend fun signedIn(

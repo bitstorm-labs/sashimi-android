@@ -222,7 +222,7 @@ class WatchlistPlexLinkerTest {
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, seerr.http) },
                     plexFactory = { PlexPinClient(it, "1.0", seerr.http) },
                     onPlexToken = { link = linker.autoLinkInBackground(it) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             session.completePlexSignIn(session.beginPlexSignIn()!!)
             assertTrue(session.state.value is SeerrAuthState.SignedIn)
             assertNull(session.errorMessage.value)
@@ -250,7 +250,7 @@ class WatchlistPlexLinkerTest {
                         handed = it
                         error("boom")
                     },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             session.completePlexSignIn(session.beginPlexSignIn()!!)
             assertEquals("plex-token", handed)
             assertTrue(session.state.value is SeerrAuthState.SignedIn)
@@ -355,7 +355,7 @@ class WatchlistPlexLinkerTest {
                     clientFactory = { url, cookie -> SeerrClient(url, cookie, seerr.http) },
                     plexFactory = { PlexPinClient(it, "1.0", seerr.http) },
                     onPlexToken = { linker.autoLinkInBackground(it) },
-                ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+                ).also(SeerrFixtures::open)
             session.completePlexSignIn(session.beginPlexSignIn()!!)
             assertTrue(session.state.value is SeerrAuthState.SignedIn)
             assertTrue("the link has not run yet", stub.calls("GET /SashimiLists/Watchlist").isEmpty())
@@ -470,7 +470,7 @@ class WatchlistPlexLinkerTest {
                 clientFactory = { url, cookie -> SeerrClient(url, cookie, seerr.http) },
                 plexFactory = { PlexPinClient(it, "1.0", seerr.http) },
                 onPlexToken = linker::autoLinkInBackground,
-            ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+            ).also(SeerrFixtures::open)
         session.completePlexSignIn(session.beginPlexSignIn()!!)
         val finishedFirst = !released.get()
         assertTrue(session.state.value is SeerrAuthState.SignedIn)

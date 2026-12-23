@@ -49,11 +49,11 @@ class SeerrSessionInFlightTest {
             pollIntervalMillis = 0,
             clientFactory = { url, cookie -> SeerrClient(url, cookie, http) },
             plexFactory = { PlexPinClient(it, "1.0", stub.http) },
-        ).also { it.setServerAddress(SeerrFixtures.SERVER) }
+        ).also(SeerrFixtures::open)
 
     /** The other server has a working session for user 9 on this device. */
     private fun otherServerIsSignedIn() {
-        cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(other))
+        cookies.save(SeerrFixtures.SESSION_COOKIE, SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, other))
         stub.on("GET", "/api/v1/auth/me", body = SeerrFixtures.user(id = 9, name = "sam"))
     }
 
@@ -150,7 +150,7 @@ class SeerrSessionInFlightTest {
             job.cancelAndJoin()
             release.countDown()
 
-            assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(SeerrSession.cookieKey(SeerrFixtures.SERVER)))
+            assertEquals(SeerrFixtures.SESSION_COOKIE, cookies.get(SeerrSession.cookieKey(SeerrFixtures.ACCOUNT, SeerrFixtures.SERVER)))
             assertEquals(7, session.user?.id)
         }
 

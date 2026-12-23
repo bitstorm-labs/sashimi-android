@@ -60,6 +60,7 @@ import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -150,7 +152,7 @@ object ServiceLocator {
     /**
      * The person's Seerr (Overseerr/Jellyseerr) account for requests. Not set
      * up means no request UI anywhere. Its cookie lives in the encrypted token
-     * store, keyed per Seerr server.
+     * store, keyed per Jellyfin account and Seerr server.
      */
     lateinit var seerr: SeerrSession
         private set
@@ -275,6 +277,7 @@ object ServiceLocator {
                 scope = appScope,
                 removedServers = serverStore,
                 onServerRemoved = { downloadManager.serverRemoved(it) },
+                onAccount = { seerr.useAccount(it) },
             )
         sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =
@@ -322,14 +325,19 @@ object ServiceLocator {
                 plexFactory = plexFactory,
                 // Requests sign-in offers to link the Watchlist to the same Plex account (asked first: the server keeps the token).
                 onPlexToken = { token -> watchlistLinker.autoLinkInBackground(token) },
+                savedAccounts = { session.servers.value.map { it.account } },
             )
-        // Checks a stored cookie with the server; stays off the network without one.
-        appScope.launch(Dispatchers.Main) { seerr.restore() }
-        // The Requests address the Jellyfin server sets (Sashimi Lists 0.3.0), read
-        // for each server and account; none when signed out or the plugin is older.
+        // For each server and account: a stored cookie is checked with the request server (without
+        // one it stays off the network), and the Requests address the Jellyfin server sets (Sashimi
+        // Lists 0.3.0) is read; none when signed out or the plugin is older. Not before the saved
+        // accounts are known: a sign-in kept by an earlier version may belong to one of them.
         appScope.launch(Dispatchers.Main) {
+            session.isRestoring.first { !it }
             sessionSnapshots.collectLatest { (auth) ->
-                seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }
+                coroutineScope {
+                    launch { seerr.restore() }
+                    seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }
+                }
             }
         }
         startWrapped(app)

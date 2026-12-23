@@ -8,6 +8,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestFilter
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestList
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -41,6 +42,8 @@ class RequestsViewModelTest {
     /** Request ids the server lists, per filter. */
     @Volatile private var requests: (filter: String?) -> List<Int> = { emptyList() }
 
+    @Volatile private var found = ""
+
     private val http =
         OkHttpClient
             .Builder()
@@ -51,7 +54,7 @@ class RequestsViewModelTest {
                     when (url.encodedPath) {
                         "/api/v1/auth/local" -> """{"id":7,"displayName":"mom","permissions":2}"""
                         "/api/v1/request" -> listing(requests(url.queryParameter("filter")))
-                        "/api/v1/search" -> """{"page":1,"totalPages":1,"totalResults":0,"results":[]}"""
+                        "/api/v1/search" -> """{"page":1,"totalPages":1,"results":[$found]}"""
                         else -> null
                     }
                 Response
@@ -77,6 +80,7 @@ class RequestsViewModelTest {
             NoTokens,
             clientFactory = { url, cookie -> SeerrClient(url, cookie, http) },
         ).also {
+            it.useAccount(JellyfinAccount("https://jellyfin.test", "alice"))
             it.setServerAddress("https://seerr.test")
             it.signInLocal("mom@example.com", "pw")
             assertTrue(it.isActive)
@@ -156,5 +160,28 @@ class RequestsViewModelTest {
             )
 
             assertEquals(listOf("alien"), asked.filter { it.encodedPath.endsWith("/search") }.map { it.queryParameter("query") })
+        }
+
+    @Test
+    fun `what was found goes with the sign-in it was found for`() =
+        rule.test {
+            found = """{"id":1,"mediaType":"movie","title":"Salt and Thunder","mediaInfo":{"status":2}}"""
+            val session = signedIn()
+            page(session) { vm ->
+                runCurrent()
+                type(vm, "salt")
+                advanceTimeBy(200)
+                vm.search.items.first { it.size == 1 }
+
+                session.useAccount(JellyfinAccount("https://jellyfin.test", "bob"))
+                runCurrent()
+                assertEquals(emptyList<Any>(), vm.search.items.value)
+
+                session.setServerAddress("https://seerr.test")
+                session.signInLocal("bob@example.com", "pw")
+                runCurrent()
+                advanceTimeBy(400)
+                vm.search.items.first { it.size == 1 }
+            }
         }
 }
