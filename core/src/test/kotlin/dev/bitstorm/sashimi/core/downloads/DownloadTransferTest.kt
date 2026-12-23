@@ -96,6 +96,7 @@ class DownloadTransferTest {
                 scope = scope,
                 tierEncodes = ledger,
             )
+        runBlocking { manager.awaitRecovery() }
     }
 
     @After
@@ -105,6 +106,15 @@ class DownloadTransferTest {
         db.close()
         root.deleteRecursively()
     }
+
+    /**
+     * Waits for the recovery a new manager starts with, which would otherwise
+     * run beside the test: it fails a finished row whose file is not written
+     * yet, and deletes a file whose row is not. A download waits for it first,
+     * and one without a row then has nothing to do.
+     */
+    private suspend fun DownloadManager.awaitRecovery() =
+        withTimeout(30_000) { performDownload(DownloadKey("server-a", "no-such-row"), isStopped = { false }) }
 
     /** A FAILED row is never promoted, so no WorkManager worker races the test's own call. */
     private suspend fun insertRow(quality: DownloadQuality) =
@@ -495,9 +505,11 @@ class DownloadTransferTest {
 
             // Recovery runs when the manager is built (each app start).
             DownloadManager(context, repository, files, { null }, NetworkMonitor(context), MutableStateFlow(false), scope, ledger)
+                .awaitRecovery()
 
-            withTimeout(10_000) { while (repository.get(gone)?.downloadStatus != DownloadStatus.FAILED) delay(10) }
+            assertEquals(DownloadStatus.FAILED, repository.get(gone)!!.downloadStatus)
             assertEquals(DownloadManager.MISSING_FILE_MESSAGE, repository.get(gone)!!.errorMessage)
             assertEquals(DownloadStatus.COMPLETED, repository.get(kept)!!.downloadStatus)
+            assertEquals(10L, files.localFile(kept, "video.mp4")?.length())
         }
 }
