@@ -132,8 +132,8 @@ class JellyfinClient(
             .create(JellyfinApi::class.java)
 
     // Sign-in steps get their own bounded call (#59). newBuilder() shares the
-    // browsing client's connection pool; only the budget differs, which the time in
-    // line counts towards, and the browsing client's timeouts are untouched.
+    // browsing client's connection pool. The budget starts once a call leaves the
+    // line, so waiting there would come on top of it.
     private val signInApi: JellyfinApi =
         Retrofit
             .Builder()
