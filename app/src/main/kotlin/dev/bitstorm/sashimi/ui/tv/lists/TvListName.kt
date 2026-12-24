@@ -29,6 +29,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.settings.SettingRow
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingRow
 
@@ -53,7 +54,13 @@ internal fun TvListNamePanel(
     val confirm = remember { FocusRequester() }
     val isReady = name.isNotBlank() && name.trim() != current && !isBusy
     LaunchedEffect(Unit) { field.requestFocus() }
-    Text(title, Modifier.padding(top = 27.dp, bottom = 14.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    Text(
+        title,
+        Modifier.announced().padding(top = 27.dp, bottom = 14.dp),
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.Bold,
+    )
     TvTextField(
         label = "Name",
         value = name,

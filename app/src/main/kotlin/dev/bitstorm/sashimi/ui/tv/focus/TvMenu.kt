@@ -90,7 +90,7 @@ fun TvMenu(
         if (title != null) {
             Text(
                 title,
-                Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
+                Modifier.announced().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

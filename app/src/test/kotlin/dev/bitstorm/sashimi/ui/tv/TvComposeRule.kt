@@ -11,12 +11,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -26,6 +29,7 @@ import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import coil3.ColorImage
@@ -41,6 +45,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.focus.setTvContent
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -58,7 +64,65 @@ class TvComposeRule : TestRule {
     override fun apply(
         base: Statement,
         description: Description,
-    ): Statement = compose.apply(base, description)
+    ): Statement =
+        compose.apply(
+            object : Statement() {
+                override fun evaluate() {
+                    base.evaluate()
+                    if (isShown) everyControlIsSpoken()
+                }
+            },
+            description,
+        )
+
+    private var isShown = false
+
+    /** On whatever a test leaves on screen: what can be pressed says what it is through TalkBack, and says it once. */
+    private fun everyControlIsSpoken() {
+        val controls = SemanticsMatcher("can be used") { SemanticsActions.OnClick in it.config || SemanticsProperties.Focused in it.config }
+        for (control in compose.onAllNodes(controls, useUnmergedTree = true).fetchSemanticsNodes()) {
+            val words = spoken(control)
+            assertTrue("TalkBack has nothing to say on ${control.config}", words.any { it.isNotBlank() })
+            val name = control.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: continue
+            val again = words.drop(1).filter { it.isNotBlank() && it in name }
+            // A field says its text beside its name.
+            if (SemanticsActions.SetText !in control.config) assertEquals("said again after \"$name\"", emptyList<String>(), again)
+        }
+    }
+
+    /**
+     * What TalkBack reads out on [node], from the unmerged tree: its own words, then those in it, in the order
+     * they are composed rather than drawn, as heard from TalkBack 15 on an emulator.
+     */
+    private fun spoken(node: SemanticsNode): List<String> {
+        val own =
+            node.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
+        val inside =
+            node.children.filter { SemanticsProperties.HideFromAccessibility !in it.config && !it.config.isMergingSemanticsOfDescendants }
+        return own.orEmpty() + inside.flatMap(::spoken)
+    }
+
+    /** What TalkBack reads out where the focus is, without the kind of control and its state. */
+    fun focusedSpeech(): List<String> =
+        spoken(
+            compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true), useUnmergedTree = true).fetchSemanticsNode(),
+        )
+
+    /** How TalkBack describes the state of what has the focus. */
+    fun focusedState(): String? =
+        compose
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+
+    /** What TalkBack reads out by itself as it appears or changes, wherever the focus is. */
+    fun announced(): List<String> =
+        compose
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap(::spoken)
 
     /**
      * Shows [content] in the TV theme, out of touch mode. Asked of the view
@@ -87,6 +151,7 @@ class TvComposeRule : TestRule {
                 }
             }
         }
+        isShown = true
         compose.runOnUiThread { compose.activity.setTvContent({ isKeyboardShown() }, screen) }
         compose.waitForIdle()
     }
@@ -189,6 +254,18 @@ class TvComposeRule : TestRule {
         val columns = area.left.toInt().coerceAtLeast(0)..<area.right.toInt().coerceAtMost(image.width)
         val rows = area.top.toInt().coerceAtLeast(0)..<area.bottom.toInt().coerceAtMost(image.height)
         return columns.any { x -> rows.any { y -> image.getPixel(x, y) == accent } }
+    }
+
+    /** Whether a pointer over [what] shows on screen. */
+    fun showsPointerOn(what: SemanticsNodeInteraction): Boolean {
+        fun screen() = compose.onRoot().captureToImage().asAndroidBitmap()
+        // Its first movement can bring up more than a highlight.
+        compose.onRoot().performMouseInput { moveTo(Offset(width / 2f, 1f)) }
+        compose.waitForIdle()
+        val before = screen()
+        what.performMouseInput { moveTo(center) }
+        compose.waitForIdle()
+        return !screen().sameAs(before)
     }
 
     fun hasFocus(): Boolean =

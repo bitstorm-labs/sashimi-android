@@ -27,6 +27,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -114,16 +115,32 @@ internal fun TvPlexCodePanel(
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        val status = if (code == null) "Getting a code…" else waiting
+        // Letter by letter, not as a word.
+        val spelled = code?.toList()?.joinToString(" ")
+        // On the button with the focus: TalkBack drops anything else announced as the focus moves there.
+        val spoken = error ?: spelled?.let { "On your phone or computer, go to plex.tv/link and enter $it. $status" } ?: status
+        val focused = Modifier.focusRequester(button).semantics { stateDescription = spoken }
         // One height whatever it says, so the buttons stay put.
-        Column(Modifier.height(220.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Column(
+            Modifier.height(220.dp),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
             if (error != null) {
-                Text(error, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+                Text(
+                    error,
+                    color = SashimiTextSecondary,
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp,
+                    textAlign = TextAlign.Center,
+                )
             } else {
-                code?.let { Code(it) }
+                spelled?.let { Code(it) }
                 Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.5.dp)
                     Text(
-                        if (code == null) "Getting a code…" else waiting,
+                        status,
                         color = SashimiTextSecondary,
                         fontSize = 13.sp,
                     )
@@ -135,14 +152,14 @@ internal fun TvPlexCodePanel(
                 TvButton(
                     "Try Again",
                     onRetry,
-                    Modifier.focusRequester(button),
+                    focused,
                     style = TvButtonStyle.Large,
                 )
             }
             TvButton(
                 "Cancel",
                 onCancel,
-                if (error == null) Modifier.focusRequester(button) else Modifier,
+                if (error == null) focused else Modifier,
                 icon = Icons.Filled.Close,
                 style = TvButtonStyle.Large,
             )
@@ -151,14 +168,24 @@ internal fun TvPlexCodePanel(
 }
 
 @Composable
-private fun Code(code: String) {
-    Text("On your phone or computer, go to", color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+private fun Code(spelled: String) {
+    Text(
+        "On your phone or computer, go to",
+        color = SashimiTextSecondary,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+    )
     Text("plex.tv/link", Modifier.padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-    Text("and enter", Modifier.padding(top = 7.dp), color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    val spelled = code.toList().joinToString(" ")
+    Text(
+        "and enter",
+        Modifier.padding(top = 7.dp),
+        color = SashimiTextSecondary,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+    )
     Text(
         spelled,
-        // Read out letter by letter, not as a word.
+        // Not as a word.
         Modifier.semantics { contentDescription = spelled },
         fontSize = 60.sp,
         lineHeight = 72.sp,

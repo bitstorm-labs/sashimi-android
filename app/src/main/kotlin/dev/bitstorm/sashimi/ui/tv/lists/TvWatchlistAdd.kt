@@ -44,7 +44,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -243,10 +242,10 @@ private fun Hits(
                     modifier =
                         Modifier
                             .width(100.dp)
-                            .remembered(isAdd = true)
-                            .semantics { contentDescription = if (isAdded) "${hit.title} added" else "Add ${hit.title}" },
+                            .remembered(isAdd = true),
                     icon = if (isAdded) Icons.Filled.Check else Icons.Filled.Add,
                     iconTint = if (isAdded) AddedGreen else TvButtonStyle.Normal.content,
+                    description = if (isAdded) "${hit.title} added" else "Add ${hit.title}",
                 )
             }
         }

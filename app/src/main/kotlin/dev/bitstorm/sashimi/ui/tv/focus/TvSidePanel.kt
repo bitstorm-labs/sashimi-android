@@ -137,7 +137,13 @@ fun TvChoicePanel(
     val first = remember { FocusRequester() }
     val firstIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestFocus() }
-    Text(title, Modifier.padding(top = 27.dp, bottom = 9.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    Text(
+        title,
+        Modifier.announced().padding(top = 27.dp, bottom = 9.dp),
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.Bold,
+    )
     Column(
         // Room for the first and last row's glow inside what scrolls.
         Modifier.verticalScroll(rememberScrollState()).padding(top = 5.dp, bottom = TvMargins.Vertical),

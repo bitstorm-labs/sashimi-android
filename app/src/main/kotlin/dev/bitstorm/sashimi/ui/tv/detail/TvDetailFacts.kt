@@ -18,6 +18,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +37,8 @@ import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.detail.MediaBadge
 import dev.bitstorm.sashimi.ui.detail.StatusBadge
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
@@ -57,15 +61,15 @@ internal fun TvDetailHeader(
     settings: TvDetailSettings,
     modifier: Modifier = Modifier,
 ) = Column(modifier.width(HeaderWidth)) {
+    val overview = Formatting.stripUrls(item.overview.orEmpty())
     when (item.type) {
         ItemType.SEASON -> SeasonWords(state, item)
         else -> {
-            TitleWords(item, isYouTube)
+            TitleWords(item, isYouTube, overview)
             Facts(state, item, settings)
             CertificateAndGenres(item)
         }
     }
-    val overview = Formatting.stripUrls(item.overview.orEmpty())
     if (overview.isNotEmpty() && item.type != ItemType.SEASON) {
         Text(
             overview,
@@ -83,7 +87,9 @@ internal fun TvDetailHeader(
 private fun TitleWords(
     item: BaseItemDto,
     isYouTube: Boolean,
+    overview: String,
 ) {
+    val title = tvTitle(item, isYouTube)
     val images = LocalImageUrls.current
     val logoWidth = rememberImageWidth(300.dp)
     // Channels have no logos.
@@ -100,7 +106,9 @@ private fun TitleWords(
         }
     }
     Text(
-        tvTitle(item, isYouTube),
+        title,
+        // The focus starts on Play, and never gets to these words.
+        Modifier.announced(title, overview),
         fontSize = 20.sp,
         lineHeight = 23.sp,
         fontWeight = FontWeight.Bold,
@@ -137,7 +145,7 @@ private fun Facts(
             Status(state, item)
         } else {
             item.runTimeTicks?.let { Formatting.endsAt(it, settings.use24Hour) }?.let {
-                Fact("•")
+                Dot()
                 Fact(it, EndsColor)
             }
         }
@@ -177,13 +185,13 @@ private fun RowScope.Ratings(
     separator: Boolean,
 ) {
     (item.communityRating ?: state.seriesCommunityRating)?.takeIf { it > 0 }?.let { rating ->
-        if (separator) Fact("•")
+        if (separator) Dot()
         Image(painterResource(R.drawable.tmdb_logo), "TMDb", Modifier.height(13.dp))
         Rating("%.1f".format(rating))
     }
     (item.criticRating ?: state.seriesCriticRating)?.let {
-        if (separator) Fact("•")
-        Rating("🍅 $it%")
+        if (separator) Dot()
+        Rating("🍅 $it%", Modifier.semantics { contentDescription = "Rotten Tomatoes $it%" })
     }
 }
 
@@ -221,6 +229,7 @@ private fun SeasonWords(
 ) {
     Text(
         season.seriesName ?: season.name,
+        Modifier.announced(season.seriesName, season.name),
         fontSize = 23.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Bold,
@@ -247,14 +256,22 @@ private fun FactRow(
     content: @Composable RowScope.() -> Unit,
 ) = Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically, content)
 
+/** Between two facts. */
+@Composable
+private fun Dot() = Fact("•", modifier = Modifier.notSpoken())
+
 @Composable
 private fun Fact(
     text: String,
     color: Color = SashimiTextSecondary,
-) = Text(text, color = color, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, color = color, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
 
 @Composable
-private fun Rating(text: String) = Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+private fun Rating(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 
 @Composable
 private fun Certificate(text: String) =

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,7 +46,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -163,8 +166,10 @@ private fun Entries(
             // Asked for even while closed: focus is what opens the menu, and one
             // that started listening afterwards would miss it.
             val hasFocus = interaction.isHighlighted()
+            // A pointer doesn't open it.
+            val isUnderPointer by interaction.collectIsHoveredAsState()
             MenuLine(
-                highlighted = isOpen && hasFocus,
+                highlighted = (isOpen && hasFocus) || isUnderPointer,
                 modifier =
                     Modifier
                         .then(if (isSelected) Modifier.focusRequester(selected) else Modifier)
@@ -174,7 +179,9 @@ private fun Entries(
                             if (!isSelected) onSelect(entry)
                             onLeave()
                         }.semantics {
-                            contentDescription = entry.label
+                            // Open, its own words say it.
+                            if (!isOpen) contentDescription = entry.label
+                            role = Role.Tab
                             this.selected = isSelected
                         },
                 height = height,
@@ -203,9 +210,14 @@ private fun Account(
 ) {
     val interaction = remember { TvInteractionSource() }
     val hasFocus = interaction.isHighlighted()
+    val isUnderPointer by interaction.collectIsHoveredAsState()
     MenuLine(
-        highlighted = isOpen && hasFocus,
-        modifier = modifier.tvClickable(interaction, onClick = onOpenAccount).semantics { contentDescription = "$userName, switch server" },
+        highlighted = (isOpen && hasFocus) || isUnderPointer,
+        modifier =
+            modifier.tvClickable(interaction, onClick = onOpenAccount).semantics {
+                if (!isOpen) contentDescription = "$userName, switch server"
+                role = Role.Button
+            },
         height = 32.dp,
     ) {
         Box(

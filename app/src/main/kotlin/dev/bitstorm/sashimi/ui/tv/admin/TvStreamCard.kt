@@ -47,6 +47,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
@@ -128,7 +129,14 @@ private fun About(session: SessionInfoDto) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(18.dp).background(Color.White.copy(alpha = 0.24f), CircleShape), Alignment.Center) {
-                Text(StreamCards.initialOf(session.userName), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    StreamCards.initialOf(session.userName),
+                    // The name is beside it.
+                    Modifier.notSpoken(),
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
             Text(
                 session.userName ?: "Unknown viewer",

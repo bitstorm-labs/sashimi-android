@@ -16,11 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -385,11 +381,11 @@ class TvDetailTest {
     @Test
     fun `TalkBack reads out what is wrong, and that it is trying`() {
         show(DetailUiState(isLoading = false, failure = ServerFailure.UNREACHABLE))
-        val pane = "Can't reach your server. Check that it's running and that this TV is on the right network."
-        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, pane)).assertExists()
+        val why = listOf("Can't reach your server. Check that it's running and that this TV is on the right network.")
+        assertEquals(why + "Try Again", tv.announced())
         state = state.copy(isLoading = true)
         idle()
-        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertTextEquals("Trying…")
+        assertEquals(why + "Trying…", tv.announced())
     }
 
     @Test
@@ -625,5 +621,11 @@ class TvDetailTest {
             )
         idle()
         tv.screenshot("episode")
+    }
+
+    @Test
+    fun `TalkBack reads out the title and what it is about, though the focus is on Play`() {
+        show(seriesState)
+        assertEquals(listOf("Marrow Bay Radio. $overview"), tv.announced())
     }
 }

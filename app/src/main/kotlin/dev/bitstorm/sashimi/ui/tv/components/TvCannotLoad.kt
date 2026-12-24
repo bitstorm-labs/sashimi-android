@@ -12,10 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -25,6 +21,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 
 /**
  * A page in place of [what] ("this title"), saying why it can't be shown. Try Again keeps
@@ -42,12 +39,11 @@ internal fun TvCannotLoad(
 ) {
     val (title, text) = words(failure, what, gone)
     Column(
-        // TalkBack reads this out when the page comes up, and again when it has something else to say.
-        Modifier.fillMaxSize().semantics { paneTitle = "$title. $text" },
+        Modifier.fillMaxSize(),
         Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         Alignment.CenterHorizontally,
     ) {
-        Text(title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(title, Modifier.announced(title, text), fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Text(text, color = SashimiTextSecondary, fontSize = 16.sp, textAlign = TextAlign.Center)
         val first = remember { FocusRequester() }
         TvFirstFocus(first)
@@ -68,7 +64,7 @@ internal fun TvTryAgain(
 ) = TvButton(
     if (isTrying) "Trying…" else "Try Again",
     onClick = { if (!isTrying) onRetry() },
-    modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    modifier.announced(),
     style = style,
 )
 

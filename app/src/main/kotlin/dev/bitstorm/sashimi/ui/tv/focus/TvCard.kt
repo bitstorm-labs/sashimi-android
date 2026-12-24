@@ -24,9 +24,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
@@ -56,12 +58,12 @@ fun TvCard(
 ) {
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted() || isHeld
-    Column(
+    Box(
         modifier
             .tvFocusScale(highlighted)
             .tvClickable(interaction, onLongClick, onLongClickLabel, onClick)
             .width(width),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        contentAlignment = Alignment.TopCenter,
     ) {
         val ring =
             when {
@@ -69,11 +71,28 @@ fun TvCard(
                 isMarked -> Modifier.tvRing(shape, Color.White, glowRadius = 5.dp)
                 else -> Modifier
             }
-        Box(Modifier.size(artSize).then(ring)) {
-            Box(Modifier.fillMaxSize().clip(shape).background(SashimiCard), content = art)
-            overlay()
+        // Under the words too, so its glow doesn't colour them.
+        Box(Modifier.size(artSize).then(ring))
+        Column(verticalArrangement = LastOnTop, horizontalAlignment = Alignment.CenterHorizontally) {
+            // First, though it is below: TalkBack reads in this order, and a card is its name before its badges.
+            Column(horizontalAlignment = Alignment.CenterHorizontally, content = caption)
+            Box(Modifier.size(artSize)) {
+                Box(Modifier.fillMaxSize().clip(shape).background(SashimiCard), content = art)
+                overlay()
+            }
         }
-        caption()
+    }
+}
+
+/** Of two things, the second above the first. */
+private object LastOnTop : Arrangement.Vertical {
+    override fun Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        outPositions: IntArray,
+    ) {
+        outPositions[0] = sizes[1]
+        outPositions[1] = 0
     }
 }
 
@@ -115,6 +134,8 @@ fun TvButton(
     icon: ImageVector? = null,
     style: TvButtonStyle = TvButtonStyle.Normal,
     iconTint: Color = style.content,
+    /** What TalkBack says in place of [text], where that alone doesn't say what for. */
+    description: String? = null,
 ) {
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
@@ -126,13 +147,16 @@ fun TvButton(
             .clip(shape)
             .background(style.container)
             .tvClickable(interaction, onClick = onClick)
-            .semantics { role = Role.Button }
-            .height(style.height)
+            .semantics {
+                role = Role.Button
+                if (description != null) contentDescription = description
+            }.height(style.height)
             .padding(start = style.startPadding, end = style.endPadding),
         horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, Modifier.size(style.iconSize), tint = iconTint)
-        Text(text, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val words = if (description == null) Modifier else Modifier.notSpoken()
+        Text(text, words, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

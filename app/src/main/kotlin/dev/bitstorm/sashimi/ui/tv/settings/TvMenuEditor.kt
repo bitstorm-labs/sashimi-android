@@ -65,6 +65,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
@@ -276,7 +277,7 @@ private fun Toggle(
     modifier: Modifier,
 ) = Box(Modifier.width(SwitchWidth), Alignment.Center) {
     if (isOn == null) {
-        Text("—", color = SashimiTextSecondary, fontSize = 13.sp)
+        Text("—", Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 13.sp)
         return@Box
     }
     val interaction = remember { TvInteractionSource() }

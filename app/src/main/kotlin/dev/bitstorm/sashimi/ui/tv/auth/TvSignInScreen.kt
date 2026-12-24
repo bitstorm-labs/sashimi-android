@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -49,6 +50,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 
 private val FormWidth = 410.dp
 
@@ -136,7 +138,12 @@ private fun SignInPage(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
-    Text(subtitle, Modifier.padding(top = 6.dp), color = SubtitleColor, fontSize = 17.sp)
+    Text(
+        subtitle,
+        Modifier.announced(subtitle, message).padding(top = 6.dp),
+        color = SubtitleColor,
+        fontSize = 17.sp,
+    )
     if (message != null) Text(message, Modifier.padding(top = 8.dp), color = SashimiCaution, fontSize = 14.sp)
     content()
 }
@@ -249,25 +256,40 @@ private fun QuickConnectStep(
     val first = remember { FocusRequester() }
     // The retry button comes and goes: take focus with it, so there is always one to press.
     LaunchedEffect(retry != null) { first.requestFocus() }
+    // TalkBack drops anything else announced as the focus moves to the button.
+    val focused = Modifier.focusRequester(first).semantics { stateDescription = spokenStatus(phase) }
     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (retry != null) {
-            TvButton(retry, actions.onStartQuickConnect, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+            TvButton(retry, actions.onStartQuickConnect, focused, style = TvButtonStyle.Large)
         }
         TvButton(
             "Use Username and Password",
             onClick = actions.onCancelQuickConnect,
-            modifier = if (retry == null) Modifier.focusRequester(first) else Modifier,
+            modifier = if (retry == null) focused else Modifier,
             style = TvButtonStyle.Large,
         )
         TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
     }
 }
 
+/** All that the step shows, for TalkBack. The code digit by digit, not as a number in the hundreds of thousands. */
+private fun spokenStatus(phase: QuickConnectSignInPhase): String =
+    when (phase) {
+        is QuickConnectSignInPhase.Waiting -> "Your code is ${phase.code.toList().joinToString(" ")}. $CODE_HELP"
+        QuickConnectSignInPhase.Expired -> "Code expired"
+        is QuickConnectSignInPhase.Failed -> phase.message
+        QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
+        QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
+    }
+
+private const val CODE_HELP =
+    "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
+        "In the Sashimi phone app: Settings › Sign In a TV."
+
 @Composable
 private fun WaitingForApproval(code: String) {
     Text(
         QuickConnectSignIn.spaced(code),
-        // Read out digit by digit, not as a number in the hundreds of thousands.
         Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
         fontSize = 75.sp,
         lineHeight = 85.sp,
@@ -275,8 +297,7 @@ private fun WaitingForApproval(code: String) {
         letterSpacing = 7.sp,
     )
     Text(
-        "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
-            "In the Sashimi phone app: Settings › Sign In a TV.",
+        CODE_HELP,
         Modifier.padding(top = 11.dp, bottom = 18.dp),
         color = SashimiTextSecondary,
         fontSize = 16.sp,
@@ -304,7 +325,7 @@ private fun ErrorLine(text: String?) {
     if (text != null) {
         Text(
             text,
-            Modifier.padding(top = 12.dp).width(FormWidth),
+            Modifier.announced().padding(top = 12.dp).width(FormWidth),
             color = MaterialTheme.colorScheme.error,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,

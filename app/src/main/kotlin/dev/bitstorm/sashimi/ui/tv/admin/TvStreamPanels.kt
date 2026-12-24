@@ -46,6 +46,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvPanelLine
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 
 /** What is open over the dashboard, and about which stream. */
@@ -201,7 +202,7 @@ private fun DetailsPanel(
 
 @Composable
 private fun NoteText(text: String) =
-    Text(text, Modifier.padding(bottom = 5.dp), color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
+    Text(text, Modifier.announced().padding(bottom = 5.dp), color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
 
 @Composable
 private fun ColumnScope.Facts(stream: SessionInfoDto) =
@@ -229,7 +230,7 @@ private fun MessagePanel(
     val send = remember { FocusRequester() }
     val isReady = message.isNotBlank() && reach == Reach.COMMANDS
     LaunchedEffect(Unit) { field.requestFocus() }
-    Text("Send a message", Modifier.padding(top = 27.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    Text("Send a message", Modifier.announced().padding(top = 27.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
     Text(
         "To ${stream.userName ?: "the viewer"} ${stream.where}",
         Modifier.padding(top = 3.dp, bottom = 13.dp),

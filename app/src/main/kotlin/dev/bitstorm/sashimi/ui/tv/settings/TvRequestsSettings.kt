@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.lists.TvPlexCodePanel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -288,7 +289,13 @@ private fun FormPanel(
     val first = remember { FocusRequester() }
     val confirm = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    Text(title, Modifier.padding(top = 27.dp, bottom = 14.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    Text(
+        title,
+        Modifier.announced().padding(top = 27.dp, bottom = 14.dp),
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.Bold,
+    )
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) { fields(first) }
     note?.let { Message(it, SashimiTextSecondary) }
     error?.let { Message(it, SeerrBadge.DECLINED.color()) }
@@ -309,4 +316,4 @@ private fun FormPanel(
 private fun Message(
     text: String,
     color: Color,
-) = Text(text, Modifier.padding(top = 12.dp), color = color, fontSize = 13.5.sp, lineHeight = 18.sp)
+) = Text(text, Modifier.announced().padding(top = 12.dp), color = color, fontSize = 13.5.sp, lineHeight = 18.sp)

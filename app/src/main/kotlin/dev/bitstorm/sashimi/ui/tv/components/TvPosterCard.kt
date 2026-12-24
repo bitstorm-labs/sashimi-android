@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -223,8 +226,10 @@ private fun Progress(
     ) {
         Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(14.dp), tint = SashimiLink)
         item.runTimeTicks?.let {
+            val played = item.userData?.playbackPositionTicks ?: 0L
             Text(
-                Formatting.remaining(it, item.userData?.playbackPositionTicks ?: 0L),
+                Formatting.remaining(it, played),
+                Modifier.semantics { text = AnnotatedString(Formatting.remainingSpoken(it, played)) },
                 color = RemainingColor,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,

@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -33,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -57,6 +63,7 @@ import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.Formatting
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -83,6 +90,9 @@ class TvPlayerTest {
 
     private val done = mutableListOf<String>()
     private var positionMs = 20 * MINUTE_MS + 52_000
+
+    /** Whether a skip or a seek gets there. */
+    private var itMoves = false
 
     private val audio =
         listOf("English - Dolby Digital+ - 5.1 - Default", "Spanish - AAC - Stereo", "French - AAC - Stereo")
@@ -218,8 +228,14 @@ class TvPlayerTest {
                         done += "toggle"
                         state = state.copy(showPlayButton = !state.showPlayButton)
                     },
-                    onSkipBy = { done += "skip $it" },
-                    onSeekTo = { done += "seek $it" },
+                    onSkipBy = {
+                        done += "skip $it"
+                        if (itMoves) positionMs += it
+                    },
+                    onSeekTo = {
+                        done += "seek $it"
+                        if (itMoves) positionMs = it
+                    },
                     onPlay = {
                         done += "play"
                         state = state.copy(showPlayButton = false)
@@ -848,6 +864,137 @@ class TvPlayerTest {
         tv.compose.waitForIdle()
         pass(1_000)
         tv.screenshot("player-skip")
+    }
+
+    @Test
+    fun `TalkBack says what plays and where it is, as of the last key`() {
+        show()
+        assertEquals(listOf("Marrow Bay Radio. S2:E4 · Dead Air After Midnight"), tv.focusedSpeech())
+        assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
+        positionMs += 5_000
+        state = state.copy(notice = "Lowering quality for your connection")
+        pass(1_000)
+        assertEquals("no counting over the film", "Playing, 20 minutes 52 seconds", tv.focusedState())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Paused, 20 minutes 57 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where a scrub has got to, and when OK skips the intro`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        val scrubbed = tv.focusedState()
+        tv.press(KEYCODE_DPAD_CENTER)
+        val target = done.single().removePrefix("seek ").toLong()
+        assertEquals(Formatting.spoken(target / 1_000), scrubbed)
+
+        tv.press(KEYCODE_BACK)
+        state = state.copy(skipSegment = intro)
+        tv.compose.waitForIdle()
+        assertEquals("Skip Intro", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where a skip has got to, not where it was`() {
+        itMoves = true
+        show()
+        // A frame while the key is down: Left and Right count once they are let go.
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 0)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 21 minutes 2 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where it is once Skip Intro is no longer offered`() {
+        state = state.copy(skipSegment = intro)
+        show()
+        assertEquals("Skip Intro", tv.focusedState())
+        positionMs += 60_000
+        state = state.copy(skipSegment = null)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 21 minutes 52 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `a screen reader's click on a scrub says where that went`() {
+        itMoves = true
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).performSemanticsAction(SemanticsActions.OnClick)
+        tv.compose.waitForIdle()
+        assertTrue("it moved", positionMs > 21 * MINUTE_MS)
+        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000)}", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says that it is loading, not that it is paused`() {
+        state = state.copy(isLoading = true, showPlayButton = true)
+        show()
+        assertEquals("Loading", tv.focusedState())
+    }
+
+    @Test
+    fun `a screen reader's click pauses`() {
+        show()
+        val film = SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)
+        tv.compose.onNode(film).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("toggle"), done)
+    }
+
+    @Test
+    fun `TalkBack reads out why it can't play, and what the player says in passing`() {
+        show()
+        state = state.copy(notice = "Lowering quality for your connection")
+        tv.compose.waitForIdle()
+        assertEquals(listOf("Lowering quality for your connection"), tv.announced())
+        state = state.copy(notice = null, error = "This video can't be played.")
+        tv.compose.waitForIdle()
+        assertEquals(listOf("This video can't be played."), tv.announced())
+    }
+
+    @Test
+    fun `the controls stay longer for who asked Android for more time`() {
+        val patient =
+            object : AccessibilityManager {
+                override fun calculateRecommendedTimeoutMillis(
+                    originalTimeoutMillis: Long,
+                    containsIcons: Boolean,
+                    containsText: Boolean,
+                    containsControls: Boolean,
+                ) = if (containsControls) 30_000L else originalTimeoutMillis
+            }
+        tv.show { CompositionLocalProvider(LocalAccessibilityManager provides patient) { Player() } }
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass(29_000)
+        assertTrue(controlsShow())
+        pass(2_000)
+        assertFalse(controlsShow())
+    }
+
+    @Test
+    fun `a pointer shows on Skip Intro, on the player's buttons and on Up Next's`() {
+        state = state.copy(skipSegment = intro)
+        show()
+        // The controls lift the skip button, and it keeps still from then on.
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Skip Intro", substring = true)))
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Audio")))
+
+        val next = BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE)
+        state = state.copy(skipSegment = null, upNext = UpNextUi(UpNext.start(next, autoPlay = false)))
+        pass(1_000)
+        val cancel = tv.text("Cancel")
+        assertTrue(tv.showsPointerOn(cancel))
+        val button = cancel.fetchSemanticsNode()
+        assertEquals("grown as if focused, and not only tinted", button.size.width * 1.05f, button.boundsInRoot.width, 1f)
     }
 }
 

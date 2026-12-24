@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -170,7 +172,7 @@ private fun Facts(
             Fact("%.1f".format(rating), bold = true)
         }
     }
-    item.criticRating?.let { Fact("🍅 $it%", bold = true) }
+    item.criticRating?.let { Fact("🍅 $it%", bold = true, Modifier.semantics { contentDescription = "Rotten Tomatoes $it%" }) }
     if (isYouTube) {
         Formatting.shortAirDate(item.premiereDate)?.let { Fact(it) }
     } else {
@@ -183,8 +185,10 @@ private fun Facts(
 private fun Fact(
     text: String,
     bold: Boolean = false,
+    modifier: Modifier = Modifier,
 ) = Text(
     text,
+    modifier,
     color = Color.White.copy(alpha = 0.85f),
     fontSize = 13.sp,
     fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,

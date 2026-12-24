@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,7 +80,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -300,6 +304,11 @@ private fun Details(
                     }
                     append(ep.name)
                 },
+                // A screen reader starts on Play, which doesn't say what.
+                Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = listOfNotNull("Up next", episodeNumber(ep), ep.name).joinToString(". ")
+                },
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
@@ -445,8 +454,11 @@ private fun FocusRinged(content: @Composable (MutableInteractionSource, Modifier
     // Play holds focus from the start so a remote works at once; on a touch
     // screen that focus is invisible, so the ring only shows for keys.
     val focused = hasFocus && LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val scale by animateFloatAsState(if (focused && !reduceMotion()) 1.05f else 1f, label = "focusScale")
-    val ring = if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier
+    // A mouse, or a TV remote that points.
+    val isHovered by source.collectIsHoveredAsState()
+    val highlighted = focused || isHovered
+    val scale by animateFloatAsState(if (highlighted && !reduceMotion()) 1.05f else 1f, label = "focusScale")
+    val ring = if (highlighted) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier
     content(source, Modifier.scale(scale).then(ring))
 }
 
@@ -501,9 +513,11 @@ private fun PlayButton(
                         contentDescription = seconds?.let { "Play, starts in $it seconds" } ?: "Play"
                     },
         ) {
+            // The button's description says both already.
+            val unspoken = Modifier.semantics { hideFromAccessibility() }
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Play", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Play", unspoken, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (seconds != null) {
                 Spacer(Modifier.size(10.dp))
                 Box(
@@ -513,7 +527,7 @@ private fun PlayButton(
                         .background(Color.White.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("$seconds", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("$seconds", unspoken, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -347,7 +347,7 @@ class TvSectionsTest {
         }
         isCovered = false
         tv.compose.waitForIdle()
-        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("Alice Switch server", tv.focusedText())
         assertEquals("no page was opened anew", listOf("Home", "Search", "Movies", "TV Shows", "Settings"), opened)
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals(page("Settings"), tv.focusedText())
@@ -384,19 +384,19 @@ class TvSectionsTest {
         show()
         tv.press(KEYCODE_DPAD_LEFT)
         tv.press(KEYCODE_DPAD_DOWN, times = 5)
-        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("Alice Switch server", tv.focusedText())
         assertEquals("the foot is not a section", "Settings", opened.last())
 
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("Attic · Alice", tv.focusedText())
         tv.press(KEYCODE_BACK)
-        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("Alice Switch server", tv.focusedText())
 
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("b"), switchedTo)
-        assertEquals("Alice, switch server", tv.focusedText())
+        assertEquals("Alice Switch server", tv.focusedText())
 
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
@@ -526,5 +526,13 @@ class TvSectionsTest {
         assertEquals(said, ShadowToast.shownToastCount())
         say("Couldn't delete it.", isFailure = true)
         assertEquals("Couldn't delete it.", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `a pointer shows on the closed menu, which it doesn't open`() {
+        show()
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Movies")))
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Alice, switch server")))
+        assertEquals(listOf("Home"), opened)
     }
 }

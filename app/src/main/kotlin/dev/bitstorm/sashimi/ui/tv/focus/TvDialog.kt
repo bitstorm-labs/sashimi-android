@@ -54,7 +54,7 @@ fun TvDialog(
                 .padding(20.dp),
             Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, Modifier.announced(title, text), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(text, color = SashimiTextSecondary, fontSize = 14.sp, lineHeight = 19.sp)
             Row(
                 Modifier
