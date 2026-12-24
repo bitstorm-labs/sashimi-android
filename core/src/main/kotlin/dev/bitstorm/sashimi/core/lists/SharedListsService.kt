@@ -89,8 +89,9 @@ enum class AddResult { ADDED, ALREADY_ON_LIST }
  * - Counts and "new" come only from `/Playlists/{id}/Items?userId=`, which
  *   honours parental limits. `PlaylistDto.ItemIds` is never read.
  * - A series is stored as its first regular episode, never as a series id.
- * - A subscribed list that answers 404 is remembered in [missing] and dropped
- *   from the subscriptions the next time they are saved.
+ * - A subscribed list that answers 404 is remembered in [missing]. That can be
+ *   a proxy whose server is down, so the next save asks again before it drops
+ *   the subscription, and keeps it when in doubt.
  */
 class SharedListsService(
     private val client: JellyfinClient,
@@ -109,7 +110,7 @@ class SharedListsService(
     /** Per user: a list one person can't see is not missing for the next. */
     private val missingIds = mutableMapOf<String, Set<String>>()
 
-    /** Subscribed lists the server answered 404 for since the last save. */
+    /** Subscribed lists that last answered 404. */
     val missing: Set<String> get() = synchronized(missingIds) { missingIds[client.currentUserId].orEmpty() }
 
     @Volatile private var userNames: Pair<String, Map<String, String>>? = null
@@ -121,18 +122,16 @@ class SharedListsService(
 
     /** Your lists and everyone's public lists, each with its visible items. */
     suspend fun allLists(): List<SharedList> {
-        val uid = me()
-        val raw =
-            client.listsRequest(
-                "GET",
-                "/Items",
-                listOf("Recursive" to "true", "IncludeItemTypes" to "Playlist", "userId" to uid, "SortBy" to "SortName"),
-            )
-        val playlists = decodeItems(raw)
+        val playlists = playlists()
         val owners = owners(playlists.map { it.id })
         return coroutineScope {
             playlists.map { dto -> async { runCatching404 { build(dto, owners.ownerOf(dto.id)) } } }.awaitAll().filterNotNull()
         }
+    }
+
+    private suspend fun playlists(): List<BaseItemDto> {
+        val query = listOf("Recursive" to "true", "IncludeItemTypes" to "Playlist", "userId" to me(), "SortBy" to "SortName")
+        return decodeItems(client.listsRequest("GET", "/Items", query))
     }
 
     /**
@@ -156,7 +155,7 @@ class SharedListsService(
                 throw e
             }
         val plugin = if (owners != null) owners.ownerOf(id) else pluginOwner(id)
-        return runCatching404 { build(dto, plugin) }.also { if (it == null) markMissing(id, uid) }
+        return runCatching404 { build(dto, plugin) }.also { if (it == null) markMissing(id, uid) else clearMissing(uid, setOf(id)) }
     }
 
     /**
@@ -266,12 +265,12 @@ class SharedListsService(
 
     /**
      * Read, change and write back the subscriptions; the last write wins.
-     * Lists in [missing] are pruned on the way. Every other DisplayPreferences
+     * Lists that are really gone are pruned on the way. Every other DisplayPreferences
      * field and CustomPrefs key is written back as it was read.
      */
     suspend fun updateSubscriptions(change: (List<ListSubscription>) -> List<ListSubscription>): List<ListSubscription> {
         val uid = me()
-        val gone = missing
+        val gone = reallyGone()
         val prefs = loadPrefs()
         val current = SharedLists.decodeSubscriptions(customPrefs(prefs)[SUBSCRIPTIONS_KEY])
         val updated = SharedLists.prune(change(current), gone.toList())
@@ -283,7 +282,7 @@ class SharedListsService(
             )
         val body = JsonObject(prefs + (CUSTOM_PREFS to newCustom))
         client.listsRequest("POST", "/DisplayPreferences/$PREFS_ID", prefsQuery(), json.encodeToString(body))
-        synchronized(missingIds) { missingIds[uid] = missingIds[uid].orEmpty() - gone }
+        clearMissing(uid, gone)
         _changes.tryEmit(Unit)
         return updated
     }
@@ -473,6 +472,31 @@ class SharedListsService(
         uid: String,
     ) {
         synchronized(missingIds) { missingIds[uid] = missingIds[uid].orEmpty() + id }
+    }
+
+    private fun clearMissing(
+        uid: String,
+        ids: Set<String>,
+    ) {
+        synchronized(missingIds) { missingIds[uid] = missingIds[uid].orEmpty() - ids }
+    }
+
+    /**
+     * Those of [missing] that the server, asked again, really doesn't have for this user:
+     * its lists load, this one isn't among them, and it is still not found by itself.
+     * None when that can't be told.
+     */
+    private suspend fun reallyGone(): Set<String> {
+        val uid = me()
+        val asked = missing
+        if (asked.isEmpty()) return emptySet()
+        return runCatchingCancellable {
+            val there = playlists()
+            asked.filterTo(mutableSetOf()) { id ->
+                there.none { SharedLists.sameId(it.id, id) } &&
+                    runCatching404 { client.listsRequest("GET", "/Users/$uid/Items/$id") } == null
+            }
+        }.getOrDefault(emptySet())
     }
 
     private inline fun <T> runCatching404(block: () -> T): T? =

@@ -136,12 +136,24 @@ class SharedListsServiceTest {
             assertEquals(listOf("private"), service.updateSubscriptions { it }.map { it.id })
         }
 
+    private fun subscribedTo(vararg ids: String) {
+        val subs = ids.joinToString(",", "[", "]") { """{\"id\":\"$it\",\"seen\":[\"a\"]}""" }
+        stub.routes["GET /DisplayPreferences/sashimi-lists"] = 200 to """{"Id":"x","CustomPrefs":{"subscriptions":"$subs"}}"""
+        stub.routes["POST /DisplayPreferences/sashimi-lists"] = 204 to ""
+    }
+
+    private fun serverHas(vararg ids: String) {
+        val lists = ids.map { """{"Id":"$it","Name":"$it","Type":"Playlist"}""" }.toTypedArray()
+        stub.routes["GET /Items"] = 200 to items(*lists)
+    }
+
+    private suspend fun savedIds() = service.updateSubscriptions { it }.map { it.id }
+
     @Test
-    fun `a 404 on a subscribed list prunes it on the next save`() =
+    fun `a subscribed list that is really gone is pruned on the next save`() =
         runTest {
-            stub.routes["GET /DisplayPreferences/sashimi-lists"] =
-                200 to """{"Id":"x","CustomPrefs":{"subscriptions":"[{\"id\":\"gone\",\"seen\":[]},{\"id\":\"kept\",\"seen\":[\"a\"]}]"}}"""
-            stub.routes["POST /DisplayPreferences/sashimi-lists"] = 204 to ""
+            subscribedTo("gone", "kept")
+            serverHas("kept")
 
             assertNull(service.list("gone"))
             assertEquals(setOf("gone"), service.missing)
@@ -153,6 +165,45 @@ class SharedListsServiceTest {
             val stored = body["CustomPrefs"]!!.jsonObject["subscriptions"]!!.jsonPrimitive.content
             assertEquals(saved, SharedLists.decodeSubscriptions(stored))
             assertTrue("pruned once saved", service.missing.isEmpty())
+        }
+
+    /** As some proxies answer for a server that is down. */
+    @Test
+    fun `a list that answers again after an outage stays subscribed`() =
+        runTest {
+            subscribedTo("l1", "l2")
+            assertNull(service.list("l1"))
+            assertNull(service.list("l2"))
+
+            serveList("l1", "One", """{"OpenAccess":true,"Shares":[]}""", items(movie("m1")))
+            serveList("l2", "Two", """{"OpenAccess":true,"Shares":[]}""", items(movie("m1")))
+            assertEquals("One", service.list("l1")!!.name)
+            assertEquals("loaded again", setOf("l2"), service.missing)
+            // l2 wasn't opened again: it is asked for before the save. The server's lists don't have it, but it is there.
+            serverHas("l1")
+            assertEquals(listOf("l1", "l2"), savedIds())
+
+            serverHas("l1", "l2")
+            stub.routes -= "GET /Users/$me/Items/l2"
+            service.list("l2")
+            assertEquals("among the server's lists", listOf("l1", "l2"), savedIds())
+        }
+
+    @Test
+    fun `while the server can't say whether a list is there, it stays subscribed`() =
+        runTest {
+            subscribedTo("l1")
+            assertNull(service.list("l1"))
+            for (answer in listOf(404 to "", 400 to "", 200 to "<html>Back soon</html>")) {
+                stub.routes["GET /Items"] = answer
+                assertEquals("$answer", listOf("l1"), savedIds())
+            }
+            serverHas()
+            stub.routes["GET /Users/$me/Items/l1"] = 400 to ""
+            assertEquals("the list itself", listOf("l1"), savedIds())
+
+            stub.routes -= "GET /Users/$me/Items/l1"
+            assertEquals("now it can", emptyList<String>(), savedIds())
         }
 
     @Test
