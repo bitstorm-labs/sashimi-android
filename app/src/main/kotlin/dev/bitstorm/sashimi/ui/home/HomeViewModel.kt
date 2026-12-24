@@ -30,9 +30,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -151,6 +154,23 @@ class HomeViewModel(
     private var rowGeneration = 0
 
     val rows = homeRowSettings.rows
+
+    /**
+     * The rows the phone's Home lists. Without the libraries, a row that has nothing yet
+     * is left out: its placeholder cards would say that something is still loading.
+     */
+    val shownRows: StateFlow<List<HomeRowConfig>> =
+        combine(rows, _state, _recentlyAdded, ::shown)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, shown(rows.value, _state.value, _recentlyAdded.value))
+
+    private fun shown(
+        rows: List<HomeRowConfig>,
+        state: HomeUiState,
+        loaded: Map<String, RecentlyAddedData>,
+    ) = rows.filter {
+        // Menu-only entries (Search, Watchlist, Lists, Dashboard, Downloads) hold a place in the order, not a row.
+        it.isEnabled && !it.isMenuOnly && (it.kind != HomeRowConfig.Kind.LIBRARY || state.failure == null || it.libraryId in loaded)
+    }
 
     /**
      * Subscribed lists by playlist id, loaded after the other rows so Home
