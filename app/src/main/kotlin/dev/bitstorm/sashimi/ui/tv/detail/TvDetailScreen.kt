@@ -101,7 +101,7 @@ fun TvDetailScreen(
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
     LaunchedEffect(state.error) {
         state.error?.let {
-            TvToast.show(context, it)
+            TvToast.show(context, it, isFailure = true)
             vm.consumeError()
         }
     }

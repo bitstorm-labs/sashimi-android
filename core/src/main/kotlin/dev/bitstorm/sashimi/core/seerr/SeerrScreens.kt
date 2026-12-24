@@ -782,7 +782,7 @@ class SeerrTitle(
                 }
             if (!session.isUsing(client)) return null
             val plan = SeerrSeasonPlan.of(details, partialRequestsEnabled = session.partialRequestsEnabled)
-            return if (plan.hasMissingSeasons) SeerrTarget(SeerrMediaKind.TV, tmdbId, details.title, details.posterPath) else null
+            return if (plan.lacksSeasons) SeerrTarget(SeerrMediaKind.TV, tmdbId, details.title, details.posterPath) else null
         }
     }
 }

@@ -100,6 +100,8 @@ data class SeerrPublicSettings(
 data class SeerrSeasonStatus(
     val seasonNumber: Int,
     val status: Int? = null,
+    /** The 4K copy's, which Seerr keeps apart. */
+    val status4k: Int? = null,
 )
 
 @Serializable

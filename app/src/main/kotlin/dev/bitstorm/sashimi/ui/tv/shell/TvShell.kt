@@ -122,6 +122,7 @@ fun TvShell(
     val user by session.currentUser.collectAsStateWithLifecycle()
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeServerId by session.activeServerId.collectAsStateWithLifecycle()
+    val person = servers.firstOrNull { it.id == activeServerId }?.account?.key
     var addsServer by rememberSaveable { mutableStateOf(false) }
     val addServer: @Composable () -> Unit = { TvAddServer(onDone = { addsServer = false }) }
     val showQualityBadges by ServiceLocator.appSettings.showQualityBadges.collectAsStateWithLifecycle()
@@ -149,7 +150,7 @@ fun TvShell(
             val linker = ServiceLocator.watchlistLinker
             val prompt by linker.prompt.collectAsStateWithLifecycle()
             TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
-            TvToastsWaitForPlayback(navController)
+            TvToastsWaitForPlayback(navController, person)
             // One asked of somebody else, signed out or switched since, is dropped.
             TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
                 TvNavHost(navController, session, onAddServer = { addsServer = true })
@@ -161,9 +162,13 @@ fun TvShell(
 /** Nothing in passing is said over a film. */
 internal fun NavHostController.isPlaying(): Flow<Boolean> = currentBackStackEntryFlow.map { it.destination.hasRoute<PlayerRoute>() }
 
-/** Tells [TvToast] when a film starts and ends. */
+/** Tells [TvToast] when a film starts and ends, and who is signed in. */
 @Composable
-internal fun TvToastsWaitForPlayback(navController: NavHostController) {
+internal fun TvToastsWaitForPlayback(
+    navController: NavHostController,
+    person: String?,
+) {
+    SideEffect { TvToast.person = person }
     LaunchedEffect(navController) { navController.isPlaying().collect(TvToast::setPlaying) }
     DisposableEffect(navController) { onDispose(TvToast::forget) }
 }

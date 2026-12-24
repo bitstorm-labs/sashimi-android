@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.NavHostController
@@ -125,7 +126,8 @@ class TvHomeTest {
         }
 
     @Composable
-    private fun Host(nav: NavHostController) =
+    private fun Host(nav: NavHostController) {
+        this.nav = nav
         NavHost(nav, HomeRoute) {
             composable<HomeRoute> {
                 TvHome(
@@ -156,6 +158,9 @@ class TvHomeTest {
             composable<DetailRoute> { TvComingSoon("Title page") }
             composable<SeerrTitleRoute> { TvComingSoon("Request page") }
         }
+    }
+
+    private lateinit var nav: NavHostController
 
     private fun requests(vararg requests: TvHomeRequest) =
         TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
@@ -568,6 +573,35 @@ class TvHomeTest {
         tv.press(KEYCODE_DPAD_RIGHT)
         assertFocused("N")
         assertEquals("the row stays where it is", first, top("New"))
+        assertTrue("it is still the first", heroIsLit())
+        tv.text("Newer").assertDoesNotExist()
+        rows = listOf(row("Newer", "O")) + rows.drop(1)
+        idle()
+        assertFocused("N")
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("O")
+    }
+
+    @Test
+    fun `Home that Android closed waits for the row it was on, also when nothing was pressed`() {
+        val shows = row("Shows", "D")
+        rows = listOf(row("Movies", "A"), shows)
+        show()
+        assertFocused("A")
+        tv.compose.runOnIdle { nav.navigate(DetailRoute("1")) }
+        idle()
+        // As after the app was stopped and started again: only what was saved is known.
+        rows = rows.map { it.copy(cards = null) }
+        idle()
+        tv.compose.runOnIdle { nav.popBackStack() }
+        idle()
+        rows = listOf(row("Movies").copy(cards = null), shows)
+        idle()
+        tv.text("D").assertIsNotFocused()
+        tv.text("Movies").assertExists()
+        rows = listOf(row("Movies", "A"), shows)
+        idle()
+        assertFocused("A")
     }
 
     @Test

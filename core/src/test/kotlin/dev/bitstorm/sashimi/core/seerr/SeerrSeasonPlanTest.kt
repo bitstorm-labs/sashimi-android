@@ -115,6 +115,16 @@ class SeerrSeasonPlanTest {
     }
 
     @Test
+    fun `a season whose request failed is still requested, as Seerr takes no other for it`() {
+        val failed = SeerrRequest(id = 9, status = 4, seasons = listOf(SeerrSeasonRequest(1, 4)))
+        val aired = listOf(Triple(1, 6, "2020-01-01"), Triple(2, 6, "2021-01-01"))
+        val plan = SeerrSeasonPlan.of(details(aired, requests = listOf(failed)), now)
+        assertEquals(listOf(2), plan.missing)
+        assertEquals(listOf("Requested", "6 episodes"), plan.rows.map { it.detail })
+        assertFalse(plan.rows[0].isPickable)
+    }
+
+    @Test
     fun `without partial requests every missing season goes together`() {
         val plan = SeerrSeasonPlan.of(loveIsBlind(), now, partialRequestsEnabled = false).toggle(10)
         assertEquals(setOf(10, 11), plan.selected)

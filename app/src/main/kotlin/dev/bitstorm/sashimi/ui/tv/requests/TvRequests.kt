@@ -98,7 +98,7 @@ fun TvRequestsScreen(
     LaunchedEffect(list.errorMessage, list.rows.isEmpty()) {
         val error = list.errorMessage
         if (error != null && list.rows.isNotEmpty()) {
-            TvToast.show(context, error, Toast.LENGTH_LONG)
+            TvToast.show(context, error, isFailure = true, length = Toast.LENGTH_LONG)
             vm.clearListError()
         }
     }

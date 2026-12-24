@@ -412,7 +412,8 @@ class AddToListViewModel(
         loading = viewModelScope.launch { picker.load(target).collect { read -> _state.update { read.copy(busy = it.busy) } } }
     }
 
-    fun addToWatchlist(done: (String) -> Unit) =
+    /** [done] gets the line to show, and whether it says that it failed. */
+    fun addToWatchlist(done: (message: String, isFailure: Boolean) -> Unit) =
         run(done, ::watchlistErrorMessage) {
             val entry =
                 when (target) {
@@ -422,10 +423,10 @@ class AddToListViewModel(
             if (watchlist.add(entry).added) "Added to ${Watchlist.NAME}" else "Already on ${Watchlist.NAME}"
         }
 
-    /** Adds to [list]; [done] gets the line to show. */
+    /** Adds to [list]; [done] as for [addToWatchlist]. */
     fun add(
         list: SharedList,
-        done: (String) -> Unit,
+        done: (message: String, isFailure: Boolean) -> Unit,
     ) = run(done) {
         val item = libraryItem ?: throw IllegalStateException("not a library item")
         when (service.add(list.id, item)) {
@@ -437,14 +438,14 @@ class AddToListViewModel(
     fun createAndAdd(
         name: String,
         isPublic: Boolean,
-        done: (String) -> Unit,
+        done: (message: String, isFailure: Boolean) -> Unit,
     ) = run(done) {
         service.create(name.trim(), isPublic, firstItem = libraryItem ?: throw IllegalStateException("not a library item"))
         "Added to ${name.trim()}"
     }
 
     private fun run(
-        done: (String) -> Unit,
+        done: (message: String, isFailure: Boolean) -> Unit,
         why: (Throwable) -> String = ::listErrorMessage,
         block: suspend () -> String,
     ) {
@@ -452,11 +453,12 @@ class AddToListViewModel(
         _state.update { it.copy(busy = true) }
         val lastLoad = loading
         launchForGood(service.forThisSession()) {
-            val message = runCatchingCancellable { block() }.getOrElse { lateMessage("Couldn't add “${target.title}”.", it, why(it)) }
+            val result = runCatchingCancellable { block() }
+            val message = result.getOrElse { lateMessage("Couldn't add “${target.title}”.", it, why(it)) }
             _state.update { it.copy(busy = false) }
             // Opened again meanwhile: what it read is from before this change.
             if (loading !== lastLoad) load()
-            done(message)
+            done(message, result.isFailure)
         }
     }
 

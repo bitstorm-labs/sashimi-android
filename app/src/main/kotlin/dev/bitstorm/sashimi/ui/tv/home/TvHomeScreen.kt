@@ -86,7 +86,7 @@ fun TvHomeScreen(
                     RemovalNotice.Failed -> "Couldn't remove it from Continue Watching. Try again."
                     RemovalNotice.UndoFailed -> return@collect
                 }
-            TvToast.show(context, text)
+            TvToast.show(context, text, isFailure = notice == RemovalNotice.Failed)
         }
     }
 

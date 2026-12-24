@@ -144,10 +144,21 @@ private fun Rows(
             !hasMoved -> usable.first()
             else -> usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]
         }.key
-    // A new library above the row Home opened on would push it down the page: it waits until it has its cards.
+    // A new library above the row Home opened on would push it down the page: it waits until it has its
+    // cards, also when the viewer moves meanwhile. The row that was in use is what Home itself waits for.
+    val waiting = rememberSaveable { arrayListOf<String>() }
     val waitsAbove = !hasMoved && lastKey.isNotEmpty()
     val indexOfTarget = allRows.indexOfFirst { it.key == targetKey }
-    val rows = allRows.filterIndexed { index, row -> !waitsAbove || index >= indexOfTarget || row.cards != null }
+    val (held, rows) =
+        allRows
+            .withIndex()
+            .partition { (index, row) ->
+                row.cards == null && row.key != lastKey && (row.key in waiting || waitsAbove && index < indexOfTarget)
+            }.let { (held, others) -> held.map { it.value.key } to others.map { it.value } }
+    SideEffect {
+        waiting.clear()
+        waiting += held
+    }
     // The first time, wait for the rows above to finish loading: one that arrives
     // later would push the focused row down the page. Coming back, wait for the row that was in use.
     val ready =
