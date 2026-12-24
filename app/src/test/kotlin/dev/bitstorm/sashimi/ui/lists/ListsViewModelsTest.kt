@@ -111,6 +111,28 @@ class ListsViewModelsTest {
         }
 
     @Test
+    fun `a list that wasn't found opens when it is asked for again and is there`() =
+        rule.test {
+            playlists("a")
+            list("a", me, "alien")
+            server.fail("/Users/$me/Items/a", 404)
+            val vm = detail()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.gone)
+
+            list("a", me, "alien")
+            vm.retry()
+            assertTrue("it is trying", vm.state.value.isLoading)
+            advanceUntilIdle()
+            assertFalse(vm.state.value.gone)
+            assertEquals(
+                1,
+                vm.state.value.list
+                    ?.count,
+            )
+        }
+
+    @Test
     fun `Add to List that can't read the lists keeps saying so while it tries again, and starts clean when it is opened again`() =
         rule.test {
             server.fail("/Items", 503)
