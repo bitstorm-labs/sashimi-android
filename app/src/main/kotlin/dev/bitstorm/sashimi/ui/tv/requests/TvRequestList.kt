@@ -3,7 +3,6 @@ package dev.bitstorm.sashimi.ui.tv.requests
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +66,7 @@ import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
 import dev.bitstorm.sashimi.ui.tv.detail.CouldNotLoad
 import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvPanelLine
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
@@ -261,7 +261,7 @@ private fun RequestLine(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     Row(
         modifier
             .tvRowHighlight(interaction.isHighlighted() || isOpen)

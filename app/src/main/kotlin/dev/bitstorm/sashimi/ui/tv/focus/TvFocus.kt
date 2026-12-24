@@ -2,10 +2,12 @@ package dev.bitstorm.sashimi.ui.tv.focus
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,12 +33,28 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 
 private const val FOCUSED_SCALE = 1.05f
 private val RingWidth = 2.dp
 private val GlowRadius = 17.dp
 private const val GLOW_SPREAD = 0.18f
 private const val GLOW_ALPHA = 0.6f
+
+/**
+ * For anything a TV highlights. When what had the focus goes, Android at once gives it to
+ * something that took its place, before that is collecting: an ordinary source would not tell
+ * it, and it would have the focus without looking like it.
+ */
+@Stable
+internal class TvInteractionSource : MutableInteractionSource {
+    override val interactions = MutableSharedFlow<Interaction>(replay = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    override suspend fun emit(interaction: Interaction) = interactions.emit(interaction)
+
+    override fun tryEmit(interaction: Interaction): Boolean = interactions.tryEmit(interaction)
+}
 
 /** Focused by the remote, or under the pointer of a remote that has one: both look the same. */
 @Composable

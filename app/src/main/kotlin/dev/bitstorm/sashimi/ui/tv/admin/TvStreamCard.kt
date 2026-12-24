@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.tv.admin
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +45,7 @@ import dev.bitstorm.sashimi.ui.admin.stateColor
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
@@ -65,7 +65,7 @@ internal fun TvStreamCard(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val item = session.nowPlayingItem
     Column(
         modifier

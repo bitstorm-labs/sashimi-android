@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -110,7 +109,7 @@ internal fun TvPanelLine(
     modifier: Modifier = Modifier,
     isDestructive: Boolean = false,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val color = if (isDestructive) DestructiveColor else Color.White
     Row(
         modifier
@@ -145,7 +144,7 @@ fun TvChoicePanel(
         Arrangement.spacedBy(6.dp),
     ) {
         rows.forEachIndexed { index, row ->
-            val interaction = remember { MutableInteractionSource() }
+            val interaction = remember { TvInteractionSource() }
             Row(
                 (if (index == firstIndex) Modifier.focusRequester(first) else Modifier)
                     .tvRowHighlight(interaction.isHighlighted(), RowColor)

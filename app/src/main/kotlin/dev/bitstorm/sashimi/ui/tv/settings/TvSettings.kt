@@ -3,7 +3,6 @@ package dev.bitstorm.sashimi.ui.tv.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +65,7 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvChoicePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
@@ -264,7 +264,7 @@ private fun SectionLine(
     onClick: () -> Unit,
     modifier: Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val tint =
         when {
@@ -337,7 +337,7 @@ internal fun SettingRow(
     onChoose: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val onClick: () -> Unit =
         when (row) {

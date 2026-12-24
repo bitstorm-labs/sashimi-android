@@ -235,15 +235,10 @@ internal fun TvSections(
         navController.popBackStack(HomeRoute, inclusive = false)
     }
     // Back changes the section under a viewer who is in the menu. Moving through the menu
-    // changes it too, but there focus is ahead: only follow what is still open. Noted while
-    // composing: a section that closes by itself can take its line away, and the focus with it.
-    val wasInMenu = remember(selectedKey) { menuHasFocus && viewer.isThere }
+    // changes it too, but there focus is ahead: only follow what is still open.
     LaunchedEffect(selectedKey) {
         val current = navController.currentBackStackEntry?.section()?.key
-        if ((menuHasFocus || wasInMenu) && current == selectedKey) {
-            selectedLine.requestFocus()
-            if (wasInMenu) viewer.isThere = true
-        }
+        if (menuHasFocus && current == selectedKey) selectedLine.requestFocus()
     }
 
     // Back from something opened at the foot of the menu. The menu's own rule sends whoever
