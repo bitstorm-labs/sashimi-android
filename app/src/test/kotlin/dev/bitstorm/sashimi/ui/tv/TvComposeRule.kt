@@ -84,7 +84,7 @@ class TvComposeRule : TestRule {
             val words = spoken(control)
             assertTrue("TalkBack has nothing to say on ${control.config}", words.any { it.isNotBlank() })
             val name = control.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: continue
-            val again = words.drop(1).filter { it in name }
+            val again = words.drop(1).filter { it.isNotBlank() && it in name }
             // A field says its text beside its name.
             if (SemanticsActions.SetText !in control.config) assertEquals("said again after \"$name\"", emptyList<String>(), again)
         }

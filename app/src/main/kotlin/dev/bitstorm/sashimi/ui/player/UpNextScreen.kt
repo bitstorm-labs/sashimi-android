@@ -82,6 +82,7 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -511,9 +512,11 @@ private fun PlayButton(
                         contentDescription = seconds?.let { "Play, starts in $it seconds" } ?: "Play"
                     },
         ) {
+            // The button's description says both already.
+            val unspoken = Modifier.semantics { hideFromAccessibility() }
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Play", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Play", unspoken, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (seconds != null) {
                 Spacer(Modifier.size(10.dp))
                 Box(
@@ -523,7 +526,7 @@ private fun PlayButton(
                         .background(Color.White.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("$seconds", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("$seconds", unspoken, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
