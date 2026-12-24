@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.network.Credential
+
 /**
  * Picks the client for work that belongs to one saved server: a title opened
  * from another server's filmography, its playback, its downloads, its theme.
@@ -13,8 +15,8 @@ class ServerScopedClients<C : Any>(
     private val shared: C,
     private val activeServerId: () -> String?,
     private val servers: () -> List<ServerConfig>,
-    private val tokenFor: (serverId: String) -> String?,
-    factory: (server: ServerConfig, token: String) -> C,
+    private val credentialFor: (serverId: String) -> Credential?,
+    factory: (server: ServerConfig, credential: Credential) -> C,
 ) {
     private val registry = ServerClientRegistry(factory)
 
@@ -37,8 +39,8 @@ class ServerScopedClients<C : Any>(
      */
     fun dedicated(serverId: String): C? {
         val server = servers().firstOrNull { it.id == serverId } ?: return null
-        val token = tokenFor(serverId) ?: return null
-        return registry.clientFor(server, token)
+        val credential = credentialFor(serverId) ?: return null
+        return registry.clientFor(server, credential)
     }
 
     /**
@@ -49,9 +51,9 @@ class ServerScopedClients<C : Any>(
      */
     fun forRecord(serverId: String?): C? = if (serverId.isNullOrEmpty()) shared else dedicated(serverId)
 
-    /** The dedicated client for a server whose config and token the caller already holds. */
+    /** The dedicated client for a server whose config and credential the caller already holds. */
     fun dedicated(
         server: ServerConfig,
-        token: String,
-    ): C = registry.clientFor(server, token)
+        credential: Credential,
+    ): C = registry.clientFor(server, credential)
 }

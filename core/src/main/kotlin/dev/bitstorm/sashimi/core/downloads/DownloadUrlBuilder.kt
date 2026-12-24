@@ -91,7 +91,7 @@ object DownloadResponses {
 object DownloadUrlBuilder {
     /**
      * The request for [itemId] against whatever server [client] is bound to:
-     * its URL, its token, the shared device id. Null when the client has no
+     * its URL, its token, its device id. Null when the client has no
      * server or token.
      */
     fun requestFor(
@@ -99,10 +99,9 @@ object DownloadUrlBuilder {
         itemId: String,
         quality: DownloadQuality,
     ): DownloadRequestSpec? {
-        val server = client.currentServerUrl ?: return null
-        val authorization = client.currentAuthorization ?: return null
-        val url = downloadUrl(server, itemId, client.currentDeviceId, quality) ?: return null
-        return DownloadRequestSpec(url, authorization)
+        val connection = client.connection() ?: return null
+        val url = downloadUrl(connection.serverUrl, itemId, connection.deviceId, quality) ?: return null
+        return DownloadRequestSpec(url, connection.authorization)
     }
 
     fun downloadUrl(

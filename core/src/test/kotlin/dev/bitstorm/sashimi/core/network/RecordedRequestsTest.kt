@@ -53,6 +53,7 @@ class RecordedRequestsTest {
                 sent += "DOWNLOAD ${it.url.replace(Regex("&(Video|Audio|Max|Container)[^&]*"), "")} ${said(it.authorization)}"
             }
         }
+        client.connection()?.let { sent += "SHEET ${it.trickplayTileURL("film", 320, 4, "source")} ${said(it.authorization)}" }
         sent += "PLAYER ${client.getPlaybackURL("film", "source", "mkv")}"
         sent += "PLAYER ${client.subtitleStreamUrl("film", 2, "source")}"
         sent += "PLAYER ${client.themeAudioStreamUrl("song")}"
@@ -71,6 +72,7 @@ class RecordedRequestsTest {
         "SOCKET $server/socket?deviceId=$id id=$id token=$token",
         "DOWNLOAD $server/Items/film/Download id=$id token=$token",
         "DOWNLOAD $server/Videos/film/stream.mp4?MediaSourceId=film&DeviceId=$id id=$id token=$token",
+        "SHEET $server/Videos/film/Trickplay/320/4.jpg?MediaSourceId=source id=$id token=$token",
         "PLAYER $server/Videos/film/stream.mkv?Static=true&MediaSourceId=source&Container=mkv&api_key=$token&DeviceId=$id",
         "PLAYER $server/Videos/film/film/Subtitles/2/Stream.vtt?api_key=$token&MediaSourceId=source",
         "PLAYER ${ThemeMediaUrlBuilder.audioStreamUrl(server, "song", token)}",
@@ -82,6 +84,41 @@ class RecordedRequestsTest {
             val client = install().also { it.configure(serverUrl = HOME, accessToken = "home-token", userId = "u1") }
             askAll(client)
             assertEquals(expected(HOME, "install", "home-token"), sent)
+        }
+
+    @Test
+    fun `an entry with an id of its own says that one everywhere`() =
+        runBlocking {
+            val client = install().also { it.configure(HOME, Credential("home-token", "home-id"), "u1") }
+            askAll(client)
+            assertEquals(expected(HOME, "home-id", "home-token"), sent)
+        }
+
+    @Test
+    fun `two entries of one server keep their own ids and tokens apart`() =
+        runBlocking {
+            val shared = install().also { it.configure(HOME, Credential("first-token", "first-id"), "u1") }
+            val second = shared.forServer(HOME, Credential("second-token", "second-id"), "u2")
+            askAll(second)
+            assertEquals(expected(HOME, "second-id", "second-token"), sent)
+            sent.clear()
+            askAll(shared)
+            assertEquals(expected(HOME, "first-id", "first-token"), sent)
+        }
+
+    @Test
+    fun `signing in says the id it was given, and signing out the one the token belongs to`() =
+        runBlocking {
+            val shared = install().also { it.configure(HOME, Credential("home-token", "home-id"), "u1") }
+            shared.forSignIn(AWAY, "away-id").getPublicSystemInfo()
+            shared.endSession(AWAY, Credential("away-token", "away-id"))
+            assertEquals(
+                listOf(
+                    "GET $AWAY/System/Info/Public id=away-id token=null",
+                    "POST $AWAY/Sessions/Logout id=away-id token=away-token",
+                ),
+                sent,
+            )
         }
 
     @Test

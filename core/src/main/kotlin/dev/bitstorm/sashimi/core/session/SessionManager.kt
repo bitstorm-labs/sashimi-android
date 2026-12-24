@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.session
 
 import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.UserDto
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
@@ -113,12 +114,23 @@ class SessionManager(
 
     private fun tokenKey(id: String): String = "accessToken.$id"
 
+    private fun deviceIdKey(id: String): String = "deviceId.$id"
+
     /**
-     * The saved token for one server, or null when it has none (never signed in,
+     * The saved token for one server with the device id it was given to, or null when it has none (never signed in,
      * or dropped by a past session expiry). Lets cross-server features build a
      * client of their own for that server without touching the shared one.
      */
-    fun tokenFor(serverId: String): String? = tokenStore.get(tokenKey(serverId))
+    fun credentialFor(serverId: String): Credential? {
+        val token = tokenStore.get(tokenKey(serverId)) ?: return null
+        // Entries saved by earlier versions have no id with their token: it was this install's.
+        return Credential(token, tokenStore.get(deviceIdKey(serverId)) ?: gateway.installId)
+    }
+
+    /** One that can't be deleted now is of no use to anybody: nothing asks for it without its entry. */
+    private fun deleteCredential(serverId: String) {
+        runCatching { tokenStore.deleteAll(setOf(tokenKey(serverId), deviceIdKey(serverId))) }
+    }
 
     // MARK: - Session lifecycle
 
@@ -142,7 +154,7 @@ class SessionManager(
         val signedIn =
             _servers.value
                 .sortedByDescending { it.id == savedId }
-                .firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
+                .firstNotNullOfOrNull { s -> credentialFor(s.id)?.let { s to it } }
         if (signedIn == null) {
             _activeServerId.value = savedId
             return
@@ -157,9 +169,9 @@ class SessionManager(
      */
     private fun activate(
         server: ServerConfig,
-        token: String,
+        credential: Credential,
     ) {
-        gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
+        gateway.configure(server.url, credential, server.userId)
         onAccount(server.account)
         _activeServerId.value = server.id
         _serverUrl.value = server.url
@@ -208,7 +220,7 @@ class SessionManager(
         serverUrl: String,
         authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
-        val candidate = gateway.forSignIn(serverUrl)
+        val candidate = gateway.forSignIn(serverUrl, gateway.installId)
         var hadToken = false
         // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
         // device's old token as it issues a new one. Backing out in between would keep the
@@ -218,9 +230,9 @@ class SessionManager(
                 runCatching {
                     val result = authenticate(candidate)
                     val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
-                    hadToken = existing != null && tokenStore.get(tokenKey(existing.id)) != null
+                    hadToken = existing != null && credentialFor(existing.id) != null
                     if (existing != null && hadToken) {
-                        saveToken(result.accessToken, existing.id)
+                        saveCredential(result.toCredential(), existing.id)
                         if (existing.id == _activeServerId.value) restoreActiveClient()
                     }
                     result to existing
@@ -233,8 +245,8 @@ class SessionManager(
         if (existing != null) {
             // Genuine duplicate: the live session goes on, with the token just saved.
             if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
-            if (!hadToken) saveToken(result.accessToken, existing.id)
-            activate(existing, result.accessToken)
+            if (!hadToken) saveCredential(result.toCredential(), existing.id)
+            activate(existing, result.toCredential())
             saveServers()
             return
         }
@@ -251,9 +263,9 @@ class SessionManager(
                 userId = result.user.id,
             )
 
-        saveToken(result.accessToken, config.id)
+        saveCredential(result.toCredential(), config.id)
         _servers.value = _servers.value + config
-        activate(config, result.accessToken)
+        activate(config, result.toCredential())
         saveServers()
         // activate() knows only what is saved; the server's answer has the picture too.
         _currentUser.value = result.user
@@ -262,18 +274,23 @@ class SessionManager(
     }
 
     /** Before anything else: a rejected write fails the sign-in visibly, not as a session that vanishes on next launch. */
-    private fun saveToken(
-        token: String,
+    private fun saveCredential(
+        credential: Credential,
         serverId: String,
     ) {
-        if (!tokenStore.save(token, tokenKey(serverId))) throw SessionError.CredentialStorageFailed
+        val values = mapOf(tokenKey(serverId) to credential.token, deviceIdKey(serverId) to credential.deviceId)
+        // One that throws has saved nothing either.
+        if (!runCatching { tokenStore.saveAll(values) }.getOrDefault(false)) throw SessionError.CredentialStorageFailed
     }
 
-    /** Points the shared client at the active server with its saved token. */
+    /** Signed in as [gateway]'s install (see [signInAlone]). */
+    private fun AuthenticationResult.toCredential() = Credential(accessToken, gateway.installId)
+
+    /** Points the shared client at the active server with its saved credential. */
     private fun restoreActiveClient() {
         val server = activeServer ?: return
-        val token = tokenStore.get(tokenKey(server.id)) ?: return
-        gateway.configure(serverUrl = server.url, accessToken = token, userId = server.userId)
+        val credential = credentialFor(server.id) ?: return
+        gateway.configure(server.url, credential, server.userId)
     }
 
     /**
@@ -284,12 +301,12 @@ class SessionManager(
     fun switchServer(id: String) {
         if (id == _activeServerId.value) return
         val server = _servers.value.firstOrNull { it.id == id } ?: return
-        val token = tokenStore.get(tokenKey(server.id))
-        if (token == null) {
+        val credential = credentialFor(server.id)
+        if (credential == null) {
             _reauthServer.value = server
             return
         }
-        activate(server, token)
+        activate(server, credential)
         saveServers()
     }
 
@@ -307,18 +324,19 @@ class SessionManager(
         val idx = servers.indexOfFirst { it.id == id }
         if (idx < 0) return
         removedServers.add(id)
-        val token = tokenStore.get(tokenKey(id))
-        tokenStore.delete(tokenKey(id))
+        val credential = credentialFor(id)
+        // Before the list: a kill in between leaves an entry to sign in to again, never a token without one.
+        deleteCredential(id)
         val removed = servers.removeAt(idx)
         _servers.value = servers
 
         if (_activeServerId.value == id) {
             // The next server that is still signed in, not just the next one.
-            val signedIn = servers.firstNotNullOfOrNull { s -> tokenStore.get(tokenKey(s.id))?.let { s to it } }
+            val signedIn = servers.firstNotNullOfOrNull { s -> credentialFor(s.id)?.let { s to it } }
             val next = signedIn?.first
-            val nextToken = signedIn?.second
-            if (next != null && nextToken != null) {
-                activate(next, nextToken)
+            val nextCredential = signedIn?.second
+            if (next != null && nextCredential != null) {
+                activate(next, nextCredential)
                 saveServers()
             } else {
                 onAccount(null)
@@ -337,22 +355,22 @@ class SessionManager(
         if (servers.none { it.account.key == removed.account.key }) onAccountGone(removed.account, signsOut)
         // Last: with the shared client moved on, a request of its still out with this
         // token cannot be refused and read as the next session expiring.
-        scope.launch { finishRemoval(removed, token) }
+        scope.launch { finishRemoval(removed, credential) }
     }
 
     /**
      * Best effort: signing out here never waits for the server or depends on it. A
-     * session that expired has no [token] left, so there is nothing to end.
+     * session that expired has no [credential] left, so there is nothing to end.
      *
      * Downloads first: one still running would lose its token half-way, and could
      * then be saved as finished without its subtitles.
      */
     private suspend fun finishRemoval(
         server: ServerConfig,
-        token: String?,
+        credential: Credential?,
     ) {
         runCatchingCancellable { onServerRemoved(server.id) }
-        if (token != null) runCatchingCancellable { gateway.endSession(server.url, token) }
+        if (credential != null) runCatchingCancellable { gateway.endSession(server.url, credential) }
     }
 
     /**
@@ -367,7 +385,7 @@ class SessionManager(
         val active = _activeServerId.value
         if (active != null) {
             if (reason == LogoutReason.SESSION_EXPIRED) {
-                tokenStore.delete(tokenKey(active))
+                deleteCredential(active)
             } else {
                 removeServer(active, signsOut = true)
                 // removeServer activated another signed-in server: nothing more to clear.

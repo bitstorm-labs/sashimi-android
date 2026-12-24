@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.person
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.PersonInfo
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -58,8 +59,8 @@ data class PersonFilmographyLoad(
  */
 class PersonFilmographyService(
     private val servers: () -> List<ServerConfig>,
-    private val tokenFor: (ServerConfig) -> String?,
-    private val clientFor: (ServerConfig, String) -> PersonFilmographyClient,
+    private val credentialFor: (ServerConfig) -> Credential?,
+    private val clientFor: (ServerConfig, Credential) -> PersonFilmographyClient,
     /**
      * Per-server budget. The client retries idempotent GETs with backoff on top
      * of 30s socket timeouts, so one unreachable server could otherwise hold the
@@ -72,14 +73,14 @@ class PersonFilmographyService(
         originServerId: String?,
         pageSize: Int = 100,
     ): PersonFilmographyLoad {
-        val requests = servers().mapNotNull { server -> tokenFor(server)?.let { server to it } }
+        val requests = servers().mapNotNull { server -> credentialFor(server)?.let { server to it } }
         if (requests.isEmpty()) throw PersonFilmographyError.NoServerSessions
 
         val outcomes =
             coroutineScope {
                 requests
-                    .map { (server, token) ->
-                        async { loadOne(server, token, person, originServerId, pageSize) }
+                    .map { (server, credential) ->
+                        async { loadOne(server, credential, person, originServerId, pageSize) }
                     }.awaitAll()
             }
         return aggregate(outcomes)
@@ -87,14 +88,14 @@ class PersonFilmographyService(
 
     private suspend fun loadOne(
         server: ServerConfig,
-        token: String,
+        credential: Credential,
         person: PersonInfo,
         originServerId: String?,
         pageSize: Int,
     ): List<ServerMediaResult>? =
         try {
             withTimeout(perServerTimeoutMillis) {
-                val client = clientFor(server, token)
+                val client = clientFor(server, credential)
                 val personId =
                     if (server.id == originServerId) {
                         person.id

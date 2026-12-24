@@ -9,6 +9,9 @@ import dev.bitstorm.sashimi.core.model.PublicSystemInfo
  * the network without a real HTTP stack.
  */
 interface JellyfinAuthGateway {
+    /** The device id of this install, which every token saved without an id of its own was given to. */
+    val installId: String
+
     /** The server URL the client is currently pointed at, or null. */
     val currentServerUrl: String?
 
@@ -21,22 +24,25 @@ interface JellyfinAuthGateway {
 
     fun configure(
         serverUrl: String,
-        accessToken: String? = null,
-        userId: String? = null,
+        credential: Credential?,
+        userId: String?,
     )
 
     fun clearCredentials()
 
-    /** A client with no session, for signing in to [serverUrl] without touching this one. */
-    fun forSignIn(serverUrl: String): JellyfinAuthGateway
+    /** A client with no session, for signing in to [serverUrl] as [deviceId] without touching this one. */
+    fun forSignIn(
+        serverUrl: String,
+        deviceId: String,
+    ): JellyfinAuthGateway
 
     /**
-     * Ends the session [accessToken] belongs to on [serverUrl], without touching this
+     * Ends the session [credential] belongs to on [serverUrl], without touching this
      * client's own. One short try; throws when the server didn't do it.
      */
     suspend fun endSession(
         serverUrl: String,
-        accessToken: String,
+        credential: Credential,
     )
 
     suspend fun authenticate(

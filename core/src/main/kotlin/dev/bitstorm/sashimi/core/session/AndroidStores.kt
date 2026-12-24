@@ -143,10 +143,19 @@ class EncryptedTokenStore(
         prefs?.edit()?.remove(key)?.apply()
     }
 
+    override fun saveAll(values: Map<String, String>): Boolean = prefs.commit { values.forEach { (key, value) -> putString(key, value) } }
+
+    // commit: a kill right after must not bring a token back that belongs to no server any more.
+    override fun deleteAll(keys: Set<String>): Boolean = prefs.commit { keys.forEach(::remove) }
+
     companion object {
         private const val PREFS_NAME = "sashimi_tokens"
     }
 }
+
+/** Everything in one edit, on disk when this returns true. A store that can't be opened, or that throws, changes nothing. */
+internal fun SharedPreferences?.commit(change: SharedPreferences.Editor.() -> Unit): Boolean =
+    runCatching { this?.edit()?.apply(change)?.commit() }.getOrNull() ?: false
 
 /**
  * Plain prefs for [TokenStoreOpener]'s cross-launch failure count: never a

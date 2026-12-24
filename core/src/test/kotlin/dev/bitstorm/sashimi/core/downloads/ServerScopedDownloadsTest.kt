@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
@@ -22,8 +23,8 @@ class ServerScopedDownloadsTest {
             shared = shared,
             activeServerId = { "a" },
             servers = { listOf(ServerConfig("a", "Active", "https://active.example", "u", "active-user"), other) },
-            tokenFor = { tokens[it] },
-        ) { server, token -> shared.forServer(server.url, token, server.userId) }
+            credentialFor = { id -> tokens[id]?.let { Credential(it, "id-$id") } },
+        ) { server, credential -> shared.forServer(server.url, credential, server.userId) }
 
     private val movie = BaseItemDto(id = "m1", name = "Movie", type = ItemType.MOVIE, productionYear = 2020)
 
@@ -38,14 +39,15 @@ class ServerScopedDownloadsTest {
     }
 
     @Test
-    fun `a download from another server fetches with that server's url and token`() {
+    fun `a download from another server fetches with that server's url, token and device id`() {
         val row = DownloadRecords.queued(movie, DownloadQuality.HIGH, serverId = "b", now = 0)
         val spec = DownloadUrlBuilder.requestFor(clients.forRecord(row.serverId)!!, row.itemId, row.downloadQuality)!!
 
         val url = spec.url.toHttpUrl()
         assertEquals("other.example", url.host)
         assertEquals("/Videos/m1/stream.mp4", url.encodedPath)
-        assertEquals("device-1", url.queryParameter("DeviceId"))
+        assertEquals("id-b", url.queryParameter("DeviceId"))
+        assertTrue(spec.authorization, spec.authorization.contains("DeviceId=\"id-b\""))
         assertTrue(spec.authorization, spec.authorization.contains("Token=\"other-token\""))
         // The token rides in a header, never the URL.
         assertNull(url.queryParameter("api_key"))

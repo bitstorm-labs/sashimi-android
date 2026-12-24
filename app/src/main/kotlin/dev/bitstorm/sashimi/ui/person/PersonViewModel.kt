@@ -109,8 +109,8 @@ class PersonViewModel(
             val service =
                 PersonFilmographyService(
                     servers = { session.servers.value },
-                    tokenFor = { session.tokenFor(it.id) },
-                    clientFor = { server, token -> ServiceLocator.serverClients.dedicated(server, token) },
+                    credentialFor = { session.credentialFor(it.id) },
+                    clientFor = { server, credential -> ServiceLocator.serverClients.dedicated(server, credential) },
                 )
             return PersonViewModel(
                 route = route,

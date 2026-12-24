@@ -26,7 +26,7 @@ class ConnectionSwitchTest {
                     .Builder()
                     .addInterceptor { chain ->
                         val request = chain.request()
-                        see("request", request.url.toString(), tokenIn(request.header("Authorization")))
+                        see("request", request.url.toString(), said(request.header("Authorization")))
                         Response
                             .Builder()
                             .request(request)
@@ -38,32 +38,43 @@ class ConnectionSwitchTest {
                     }.build(),
         )
 
-    private fun tokenIn(authorization: String?) = Regex("Token=\"([^\"]*)\"").find(authorization.orEmpty())?.groupValues?.get(1)
+    private fun said(authorization: String?): String {
+        fun part(name: String) = Regex("\\b$name=\"([^\"]*)\"").find(authorization.orEmpty())?.groupValues?.get(1)
+        return "${part("Token")} from ${part("DeviceId")}"
+    }
 
     private fun see(
         what: String,
         url: String,
-        token: String?,
+        said: String,
     ) {
-        seen += "$what: ${url.toHttpUrl().host} got $token"
+        // An id in the address is the header's own.
+        val inAddress = url.toHttpUrl().queryParameter("deviceId") ?: url.toHttpUrl().queryParameter("DeviceId")
+        seen += "$what: ${url.toHttpUrl().host} got $said" + inAddress?.let { ", asked by $it" }.orEmpty()
     }
 
-    private fun signInTo(name: String) = client.configure("http://$name.test", "$name-token", "$name-user")
+    private fun signInTo(name: String) = client.configure("http://$name.test", Credential("$name-token", "$name-id"), "$name-user")
 
     @Test
-    fun `whatever is asked for has the address and the token of one entry`() {
+    fun `whatever is asked for has the address, the token and the device id of one entry`() {
         signInTo("home")
         val isOver = AtomicBoolean()
         val asks: List<suspend () -> Unit> =
             listOf(
                 { client.getStorage() },
-                { client.remoteTarget()?.let { see("socket", it.socketUrl, tokenIn(it.authorization)) } },
+                { client.remoteTarget()?.let { see("socket", it.socketUrl, said(it.authorization)) } },
                 {
                     DownloadUrlBuilder
                         .requestFor(client, "film", DownloadQuality.HIGH)
-                        ?.let { see("download", it.url, tokenIn(it.authorization)) }
+                        ?.let { see("download", it.url, said(it.authorization)) }
                 },
-                { client.getPlaybackURL("film", "source")?.let { see("player", it, it.toHttpUrl().queryParameter("api_key")) } },
+                { client.getPlaybackURL("film", "source")?.let { see("player", it, "${it.toHttpUrl().queryParameter("api_key")}") } },
+                {
+                    client.connection()?.let {
+                        see("preview", it.trickplayTileURL("film", 320, 0, null), said(it.authorization))
+                        see("picture", it.imageURL("film", "Primary", 400), said(it.authorization))
+                    }
+                },
             )
         val asking = asks.map { ask -> thread { while (!isOver.get()) runBlocking { runCatching { ask() } } } }
         repeat(300_000) {
@@ -74,8 +85,15 @@ class ConnectionSwitchTest {
         asking.forEach { it.join() }
 
         val everything =
-            listOf("request", "socket", "download", "player").flatMap { what ->
-                listOf("home", "away").map { "$what: $it.test got $it-token" }
+            listOf("home", "away").flatMap {
+                listOf(
+                    "request: $it.test got $it-token from $it-id",
+                    "socket: $it.test got $it-token from $it-id, asked by $it-id",
+                    "download: $it.test got $it-token from $it-id, asked by $it-id",
+                    "player: $it.test got $it-token, asked by $it-id",
+                    "preview: $it.test got $it-token from $it-id",
+                    "picture: $it.test got $it-token from $it-id",
+                )
             }
         assertEquals(everything.sorted(), seen.sorted())
     }

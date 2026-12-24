@@ -115,9 +115,9 @@ internal fun rememberTrickplaySheet(
     val key = Triple(track.itemId, track.info.width, sheetIndex)
     var loaded by remember(track) { mutableStateOf<Pair<Triple<String, Int, Int>, ImageBitmap>?>(null) }
     LaunchedEffect(key) {
-        val url = client.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId) ?: return@LaunchedEffect
-        val authorization = client.currentAuthorization ?: return@LaunchedEffect
-        val request = trickplaySheetRequest(context, url, authorization)
+        val connection = client.connection() ?: return@LaunchedEffect
+        val url = connection.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId)
+        val request = trickplaySheetRequest(context, url, connection.authorization)
         val bitmap =
             context.imageLoader
                 .execute(request)
