@@ -20,7 +20,7 @@ data class SeerrSeasonPlan(
         /** Pickable, but not ticked by default. */
         NOT_AIRED,
 
-        /** Someone already asked (pending or on its way). */
+        /** Someone already asked (pending, on its way, or failed: that one is for an admin to retry). */
         REQUESTED,
 
         /** Some episodes are on the server. */
@@ -35,6 +35,8 @@ data class SeerrSeasonPlan(
         val number: Int,
         val episodeCount: Int?,
         val state: State,
+        /** The server has all of it in 4K. Seerr still takes a request for the other copy. */
+        val isOnServerIn4k: Boolean = false,
     )
 
     /** One line of the sheet: a season, or a run of seasons on the server ("Seasons 1–9 · On server"). */
@@ -50,6 +52,9 @@ data class SeerrSeasonPlan(
     val missing: List<Int> get() = seasons.filter { it.state == State.REQUESTABLE }.map { it.number }
 
     val hasMissingSeasons: Boolean get() = missing.isNotEmpty()
+
+    /** Whether there is a missing season that the server doesn't have in 4K either. */
+    val lacksSeasons: Boolean get() = seasons.any { it.state == State.REQUESTABLE && !it.isOnServerIn4k }
 
     val allMissingSelected: Boolean get() = missing.isNotEmpty() && selected.containsAll(missing)
 
@@ -99,6 +104,9 @@ data class SeerrSeasonPlan(
 
     fun setAllMissing(on: Boolean): SeerrSeasonPlan = copy(selected = if (on) selected + missing else emptySet())
 
+    /** Seasons the server has in 4K start unticked, and can still be picked. */
+    fun withoutThoseIn4k(): SeerrSeasonPlan = copy(selected = selected - seasons.filter { it.isOnServerIn4k }.map { it.number }.toSet())
+
     companion object {
         fun of(
             details: SeerrTitleDetails,
@@ -110,10 +118,22 @@ data class SeerrSeasonPlan(
                 ?.seasons
                 .orEmpty()
                 .forEach { statuses.putIfAbsent(it.seasonNumber, it.status) }
+            val in4k =
+                details.mediaInfo
+                    ?.seasons
+                    .orEmpty()
+                    .filter { SeerrMediaStatus.from(it.status4k) == SeerrMediaStatus.AVAILABLE }
+                    .map { it.seasonNumber }
+                    .toSet()
+            // As Seerr itself decides: only a declined or completed request is over. A failed one still
+            // holds its seasons, and Seerr takes no other for them. After a completed one the season's own
+            // status counts, as it may have been deleted since. A 4K request is for the other copy.
+            val over = setOf(SeerrRequestStatus.DECLINED, SeerrRequestStatus.COMPLETED)
             val active =
-                details.mediaInfo?.requests.orEmpty().filter {
-                    it.requestStatus != SeerrRequestStatus.DECLINED && it.requestStatus != SeerrRequestStatus.FAILED
-                }
+                details.mediaInfo
+                    ?.requests
+                    .orEmpty()
+                    .filter { it.is4k != true && it.requestStatus !in over }
             val requested = active.flatMap { it.seasons.orEmpty() }.map { it.seasonNumber }.toSet()
             val seasons =
                 details.seasons
@@ -134,7 +154,7 @@ data class SeerrSeasonPlan(
                                     }
                                 }
                             }
-                        Season(season.seasonNumber, season.episodeCount, state)
+                        Season(season.seasonNumber, season.episodeCount, state, season.seasonNumber in in4k)
                     }
             val missing = seasons.filter { it.state == State.REQUESTABLE }.map { it.number }.toSet()
             return SeerrSeasonPlan(seasons, missing, partialRequestsEnabled)

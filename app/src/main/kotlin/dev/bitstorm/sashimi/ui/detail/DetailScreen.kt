@@ -255,7 +255,7 @@ fun DetailScreen(
         scope.launch { vm.firstLocalTrailerId()?.let { onPlayTrailer(it) } }
     }
 
-    val missingSeasons = rememberMissingSeasons(item, serverId)
+    val missingSeasons = rememberMissingSeasons(item, isOnActiveServer(serverId, activeServerId))
 
     CompositionLocalProvider(
         LocalMissingSeasons provides missingSeasons?.let { target -> { onOpenSeerrTarget(target) } },

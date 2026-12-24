@@ -27,9 +27,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -95,9 +97,10 @@ private class RowInUse(
 )
 
 /** Home's layout and focus, over plain state. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TvHome(
+    /** Whose Home it is. Where one person was on it is nothing to the next: it opens at the top for them. */
+    account: String,
     rows: List<TvHomeRow>,
     hero: List<HeroTitle>,
     isLoading: Boolean,
@@ -107,9 +110,23 @@ internal fun TvHome(
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
     onOpenRequest: (SeerrTarget) -> Unit = {},
+) = key(account) { Rows(rows, hero, isLoading, error, onOpen, onPlay, onRetry, menuRows, onOpenRequest) }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Rows(
+    allRows: List<TvHomeRow>,
+    hero: List<HeroTitle>,
+    isLoading: Boolean,
+    error: String?,
+    onOpen: (TvCardItem) -> Unit,
+    onPlay: (TvCardItem) -> Unit,
+    onRetry: () -> Unit,
+    menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
+    onOpenRequest: (SeerrTarget) -> Unit,
 ) {
-    if (rows.none { it.isUsable }) {
-        if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || rows.isNotEmpty())
+    if (allRows.none { it.isUsable }) {
+        if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || allRows.isNotEmpty())
         return
     }
     val listState = rememberLazyListState()
@@ -121,12 +138,27 @@ internal fun TvHome(
     var openMenu by remember { mutableStateOf<OpenMenu?>(null) }
     val target = remember { FocusRequester() }
 
-    val usable = rows.filter { it.isUsable }
+    val usable = allRows.filter { it.isUsable }
     val targetKey =
         when {
             !hasMoved -> usable.first()
             else -> usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]
         }.key
+    // A new library above the row Home opened on would push it down the page: it waits until it has its
+    // cards, also when the viewer moves meanwhile. The row that was in use is what Home itself waits for.
+    val waiting = rememberSaveable { arrayListOf<String>() }
+    val waitsAbove = !hasMoved && lastKey.isNotEmpty()
+    val indexOfTarget = allRows.indexOfFirst { it.key == targetKey }
+    val (held, rows) =
+        allRows
+            .withIndex()
+            .partition { (index, row) ->
+                row.cards == null && row.key != lastKey && (row.key in waiting || waitsAbove && index < indexOfTarget)
+            }.let { (held, others) -> held.map { it.value.key } to others.map { it.value } }
+    SideEffect {
+        waiting.clear()
+        waiting += held
+    }
     // The first time, wait for the rows above to finish loading: one that arrives
     // later would push the focused row down the page. Coming back, wait for the row that was in use.
     val ready =
@@ -136,6 +168,8 @@ internal fun TvHome(
             rows.none { it.key == lastKey && it.cards == null }
         }
     TvFirstFocus(target, ready)
+    // Read when the focus arrives, which can be before the rows are drawn again.
+    val opensOn by rememberUpdatedState(targetKey.takeIf { ready })
 
     // Where the row in use is now, also after others came or went: when it goes, the next one takes its place.
     val indexInUse = usable.indexOfFirst { it.key == lastKey }
@@ -156,7 +190,8 @@ internal fun TvHome(
     LaunchedEffect(targetKey, hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
 
     // While the rows load, the only one with something in it can be far down. The page doesn't go there.
-    val rowInUse = if (hasMoved) rows.indexOfFirst { it.key == targetKey } else 0
+    val place = rows.indexOfFirst { it.key == targetKey }
+    val rowInUse = if (hasMoved) place else 0
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
     // A row that comes or goes above the one in use doesn't move it on screen. Only where it becomes
     // the first does the page go back to the top.
@@ -173,7 +208,7 @@ internal fun TvHome(
     SideEffect {
         if (keptAt != null && drawn.index != rowInUse) listState.requestScrollToItem(rowInUse + 1, -keptAt)
         // Before the viewer moves the page is at the top, wherever that row is.
-        drawn.key = if (hasMoved) targetKey else ""
+        drawn.key = if (rowInUse == place) targetKey else ""
         drawn.index = rowInUse
     }
     LaunchedEffect(targetKey, rowInUse) {
@@ -207,7 +242,7 @@ internal fun TvHome(
                             focusRequester = if (row.key == targetKey) target else null,
                             onFocus = {
                                 // Without a key here: from the side menu while rows still load, or by a screen reader.
-                                if (!ready || row.key != targetKey) hasMoved = true
+                                if (row.key != opensOn) hasMoved = true
                                 lastKey = row.key
                             },
                             isLoading = isLoading,

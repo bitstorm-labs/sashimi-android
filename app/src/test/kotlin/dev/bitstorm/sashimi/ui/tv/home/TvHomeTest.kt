@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
 import androidx.navigation.NavHostController
@@ -60,6 +61,7 @@ class TvHomeTest {
     val tv = TvComposeRule()
 
     private var rows by mutableStateOf<List<TvHomeRow>>(emptyList())
+    private var account by mutableStateOf("alice")
     private var error by mutableStateOf<String?>(null)
     private var isLoading by mutableStateOf(false)
     private var hero by mutableStateOf<List<HeroTitle>>(emptyList())
@@ -124,10 +126,12 @@ class TvHomeTest {
         }
 
     @Composable
-    private fun Host(nav: NavHostController) =
+    private fun Host(nav: NavHostController) {
+        this.nav = nav
         NavHost(nav, HomeRoute) {
             composable<HomeRoute> {
                 TvHome(
+                    account = account,
                     rows = rows,
                     hero = hero,
                     isLoading = isLoading,
@@ -147,13 +151,16 @@ class TvHomeTest {
                     },
                     onOpenRequest = {
                         opened += it.title
-                        nav.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath))
+                        nav.navigate(SeerrTitleRoute(it))
                     },
                 )
             }
             composable<DetailRoute> { TvComingSoon("Title page") }
             composable<SeerrTitleRoute> { TvComingSoon("Request page") }
         }
+    }
+
+    private lateinit var nav: NavHostController
 
     private fun requests(vararg requests: TvHomeRequest) =
         TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
@@ -531,6 +538,84 @@ class TvHomeTest {
         rows = listOf(row("Movies", "A"), row("Shows", "D", "E"))
         idle()
         assertFocused("D")
+    }
+
+    @Test
+    fun `an empty first library isn't a move`() {
+        rows = listOf(row("Movies").copy(cards = null), row("Shows", "D"))
+        show()
+        rows = listOf(row("Shows", "D"))
+        idle()
+        assertFocused("D")
+        rows = listOf(requests(winter), row("Shows", "D"))
+        idle()
+        assertFocused("Winter Atlas")
+    }
+
+    @Test
+    fun `a new library doesn't push the first card down while it loads`() {
+        val old = listOf(watching, row("Movies", "A"))
+        rows = old
+        show()
+        val first = top("Continue Watching")
+        rows = listOf(row("New").copy(cards = null)) + old
+        idle()
+        assertFocused("Marrow Bay Radio")
+        assertEquals(first, top("Continue Watching"))
+        rows = listOf(row("New", "N")) + old
+        idle()
+        assertFocused("N")
+        assertEquals(first, top("New"))
+
+        rows = listOf(row("Newer").copy(cards = null)) + rows
+        idle()
+        // The viewer goes on meanwhile.
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("N")
+        assertEquals("the row stays where it is", first, top("New"))
+        assertTrue("it is still the first", heroIsLit())
+        tv.text("Newer").assertDoesNotExist()
+        rows = listOf(row("Newer", "O")) + rows.drop(1)
+        idle()
+        assertFocused("N")
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("O")
+    }
+
+    @Test
+    fun `Home that Android closed waits for the row it was on, also when nothing was pressed`() {
+        val shows = row("Shows", "D")
+        rows = listOf(row("Movies", "A"), shows)
+        show()
+        assertFocused("A")
+        tv.compose.runOnIdle { nav.navigate(DetailRoute("1")) }
+        idle()
+        // As after the app was stopped and started again: only what was saved is known.
+        rows = rows.map { it.copy(cards = null) }
+        idle()
+        tv.compose.runOnIdle { nav.popBackStack() }
+        idle()
+        rows = listOf(row("Movies").copy(cards = null), shows)
+        idle()
+        tv.text("D").assertIsNotFocused()
+        tv.text("Movies").assertExists()
+        rows = listOf(row("Movies", "A"), shows)
+        idle()
+        assertFocused("A")
+    }
+
+    @Test
+    fun `Home opens at the top for the next person`() {
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", focused())
+        account = "bob"
+        tv.press(KEYCODE_BACK)
+        assertFocused("Marrow Bay Radio")
+        assertTrue(tv.focusIsOnScreen())
     }
 
     @Test

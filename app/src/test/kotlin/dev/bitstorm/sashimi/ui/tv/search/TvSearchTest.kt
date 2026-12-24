@@ -100,7 +100,7 @@ class TvSearchTest {
                                 },
                                 onOpen = { nav.navigate(DetailRoute(it.id)) },
                                 onOpenElsewhere = {
-                                    nav.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath))
+                                    nav.navigate(SeerrTitleRoute(it))
                                 },
                                 menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
                             ),

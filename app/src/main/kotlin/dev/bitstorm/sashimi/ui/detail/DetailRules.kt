@@ -45,3 +45,9 @@ internal fun playButtonLabel(
         }
         else -> if (state.hasProgress) "Resume" else "Play"
     }
+
+/** Whether a page that reads from [serverId] shows the server in use. An actor's page always names the server, also that one. */
+internal fun isOnActiveServer(
+    serverId: String?,
+    activeServerId: String?,
+): Boolean = serverId == null || serverId == activeServerId

@@ -78,8 +78,9 @@ internal fun TvAddToListPanel(
     // Closed with Back meanwhile: the title page may have something else open by the time the server answers.
     var isOpen by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { isOpen = false } }
-    val done: (String) -> Unit = { message ->
-        TvToast.show(context, message)
+    val person = remember { TvToast.person }
+    val done: (String, Boolean) -> Unit = { message, isFailure ->
+        TvToast.show(context, message, isFailure, person = person)
         if (isOpen) onDone()
     }
     TvAddToList(

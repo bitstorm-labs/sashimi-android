@@ -69,9 +69,9 @@ fun AddToListDialog(
             busy = state.busy,
             onDismiss = { newList = false },
             onCreate = { name, isPublic ->
-                vm.createAndAdd(name, isPublic) {
+                vm.createAndAdd(name, isPublic) { message, _ ->
                     onDismiss()
-                    onResult(it)
+                    onResult(message)
                 }
             },
         )
@@ -99,9 +99,9 @@ fun AddToListDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = !row.alreadyOn && !state.busy) {
-                                vm.addToWatchlist {
+                                vm.addToWatchlist { message, _ ->
                                     onDismiss()
-                                    onResult(it)
+                                    onResult(message)
                                 }
                             }.padding(horizontal = 12.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -132,9 +132,9 @@ fun AddToListDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = !row.alreadyOn && !state.busy) {
-                                vm.add(row.list) {
+                                vm.add(row.list) { message, _ ->
                                     onDismiss()
-                                    onResult(it)
+                                    onResult(message)
                                 }
                             }.padding(horizontal = 12.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,

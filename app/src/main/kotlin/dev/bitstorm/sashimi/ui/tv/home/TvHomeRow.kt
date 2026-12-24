@@ -26,7 +26,7 @@ data class TvHomeRow(
 
 /**
  * The viewer's rows in their own order, as the phone shows them. A loaded row
- * with nothing in it is left out. Wrapped gets its TV row later (#164).
+ * with nothing in it is left out. Wrapped gets its TV row later (#441).
  */
 fun tvHomeRows(
     rows: List<HomeRowConfig>,

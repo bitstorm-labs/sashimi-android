@@ -100,6 +100,8 @@ data class SeerrPublicSettings(
 data class SeerrSeasonStatus(
     val seasonNumber: Int,
     val status: Int? = null,
+    /** The 4K copy's, which Seerr keeps apart. */
+    val status4k: Int? = null,
 )
 
 @Serializable
@@ -160,6 +162,8 @@ data class SeerrRequest(
     val id: Int,
     val status: Int,
     val type: String? = null,
+    /** Seerr keeps the 4K copy of a title apart from the normal one. */
+    val is4k: Boolean? = null,
     val createdAt: String? = null,
     val updatedAt: String? = null,
     val seasons: List<SeerrSeasonRequest>? = null,

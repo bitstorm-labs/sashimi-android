@@ -432,7 +432,7 @@ class ListsViewModelsTest {
             server.fail("POST /Playlists/new/Items", 500)
             val vm = picker()
             val said = mutableListOf<String>()
-            vm.createAndAdd("Sundays", isPublic = false, said::add)
+            vm.createAndAdd("Sundays", isPublic = false) { message, isFailure -> if (isFailure) said += message }
             advanceUntilIdle()
             assertEquals(listOf("“Sundays” was made, but this title couldn't be added to it."), said)
         }
@@ -452,14 +452,14 @@ class ListsViewModelsTest {
                     .single()
             val said = mutableListOf<String>()
             val held = server.hold()
-            vm.add(row.list, said::add)
+            vm.add(row.list) { message, isFailure -> if (!isFailure) said += message }
             runCurrent()
             server.resume()
             vm.load()
             advanceUntilIdle()
             assertTrue(vm.state.value.busy)
             assertEquals(1, vm.state.value.rows.size)
-            vm.add(row.list, said::add)
+            vm.add(row.list) { message, isFailure -> if (!isFailure) said += message }
             advanceUntilIdle()
             assertEquals(0, server.asked(add))
 

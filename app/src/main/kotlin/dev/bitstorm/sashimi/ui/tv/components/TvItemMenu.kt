@@ -37,9 +37,10 @@ fun rememberTvItemMenu(
             if (action == ItemContextAction.PLAY) {
                 open { ItemContextActions.playTarget(ServiceLocator.client, item)?.let { { onPlay(it.itemId, it.fromBeginning) } } }
             } else {
-                ServiceLocator.appScope.launch(
-                    Dispatchers.Main,
-                ) { runServerAction(action, item, { onChanged(item) }) { TvToast.show(context, it) } }
+                val person = TvToast.person
+                ServiceLocator.appScope.launch(Dispatchers.Main) {
+                    runServerAction(action, item, { onChanged(item) }) { TvToast.show(context, it, isFailure = true, person = person) }
+                }
             }
         }
     }

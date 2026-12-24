@@ -49,7 +49,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowToast
+import java.time.Duration
 
 /** The side menu and its sections with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -69,6 +71,7 @@ class TvSectionsTest {
     private var isReady by mutableStateOf(true)
 
     private var activeServer by mutableStateOf("a")
+    private var person by mutableStateOf("alice")
     private var isCovered by mutableStateOf(false)
     private var link by mutableStateOf<String?>(null)
 
@@ -94,7 +97,7 @@ class TvSectionsTest {
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
-                TvToastsWaitForPlayback(nav)
+                TvToastsWaitForPlayback(nav, person)
                 LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
@@ -412,5 +415,65 @@ class TvSectionsTest {
         tv.press(KEYCODE_BACK)
         assertEquals(false, isPlaying)
         assertEquals("Added to Road Trip", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `what was said early in a film isn't said after it`() {
+        show()
+        link = "sashimi://play/0123456789abcdef0123456789abcdef"
+        tv.compose.waitForIdle()
+        assertEquals(true, isPlaying)
+        val said = ShadowToast.shownToastCount()
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Long ago") }
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(6))
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Just now") }
+        tv.press(KEYCODE_BACK)
+        assertEquals(false, isPlaying)
+        assertEquals("Just now", ShadowToast.getTextOfLatestToast())
+        assertEquals("and nothing else", said + 1, ShadowToast.shownToastCount())
+    }
+
+    private fun say(
+        message: String,
+        isFailure: Boolean = false,
+        by: String? = TvToast.person,
+    ) = tv.compose.runOnIdle { TvToast.show(tv.compose.activity, message, isFailure, person = by) }
+
+    private fun startFilm() {
+        link = "sashimi://play/0123456789abcdef0123456789abcdef"
+        tv.compose.waitForIdle()
+        assertEquals(true, isPlaying)
+    }
+
+    @Test
+    fun `what went wrong early in a film is still said after it`() {
+        show()
+        startFilm()
+        val said = ShadowToast.shownToastCount()
+        say("Couldn't add it.", isFailure = true)
+        ShadowSystemClock.advanceBy(Duration.ofHours(2))
+        // More than Android takes at once: these make room before it does.
+        repeat(5) { say("Added $it") }
+        tv.press(KEYCODE_BACK)
+        assertEquals(said + 5, ShadowToast.shownToastCount())
+        assertTrue(ShadowToast.showedToast("Couldn't add it."))
+        assertFalse(ShadowToast.showedToast("Added 0"))
+    }
+
+    @Test
+    fun `what went wrong for one person isn't said to the next`() {
+        show()
+        startFilm()
+        val said = ShadowToast.shownToastCount()
+        say("Couldn't add it.", isFailure = true)
+        person = "bob"
+        tv.compose.waitForIdle()
+        // Asked for by the first, answered only now.
+        say("Couldn't remove it.", isFailure = true, by = "alice")
+        tv.press(KEYCODE_BACK)
+        assertEquals(false, isPlaying)
+        assertEquals(said, ShadowToast.shownToastCount())
+        say("Couldn't delete it.", isFailure = true)
+        assertEquals("Couldn't delete it.", ShadowToast.getTextOfLatestToast())
     }
 }

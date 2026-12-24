@@ -18,15 +18,15 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 @Composable
 internal fun rememberMissingSeasons(
     show: BaseItemDto?,
-    /** Null: the active server, the one that Seerr fills. */
-    serverId: String?,
+    /** The one that Seerr fills. */
+    isOnActiveServer: Boolean,
     session: SeerrSession = ServiceLocator.seerr,
 ): SeerrTarget? {
     val account by session.state.collectAsStateWithLifecycle()
-    val target by produceState<SeerrTarget?>(null, show?.id, account.user?.id, serverId) {
+    val target by produceState<SeerrTarget?>(null, show?.id, account.user?.id, isOnActiveServer) {
         // Not the last show's, or the last person's, while this is looked up.
         value = null
-        if (show != null && serverId == null) value = SeerrTitle.missingSeasonsTarget(show, session)
+        if (show != null && isOnActiveServer) value = SeerrTitle.missingSeasonsTarget(show, session)
     }
     return target
 }

@@ -128,11 +128,11 @@ fun TvWatchlistScreen(
 /** A held arrow passes a poster well within this; somebody who stops to look waits no longer than it. */
 internal const val STAYED_MILLIS = 250L
 
-/** What a view model has to say, in passing. */
+/** What a view model has to say, in passing: what went wrong, nearly always. */
 @Composable
 internal fun TvToasts(messages: Flow<String>) {
     val context = LocalContext.current
-    LaunchedEffect(messages) { messages.collect { TvToast.show(context, it) } }
+    LaunchedEffect(messages) { messages.collect { TvToast.show(context, it, isFailure = true) } }
 }
 
 /** The title in the spotlight, and what has been found out about the ones looked at. */

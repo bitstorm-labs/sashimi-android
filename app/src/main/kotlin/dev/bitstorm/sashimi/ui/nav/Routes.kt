@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.ui.nav
 
+import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import kotlinx.serialization.Serializable
 
 /**
@@ -173,7 +175,13 @@ data class SeerrTitleRoute(
     val tmdbId: Int,
     val title: String,
     val posterPath: String? = null,
-)
+    val isForMissingSeasons: Boolean = false,
+) {
+    constructor(target: SeerrTarget) :
+        this(target.kind.wire, target.tmdbId, target.title, target.posterPath, target.isForMissingSeasons)
+
+    fun target() = SeerrTarget(SeerrMediaKind.from(kind) ?: SeerrMediaKind.MOVIE, tmdbId, title, posterPath, isForMissingSeasons)
+}
 
 /**
  * The full-screen Wrapped story (Sashimi Lists plugin 0.4.0+). [year] is a past year from the Home
