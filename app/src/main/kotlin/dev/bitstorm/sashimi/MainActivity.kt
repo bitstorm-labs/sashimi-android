@@ -35,8 +35,10 @@ class MainActivity : ComponentActivity() {
         _isInPip.value = isInPictureInPictureMode
         // Sashimi is dark whatever the phone's theme is; left to itself, this goes by the phone's.
         // The second colour is what Android puts behind the back, home and recents buttons of a dark app.
-        val dark = SystemBarStyle.auto(Color.TRANSPARENT, Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { true }
-        enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { true },
+        )
         // Stash any launch deep link; AppShell resolves it once authenticated.
         // Only on a fresh launch: a recreation (rotation, density, theme,
         // language) or a relaunch from Recents carries the same old intent, and
