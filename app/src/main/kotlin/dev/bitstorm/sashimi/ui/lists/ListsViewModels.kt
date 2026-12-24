@@ -255,7 +255,14 @@ class ListDetailViewModel(
                 val result = runCatchingCancellable { service.list(listId) }
                 val list =
                     result.getOrElse { e ->
-                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e), failure = ServerFailure.of(e)) }
+                        _state.update {
+                            it.copy(
+                                isLoading = false,
+                                gone = false,
+                                error = listErrorMessage(e),
+                                failure = ServerFailure.of(e),
+                            )
+                        }
                         return@launch
                     }
                 if (list == null) {
@@ -276,6 +283,7 @@ class ListDetailViewModel(
                     it.copy(
                         isLoading = false,
                         list = list,
+                        gone = false,
                         error = null,
                         failure = null,
                         // Asked for before the viewer tapped Subscribe: the switch on screen is newer.

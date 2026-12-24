@@ -478,10 +478,14 @@ class TvListsTest {
         assertEquals("Subscribe", tv.focusedText())
         state = ListDetailUiState(isLoading = false, gone = true)
         tv.compose.waitForIdle()
-        tv.text("This list is no longer available.").assertExists()
-        assertEquals("Back", tv.focusedText())
+        tv.text("Can't find this list").assertExists()
+        tv.text("It was deleted, or is no longer shared with you.").assertExists()
+        assertFocused("Try Again")
+        tv.screenshot("list-gone")
         tv.press(KEYCODE_DPAD_CENTER)
-        assertEquals(listOf("back"), done)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("retry", "back"), done)
     }
 
     @Test

@@ -2,6 +2,8 @@ package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.SignInMessages
+import dev.bitstorm.sashimi.core.network.signInFailureMessage
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -240,6 +242,24 @@ class JellyfinQuickConnectSignInServiceTest {
             service.showCodeFor(30_000)
             session.login(CANDIDATE, "bob", "pw") // with device-2
             assertEquals("signed in with a password", "device-3", service.initiate(CANDIDATE).deviceId)
+        }
+
+    @Test
+    fun `a 403 is about the account once there is one, and before that Quick Connect is off`() =
+        runTest {
+            val (session, service) = signedInAtHome()
+            route("POST /QuickConnect/Initiate", 403)
+            route("GET /QuickConnect/Connect", 403)
+            route("POST /Users/AuthenticateWithQuickConnect", 403)
+            route("POST /Users/AuthenticateByName", 403)
+
+            assertEquals(QuickConnectError.Disabled, failureOf { service.initiate(CANDIDATE) })
+            assertEquals(QuickConnectError.Disabled, failureOf { service.isApproved(CANDIDATE, pending) })
+            val refused = failureOf { service.signIn(CANDIDATE, pending) }!!
+            assertEquals(SignInMessages.NOT_ALLOWED, QuickConnectSignIn.message(refused))
+            val password = failureOf { session.login(CANDIDATE, "bob", "pw") }!!
+            assertEquals(SignInMessages.NOT_ALLOWED, signInFailureMessage(password))
+            assertTrue(session.isAuthenticated.value)
         }
 
     @Test

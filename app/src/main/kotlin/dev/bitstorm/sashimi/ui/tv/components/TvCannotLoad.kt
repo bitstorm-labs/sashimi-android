@@ -38,8 +38,9 @@ internal fun TvCannotLoad(
     onRetry: () -> Unit,
     /** Null where there is nowhere to go back to. */
     onBack: (() -> Unit)?,
+    gone: String = ServerFailure.GONE.hint,
 ) {
-    val (title, text) = words(failure, what)
+    val (title, text) = words(failure, what, gone)
     Column(
         // TalkBack reads this out when the page comes up, and again when it has something else to say.
         Modifier.fillMaxSize().semantics { paneTitle = "$title. $text" },
@@ -74,12 +75,13 @@ internal fun TvTryAgain(
 private fun words(
     failure: ServerFailure,
     what: String,
+    gone: String,
 ): Pair<String, String> =
     when (failure) {
         ServerFailure.UNREACHABLE ->
             "Can't reach your server" to "Check that it's running and that this TV is on the right network."
         ServerFailure.GONE ->
-            "Can't find $what" to "It's no longer on your server."
+            "Can't find $what" to gone
         ServerFailure.NOT_ALLOWED ->
             "Couldn't load $what" to "Your account isn't allowed to see it."
         ServerFailure.ERROR ->

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.network
 
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApproval
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -112,6 +113,15 @@ class QuickConnectNetworkTest {
             } catch (e: JellyfinError.InvalidCredentials) {
                 // Quick Connect off: reported, and the phone's session survives.
             }
+            assertEquals(null, expiredFor)
+        }
+
+    @Test
+    fun `approving for an account the server doesn't let in doesn't blame Quick Connect`() =
+        runTest {
+            stub.routes["/QuickConnect/Authorize"] = 403 to ""
+            val error = runCatching { signedInClient().authorizeQuickConnect("482917") }.exceptionOrNull()!!
+            assertEquals(SignInMessages.NOT_ALLOWED, QuickConnectApproval.message(error))
             assertEquals(null, expiredFor)
         }
 

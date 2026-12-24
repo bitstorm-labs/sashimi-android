@@ -1,9 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.lists
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -19,7 +17,6 @@ import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,16 +26,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.lists.ListItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.lists.ListDetailUiState
 import dev.bitstorm.sashimi.ui.lists.ListDetailViewModel
 import dev.bitstorm.sashimi.ui.lists.countLine
@@ -46,7 +41,6 @@ import dev.bitstorm.sashimi.ui.lists.itemSpotlight
 import dev.bitstorm.sashimi.ui.lists.listByline
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
-import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
@@ -54,9 +48,7 @@ import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.detail.MORE_KEY
 import dev.bitstorm.sashimi.ui.tv.detail.PLAY_KEY
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
-import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
-import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
@@ -131,12 +123,13 @@ internal fun TvListDetail(
     val list = state.list
     if (list == null) {
         val middle = Modifier.align(Alignment.Center)
-        val failure = state.failure
-        when {
-            // Deleted, or no longer public: which of the two, the server doesn't say.
-            state.gone -> CannotShow("This list is no longer available.", actions.onBack, middle)
-            failure == null -> CircularProgressIndicator(middle, color = SashimiAccent)
-            else -> TvCannotLoad(failure, "this list", state.isLoading, actions.onRetry, actions.onBack)
+        val failure = if (state.gone) ServerFailure.GONE else state.failure
+        if (failure == null) {
+            CircularProgressIndicator(middle, color = SashimiAccent)
+        } else {
+            // Which of the two, the server doesn't say.
+            val gone = "It was deleted, or is no longer shared with you."
+            TvCannotLoad(failure, "this list", state.isLoading, actions.onRetry, actions.onBack, gone)
         }
         return@Box
     }
@@ -242,15 +235,3 @@ internal fun TvListDetail(
 }
 
 private fun cardName(card: ListItem): String = card.item.seriesName?.takeIf { !card.display.isSeries } ?: card.item.name
-
-@Composable
-private fun CannotShow(
-    message: String,
-    onBack: () -> Unit,
-    modifier: Modifier,
-) = Column(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-    val back = remember { FocusRequester() }
-    TvFirstFocus(back)
-    Text(message, color = SashimiTextSecondary, fontSize = 15.sp)
-    TvButton("Back", onBack, Modifier.focusRequester(back))
-}
