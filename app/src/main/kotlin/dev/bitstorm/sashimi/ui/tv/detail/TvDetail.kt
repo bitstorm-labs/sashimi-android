@@ -434,7 +434,9 @@ private fun Prompt(
     is Overlay.Card -> TvCardMenu(overlay.item.name, actions.cardRows(overlay.item), overlay.near, onClose)
     is Overlay.More -> {
         val prompts = TvDetailPrompts(onFileInfo = { onShow(Overlay.FileInfo) }, onDelete = { onShow(Overlay.Delete) })
-        TvCardMenu(item.name, actions.moreRows(item, prompts), overlay.near, onClose)
+        // As it opened: a row that is known only later would move the others under the remote.
+        val rows = remember(overlay) { actions.moreRows(item, prompts) }
+        TvCardMenu(item.name, rows, overlay.near, onClose)
     }
     Overlay.FileInfo ->
         TvDialog("File Info", state.mediaInfo?.path ?: item.path ?: "Path not available", dismissLabel = "Close", onDismiss = onClose)

@@ -514,12 +514,24 @@ class SeerrSearch(
 
     private val _answer = MutableStateFlow<Answer?>(null)
 
+    /** The session [answer] was read in. */
+    private var answeredTo: SeerrClient? = null
+
     /**
      * Null before any search (and after [clear]). Lets a page tell "no
      * results" and "Seerr did not answer" apart from "still searching": the
      * items alone are an empty list in all three.
      */
     val answer: StateFlow<Answer?> = _answer.asStateFlow()
+
+    /**
+     * Whether "no results" may be said about [query]: not while Seerr is being
+     * asked, nor when it did not answer. True without an account, when it isn't asked.
+     */
+    fun hasSearched(
+        query: String,
+        answer: Answer?,
+    ): Boolean = !session.isActive || (answer?.query == query.trim() && !answer.failed)
 
     val isVisible: Boolean get() = session.isActive && _items.value.isNotEmpty()
 
@@ -553,14 +565,20 @@ class SeerrSearch(
                     SeerrSearchMerge.requestable(page.results, library)
                 }
             _items.value = results.map { SeerrSearchItem(it, SeerrBadge.of(it.mediaInfo, userId)) }
+            answeredTo = client
             _answer.value = Answer(trimmed, failed = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return clear()
-            _items.value = emptyList()
-            _answer.value = Answer(trimmed, failed = true)
+            // Asked again for the same words, what it found before is better than nothing.
+            val hadAnswer = answeredTo === client && _answer.value == Answer(trimmed, failed = false)
+            if (!hadAnswer) {
+                _items.value = emptyList()
+                _answer.value = Answer(trimmed, failed = true)
+            }
             session.handle(e)
+            if (!session.isActive) clear()
         }
     }
 

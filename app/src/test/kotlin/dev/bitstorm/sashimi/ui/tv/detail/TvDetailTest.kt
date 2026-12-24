@@ -36,6 +36,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -194,14 +195,25 @@ class TvDetailTest {
                 state = state.copy(contentError = null, isLoadingEpisodes = true)
             },
             onDelete = { done += "delete" },
-            moreRows = { _, prompts ->
-                listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
+            moreRows = { title, prompts ->
+                if (hasRealMore) {
+                    tvMoreRows(title, isAdmin = true, onRequestMissing = {}) {}
+                } else {
+                    listOfNotNull(requestMissing) +
+                        listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
+                }
             },
             cardRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }).takeIf { hasCardMenu }.orEmpty() },
             addToList = addToList,
         )
 
     private var hasCardMenu = true
+
+    /** More as the app fills it, for its picture. */
+    private var hasRealMore = false
+
+    /** Null until it is known that seasons are missing. */
+    private var requestMissing by mutableStateOf<TvMenuRow?>(null)
 
     /** Null for a title on another server than the lists are on. */
     private var addToList: (@Composable (BaseItemDto, () -> Unit) -> Unit)? = null
@@ -244,7 +256,7 @@ class TvDetailTest {
     fun `a title on a server that is signed out says so, and asks no other server`() {
         var closed = 0
         tv.show {
-            TvDetailScreen(DetailRoute("m1", serverId = "gone"), { closed++ }, {}, {}, {}, clientForServer = { null })
+            TvDetailScreen(DetailRoute("m1", serverId = "gone"), { closed++ }, {}, {}, {}, {}, clientForServer = { null })
         }
         tv
             .text("The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.")
@@ -452,6 +464,42 @@ class TvDetailTest {
     }
 
     @Test
+    fun `missing seasons that are found while More is open wait for the next time`() {
+        show(seriesState)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 4)
+        assertFocused("More")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("File Info", tv.focusedText())
+        requestMissing = TvMenuRow("Request Missing Seasons") { done += "request" }
+        idle()
+        assertEquals("File Info", tv.focusedText())
+        tv.compose.onAllNodesWithText("Request Missing Seasons").assertCountEquals(0)
+
+        tv.press(KEYCODE_BACK)
+        assertFocused("More")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Request Missing Seasons", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("request", done.last())
+        assertFocused("More")
+    }
+
+    @Test
+    fun `Request Missing Seasons comes first, in a group of its own`() {
+        val chosen = mutableListOf<String>()
+
+        fun rows(onRequest: (() -> Unit)?) = tvMoreRows(series, isAdmin = true, onRequest) { chosen += it.name }
+        val without = rows(null)
+        val with = rows { chosen += "request" }
+        assertEquals(listOf("Request Missing Seasons") + without.map { it.label }, with.map { it.label })
+        assertEquals(listOf(false, true), with.take(2).map { it.startsGroup })
+        assertFalse(without.first().startsGroup)
+        with.first().onClick()
+        with[1].onClick()
+        assertEquals(listOf("request", "FAVORITE"), chosen)
+    }
+
+    @Test
     fun `marking a whole season asks first`() {
         show(seasonState)
         tv.press(KEYCODE_DPAD_RIGHT)
@@ -490,6 +538,11 @@ class TvDetailTest {
         tv.press(KEYCODE_DPAD_RIGHT)
         tv.screenshot("series-episodes")
         tv.press(KEYCODE_DPAD_UP, times = 2)
+        hasRealMore = true
+        tv.press(KEYCODE_DPAD_RIGHT, times = 4)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("series-more")
+        tv.press(KEYCODE_BACK)
         state = seasonState
         idle()
         tv.screenshot("season")
