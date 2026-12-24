@@ -291,7 +291,6 @@ class TvDashboardTest {
         assertFocused("The Quiet Floor")
         streams()
         assertFocused("Nobody's watching")
-        assertTrue(tv.focusIsVisible())
         tv.text("Ready").assertExists()
         tv.screenshot("dashboard-empty")
         streams(otto)

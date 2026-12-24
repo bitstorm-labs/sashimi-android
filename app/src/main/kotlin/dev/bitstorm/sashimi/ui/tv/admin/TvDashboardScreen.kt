@@ -147,7 +147,8 @@ internal fun TvDashboard(
             .fillMaxSize()
             .background(SashimiBackground)
             .onFocusChanged { hasFocus = it.hasFocus }
-            .focusProperties { onEnter = { content.requestFocus() } }
+            // A panel is open over it: a card that took the focus for a moment would be the one it comes back to.
+            .focusProperties { onEnter = { if (over.stream == null) content.requestFocus() else cancelFocusChange() } }
             .focusGroup(),
     ) {
         Header(state)
@@ -216,7 +217,7 @@ private fun NowPlaying(
 ) {
     val streams = state.streams
     var lastFocused by rememberSaveable { mutableStateOf("") }
-    Row(Modifier.padding(PagePadding).padding(top = 9.dp).height(27.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(PagePadding).padding(top = 6.dp, bottom = 3.dp).height(27.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Now playing", color = SashimiTextSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         if (streams != null && streams.size > CARDS_IN_VIEW) {
