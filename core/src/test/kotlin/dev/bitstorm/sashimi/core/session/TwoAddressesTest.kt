@@ -206,7 +206,11 @@ class TwoAddressesTest {
     private suspend fun withQuickConnect(url: String) {
         val signIn = QuickConnectSignIn(JellyfinQuickConnectSignInService(client, session), scope, pollIntervalMillis = 1)
         signIn.start(url)
-        val over = signIn.phase.first { it is QuickConnectSignInPhase.SignedIn || it is QuickConnectSignInPhase.Failed }
+        // A code that is never approved is asked about for ever.
+        val over =
+            withTimeout(10_000) {
+                signIn.phase.first { it is QuickConnectSignInPhase.SignedIn || it is QuickConnectSignInPhase.Failed }
+            }
         assertEquals(QuickConnectSignInPhase.SignedIn, over)
     }
 

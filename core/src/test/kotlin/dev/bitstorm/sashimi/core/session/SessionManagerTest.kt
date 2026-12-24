@@ -567,6 +567,8 @@ class SessionManagerTest {
             assertTrue(sm.isAuthenticated.value)
             assertEquals("token-abc", gateway.currentToken)
             assertEquals(emptyList<String>(), gateway.ended)
+            sm.login("https://b.example.com", "bob", "pw")
+            assertEquals("also after the next one", listOf("id-0", "id-1"), sm.servers.value.map { it.id })
         }
 
     @Test

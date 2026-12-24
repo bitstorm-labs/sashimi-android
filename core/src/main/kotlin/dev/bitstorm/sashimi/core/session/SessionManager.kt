@@ -303,10 +303,7 @@ class SessionManager(
                 throw e
             }
         // Last, and nobody waits for it. At the entry's own address, as whoever it was then.
-        // With the same device id the server has ended it already.
-        entry.replaced?.takeIf { it.deviceId != deviceId }?.let { old ->
-            scope.launch { endUnusedSession(entry.server.url, old) }
-        }
+        entry.replaced?.let { old -> scope.launch { endUnusedSession(entry.server.url, old) } }
     }
 
     /** What the active server is used with, when that is the entry somebody is signing in to again. */
