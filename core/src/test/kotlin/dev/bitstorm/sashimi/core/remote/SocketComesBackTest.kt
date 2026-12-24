@@ -2,9 +2,10 @@ package dev.bitstorm.sashimi.core.remote
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -27,10 +28,21 @@ class SocketComesBackTest {
 
     @After
     fun tearDown() {
-        scope.cancel()
-        http.dispatcher.cancelAll()
-        http.dispatcher.executorService.shutdown()
+        // The sockets first, or the server waits for them.
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         server.shutdown()
+        http.dispatcher.executorService.shutdown()
+    }
+
+    private open class ServerEnd : WebSocketListener() {
+        /** As a real server does: the client waits for it. */
+        override fun onClosing(
+            webSocket: WebSocket,
+            code: Int,
+            reason: String,
+        ) {
+            webSocket.close(1000, null)
+        }
     }
 
     @Test
@@ -39,7 +51,7 @@ class SocketComesBackTest {
             var token = "old"
             server.enqueue(
                 MockResponse().withWebSocketUpgrade(
-                    object : WebSocketListener() {
+                    object : ServerEnd() {
                         override fun onOpen(
                             webSocket: WebSocket,
                             response: Response,
@@ -50,7 +62,7 @@ class SocketComesBackTest {
                     },
                 ),
             )
-            server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {}))
+            server.enqueue(MockResponse().withWebSocketUpgrade(ServerEnd()))
             server.start()
             val connection =
                 RemoteControlConnection(
