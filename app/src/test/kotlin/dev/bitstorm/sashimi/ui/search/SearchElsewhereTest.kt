@@ -7,6 +7,7 @@ import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
 import dev.bitstorm.sashimi.core.search.RecentSearchStore
+import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
@@ -91,7 +92,7 @@ class SearchElsewhereTest {
 
                 override fun save(searches: List<String>) = Unit
             }
-        val vm = SearchViewModel(rule.server.client, RecentSearchStore(history), SeerrSearch(session))
+        val vm = SearchViewModel(ServerSearch(rule.server.client), RecentSearchStore(history), SeerrSearch(session))
         try {
             block(vm)
         } finally {

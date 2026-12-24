@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
 import dev.bitstorm.sashimi.core.search.RecentSearchStore
+import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.seerr.SeerrSettingsStore
@@ -116,7 +117,7 @@ class SearchHistoryTest {
 
     private fun viewModel() =
         SearchViewModel(
-            client,
+            ServerSearch(client),
             RecentSearchStore(
                 object : RecentSearchPersistence {
                     override fun load(): List<String> = emptyList()

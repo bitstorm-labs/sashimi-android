@@ -410,7 +410,7 @@ private fun AppShell(
             composable<SearchRoute> {
                 SearchScreen(
                     isCompact = isCompact,
-                    onOpenDetail = { id, ln -> navController.navigate(DetailRoute(id, ln)) },
+                    onOpenDetail = { id, serverId -> navController.navigate(DetailRoute(id, serverId = serverId)) },
                     onOpenSeerrTarget = openSeerrTarget,
                 )
             }

@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
 import dev.bitstorm.sashimi.core.search.RecentSearchStore
+import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
 import dev.bitstorm.sashimi.signedOutSeerr
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +30,7 @@ class SearchViewModelTest {
 
     private fun viewModel() =
         SearchViewModel(
-            server.client,
+            ServerSearch(server.client),
             RecentSearchStore(
                 object : RecentSearchPersistence {
                     override fun load(): List<String> = emptyList()
@@ -43,7 +44,7 @@ class SearchViewModelTest {
     private fun finds(vararg ids: String) =
         server.json(itemsPath, StubJellyfin.items(*ids.map { """{"Id":"$it","Name":"$it","Type":"Movie"}""" }.toTypedArray()))
 
-    private fun SearchViewModel.found() = state.value.results.map { it.id }
+    private fun SearchViewModel.found() = state.value.titles.map { it.primary.item.id }
 
     @Test
     fun `a search the server does not answer is an error, and one that finds nothing is not`() =

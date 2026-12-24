@@ -340,7 +340,7 @@ private fun ServerPills(
 
 /** "Choose a Server" for a title that exists on more than one. */
 @Composable
-private fun SourcePicker(
+internal fun SourcePicker(
     group: ServerMediaGroup,
     servers: List<ServerConfig>,
     onDismiss: () -> Unit,

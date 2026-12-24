@@ -21,10 +21,13 @@ import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.person.ServerMediaGroup
+import dev.bitstorm.sashimi.core.person.ServerMediaResult
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchResult
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
@@ -35,6 +38,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -98,14 +102,18 @@ class TvSearchTest {
                                     retries++
                                     state = state.copy(isSearching = true, error = null)
                                 },
-                                onOpen = { nav.navigate(DetailRoute(it.id)) },
+                                onOpen = {
+                                    opened += it.id
+                                    nav.navigate(DetailRoute(it.item.id, serverId = it.serverId))
+                                },
                                 onOpenElsewhere = {
                                     nav.navigate(SeerrTitleRoute(it))
                                 },
                                 menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
                             ),
-                            elsewhere,
-                            hasSearchedElsewhere,
+                            servers,
+                            elsewhere = elsewhere,
+                            hasSearchedElsewhere = hasSearchedElsewhere,
                         )
                     }
                     composable<DetailRoute> { TvComingSoon("Title page") }
@@ -118,7 +126,45 @@ class TvSearchTest {
         results: List<BaseItemDto> = found,
         error: String? = null,
     ) {
-        state = state.copy(isSearching = false, results = results, error = error, answeredQuery = state.searchText)
+        state =
+            state.copy(
+                isSearching = false,
+                titles =
+                    results.map {
+                        it on listOf(house)
+                    },
+                error = error,
+                answeredQuery = state.searchText,
+                activeServerId = "a",
+            )
+        tv.compose.waitForIdle()
+    }
+
+    private val house = ServerConfig(id = "a", name = "Fable House", url = "http://a.test", username = "Alice", userId = "1")
+    private val den = ServerConfig(id = "b", name = "Den", url = "http://b.test", username = "Alice", userId = "2")
+    private val cabin = ServerConfig(id = "c", name = "Lake Cabin", url = "http://c.test", username = "Alice", userId = "3")
+    private val servers = listOf(house, den, cabin)
+    private val opened = mutableListOf<String>()
+
+    private infix fun BaseItemDto.on(servers: List<ServerConfig>) =
+        ServerMediaGroup(id, servers.map { ServerMediaResult(copy(id = "$id on ${it.id}"), it.id, it.name) })
+
+    /** Answers from several servers, [house] being the active one. */
+    private fun answer(
+        vararg titles: ServerMediaGroup,
+        waiting: Int = 0,
+        failed: Int = 0,
+    ) {
+        state =
+            state.copy(
+                titles = titles.toList(),
+                severalServers = true,
+                activeServerId = "a",
+                answeredQuery = state.searchText,
+                isSearching = waiting > 0,
+                waitingServers = waiting,
+                failedServers = failed,
+            )
         tv.compose.waitForIdle()
     }
 
@@ -380,6 +426,98 @@ class TvSearchTest {
         answer(results = emptyList())
         answerElsewhere(missing("The Lantern Bearers"))
         assertFocused("The Lantern Bearers")
+    }
+
+    @Test
+    fun `a title says where it is when that isn't here, and one on several servers asks which`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(title("Tin Moon Mile") on listOf(house), title("Moss and Iron") on listOf(house, den), title("Slow Moth") on listOf(cabin))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Tin Moon Mile")
+        assertFalse("it is where the viewer is", "Fable House" in tv.focusedWords())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertTrue("${tv.focusedWords()}", "2 servers" in tv.focusedWords())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.text("Choose a Server").assertExists()
+        assertEquals("Fable House", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertFocused("Moss and Iron")
+        assertEquals(emptyList<String>(), opened)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("the copy on the server chosen", listOf("b:Moss and Iron on b"), opened)
+        tv.press(KEYCODE_BACK)
+        tv.compose.onAllNodesWithText("Choose a Server").assertCountEquals(0)
+        assertFocused("Moss and Iron")
+
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertTrue("${tv.focusedWords()}", "Lake Cabin" in tv.focusedWords())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("one server is no choice", "c:Slow Moth on c", opened.last())
+    }
+
+    @Test
+    fun `a title that isn't here has no menu, which would act on this server`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        answer(title("Tin Moon Mile") on listOf(house), title("Slow Moth") on listOf(cabin))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.text("Mark as Watched").assertExists()
+        tv.release(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Slow Moth")
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.compose.onAllNodesWithText("Mark as Watched").assertCountEquals(0)
+    }
+
+    @Test
+    fun `titles that come in late don't move the focus, and it says who is missing`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 8)
+        tv.press(KEYCODE_DPAD_CENTER)
+        val first = title("Marrow Bay Radio", ItemType.SERIES) on listOf(house)
+        answer(first, waiting = 1)
+        tv.text("1 result for “LANTERN” · 1 server hasn't answered yet").assertExists()
+        // A recent search goes on to what it found without waiting for the last server.
+        assertFocused("Marrow Bay Radio")
+        answer(first, title("Moth") on listOf(den), title("Moor and Tide", ItemType.SERIES) on listOf(den))
+        assertFocused("Marrow Bay Radio")
+        assertTrue(tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Moth")
+        answer(first, failed = 1)
+        tv.text("1 result for “LANTERN”\n1 server couldn't be reached, so this list may be incomplete.").assertExists()
+        answer(failed = 2)
+        tv.text("No results found for “LANTERN”\n2 servers couldn't be reached, so this list may be incomplete.").assertExists()
+    }
+
+    @Test
+    fun `screenshots of several servers`() {
+        show()
+        state = SearchUiState(searchText = "mo", answeredQuery = "mo")
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        val titles =
+            arrayOf(
+                title("Tin Moon Mile") on listOf(house),
+                title("Moss and Iron") on listOf(house, den),
+                title("Morning Static") on listOf(den),
+                title("Slow Moth") on listOf(cabin),
+                title("Marrow Bay Radio", ItemType.SERIES) on servers,
+                title("Moor & Tide", ItemType.SERIES) on listOf(den),
+            )
+        answer(titles[0], titles[1].primary.item on listOf(house), titles[4], waiting = 1)
+        tv.screenshot("search-waiting")
+        answer(*titles.filter { it != titles[3] }.toTypedArray(), failed = 1)
+        tv.screenshot("search-missing")
+        answer(*titles)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.screenshot("search-servers")
     }
 
     @Test

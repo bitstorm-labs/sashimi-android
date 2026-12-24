@@ -126,3 +126,14 @@ object ImageUrls : ImageUrlBuilder({ ServiceLocator.client })
  * the active server; a cross-server detail provides its own.
  */
 val LocalImageUrls = staticCompositionLocalOf<ImageUrlBuilder> { ImageUrls }
+
+/** Pictures for titles from any saved server: an id only means something on its own. Null for one that is gone. */
+@Composable
+internal fun rememberServerImages(): (serverId: String) -> ImageUrlBuilder? =
+    remember {
+        val builders = mutableMapOf<String, ImageUrlBuilder?>()
+        val find: (String) -> ImageUrlBuilder? = { serverId ->
+            builders.getOrPut(serverId) { ServiceLocator.clientForServer(serverId)?.let { client -> ImageUrlBuilder { client } } }
+        }
+        find
+    }

@@ -62,15 +62,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
 import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.search.SearchUiState
+import dev.bitstorm.sashimi.ui.search.whereItIs
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -92,7 +96,10 @@ import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.tv.person.TvServerMenu
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeerrCard
+import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 
 private val KeyboardWidth = 260.dp
 private val ResultsStart = 314.dp
@@ -108,9 +115,9 @@ internal sealed interface TvResult {
     val id: String
 
     data class InLibrary(
-        val item: BaseItemDto,
+        val title: ServerMediaGroup,
     ) : TvResult {
-        override val id get() = item.id
+        override val id get() = title.key
     }
 
     /** Seerr knows it and the library doesn't have it. */
@@ -133,10 +140,10 @@ internal fun tvElsewhereRow(
     items: List<SeerrSearchItem>,
 ): TvResultRow? = items.takeIf { it.isNotEmpty() }?.let { TvResultRow(title, it.map(TvResult::Elsewhere)) }
 
-internal fun tvResultRows(results: List<BaseItemDto>): List<TvResultRow> =
-    results
+internal fun tvResultRows(titles: List<ServerMediaGroup>): List<TvResultRow> =
+    titles
         .groupBy {
-            when (it.type) {
+            when (it.primary.item.type) {
                 ItemType.MOVIE -> "Movies"
                 ItemType.SERIES -> "TV Shows"
                 ItemType.EPISODE -> "Episodes"
@@ -152,6 +159,8 @@ internal fun TvSearch(
     state: SearchUiState,
     recent: List<String>,
     actions: TvSearchActions,
+    servers: List<ServerConfig> = emptyList(),
+    images: (serverId: String) -> ImageUrlBuilder? = { null },
     /** Under the library's own rows, or alone when the library has nothing. */
     elsewhere: TvResultRow? = null,
     /** False while that is still being looked up, or couldn't be: then only the library is known to have nothing. */
@@ -159,15 +168,17 @@ internal fun TvSearch(
 ) {
     val keyboard = remember { FocusRequester() }
     val results = remember { FocusRequester() }
-    val rows = remember(state.results, elsewhere) { tvResultRows(state.results) + listOfNotNull(elsewhere) }
+    val rows = remember(state.titles, elsewhere) { tvResultRows(state.titles) + listOfNotNull(elsewhere) }
     val showsResults = state.searchText.isNotEmpty() && (rows.isNotEmpty() || state.error != null)
     var wasInResults by rememberSaveable { mutableStateOf(false) }
     // A recent search is picked for what it found, so focus goes on to that, unless the viewer moves first.
     var goesToResults by remember { mutableStateOf(false) }
 
     TvFirstFocus(if (wasInResults && showsResults) results else keyboard)
-    LaunchedEffect(showsResults, state.isPending) {
-        if (goesToResults && showsResults && !state.isPending) {
+    // Not after the last server: what the first one found is there to go to.
+    val isAnswered = showsResults && state.answeredQuery == state.searchText
+    LaunchedEffect(isAnswered) {
+        if (goesToResults && isAnswered) {
             goesToResults = false
             results.requestFocusWhenPlaced()
         }
@@ -237,7 +248,9 @@ internal fun TvSearch(
                 keyboard.requestFocus()
                 actions.onRetry()
             }
-            Results(state, rows, hasSearchedElsewhere, actions, onRetry, results)
+            Results(state, rows, hasSearchedElsewhere, onRetry, results) { summary ->
+                ResultRows(rows, summary, state, servers, images, actions, results)
+            }
         }
     }
 }
@@ -373,15 +386,15 @@ private fun Results(
     state: SearchUiState,
     rows: List<TvResultRow>,
     hasSearchedElsewhere: Boolean,
-    actions: TvSearchActions,
     onRetry: () -> Unit,
     focusRequester: FocusRequester,
+    posters: @Composable (summary: String) -> Unit,
 ) {
     val error = state.error
     // Of what was answered: the posters stay while the next search runs.
     val asked = "“${state.answeredQuery.trim().uppercase()}”"
     val nothingHere = "Nothing in your library for $asked"
-    val count = state.results.size
+    val count = state.titles.size
     when {
         state.searchText.isEmpty() -> Prompt()
         error != null ->
@@ -390,24 +403,30 @@ private fun Results(
                 Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
                 Alignment.CenterHorizontally,
             ) {
-                Text(error, color = SashimiTextSecondary, fontSize = 16.sp)
+                Text(
+                    error,
+                    Modifier.padding(horizontal = 40.dp),
+                    color = SashimiTextSecondary,
+                    fontSize = 16.sp,
+                    textAlign = TextAlign.Center,
+                )
                 TvButton("Try Again", onRetry, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Large)
             }
         rows.isNotEmpty() ->
             // Another search starts at the top, in every row.
             key(state.answeredQuery) {
-                ResultRows(
-                    rows,
-                    if (count == 0) nothingHere else "$count result${if (count == 1) "" else "s"} for $asked",
-                    actions,
-                    focusRequester,
-                )
+                val found = if (count == 0) nothingHere else "$count result${if (count == 1) "" else "s"} for $asked"
+                posters(listOfNotNull(found + state.stillWaiting, state.missing).joinToString("\n"))
             }
         state.isPending -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
         else ->
             Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(
-                    if (hasSearchedElsewhere) "No results found for $asked" else nothingHere,
+                    listOfNotNull(
+                        if (hasSearchedElsewhere) "No results found for $asked" else nothingHere,
+                        state.missing,
+                    ).joinToString("\n"),
+                    textAlign = TextAlign.Center,
                     color = SashimiTextSecondary,
                     fontSize = 16.sp,
                 )
@@ -440,11 +459,15 @@ private val RowTop = 27.dp
 private fun ResultRows(
     rows: List<TvResultRow>,
     summary: String,
+    state: SearchUiState,
+    servers: List<ServerConfig>,
+    images: (serverId: String) -> ImageUrlBuilder?,
     actions: TvSearchActions,
     focusRequester: FocusRequester,
 ) {
     var lastRow by rememberSaveable { mutableStateOf("") }
     var held by remember { mutableStateOf<HeldResult?>(null) }
+    var choosing by remember { mutableStateOf<ServerMediaGroup?>(null) }
     var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
     // The only title of its kind can go in a refresh, and its row with it.
@@ -484,13 +507,21 @@ private fun ResultRows(
                                 when (item) {
                                     is TvResult.InLibrary -> {
                                         val place = remember { arrayOf(Rect.Zero) }
-                                        TvPosterCard(
-                                            TvCardItem(item.item),
-                                            onClick = { actions.onOpen(item.item) },
-                                            modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
-                                            onLongClick = { held = HeldResult(item.item, place[0]) },
-                                            isHeld = held?.item?.id == item.id,
-                                        )
+                                        val title = item.title
+                                        val source = title.primary
+                                        val hold = { held = HeldResult(source.item, place[0]) }
+                                        CompositionLocalProvider(
+                                            LocalImageUrls provides (images(source.serverId) ?: LocalImageUrls.current),
+                                        ) {
+                                            TvPosterCard(
+                                                TvCardItem(source.item),
+                                                onClick = { if (title.sources.size == 1) actions.onOpen(source) else choosing = title },
+                                                modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
+                                                onLongClick = hold.takeIf { state.hasMenu(title) },
+                                                isHeld = held?.item === source.item || choosing?.key == title.key,
+                                                note = whereItIs(title, state, servers),
+                                            )
+                                        }
                                     }
                                     is TvResult.Elsewhere ->
                                         TvSeerrCard(
@@ -511,6 +542,12 @@ private fun ResultRows(
                 held = null
                 target.requestFocus()
             })
+        }
+        choosing?.let { title ->
+            TvServerMenu(title, servers, actions.onOpen, onClose = {
+                choosing = null
+                target.requestFocus()
+            }, Modifier.align(Alignment.Center))
         }
     }
 }
