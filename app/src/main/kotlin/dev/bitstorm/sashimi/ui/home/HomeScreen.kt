@@ -355,7 +355,7 @@ internal fun HomeTopBar(
     }
 }
 
-private val AddressStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+private val AddressStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp)
 
 /** What a menu's widest line, 280 dp, leaves beside the tick. */
 private val AddressRoom = 220.dp
