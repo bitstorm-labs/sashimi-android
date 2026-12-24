@@ -306,8 +306,9 @@ class JellyfinClient(
      *    reportPlaybackStopped must not double-apply). Neither is tried again for
      *    whoever signed in meanwhile: whatever asked was not theirs. A DELETE is also
      *    only sent again as it was first sent, with the same token.
-     *  - 401/403 on an auth request → InvalidCredentials (wrong password, not a
-     *    dead session). A 403 on any other request → Forbidden (the token is
+     *  - A 401 on an auth request → InvalidCredentials (wrong password, not a dead
+     *    session), and a 403 → SignInRefused (the account isn't let in, whatever the
+     *    password). A 403 on any other request → Forbidden (the token is
      *    fine, the action isn't allowed). A 401 on any other request → notify
      *    the session-expiry handler (SessionManager gates the actual logout on
      *    the active server) and throw SessionExpired.
