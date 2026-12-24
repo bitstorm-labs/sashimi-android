@@ -91,6 +91,9 @@ class TvPlayerTest {
     private val done = mutableListOf<String>()
     private var positionMs = 20 * MINUTE_MS + 52_000
 
+    /** Whether a skip or a seek gets there. */
+    private var itMoves = false
+
     private val audio =
         listOf("English - Dolby Digital+ - 5.1 - Default", "Spanish - AAC - Stereo", "French - AAC - Stereo")
             .mapIndexed { index, name -> AudioTrack(index + 1, name, null) }
@@ -225,8 +228,14 @@ class TvPlayerTest {
                         done += "toggle"
                         state = state.copy(showPlayButton = !state.showPlayButton)
                     },
-                    onSkipBy = { done += "skip $it" },
-                    onSeekTo = { done += "seek $it" },
+                    onSkipBy = {
+                        done += "skip $it"
+                        if (itMoves) positionMs += it
+                    },
+                    onSeekTo = {
+                        done += "seek $it"
+                        if (itMoves) positionMs = it
+                    },
                     onPlay = {
                         done += "play"
                         state = state.copy(showPlayButton = false)
@@ -885,6 +894,50 @@ class TvPlayerTest {
         state = state.copy(skipSegment = intro)
         tv.compose.waitForIdle()
         assertEquals("Skip Intro", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where a skip has got to, not where it was`() {
+        itMoves = true
+        show()
+        // A frame while the key is down: Left and Right count once they are let go.
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 0)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 21 minutes 2 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where it is once Skip Intro is no longer offered`() {
+        state = state.copy(skipSegment = intro)
+        show()
+        assertEquals("Skip Intro", tv.focusedState())
+        positionMs += 60_000
+        state = state.copy(skipSegment = null)
+        tv.compose.waitForIdle()
+        assertEquals("Playing, 21 minutes 52 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `a screen reader's click on a scrub says where that went`() {
+        itMoves = true
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).performSemanticsAction(SemanticsActions.OnClick)
+        tv.compose.waitForIdle()
+        assertTrue("it moved", positionMs > 21 * MINUTE_MS)
+        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000)}", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says that it is loading, not that it is paused`() {
+        state = state.copy(isLoading = true, showPlayButton = true)
+        show()
+        assertEquals("Loading", tv.focusedState())
     }
 
     @Test

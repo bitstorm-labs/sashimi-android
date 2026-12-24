@@ -111,6 +111,7 @@ internal fun TvPlayer(
 ) {
     var remote by remember { mutableStateOf(PlayerRemoteState()) }
     var keysPressed by remember { mutableIntStateOf(0) }
+    var inputsHandled by remember { mutableIntStateOf(0) }
     val reader = remember { RemoteKeyReader() }
     // Decided as a media key goes down, for the whole press: what it starts or ends must not hand its
     // repeats to Android, which would act on them too. One held since before this screen isn't for either.
@@ -140,6 +141,8 @@ internal fun TvPlayer(
             PlayerRemoteEffect.SkipSegment -> actions.onSkipSegment()
             PlayerRemoteEffect.Exit -> actions.onExit()
         }
+        // Not when the bar goes by itself: that is nothing to talk about.
+        if (input != PlayerRemoteInput.Idle) inputsHandled++
     }
 
     // What was open belongs to the episode it was opened over.
@@ -232,17 +235,22 @@ internal fun TvPlayer(
     ) {
         video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
-        // As of the last key: a time that kept changing would be read out over the film.
-        val positionMs = remember(keysPressed, state.showPlayButton) { clock.positionMs() }
         val scrubbedTo = (shown.level as? PlayerControlsLevel.Scrubbing)?.headMs
         val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { SkipCountdown.label(it.type) }
+        // Only after something has happened: a time that kept changing would be read out over the film.
+        val positionMs = remember(inputsHandled, state.showPlayButton, skips, item?.id, state.isLoading) { clock.positionMs() }
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { onClicked() } }
                 .semantics {
                     contentDescription = listOfNotNull(state.title, state.subtitle).joinToString(". ")
-                    stateDescription = skips ?: scrubbedTo?.let(::spoken) ?: whereItIs(state.showPlayButton, positionMs)
+                    stateDescription =
+                        if (state.isLoading) {
+                            state.switchingTo ?: "Loading"
+                        } else {
+                            skips ?: scrubbedTo?.let(::spoken) ?: whereItIs(state.showPlayButton, positionMs)
+                        }
                     onClick { true.also { onClicked() } }
                 }.focusRequester(base)
                 .focusable(),
