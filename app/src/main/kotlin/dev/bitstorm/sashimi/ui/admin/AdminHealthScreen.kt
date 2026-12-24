@@ -24,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.HardwareTranscoding
 import dev.bitstorm.sashimi.core.admin.HealthSnapshot
@@ -41,7 +40,7 @@ import kotlin.math.roundToInt
 @Composable
 fun AdminHealthScreen(
     onBack: () -> Unit,
-    vm: AdminViewModel = viewModel(factory = AdminViewModel.Factory()),
+    vm: AdminViewModel,
 ) {
     val load by vm.health.collectAsStateWithLifecycle()
     val forbidden by vm.forbidden.collectAsStateWithLifecycle()

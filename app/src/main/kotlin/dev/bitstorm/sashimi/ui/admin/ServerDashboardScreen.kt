@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.Attention
@@ -91,7 +90,7 @@ fun ServerDashboardScreen(
     onBack: () -> Unit,
     onOpenActivity: () -> Unit,
     onOpenHealth: () -> Unit,
-    vm: AdminViewModel = viewModel(factory = AdminViewModel.Factory()),
+    vm: AdminViewModel,
 ) {
     val sessionsLoad by vm.sessions.collectAsStateWithLifecycle()
     val healthLoad by vm.health.collectAsStateWithLifecycle()

@@ -27,6 +27,7 @@ data class SessionInfoDto(
     @SerialName("Id") val id: String,
     @SerialName("UserName") val userName: String? = null,
     @SerialName("Client") val client: String? = null,
+    @SerialName("ApplicationVersion") val applicationVersion: String? = null,
     @SerialName("DeviceName") val deviceName: String? = null,
     @SerialName("SupportsRemoteControl") val supportsRemoteControl: Boolean = false,
     @SerialName("NowPlayingItem") val nowPlayingItem: BaseItemDto? = null,

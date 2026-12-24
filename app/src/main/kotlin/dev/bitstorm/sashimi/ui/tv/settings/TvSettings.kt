@@ -72,7 +72,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import kotlinx.coroutines.launch
 
-/** Settings' list on the left. Dashboard joins with the PR that builds its page (#441). */
+/** Settings' list on the left. */
 internal enum class TvSettingsSection(
     val title: String,
     val icon: ImageVector,

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,8 +46,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -70,14 +67,12 @@ import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
 import dev.bitstorm.sashimi.ui.tv.detail.CouldNotLoad
 import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
+import dev.bitstorm.sashimi.ui.tv.focus.TvPanelLine
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
-
-/** Red enough to say what it does, light enough to read on a panel. */
-private val DestructiveColor = Color(0xFFFF7B72)
 
 /** Filters above, one request to a line below. OK on one opens what can be done with it. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -341,43 +336,18 @@ private fun RequestPanel(
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        PanelLine("Open", Icons.AutoMirrored.Filled.KeyboardArrowRight, Color.White, onOpen, Modifier.focusRequester(first))
+        TvPanelLine("Open", Icons.AutoMirrored.Filled.KeyboardArrowRight, onOpen, Modifier.focusRequester(first))
         choices.forEach { action ->
-            PanelLine(
+            TvPanelLine(
                 action.title,
                 when (action) {
                     SeerrRequestAction.APPROVE -> Icons.Outlined.CheckCircle
                     SeerrRequestAction.DECLINE -> Icons.Filled.Close
                     SeerrRequestAction.CANCEL, SeerrRequestAction.DELETE -> Icons.Outlined.RemoveCircleOutline
                 },
-                if (action.isDestructive) DestructiveColor else Color.White,
                 onClick = { if (!isBusy) onAction(action) },
+                isDestructive = action.isDestructive,
             )
         }
-    }
-}
-
-@Composable
-private fun PanelLine(
-    text: String,
-    icon: ImageVector,
-    color: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        modifier
-            .tvRowHighlight(interaction.isHighlighted())
-            .tvClickable(interaction, onClick = onClick)
-            .semantics(mergeDescendants = true) { role = Role.Button }
-            .fillMaxWidth()
-            .heightIn(min = 38.dp)
-            .padding(horizontal = 13.dp),
-        Arrangement.spacedBy(10.dp),
-        Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = null, Modifier.size(17.dp), tint = color)
-        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }

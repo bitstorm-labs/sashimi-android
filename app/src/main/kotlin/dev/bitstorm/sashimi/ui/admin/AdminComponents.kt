@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.core.admin.Pill
@@ -52,6 +53,7 @@ internal fun stateColor(state: StreamState): Color =
 internal fun StreamPill(
     pill: Pill,
     mode: PlayMode,
+    style: TextStyle = MaterialTheme.typography.labelSmall,
 ) {
     val (fg, bg) =
         when (pill.kind) {
@@ -64,7 +66,7 @@ internal fun StreamPill(
     Text(
         pill.text,
         color = fg,
-        style = MaterialTheme.typography.labelSmall,
+        style = style,
         fontWeight = FontWeight.ExtraBold,
         maxLines = 1,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),

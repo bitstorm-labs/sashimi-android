@@ -40,7 +40,11 @@ data class ActivityRow(
     val detail: String?,
     val `when`: String,
     val isFailure: Boolean,
+    val kind: ActivityKind,
 )
+
+/** What an entry is about, for the colour of its dot. */
+enum class ActivityKind { PLAYBACK, PEOPLE, SERVER, FAILURE }
 
 object ActivityRows {
     fun isFailure(entry: ActivityLogEntryDto): Boolean =
@@ -57,8 +61,21 @@ object ActivityRows {
                 detail = IpRedaction.redact(e.shortOverview ?: e.overview),
                 `when` = RelativeTime.short(e.date, now),
                 isFailure = isFailure(e),
+                kind = kind(e),
             )
         }
+
+    private fun kind(entry: ActivityLogEntryDto): ActivityKind {
+        val type = entry.type.orEmpty()
+        return when {
+            isFailure(entry) -> ActivityKind.FAILURE
+            "Playback" in type -> ActivityKind.PLAYBACK
+            PEOPLE.any { type.startsWith(it) } -> ActivityKind.PEOPLE
+            else -> ActivityKind.SERVER
+        }
+    }
+
+    private val PEOPLE = listOf("Session", "User", "Authentication")
 }
 
 /** Whether the server has hardware transcoding set up, and by what name. */
@@ -82,11 +99,13 @@ object HardwareTranscoding {
 object LibraryScan {
     private const val KEY = "RefreshLibrary"
 
+    fun isScan(task: ScheduledTaskDto): Boolean = task.key == KEY
+
     fun summary(
         tasks: List<ScheduledTaskDto>,
         now: Instant,
     ): String? {
-        val task = tasks.firstOrNull { it.key == KEY } ?: return null
+        val task = tasks.firstOrNull(::isScan) ?: return null
         val result = task.lastExecutionResult ?: return "Never run"
         val status = result.status ?: return "Never run"
         val ago = RelativeTime.parse(result.endTimeUtc)?.let { RelativeTime.short(it, now) }
