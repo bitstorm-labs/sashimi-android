@@ -32,6 +32,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
 import dev.bitstorm.sashimi.core.remote.RemoteSessionKey
 import dev.bitstorm.sashimi.core.search.RecentSearchStore
+import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
@@ -524,6 +525,16 @@ object ServiceLocator {
 
     /** Re-reads the admin flag for the active server's user. */
     suspend fun refreshAdminGate() = adminGate.refresh { client.getCurrentUser() }
+
+    /** Asks every saved server, each as its own user. */
+    fun serverSearch(): ServerSearch =
+        ServerSearch(
+            shared = client,
+            servers = { session.servers.value },
+            activeServerId = { session.activeServerId.value },
+            credentialFor = { session.credentialFor(it.id) },
+            clientFor = serverClients::dedicated,
+        )
 
     /**
      * The per-server client for a saved server, or null when that server is no

@@ -66,6 +66,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.rememberServerImages
 
 private const val COLUMNS = 5
 private val GridStart = 280.dp
@@ -85,7 +86,6 @@ fun TvPersonScreen(
     val vm: PersonViewModel = viewModel(factory = PersonViewModel.Factory(route))
     val state by vm.state.collectAsStateWithLifecycle()
     val servers by ServiceLocator.session.servers.collectAsStateWithLifecycle()
-    val builders = remember { mutableMapOf<String, ImageUrlBuilder?>() }
     TvPerson(
         person = vm.person,
         state = state,
@@ -93,9 +93,7 @@ fun TvPersonScreen(
         onOpen = onOpenSource,
         onRetry = vm::load,
         // An id only means something on the server it came from: the person's, or each title's own.
-        images = { serverId ->
-            builders.getOrPut(serverId) { ServiceLocator.clientForServer(serverId)?.let { client -> ImageUrlBuilder { client } } }
-        },
+        images = rememberServerImages(),
         originServerId = route.originServerId,
     )
 }
@@ -230,26 +228,37 @@ private fun Titles(
         }
     }
     choosing?.let { group ->
-        val showsQuality = LocalShowQualityBadges.current
-        val close: () -> Unit = {
+        TvServerMenu(group, servers, onOpen, onClose = {
             choosing = null
             grid.requestFocus()
-        }
-        TvMenu(
-            title = "Choose a Server",
-            rows =
-                group.sources.map { source ->
-                    val quality = source.item.qualityBadge?.takeIf { showsQuality }
-                    TvMenuRow(listOfNotNull(serverName(source, servers), quality).joinToString(" · "), Icons.Filled.Dns) {
-                        // Focus first: Back from the title returns to this card.
-                        close()
-                        onOpen(source)
-                    }
-                },
-            onDismiss = close,
-            modifier = Modifier.align(Alignment.Center).width(300.dp),
-        )
+        }, Modifier.align(Alignment.Center))
     }
+}
+
+/** "Choose a Server" for a title that several have. [onClose] puts the focus back on its card. */
+@Composable
+internal fun TvServerMenu(
+    group: ServerMediaGroup,
+    servers: List<ServerConfig>,
+    onOpen: (ServerMediaResult) -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val showsQuality = LocalShowQualityBadges.current
+    TvMenu(
+        title = "Choose a Server",
+        rows =
+            group.sources.map { source ->
+                val quality = source.item.qualityBadge?.takeIf { showsQuality }
+                TvMenuRow(listOfNotNull(serverName(source, servers), quality).joinToString(" · "), Icons.Filled.Dns) {
+                    // Focus first: Back from the title returns to this card.
+                    onClose()
+                    onOpen(source)
+                }
+            },
+        onDismiss = onClose,
+        modifier = modifier.width(300.dp),
+    )
 }
 
 /** "2025 · Movie", or "2025 · 2 servers" when that is a choice to make: a poster has no room for all three. */

@@ -439,7 +439,7 @@ private fun TvNavHost(
     composable<PlayerRoute> { TvPlayerScreen(it.toRoute<PlayerRoute>(), onExit = { navController.popBackStack() }) }
     composable<SearchRoute> {
         TvSearchScreen(
-            onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
+            onOpenDetail = { id, serverId -> navController.navigate(DetailRoute(id, serverId = serverId)) },
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
