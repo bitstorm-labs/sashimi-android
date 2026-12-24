@@ -26,7 +26,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -132,7 +135,12 @@ private fun SignInPage(
     message: String?,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    Modifier.fillMaxSize().background(SashimiBackground).padding(top = topPadding),
+    Modifier
+        .fillMaxSize()
+        .background(SashimiBackground)
+        // The focus starts below all this.
+        .semantics { paneTitle = listOfNotNull(subtitle, message).joinToString(". ") }
+        .padding(top = topPadding),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
@@ -231,7 +239,7 @@ private fun QuickConnectStep(
         }
     // A fixed height, so the buttons stay put while the words above them change.
     Column(
-        Modifier.height(190.dp),
+        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.height(190.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -304,7 +312,7 @@ private fun ErrorLine(text: String?) {
     if (text != null) {
         Text(
             text,
-            Modifier.padding(top = 12.dp).width(FormWidth),
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }.padding(top = 12.dp).width(FormWidth),
             color = MaterialTheme.colorScheme.error,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -128,7 +129,14 @@ private fun About(session: SessionInfoDto) {
         }
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(18.dp).background(Color.White.copy(alpha = 0.24f), CircleShape), Alignment.Center) {
-                Text(StreamCards.initialOf(session.userName), fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    StreamCards.initialOf(session.userName),
+                    // The name is beside it.
+                    Modifier.semantics { hideFromAccessibility() },
+                    fontSize = 10.sp,
+                    lineHeight = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                )
             }
             Text(
                 session.userName ?: "Unknown viewer",

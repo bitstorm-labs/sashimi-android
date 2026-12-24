@@ -53,8 +53,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -278,7 +280,11 @@ internal fun TvSearchField(text: String) =
             .background(SashimiCard, RoundedCornerShape(8.dp))
             .border(1.dp, SashimiAccent, RoundedCornerShape(8.dp))
             .padding(horizontal = 13.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Search for $text" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = if (text.isEmpty()) "Search" else "Search for $text"
+                // Each letter lands here while the focus stays on the keyboard.
+                liveRegion = LiveRegionMode.Polite
+            },
         Arrangement.spacedBy(9.dp),
         Alignment.CenterVertically,
     ) {

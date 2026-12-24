@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -276,7 +277,7 @@ private fun Toggle(
     modifier: Modifier,
 ) = Box(Modifier.width(SwitchWidth), Alignment.Center) {
     if (isOn == null) {
-        Text("—", color = SashimiTextSecondary, fontSize = 13.sp)
+        Text("—", Modifier.semantics { hideFromAccessibility() }, color = SashimiTextSecondary, fontSize = 13.sp)
         return@Box
     }
     val interaction = remember { TvInteractionSource() }

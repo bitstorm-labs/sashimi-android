@@ -37,6 +37,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +67,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.util.Formatting
 
 /** What a title page can do, so it can be tested without a server. */
 class TvDetailActions(
@@ -181,7 +184,9 @@ internal fun TvDetail(
         overlay = null
         page.requestFocus()
     }
-    Box(Modifier.fillMaxSize().background(SashimiBackground)) {
+    // The focus starts on Play, and never gets to the words above it.
+    val words = listOfNotNull(tvTitle(item, isYouTube), item.overview?.let(Formatting::stripUrls)?.takeIf { it.isNotBlank() })
+    Box(Modifier.fillMaxSize().background(SashimiBackground).semantics { paneTitle = words.joinToString(". ") }) {
         backdrop()
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoView) {
             Column(

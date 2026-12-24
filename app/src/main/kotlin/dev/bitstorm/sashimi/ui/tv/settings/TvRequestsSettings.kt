@@ -284,7 +284,7 @@ private fun FormPanel(
     error: String?,
     note: String? = null,
     fields: @Composable ColumnScope.(first: FocusRequester) -> Unit,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel(title, onDismiss) {
     val first = remember { FocusRequester() }
     val confirm = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }

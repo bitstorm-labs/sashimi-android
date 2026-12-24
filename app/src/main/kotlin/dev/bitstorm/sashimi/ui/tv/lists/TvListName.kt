@@ -46,7 +46,7 @@ internal fun TvListNamePanel(
     current: String = "",
     asksWhoSees: Boolean = true,
     isBusy: Boolean = false,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel(title, onDismiss) {
     var name by rememberSaveable { mutableStateOf(current) }
     var isPublic by rememberSaveable { mutableStateOf(false) }
     val field = remember { FocusRequester() }

@@ -45,7 +45,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -174,7 +176,9 @@ private fun Entries(
                             if (!isSelected) onSelect(entry)
                             onLeave()
                         }.semantics {
-                            contentDescription = entry.label
+                            // Open, its own words say it.
+                            if (!isOpen) contentDescription = entry.label
+                            role = Role.Tab
                             this.selected = isSelected
                         },
                 height = height,
@@ -205,7 +209,11 @@ private fun Account(
     val hasFocus = interaction.isHighlighted()
     MenuLine(
         highlighted = isOpen && hasFocus,
-        modifier = modifier.tvClickable(interaction, onClick = onOpenAccount).semantics { contentDescription = "$userName, switch server" },
+        modifier =
+            modifier.tvClickable(interaction, onClick = onOpenAccount).semantics {
+                if (!isOpen) contentDescription = "$userName, switch server"
+                role = Role.Button
+            },
         height = 32.dp,
     ) {
         Box(

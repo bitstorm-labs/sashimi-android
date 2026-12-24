@@ -134,7 +134,7 @@ internal fun TvAddToList(
                 )
             }
         }
-    TvSidePanel(onDismiss) {
+    TvSidePanel("Add “$title” to…", onDismiss) {
         val first = remember { FocusRequester() }
         val waiting = remember { FocusRequester() }
         // Something must have focus while the lists are on their way, or the remote would work the page behind.
@@ -195,7 +195,10 @@ internal fun TvAddToList(
                         TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
                     }
                 }
-                error != null -> Text(error, Modifier.padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+                error != null -> {
+                    val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                    Text(error, spoken.padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+                }
                 state.isLoading ->
                     Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(26.dp), color = SashimiAccent)

@@ -148,7 +148,7 @@ private fun DetailsPanel(
     onDismiss: () -> Unit,
     onMessage: () -> Unit,
     onStop: () -> Unit,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel(StreamCards.title(stream.nowPlayingItem).title, onDismiss) {
     val first = remember { FocusRequester() }
     val stop = remember { FocusRequester() }
     var asked by remember { mutableStateOf(false) }
@@ -223,7 +223,7 @@ private fun MessagePanel(
     reach: Reach,
     onDismiss: () -> Unit,
     onSend: (String) -> Unit,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel("Send a message", onDismiss) {
     var message by remember { mutableStateOf("") }
     val field = remember { FocusRequester() }
     val send = remember { FocusRequester() }

@@ -18,6 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -137,7 +140,7 @@ private fun Facts(
             Status(state, item)
         } else {
             item.runTimeTicks?.let { Formatting.endsAt(it, settings.use24Hour) }?.let {
-                Fact("•")
+                Dot()
                 Fact(it, EndsColor)
             }
         }
@@ -177,13 +180,13 @@ private fun RowScope.Ratings(
     separator: Boolean,
 ) {
     (item.communityRating ?: state.seriesCommunityRating)?.takeIf { it > 0 }?.let { rating ->
-        if (separator) Fact("•")
+        if (separator) Dot()
         Image(painterResource(R.drawable.tmdb_logo), "TMDb", Modifier.height(13.dp))
         Rating("%.1f".format(rating))
     }
     (item.criticRating ?: state.seriesCriticRating)?.let {
-        if (separator) Fact("•")
-        Rating("🍅 $it%")
+        if (separator) Dot()
+        Rating("🍅 $it%", Modifier.semantics { contentDescription = "Rotten Tomatoes $it%" })
     }
 }
 
@@ -247,14 +250,22 @@ private fun FactRow(
     content: @Composable RowScope.() -> Unit,
 ) = Row(modifier, Arrangement.spacedBy(7.dp), Alignment.CenterVertically, content)
 
+/** Between two facts. */
+@Composable
+private fun Dot() = Fact("•", modifier = Modifier.semantics { hideFromAccessibility() })
+
 @Composable
 private fun Fact(
     text: String,
     color: Color = SashimiTextSecondary,
-) = Text(text, color = color, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, color = color, fontSize = 14.sp, lineHeight = 17.sp, maxLines = 1)
 
 @Composable
-private fun Rating(text: String) = Text(text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+private fun Rating(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
 
 @Composable
 private fun Certificate(text: String) =

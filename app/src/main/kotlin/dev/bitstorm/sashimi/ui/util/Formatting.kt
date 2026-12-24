@@ -39,6 +39,23 @@ object Formatting {
         return if (hours > 0) "${hours}h ${minutes}m left" else "${minutes}m left"
     }
 
+    /** [remaining] for a screen reader, which takes "23m" for metres: "1 hour 5 minutes left". */
+    fun remainingSpoken(
+        totalTicks: Long,
+        playedTicks: Long,
+    ): String {
+        val minutes = ((totalTicks - playedTicks) / Ticks.PER_SECOND).coerceAtLeast(0) / 60
+        return if (minutes == 0L) "Less than a minute left" else spoken(minutes * 60) + " left"
+    }
+
+    /** A position or a length in words: "1 hour 5 minutes", "20 minutes 52 seconds". */
+    fun spoken(seconds: Long): String {
+        val total = seconds.coerceAtLeast(0)
+        val parts = listOf(total / 3600 to "hour", (total % 3600) / 60 to "minute", total % 60 to "second")
+        val words = parts.filter { (count, _) -> count > 0 }.map { (count, unit) -> if (count == 1L) "1 $unit" else "$count ${unit}s" }
+        return words.joinToString(" ").ifEmpty { "0 seconds" }
+    }
+
     /**
      * "Ends at 9:41 PM" (or "Ends at 21:41" with 24-Hour Time) from now +
      * runtime. Port of endsAtText (accent-colored in UI).

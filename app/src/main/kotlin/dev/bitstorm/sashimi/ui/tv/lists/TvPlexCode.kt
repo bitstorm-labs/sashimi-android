@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -109,13 +111,17 @@ internal fun TvPlexCodePanel(
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     waiting: String = "Waiting… this screen continues on its own.",
-) = TvSidePanel(onCancel) {
+) = TvSidePanel("Sign in with Plex", onCancel) {
     val button = remember { FocusRequester() }
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         // One height whatever it says, so the buttons stay put.
-        Column(Modifier.height(220.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+        Column(
+            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.height(220.dp),
+            Arrangement.Center,
+            Alignment.CenterHorizontally,
+        ) {
             if (error != null) {
                 Text(error, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
             } else {

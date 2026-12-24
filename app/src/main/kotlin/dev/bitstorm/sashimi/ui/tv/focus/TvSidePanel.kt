@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +70,8 @@ fun Modifier.tvRowHighlight(
  */
 @Composable
 fun TvSidePanel(
+    /** What it is, for TalkBack as it opens. */
+    title: String,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -84,6 +87,7 @@ fun TvSidePanel(
             Modifier
                 .align(Alignment.CenterEnd)
                 .ignoreHeldOk()
+                .semantics { paneTitle = title }
                 .width(380.dp)
                 .fillMaxHeight()
                 .background(PanelColor)
@@ -133,7 +137,7 @@ fun TvChoicePanel(
     title: String,
     rows: List<TvMenuRow>,
     onDismiss: () -> Unit,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel(title, onDismiss) {
     val first = remember { FocusRequester() }
     val firstIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestFocus() }

@@ -41,6 +41,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +61,7 @@ import dev.bitstorm.sashimi.core.playback.PlayerRemoteInput
 import dev.bitstorm.sashimi.core.playback.PlayerRemoteState
 import dev.bitstorm.sashimi.core.playback.RemoteKey
 import dev.bitstorm.sashimi.core.playback.RemoteKeyReader
+import dev.bitstorm.sashimi.core.playback.SkipCountdown
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
@@ -62,6 +70,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.util.Formatting
 import kotlinx.coroutines.delay
 
 /** Absolute item positions, asked for when needed: they move all the time. */
@@ -221,11 +230,19 @@ internal fun TvPlayer(
     ) {
         video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
+        // As of the last key: a time that kept changing would be read out over the film.
+        val positionMs = remember(keysPressed, state.showPlayButton) { clock.positionMs() }
+        val scrubbedTo = (shown.level as? PlayerControlsLevel.Scrubbing)?.headMs
+        val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { SkipCountdown.label(it.type) }
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { onClicked() } }
-                .focusRequester(base)
+                .semantics {
+                    contentDescription = listOfNotNull(state.title, state.subtitle).joinToString(". ")
+                    stateDescription = skips ?: scrubbedTo?.let(::spoken) ?: whereItIs(state.showPlayButton, positionMs)
+                    onClick { true.also { onClicked() } }
+                }.focusRequester(base)
                 .focusable(),
         )
         if (state.isLoading) Loading(state.switchingTo)
@@ -270,6 +287,13 @@ internal fun TvPlayer(
         if (state.upNext != null) Box(Modifier.fillMaxSize().ignoreHeldOk()) { upNext() }
     }
 }
+
+private fun spoken(positionMs: Long): String = Formatting.spoken(positionMs / 1_000)
+
+private fun whereItIs(
+    isPaused: Boolean,
+    positionMs: Long,
+): String = (if (isPaused) "Paused, " else "Playing, ") + spoken(positionMs)
 
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
 private val MovingKeys = setOf(Key.MediaRewind, Key.MediaFastForward, Key.MediaSkipForward, Key.MediaSkipBackward)
@@ -381,6 +405,7 @@ private fun BoxScope.Notice(text: String) =
         text,
         Modifier
             .align(Alignment.TopCenter)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(top = 110.dp)
             .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -392,7 +417,11 @@ private fun BoxScope.PlayerError(
     message: String,
     canRetry: Boolean,
     actions: TvPlayerActions,
-) = Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally) {
+) = Column(
+    Modifier.align(Alignment.Center).semantics { paneTitle = message },
+    Arrangement.spacedBy(20.dp),
+    Alignment.CenterHorizontally,
+) {
     val first = remember { FocusRequester() }
     LaunchedEffect(canRetry) { first.requestFocusWhenPlaced() }
     Text(message, Modifier.widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)

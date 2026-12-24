@@ -315,7 +315,7 @@ private fun RequestPanel(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onAction: (SeerrRequestAction) -> Unit,
-) = TvSidePanel(onDismiss) {
+) = TvSidePanel(row.title, onDismiss) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Row(Modifier.padding(top = TvMargins.Vertical, bottom = 20.dp), Arrangement.spacedBy(13.dp)) {

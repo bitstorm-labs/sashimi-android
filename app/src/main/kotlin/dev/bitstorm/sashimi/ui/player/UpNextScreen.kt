@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -137,6 +138,8 @@ internal fun UpNextScreen(
             // Swallow taps on empty space: underneath is the player, whose
             // tap-to-show-chrome would otherwise fire through this screen.
             .pointerInput(Unit) { detectTapGestures { } }
+            // The focus starts on Play, which doesn't say what.
+            .semantics { paneTitle = "Up Next: " + listOfNotNull(state.episode.seriesName, state.episode.name).joinToString(". ") }
             .background(SashimiBackground),
     ) {
         Backdrop(upNext.artwork, still)
