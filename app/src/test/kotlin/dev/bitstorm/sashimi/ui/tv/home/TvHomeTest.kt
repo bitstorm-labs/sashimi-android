@@ -28,6 +28,8 @@ import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.core.wrapped.Wrapped
+import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -40,6 +42,7 @@ import dev.bitstorm.sashimi.ui.tv.components.tvItemMenuRows
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedStory
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,11 +166,17 @@ class TvHomeTest {
             }
             composable<DetailRoute> { TvComingSoon("Title page") }
             composable<SeerrTitleRoute> { TvComingSoon("Request page") }
-            composable<WrappedRoute> { TvComingSoon("Story") }
+            composable<WrappedRoute> {
+                val year = story
+                if (year == null) TvComingSoon("Story") else TvWrappedStory(year, { _, _ -> null }, onClose = { nav.popBackStack() })
+            }
         }
     }
 
     private lateinit var nav: NavHostController
+
+    /** What the story shows, for a test that needs the real one. */
+    private var story: Wrapped? = null
 
     private fun requests(vararg requests: TvHomeRequest) =
         TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
@@ -684,6 +693,35 @@ class TvHomeTest {
         assertEquals("Story: coming soon", focused())
         tv.press(KEYCODE_BACK)
         assertFocused("Your 2025, wrapped")
+    }
+
+    @Test
+    fun `an OK held on the last card closes the story and does nothing on Home`() {
+        story = Wrapped(year = 2026, window = WrappedWindow(open = true), eligible = true, episodes = 3)
+        rows = listOf(wrapped, watching)
+        show()
+        // The story's clock never rests, so the test holds it.
+        tv.compose.mainClock.autoAdvance = false
+
+        fun pass() {
+            tv.compose.mainClock.advanceTimeBy(1_000)
+            idle()
+        }
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass()
+        repeat(9) {
+            tv.press(KEYCODE_DPAD_RIGHT)
+            pass()
+        }
+        assertFocused("Your 2026")
+        tv.hold(KEYCODE_DPAD_CENTER)
+        assertFocused("Your 2026")
+        tv.release(KEYCODE_DPAD_CENTER)
+        pass()
+        pass()
+        assertFocused("Your 2026, wrapped")
+        assertEquals("opened once", listOf("2026"), opened)
+        tv.text("Hide Wrapped").assertDoesNotExist()
     }
 
     @Test

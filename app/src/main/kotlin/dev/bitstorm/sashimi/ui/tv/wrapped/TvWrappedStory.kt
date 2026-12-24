@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedStory
 import dev.bitstorm.sashimi.core.wrapped.wrappedCards
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.focus.OkKeys
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.wrapped.LocalWrappedColors
 import dev.bitstorm.sashimi.ui.wrapped.StoryClock
@@ -70,7 +72,8 @@ fun TvWrappedRoute(
 /**
  * The year in cards, over the whole screen. They turn by themselves, except with a screen reader,
  * and the last one stays. Left and Right move between them, OK goes on and closes after the last,
- * Play/Pause pauses. Back is the page's own. One press is one card: a held key doesn't run through them.
+ * Play/Pause pauses. Back is the page's own. One press is one card: a held key doesn't run through them,
+ * and the last card closes when OK is let go: closed any sooner, the page below would get the rest of the press.
  */
 @Composable
 internal fun TvWrappedStory(
@@ -96,10 +99,13 @@ internal fun TvWrappedStory(
         }
     }
 
-    fun onPress(event: KeyEvent): Boolean {
+    var closesOnRelease by remember { mutableStateOf(false) }
+
+    fun onKey(event: KeyEvent): Boolean {
+        val isOk = event.key in OkKeys
         val action: () -> Unit =
             when (event.key) {
-                Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> ::next
+                in OkKeys -> ({ if (index < cards.lastIndex) next() })
                 Key.DirectionRight -> ({ if (index < cards.lastIndex) next() })
                 Key.DirectionLeft -> ({ position = WrappedStory.previous(position) })
                 Key.MediaPlayPause -> ({ isPaused = !isPaused })
@@ -107,7 +113,11 @@ internal fun TvWrappedStory(
                 Key.MediaPause -> ({ isPaused = true })
                 else -> return false
             }
-        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) action()
+        if (event.type == KeyEventType.KeyDown && event.nativeKeyEvent.repeatCount == 0) {
+            closesOnRelease = isOk && index == cards.lastIndex
+            action()
+        }
+        if (event.type == KeyEventType.KeyUp && isOk && closesOnRelease) close()
         return true
     }
 
@@ -120,10 +130,17 @@ internal fun TvWrappedStory(
             Modifier
                 .fillMaxSize()
                 .background(colors.background)
-                .onKeyEvent(::onPress)
+                .onKeyEvent(::onKey)
                 .focusRequester(focus)
                 .focusable()
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                .semantics(mergeDescendants = true) {
+                    liveRegion = LiveRegionMode.Polite
+                    // A screen reader keeps the keys, and the cards don't turn by themselves then.
+                    onClick(if (index < cards.lastIndex) "Next" else "Close") {
+                        next()
+                        true
+                    }
+                },
         ) {
             StoryEntrance(index, isStill) { TvWrappedCardContent(cards[index], wrapped, posterUrl) }
             Bars(cards.size, index, position.progress)

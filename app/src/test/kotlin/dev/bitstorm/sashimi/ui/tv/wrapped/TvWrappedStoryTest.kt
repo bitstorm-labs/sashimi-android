@@ -5,6 +5,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performSemanticsAction
 import dev.bitstorm.sashimi.core.wrapped.BiggestDay
 import dev.bitstorm.sashimi.core.wrapped.MovieOfYear
 import dev.bitstorm.sashimi.core.wrapped.ShowOfYear
@@ -117,6 +120,19 @@ class TvWrappedStoryTest {
         tv.release(KEYCODE_DPAD_CENTER)
         pass(100)
         assertShows("You watched for")
+    }
+
+    @Test
+    fun `a click goes on and then closes, for a screen reader that keeps the keys`() {
+        show()
+        val story = tv.compose.onNode(isFocused())
+        story.performSemanticsAction(SemanticsActions.OnClick)
+        pass(500)
+        assertShows("789 hours")
+        press(KEYCODE_DPAD_RIGHT, times = 9)
+        assertEquals(0, closed)
+        story.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, closed)
     }
 
     @Test

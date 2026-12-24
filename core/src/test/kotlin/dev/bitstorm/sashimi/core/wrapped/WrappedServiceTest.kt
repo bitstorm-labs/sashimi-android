@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.wrapped
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -139,6 +140,17 @@ class WrappedServiceTest {
             stub.routes[path] = 200 to WRAPPED_FULL
             service.refreshWhenOld()
             assertEquals(2026, service.current.value?.year)
+        }
+
+    @Test
+    fun `a screen that opens while the app is asking already doesn't ask again`() =
+        runTest {
+            stub.routes[path] = 200 to WRAPPED_FULL
+            val launch = async(start = CoroutineStart.UNDISPATCHED) { service.refresh() }
+            service.refreshWhenOld()
+            launch.await()
+            assertEquals(2026, service.current.value?.year)
+            assertEquals(1, stub.calls(path).size)
         }
 
     @Test
