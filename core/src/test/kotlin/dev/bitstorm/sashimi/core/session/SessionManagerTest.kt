@@ -340,12 +340,13 @@ class SessionManagerTest {
             val attempt = launch { sm.login("https://candidate.example.com", "carol", "pw") }
             runCurrent()
 
-            assertEquals(listOf("https://candidate.example.com"), gateway.signInUrls)
-            assertEquals("https://a.example.com", gateway.currentServerUrl)
-            assertEquals("tok-a", gateway.currentToken)
-
+            val meanwhile = listOf(gateway.currentServerUrl, gateway.currentToken)
+            // Answered before anything is asserted: a sign-in can't be cancelled, so a failure here would wait for it.
             answer.complete(Unit)
             attempt.join()
+
+            assertEquals(listOf("https://candidate.example.com"), gateway.signInUrls)
+            assertEquals(listOf("https://a.example.com", "tok-a"), meanwhile)
             assertEquals("https://candidate.example.com", gateway.currentServerUrl)
         }
 
