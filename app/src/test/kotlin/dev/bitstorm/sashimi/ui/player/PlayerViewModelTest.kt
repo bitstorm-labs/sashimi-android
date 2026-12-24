@@ -510,6 +510,21 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `the next episode goes on with the picks after a night's pause too`() {
+        sound = firstEpisode
+        nextSound = secondEpisode
+        val vm = loaded()
+        vm.pick(audio = "Japanese", subtitle = "English SDH")
+        clock += TrackMemory.LIFETIME_MS
+        vm.onPlaybackEnded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("the next one is loaded") { negotiations.size == 2 && !vm.state.value.isLoading }
+        assertEquals(1, vm.state.value.selectedAudioIndex)
+        assertEquals(3, vm.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
     fun `subtitles turned off stay off, though the settings ask for them`() {
         AppSettings(app).setSubtitlesEnabled(true)
         try {

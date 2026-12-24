@@ -778,7 +778,8 @@ class PlayerViewModel(
     /** A title is about to play: nothing is known of its tracks yet. */
     private fun startTracks(item: BaseItemDto) {
         if (trailerItemId == null) {
-            picks = trackMemory.recall(client.currentUserId, item)
+            // None left after a night's pause: the next episode goes on with those in hand.
+            picks = trackMemory.recall(client.currentUserId, item).takeUnless { it.isEmpty } ?: picks
             // Again, so that they last from now on.
             rememberPicks()
         }
