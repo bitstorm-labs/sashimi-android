@@ -1,0 +1,5 @@
+• You can request a missing season again after it was deleted, and one that was only requested in 4K.
+• Shows you open from an actor's page have "Request Missing Seasons" too.
+• If a title can't be removed from Continue Watching, you are told on whichever page you are.
+• Dashboard: "Stop this stream?" closes when the next episode starts.
+• Messages from the server are only shown to the person they were sent to.

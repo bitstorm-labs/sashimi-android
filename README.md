@@ -6,8 +6,8 @@ tablets, and Android TV or Google TV.
 
 **Android TV is new and early.** It has its own screens for a remote: sign-in,
 Home, libraries, search, title pages, the player, Lists and the Watchlist,
-Requests and Settings. It has been tested on emulators, not yet on a real TV. The
-admin server dashboard, downloads and Wrapped are not on the TV yet.
+Requests, Wrapped, the admin server dashboard and Settings. It has been tested on
+emulators, not yet on a real TV. Downloads are not on the TV.
 
 **Status:** Release builds go to the Play internal-testing
 track and to [GitHub Releases](https://github.com/bitstorm-labs/sashimi-android/releases)
