@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.playback
 
+import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import kotlinx.coroutines.runBlocking
@@ -85,6 +86,27 @@ class ServerScopedPlaybackTest {
         }
 
     @Test
+    fun `a transcode is torn down where it was started, whoever is signed in by then`() =
+        runBlocking {
+            val (shared, _) = clients { 200 to transcodeOf(it.url.pathSegments[1]) }
+            val engine = PlaybackEngine(shared, profiles)
+            val film = engine.negotiate(itemId = "item-1", maxBitrate = 4_000_000)
+            val trailer = engine.heroTrailerStream("trailer-1", HeroTrailerCaps(maxWidth = 1280, maxBitrate = 4_000_000))!!
+            shared.configure("https://other.example", "other-token", "other-user")
+            synchronized(requests) { requests.clear() }
+
+            engine.stopTranscode(film.playSessionId!!)
+            engine.stopTranscode(trailer.playSessionId!!)
+
+            assertEquals(2, requests.size)
+            requests.forEach {
+                assertEquals("/Videos/ActiveEncodings", it.url.encodedPath)
+                assertEquals("active.example", it.url.host)
+                assertTrue(it.header("Authorization")!!.contains("Token=\"active-token\""))
+            }
+        }
+
+    @Test
     fun `withClient on the engine's own client is the same engine`() {
         val (shared, _) = clients { 200 to "" }
         val engine = PlaybackEngine(shared, profiles)
@@ -142,5 +164,8 @@ class ServerScopedPlaybackTest {
     private companion object {
         const val DIRECT_PLAY =
             """{"MediaSources":[{"Id":"src","Container":"mp4","SupportsDirectPlay":true}],"PlaySessionId":"ps-1"}"""
+
+        fun transcodeOf(item: String) =
+            """{"MediaSources":[{"Id":"src","Container":"mkv","TranscodingUrl":"/videos/$item/master.m3u8"}],"PlaySessionId":"ps-$item"}"""
     }
 }
