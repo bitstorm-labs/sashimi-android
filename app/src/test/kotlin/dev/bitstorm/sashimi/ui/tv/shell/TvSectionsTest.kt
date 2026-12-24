@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
@@ -37,6 +38,7 @@ import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import org.junit.Assert.assertEquals
@@ -98,12 +100,14 @@ class TvSectionsTest {
             ) { nav ->
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
                 TvToastsWaitForPlayback(nav, person)
+                navigator = nav
                 LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
                     composable<SearchRoute> { Section("Search") }
                     composable<DetailRoute> { Section("Title ${it.toRoute<DetailRoute>().itemId}") }
                     composable<PlayerRoute> { Section("Player ${it.toRoute<PlayerRoute>().itemId}") }
+                    composable<WrappedRoute> { Section("Story") }
                     composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
                     composable<SettingsRoute> { Section("Settings") }
                     composable<WatchlistRoute> { Section("Watchlist") }
@@ -416,6 +420,17 @@ class TvSectionsTest {
         assertEquals(false, isPlaying)
         assertEquals("Added to Road Trip", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    fun `nothing is said over the story of a year either`() {
+        show()
+        tv.compose.runOnUiThread { navigator.navigate(WrappedRoute()) }
+        tv.compose.waitForIdle()
+        assertEquals(page("Story"), tv.focusedText())
+        assertEquals(true, isPlaying)
+    }
+
+    private lateinit var navigator: NavHostController
 
     @Test
     fun `what was said early in a film isn't said after it`() {

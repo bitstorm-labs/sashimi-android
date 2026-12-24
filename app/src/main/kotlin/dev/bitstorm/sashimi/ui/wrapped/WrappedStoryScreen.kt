@@ -90,7 +90,8 @@ private const val DRAG_FADE = 0.5f
 private val MAX_CONTENT_WIDTH = 480.dp
 private const val PALETTE_POSTER_WIDTH = 300
 
-private val positionSaver =
+/** For `rememberSaveable`: where a story is. */
+internal val StoryPositionSaver =
     listSaver<StoryPosition, Float>(
         save = { listOf(it.index.toFloat(), it.progress) },
         restore = { StoryPosition(it[0].toInt(), it[1]) },
@@ -122,12 +123,12 @@ fun WrappedStoryScreen(
     val reduceMotion = remember { !ValueAnimator.areAnimatorsEnabled() }
     val swipeClosePx = with(LocalDensity.current) { SWIPE_CLOSE_DISTANCE.toPx() }
 
-    var position by rememberSaveable(stateSaver = positionSaver) { mutableStateOf(StoryPosition()) }
+    var position by rememberSaveable(stateSaver = StoryPositionSaver) { mutableStateOf(StoryPosition()) }
     // Held (a press) and dragging are separate: a drag cancels the press, which would unpause.
     var held by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     // TalkBack's touch exploration reads a card slower than the timer runs, so it steps manually.
-    val touchExploring = rememberTouchExplorationEnabled(context)
+    val touchExploring = rememberTouchExplorationEnabled()
     val paused = held || dragging || touchExploring
     var dragY by remember { mutableFloatStateOf(0f) }
     val index = position.index.coerceIn(0, lastIndex)
@@ -141,24 +142,7 @@ fun WrappedStoryScreen(
         }
     }
 
-    // One card's poster colours the story; the fixed palette until (or unless) it loads.
-    val source = remember(wrapped) { posterSource(wrapped) }
-    val posterColors by produceState<WrappedCardColors?>(null, source) {
-        value = source?.let { posterUrl(it.itemId, PALETTE_POSTER_WIDTH) }?.let { loadPosterColors(context, it) }
-    }
-
-    // Frame-clock auto-advance; stops once the summary's bar is full.
-    LaunchedEffect(index, paused, lastIndex) {
-        if (paused) return@LaunchedEffect
-        var last = withFrameMillis { it }
-        while (true) {
-            val now = withFrameMillis { it }
-            val next = WrappedStory.tick(position, now - last, lastIndex)
-            last = now
-            if (next == position) break
-            position = next
-        }
-    }
+    StoryClock({ position }, index, lastIndex, paused) { position = it }
 
     // The card alone (no bars, X or Share) is recorded here for sharing.
     val shareLayer = rememberGraphicsLayer()
@@ -166,7 +150,7 @@ fun WrappedStoryScreen(
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
 
-    val colors = wrappedCardColors(card, posterColors, source?.card)
+    val colors = rememberStoryColors(wrapped, card, posterUrl)
     CompositionLocalProvider(LocalWrappedColors provides colors) {
         Box(
             modifier =
@@ -226,7 +210,7 @@ fun WrappedStoryScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(Modifier.fillMaxHeight().widthIn(max = MAX_CONTENT_WIDTH).fillMaxWidth()) {
-                    Entrance(key = index, still = reduceMotion) {
+                    StoryEntrance(key = index, still = reduceMotion) {
                         val capture =
                             if (card == WrappedCard.SUMMARY) {
                                 Modifier.drawWithContent {
@@ -276,9 +260,44 @@ fun WrappedStoryScreen(
     }
 }
 
+/** Turns the cards on the frame clock, so also with animations off; stops once the last one's bar is full. */
+@Composable
+internal fun StoryClock(
+    position: () -> StoryPosition,
+    index: Int,
+    lastIndex: Int,
+    isPaused: Boolean,
+    onMove: (StoryPosition) -> Unit,
+) = LaunchedEffect(index, isPaused, lastIndex) {
+    if (isPaused) return@LaunchedEffect
+    var last = withFrameMillis { it }
+    while (true) {
+        val now = withFrameMillis { it }
+        val next = WrappedStory.tick(position(), now - last, lastIndex)
+        last = now
+        if (next == position()) break
+        onMove(next)
+    }
+}
+
+/** [card]'s colours. One card takes them from its poster, and has the fixed ones until (or unless) that loads. */
+@Composable
+internal fun rememberStoryColors(
+    wrapped: Wrapped,
+    card: WrappedCard,
+    posterUrl: (String?, Int) -> String?,
+): WrappedCardColors {
+    val context = LocalContext.current
+    val source = remember(wrapped) { posterSource(wrapped) }
+    val posterColors by produceState<WrappedCardColors?>(null, source) {
+        value = source?.let { posterUrl(it.itemId, PALETTE_POSTER_WIDTH) }?.let { loadPosterColors(context, it) }
+    }
+    return wrappedCardColors(card, posterColors, source?.card)
+}
+
 /** A 450 ms fade and lift per card; none when animations are off. */
 @Composable
-private fun Entrance(
+internal fun StoryEntrance(
     key: Int,
     still: Boolean,
     content: @Composable () -> Unit,
@@ -325,14 +344,15 @@ private fun ProgressBars(
 }
 
 /**
- * The [WrappedStoryScreen] destination over the signed-in session's Wrapped. With none in memory
- * (process death) it fetches once and closes if there is still none. A past [year] plays the copy
- * the Home row loaded; with none in memory it fetches that year once and closes on any failure.
+ * [story] over the signed-in session's Wrapped. With none in memory (process death) it fetches once
+ * and closes if there is still none. A past [year] plays the copy the Home row loaded; with none in
+ * memory it fetches that year once and closes on any failure.
  */
 @Composable
-fun WrappedStoryRoute(
+internal fun WrappedOfYear(
     year: Int?,
     onClose: () -> Unit,
+    story: @Composable (Wrapped) -> Unit,
 ) {
     val service = ServiceLocator.wrapped
     val wrapped by service.current.collectAsStateWithLifecycle()
@@ -360,14 +380,25 @@ fun WrappedStoryRoute(
         Box(Modifier.fillMaxSize().background(WrappedPurple.background))
         return
     }
+    story(w)
+}
+
+internal val storyPosterUrl: (String?, Int) -> String? = { id, px -> posterRef(id)?.let { ImageUrls.url(it, px) } }
+
+/** The [WrappedStoryScreen] destination: see [WrappedOfYear]. */
+@Composable
+fun WrappedStoryRoute(
+    year: Int?,
+    onClose: () -> Unit,
+) = WrappedOfYear(year, onClose) { w ->
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val showShare = remember(context) { !isTelevision(context) }
     WrappedStoryScreen(
         wrapped = w,
-        posterUrl = { id, px -> posterRef(id)?.let { ImageUrls.url(it, px) } },
+        posterUrl = storyPosterUrl,
         showShare = showShare,
-        onClose = close,
+        onClose = onClose,
         onShare = { bmp ->
             scope.launch {
                 try {
@@ -385,7 +416,7 @@ fun WrappedStoryRoute(
 
 /** Whether TalkBack-style touch exploration is on, updated while it changes. */
 @Composable
-private fun rememberTouchExplorationEnabled(context: Context): Boolean {
+internal fun rememberTouchExplorationEnabled(context: Context = LocalContext.current): Boolean {
     val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
     var enabled by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
     DisposableEffect(manager) {

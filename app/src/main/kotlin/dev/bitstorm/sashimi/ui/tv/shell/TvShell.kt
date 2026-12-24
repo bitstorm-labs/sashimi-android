@@ -77,6 +77,7 @@ import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
+import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
@@ -106,6 +107,7 @@ import dev.bitstorm.sashimi.ui.tv.requests.TvRequestsScreen
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsSection
+import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedRoute
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -160,8 +162,9 @@ fun TvShell(
     }
 }
 
-/** Nothing in passing is said over a film. */
-internal fun NavHostController.isPlaying(): Flow<Boolean> = currentBackStackEntryFlow.map { it.destination.hasRoute<PlayerRoute>() }
+/** Nothing in passing is said over a film, or over the story of a year. */
+internal fun NavHostController.isPlaying(): Flow<Boolean> =
+    currentBackStackEntryFlow.map { it.destination.hasRoute<PlayerRoute>() || it.destination.hasRoute<WrappedRoute>() }
 
 /** Tells [TvToast] when a film starts and ends, and who is signed in. */
 @Composable
@@ -404,7 +407,11 @@ private fun TvNavHost(
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
             onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
+            onOpenWrapped = { navController.navigate(WrappedRoute(it)) },
         )
+    }
+    composable<WrappedRoute> { entry ->
+        TvWrappedRoute(entry.toRoute<WrappedRoute>().year, onClose = { navController.popBackStack<WrappedRoute>(inclusive = true) })
     }
     composable<DetailRoute> { entry ->
         TvDetailScreen(

@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.ListRowData
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.wrapped.WRAPPED_ROW_TITLE
 
 /** A row on the TV Home. [cards] is null while it loads. */
 data class TvHomeRow(
@@ -19,14 +20,19 @@ data class TvHomeRow(
     val notice: String? = null,
     /** What was requested, in place of [cards]. */
     val requests: List<TvHomeRequest> = emptyList(),
+    /** The years of Wrapped, in place of [cards]. */
+    val wrappedYears: List<Int> = emptyList(),
 ) {
+    /** Has 16:9 cards instead of posters. */
+    val isWide: Boolean get() = isContinueWatching || wrappedYears.isNotEmpty()
+
     /** Has something to focus. */
-    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty() || requests.isNotEmpty()
+    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty() || requests.isNotEmpty() || wrappedYears.isNotEmpty()
 }
 
 /**
- * The viewer's rows in their own order, as the phone shows them. A loaded row
- * with nothing in it is left out. Wrapped gets its TV row later (#441).
+ * The viewer's rows in their own order, as the phone shows them, under Wrapped while
+ * there is one. A loaded row with nothing in it is left out.
  */
 fun tvHomeRows(
     rows: List<HomeRowConfig>,
@@ -34,39 +40,53 @@ fun tvHomeRows(
     recentlyAdded: Map<String, RecentlyAddedData>,
     lists: Map<String, ListRowData>,
     requests: TvHomeRequests? = null,
+    /** Empty while it isn't shown: no add-on on the server, outside its weeks, or hidden. */
+    wrappedYears: List<Int> = emptyList(),
 ): List<TvHomeRow> =
-    rows
-        .filter { it.isEnabled }
-        .mapNotNull { row ->
-            when (row.kind) {
-                HomeRowConfig.Kind.CONTINUE_WATCHING -> {
-                    // With no libraries either, the server is gone and the whole page says so.
-                    val failed = state.error.takeIf { state.continueWatching.isEmpty() && state.libraries.isNotEmpty() }
-                    TvHomeRow(
-                        key = row.id,
-                        title = "Continue Watching",
-                        cards = state.continueWatching.map { TvCardItem(it, state.continueWatchingLibraryNames[it.id]) },
-                        isContinueWatching = true,
-                        notice = failed,
-                    )
+    wrappedRow(wrappedYears, state) +
+        rows
+            .filter { it.isEnabled }
+            .mapNotNull { row ->
+                when (row.kind) {
+                    HomeRowConfig.Kind.CONTINUE_WATCHING -> {
+                        // With no libraries either, the server is gone and the whole page says so.
+                        val failed = state.error.takeIf { state.continueWatching.isEmpty() && state.libraries.isNotEmpty() }
+                        TvHomeRow(
+                            key = row.id,
+                            title = "Continue Watching",
+                            cards = state.continueWatching.map { TvCardItem(it, state.continueWatchingLibraryNames[it.id]) },
+                            isContinueWatching = true,
+                            notice = failed,
+                        )
+                    }
+                    HomeRowConfig.Kind.LIBRARY -> libraryRow(row, recentlyAdded[row.libraryId])
+                    HomeRowConfig.Kind.LIST -> listRow(row, lists[row.listId])
+                    // Comes when there is something to show: no placeholder for what many don't have. Not before the
+                    // server has answered: Requests can be up while it is down, and the page has to say so.
+                    HomeRowConfig.Kind.REQUESTS ->
+                        requests
+                            ?.takeIf {
+                                state.libraries.isNotEmpty()
+                            }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
+                    HomeRowConfig.Kind.LISTS,
+                    HomeRowConfig.Kind.DASHBOARD,
+                    HomeRowConfig.Kind.WATCHLIST,
+                    HomeRowConfig.Kind.SEARCH,
+                    HomeRowConfig.Kind.DOWNLOADS,
+                    -> null
                 }
-                HomeRowConfig.Kind.LIBRARY -> libraryRow(row, recentlyAdded[row.libraryId])
-                HomeRowConfig.Kind.LIST -> listRow(row, lists[row.listId])
-                // Comes when there is something to show: no placeholder for what many don't have. Not before the
-                // server has answered: Requests can be up while it is down, and the page has to say so.
-                HomeRowConfig.Kind.REQUESTS ->
-                    requests
-                        ?.takeIf {
-                            state.libraries.isNotEmpty()
-                        }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
-                HomeRowConfig.Kind.LISTS,
-                HomeRowConfig.Kind.DASHBOARD,
-                HomeRowConfig.Kind.WATCHLIST,
-                HomeRowConfig.Kind.SEARCH,
-                HomeRowConfig.Kind.DOWNLOADS,
-                -> null
-            }
-        }.filter { it.isUsable || it.cards == null }
+            }.filter { it.isUsable || it.cards == null }
+
+/** Not before the server has answered, like Requests below: the page has to say when it is down. */
+private fun wrappedRow(
+    years: List<Int>,
+    state: HomeUiState,
+): List<TvHomeRow> =
+    if (years.isEmpty() || state.libraries.isEmpty()) {
+        emptyList()
+    } else {
+        listOf(TvHomeRow(key = "wrapped", title = WRAPPED_ROW_TITLE, cards = emptyList(), wrappedYears = years))
+    }
 
 private fun libraryRow(
     row: HomeRowConfig,

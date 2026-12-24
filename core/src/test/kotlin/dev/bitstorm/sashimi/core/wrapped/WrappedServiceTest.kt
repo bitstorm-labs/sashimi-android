@@ -116,6 +116,32 @@ class WrappedServiceTest {
         }
 
     @Test
+    fun `a screen that stays open asks again after some hours, and at once after a failure`() =
+        runTest {
+            var now = 1_000_000_000L
+            val service = WrappedService(client, zoneId = { "UTC" }, now = { now })
+            stub.routes[path] = 200 to WRAPPED_FULL
+            service.refreshWhenOld()
+            now += 5 * 3_600_000
+            service.refreshWhenOld()
+            assertEquals(1, stub.calls(path).size)
+            now += 2 * 3_600_000
+            stub.routes[path] = 404 to ""
+            service.refreshWhenOld()
+            assertEquals(2, stub.calls(path).size)
+            assertNull("the weeks are over", service.current.value)
+
+            service.clear()
+            stub.unreachable += path
+            service.refreshWhenOld()
+            assertNull(service.current.value)
+            stub.unreachable -= path
+            stub.routes[path] = 200 to WRAPPED_FULL
+            service.refreshWhenOld()
+            assertEquals(2026, service.current.value?.year)
+        }
+
+    @Test
     fun `clear forgets the wrapped and the session`() =
         runTest {
             stub.routes[path] = 200 to WRAPPED_FULL
