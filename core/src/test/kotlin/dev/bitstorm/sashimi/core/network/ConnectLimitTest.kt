@@ -79,6 +79,15 @@ class ConnectLimitTest {
     /** The first line of every request on a [Line.KEPT] connection. */
     private val sent = Collections.synchronizedList(mutableListOf<String>())
 
+    /** Requests at the same time connect on threads of their own. */
+    @Synchronized
+    private fun nextWire() = Wire(lines.getOrElse(connections++) { lines.last() })
+
+    @Synchronized
+    private fun waited(ms: Int) {
+        waitedMs += ms
+    }
+
     private inner class Wire(
         private var line: Line,
     ) : Socket() {
@@ -102,7 +111,7 @@ class ConnectLimitTest {
 
         private fun runsOut(timeoutMs: Int): Nothing {
             check(timeoutMs > 0) { "would wait for ever" }
-            waitedMs += timeoutMs
+            waited(timeoutMs)
             throw SocketTimeoutException("after $timeoutMs ms")
         }
 
@@ -175,7 +184,7 @@ class ConnectLimitTest {
                 ): Int {
                     if (!hasAnswered) {
                         if (line == Line.SILENT || readTimeoutMs < ANSWERS_AFTER_MS) runsOut(readTimeoutMs)
-                        waitedMs += ANSWERS_AFTER_MS
+                        waited(ANSWERS_AFTER_MS)
                         hasAnswered = true
                     }
                     return answer.read(into, offset, length)
@@ -193,7 +202,7 @@ class ConnectLimitTest {
                     .readTimeout(30, TimeUnit.SECONDS)
                     .socketFactory(
                         object : SocketFactory() {
-                            override fun createSocket(): Socket = Wire(lines.getOrElse(connections++) { lines.last() })
+                            override fun createSocket(): Socket = nextWire()
 
                             override fun createSocket(
                                 host: String,
