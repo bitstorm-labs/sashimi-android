@@ -803,7 +803,7 @@ class PlayerViewModel(
         }
         val subtitle = picks.subtitle?.findIn(source.subtitleTracks)
         desiredSubtitleIndex = subtitle?.index ?: initialSubtitleSelection(source)
-        burnInSubtitle = subtitle?.delivery == SubtitleDelivery.BURN_IN && !source.carriesEmbeddedSubtitles
+        burnInSubtitle = SubtitleDecisions.needsBurnIn(subtitle, source.carriesEmbeddedSubtitles)
     }
 
     private fun pick(change: (TrackPicks) -> TrackPicks) {

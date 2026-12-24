@@ -328,6 +328,48 @@ class NegotiationBodyTest {
             assertEquals("the player has every track itself", 1, bodies.size)
         }
 
+    /** Plays as it is, or converted with the first audio track when it has to be. */
+    private fun withPgsFile() =
+        engine {
+            val body = Buffer().also { b -> it.body?.writeTo(b) }.readUtf8()
+            val isForced =
+                Json
+                    .parseToJsonElement(body)
+                    .jsonObject["EnableDirectPlay"]
+                    ?.jsonPrimitive
+                    ?.content == "false"
+            val audio = asked(body, "AudioStreamIndex") ?: 1
+            if (isForced) {
+                DIRECT_PLAY_PGS_FILE.replace(
+                    "NONE",
+                    "\"/videos/item-1/main.m3u8?AudioStreamIndex=$audio\"",
+                )
+            } else {
+                DIRECT_PLAY_PGS_FILE.replace("NONE", "null")
+            }
+        }
+
+    @Test
+    fun `a remembered image subtitle in a file of its own is burned in, though the title plays as it is`() =
+        runBlocking {
+            val subtitle = SubtitlePick("eng", "PGS", isImage = true, isExternal = true)
+            for ((audio, language) in listOf(AudioPick("jpn", "Japanese") to "eng", null to "ja")) {
+                bodies.clear()
+                val source =
+                    withPgsFile().negotiate(
+                        itemId = "item-1",
+                        maxBitrate = 8_000_000,
+                        forceDirectPlay = true,
+                        preferredAudioLanguage = language,
+                        picks = TrackPicks(audio, subtitle),
+                    )
+                assertEquals(3, asked(bodies[1], "SubtitleStreamIndex"))
+                assertEquals(3, asked(bodies.last(), "SubtitleStreamIndex"))
+                assertEquals("the wanted audio, not the server's own", 2, asked(bodies.last(), "AudioStreamIndex"))
+                assertEquals(PlayMethod.TRANSCODE, source.playMethod)
+            }
+        }
+
     @Test
     fun `a remembered pick that this title doesn't have leaves the preferred language in charge`() =
         runBlocking {
@@ -384,6 +426,10 @@ class NegotiationBodyTest {
             {"Type":"Subtitle","Index":3,"Codec":"pgssub","Language":"eng"}]}],"PlaySessionId":"ps"}"""
         const val DIRECT_PLAY_TWO_AUDIO =
             """{"MediaSources":[{"Id":"item-1","Container":"mkv","MediaStreams":$TWO_AUDIO}],"PlaySessionId":"ps"}"""
+        const val DIRECT_PLAY_PGS_FILE =
+            """{"MediaSources":[{"Id":"item-1","Container":"mkv","TranscodingUrl":NONE,
+            "MediaStreams":[{"Type":"Audio","Index":1,"Language":"eng"},{"Type":"Audio","Index":2,"Language":"jpn"},
+            {"Type":"Subtitle","Index":3,"Codec":"pgssub","Language":"eng","IsExternal":true}]}],"PlaySessionId":"ps"}"""
         const val TRANSCODE_1080 =
             """{"MediaSources":[{"Id":"item-1","Container":"mkv",
             "TranscodingUrl":"/videos/item-1/master.m3u8?VideoBitrate=3616000&AudioBitrate=384000&TranscodeReasons=AudioCodecNotSupported,ContainerBitrateExceedsLimit",

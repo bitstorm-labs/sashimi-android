@@ -71,6 +71,7 @@ class PlaybackEngine(
         val streamingBitrate = maxBitrate ?: autoCeiling()
         var audioIndex = audioStreamIndex
         var subtitleIndex = subtitleStreamIndex
+        var transcode = forceTranscode
 
         suspend fun post(width: Int?) =
             post(
@@ -81,7 +82,7 @@ class PlaybackEngine(
                 width,
                 resumeTicks,
                 forceDirectPlay,
-                forceTranscode,
+                transcode,
                 audioIndex,
                 subtitleIndex,
             )
@@ -90,25 +91,35 @@ class PlaybackEngine(
         // When that is not the preferred language, ask again naming the
         // matching track; like the width retry below, a PlaybackInfo answer
         // starts nothing on the server, so the first one costs nothing to drop.
-        // Likewise for what the viewer picked, and an image subtitle has to be
-        // burned into a stream that doesn't carry it.
+        // Likewise for what the viewer picked, and an image subtitle the player
+        // can't get at has to be burned in, which takes a transcode.
         val answer = first.second
-        val pickedAudio = picks.audio?.findIn(audioTracks(answer))?.index
-        val wantedAudio =
-            when {
+
+        fun wantedAudio(answer: MediaSourceInfo): Int? {
+            val picked = picks.audio?.findIn(audioTracks(answer))?.index
+            return when {
                 audioIndex != null -> null
-                pickedAudio != null -> PreferredAudioTrack.unlessCarried(answer, pickedAudio)
+                picked != null -> PreferredAudioTrack.unlessCarried(answer, picked)
                 else -> PreferredAudioTrack.indexToRequest(answer, preferredAudioLanguage)
             }
-        val wantedSubtitle =
-            SubtitleDecisions.serverIndex(
-                picks.subtitle?.findIn(subtitleTracks(answer)),
-                transcoding = SourceSelector.choose(answer) != SourceChoice.DirectPlay,
-            )
-        if (wantedAudio != null || wantedSubtitle != SubtitleDecisions.NO_SERVER_SUBTITLE) {
-            audioIndex = wantedAudio ?: audioIndex
-            if (wantedSubtitle != SubtitleDecisions.NO_SERVER_SUBTITLE) subtitleIndex = wantedSubtitle
+        }
+        val audio = wantedAudio(answer)
+        val burnedIn =
+            picks.subtitle?.findIn(subtitleTracks(answer))?.takeIf {
+                SubtitleDecisions.needsBurnIn(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
+            }
+        if (audio != null || burnedIn != null) {
+            audioIndex = audio ?: audioIndex
+            if (burnedIn != null) {
+                subtitleIndex = burnedIn.index
+                transcode = true
+            }
             first = post(maxWidth)
+            // A direct play had every audio track; the transcode it became has one.
+            wantedAudio(first.second)?.let {
+                audioIndex = it
+                first = post(maxWidth)
+            }
         }
         // Auto's first request carries no width: Jellyfin applies a Width
         // condition to direct play too, and would push a 4K source that fits

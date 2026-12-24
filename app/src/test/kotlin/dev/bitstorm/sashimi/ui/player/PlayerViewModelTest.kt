@@ -115,6 +115,9 @@ class PlayerViewModelTest {
     /** Whether the server converts it. */
     private var converts = false
 
+    /** Whether it does when the app insists. */
+    private var convertsOnDemand = false
+
     @Before
     fun setUp() {
         runCatching {
@@ -128,11 +131,22 @@ class PlayerViewModelTest {
                         path.startsWith("/Items/e") && path.endsWith("/PlaybackInfo") -> {
                             val id = path.split("/")[2]
                             val tracks = nextSound.takeIf { id == "e2" } ?: sound
-                            negotiations += request.body.readUtf8()
+                            val body = request.body.readUtf8()
+                            val isForced = """"EnableDirectPlay":false""" in body
+                            negotiations += body
                             json(
                                 """{"PlaySessionId":"ps${negotiations.size}","MediaSources":[{"Id":"$id","Container":"mp4",""" +
                                     """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$tracks""" +
-                                    (if (converts) ""","TranscodingUrl":"/Videos/$id/converted.mkv"""" else "") + "}]}",
+                                    (
+                                        if (converts ||
+                                            (convertsOnDemand && isForced)
+                                        ) {
+                                            ""","TranscodingUrl":"/Videos/$id/converted.mkv""""
+                                        } else {
+                                            ""
+                                        }
+                                    ) +
+                                    "}]}",
                             )
                         }
                         "/Subtitles/" in path -> MockResponse().setBody("WEBVTT\n\n00:00.000 --> 00:02.000\n$path\n")
@@ -600,6 +614,32 @@ class PlayerViewModelTest {
         val other = loaded(itemId = "e2")
         assertEquals(1, other.state.value.selectedAudioIndex)
         assertEquals(3, other.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
+    fun `a remembered image subtitle in a file of its own is burned into the next title too`() {
+        val image = """{"Type":"Subtitle","Index":3,"DisplayTitle":"English PGS","Language":"eng","Codec":"pgssub","IsExternal":true}"""
+        sound = tracks(stream("Audio", 1, "English", "eng"), image)
+        convertsOnDemand = true
+        AppSettings(app).setForceDirectPlay(true)
+        try {
+            loaded().pick(subtitle = "English PGS")
+            store.clear()
+            negotiations.clear()
+
+            val vm = loaded(itemId = "e2")
+            assertEquals(3, vm.state.value.selectedSubtitleIndex)
+            assertTrue(""""SubtitleStreamIndex":3""" in negotiations.last())
+            assertTrue(""""EnableDirectPlay":false""" in negotiations.last())
+
+            // Still burned in when the stream is asked for again.
+            val before = negotiations.size
+            vm.selectQuality(QualityOption.P720)
+            until("the picked quality is loaded") { negotiations.size > before && !vm.state.value.isLoading }
+            assertTrue(""""SubtitleStreamIndex":3""" in negotiations.last())
+        } finally {
+            AppSettings(app).setForceDirectPlay(false)
+        }
     }
 
     @Test
