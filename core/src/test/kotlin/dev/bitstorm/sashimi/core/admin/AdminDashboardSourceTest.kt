@@ -54,7 +54,7 @@ class AdminDashboardSourceTest {
             httpClient = OkHttpClient.Builder().addInterceptor(stub).build(),
         ).also {
             it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1")
-            it.sessionExpiredHandler = { expired++ }
+            it.sessionExpiredHandler = { _, _ -> expired++ }
         }
 
     private val sessionsJson =

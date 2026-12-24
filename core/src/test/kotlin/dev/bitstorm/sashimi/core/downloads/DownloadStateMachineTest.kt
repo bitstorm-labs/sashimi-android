@@ -48,6 +48,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * The life of one download through [DownloadManager.performDownload]: what a
@@ -405,6 +406,7 @@ class DownloadStateMachineTest {
             serverStore = servers,
             tokenStore = tokens,
             scope = scope,
+            main = EmptyCoroutineContext,
             removedServers = removedServers,
             onServerRemoved = { manager.serverRemoved(it) },
         ).also { it.restoreSession() }

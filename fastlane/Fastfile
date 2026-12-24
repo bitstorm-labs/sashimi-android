@@ -1,21 +1,27 @@
 # Ported from sapphoapp's proven Play pipeline (mondominator/sappho-android).
 default_platform(:android)
 
+# "What's new" is in metadata/android/en-US/changelogs/<versionCode>.txt. The line break an editor
+# adds at its end would count towards Play's 500 characters. False when this build has none.
+def whats_new?
+  code = File.read("../app/build.gradle.kts")[/^ *versionCode = (\d+)$/, 1]
+  file = "metadata/android/en-US/changelogs/#{code}.txt"
+  return false unless File.exist?(file)
+
+  File.write(file, File.read(file).chomp)
+  true
+end
+
 platform :android do
   desc "Deploy to Play Store Internal Testing (what the release workflow runs)"
   lane :internal do
-    # "What's new" is in metadata/android/en-US/changelogs/<versionCode>.txt. A build without one keeps it empty.
-    code = File.read("../app/build.gradle.kts")[/^ *versionCode = (\d+)$/, 1]
-    whats_new = "metadata/android/en-US/changelogs/#{code}.txt"
-    # The line break an editor adds at the end would count towards Play's 500 characters.
-    File.write(whats_new, File.read(whats_new).chomp) if File.exist?(whats_new)
     upload_to_play_store(
       track: "internal",
       aab: "app/build/outputs/bundle/release/app-release.aab",
       skip_upload_metadata: true,
       skip_upload_images: true,
       skip_upload_screenshots: true,
-      skip_upload_changelogs: !File.exist?(whats_new)
+      skip_upload_changelogs: !whats_new?
     )
   end
 
@@ -26,7 +32,8 @@ platform :android do
       aab: "app/build/outputs/bundle/release/app-release.aab",
       skip_upload_metadata: true,
       skip_upload_images: true,
-      skip_upload_screenshots: true
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: !whats_new?
     )
   end
 
@@ -37,7 +44,8 @@ platform :android do
       aab: "app/build/outputs/bundle/release/app-release.aab",
       skip_upload_metadata: true,
       skip_upload_images: true,
-      skip_upload_screenshots: true
+      skip_upload_screenshots: true,
+      skip_upload_changelogs: !whats_new?
     )
   end
 end

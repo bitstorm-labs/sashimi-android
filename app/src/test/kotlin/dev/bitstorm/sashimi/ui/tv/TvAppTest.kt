@@ -26,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.coroutines.EmptyCoroutineContext
 
 private const val EXPIRED = "Your session has expired. Please sign in again."
 
@@ -82,7 +83,7 @@ class TvAppTest {
             }
         }
 
-    private val session = SessionManager(server.client, saved, tokens, CoroutineScope(Dispatchers.Unconfined))
+    private val session = SessionManager(server.client, saved, tokens, CoroutineScope(Dispatchers.Unconfined), EmptyCoroutineContext)
 
     private var timesOpened = 0
 

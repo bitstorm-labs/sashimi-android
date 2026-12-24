@@ -130,13 +130,13 @@ class JellyfinClient(
     @Volatile private var userId: String? = null
 
     /**
-     * Invoked with the client's current server URL when a non-auth request gets
-     * a 401 (a 403 is Forbidden, never a sign-out). The SessionManager decides whether to expire the session — it
+     * Invoked with the server a non-auth request went to and the token it was sent
+     * with, when that gets a 401 (a 403 is Forbidden, never a sign-out). The SessionManager decides whether to expire the session — it
      * only does so when this URL is the ACTIVE server's (the 401-only-on-active
      * lesson: an Add Server probe briefly repoints the client, and a 401 there
      * must not nuke the live session). See SessionManager.
      */
-    override var sessionExpiredHandler: ((serverUrl: String) -> Unit)? = null
+    override var sessionExpiredHandler: ((serverUrl: String, refusedToken: String?) -> Unit)? = null
 
     private val maxRetries = 3
 
@@ -184,7 +184,7 @@ class JellyfinClient(
     }
 
     /** MediaBrowser authorization header (X-Emby-Authorization scheme). */
-    private fun authorizationHeader(): String {
+    private fun authorizationHeader(token: String? = accessToken): String {
         val parts =
             mutableListOf(
                 "MediaBrowser Client=\"$clientName\"",
@@ -192,7 +192,7 @@ class JellyfinClient(
                 "DeviceId=\"$deviceId\"",
                 "Version=\"$clientVersion\"",
             )
-        accessToken?.let { parts.add("Token=\"$it\"") }
+        token?.let { parts.add("Token=\"$it\"") }
         return parts.joinToString(", ")
     }
 
@@ -273,7 +273,7 @@ class JellyfinClient(
     /** Where a request went, and as whom. */
     private data class SentAs(
         val url: String,
-        val auth: String,
+        val token: String?,
     )
 
     /**
@@ -281,9 +281,9 @@ class JellyfinClient(
      * the Swift `request(...)`:
      *  - GET/DELETE are idempotent → retried on 5xx and network errors with
      *    exponential backoff. POST is not (a delivered-but-timed-out
-     *    reportPlaybackStopped must not double-apply). A DELETE is only sent again
-     *    as it was first sent, and only while that server and token are still the
-     *    ones in use: it must never be made for whoever signed in meanwhile.
+     *    reportPlaybackStopped must not double-apply). Neither is tried again for
+     *    whoever signed in meanwhile: whatever asked was not theirs. A DELETE is also
+     *    only sent again as it was first sent, with the same token.
      *  - 401/403 on an auth request → InvalidCredentials (wrong password, not a
      *    dead session). A 403 on any other request → Forbidden (the token is
      *    fine, the action isn't allowed). A 401 on any other request → notify
@@ -303,17 +303,21 @@ class JellyfinClient(
         isSignInStep: Boolean = false,
         retryCount: Int = 0,
         firstTry: SentAs? = null,
+        askedIn: Session = Session(this, serverUrl, userId),
     ): Response<okhttp3.ResponseBody> {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
         if (session?.isOver == true) throw SessionOver()
         val url = firstTry?.url ?: buildUrl(path, query)
-        val auth = firstTry?.auth ?: authorizationHeader()
+        val token = if (firstTry != null) firstTry.token else accessToken
         // Again: it may have ended between the two.
         if (session?.isOver == true) throw SessionOver()
+        if (askedIn.isOver) throw JellyfinError.SessionExpired
+        val auth = authorizationHeader(token)
         val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
-        val sentAs = SentAs(url, auth).takeIf { method == "DELETE" }
+        val sentAs = SentAs(url, token).takeIf { method == "DELETE" }
 
-        fun isStillSignedIn() = sentAs == null || (serverUrl != null && sentAs == SentAs(buildUrl(path, query), authorizationHeader()))
+        fun isStillSignedIn() =
+            !askedIn.isOver && (sentAs == null || (serverUrl != null && sentAs == SentAs(buildUrl(path, query), accessToken)))
         val service = if (isSignInStep) signInApi else api
 
         val response: Response<okhttp3.ResponseBody> =
@@ -337,7 +341,7 @@ class JellyfinClient(
                     delay(backoffMillis(retryCount))
                     if (session?.isOver == true) throw SessionOver()
                     if (isStillSignedIn()) {
-                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
+                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
                     }
                 }
                 throw JellyfinError.NetworkError(e)
@@ -366,7 +370,12 @@ class JellyfinClient(
             if (isAuthRequest) throw JellyfinError.InvalidCredentials
             // An answer about a token replaced while the request was out says nothing
             // about the session there is now.
-            if (auth == authorizationHeader()) serverUrl?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/')) }
+            if (token == accessToken) {
+                askedIn.server?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/'), token) }
+            } else if (method == "GET" && mayRetry && retryCount < maxRetries && isStillSignedIn()) {
+                // The same person has signed in again meanwhile: it is read with their new token.
+                return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
+            }
             throw JellyfinError.SessionExpired
         }
 
@@ -376,7 +385,7 @@ class JellyfinClient(
             // The failure isn't the next one's to hear about either.
             if (session?.isOver == true) throw SessionOver()
             if (!isStillSignedIn()) throw JellyfinError.HttpError(code)
-            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs)
+            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
         }
 
         return response

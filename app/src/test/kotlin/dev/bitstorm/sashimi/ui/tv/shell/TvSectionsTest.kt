@@ -38,14 +38,18 @@ import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 
 /** The side menu and its sections with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -61,6 +65,7 @@ class TvSectionsTest {
     private val opened = mutableListOf<String>()
     private val switchedTo = mutableListOf<String>()
     private var added = 0
+    private var isPlaying: Boolean? = null
     private var isReady by mutableStateOf(true)
 
     private var activeServer by mutableStateOf("a")
@@ -89,6 +94,8 @@ class TvSectionsTest {
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
+                TvToastsEndWithPlayback(nav)
+                LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
                     composable<SearchRoute> { Section("Search") }
@@ -385,5 +392,21 @@ class TvSectionsTest {
         tv.press(KEYCODE_DPAD_DOWN, times = 10)
         tv.press(KEYCODE_DPAD_CENTER)
         tv.screenshot("menu-servers")
+    }
+
+    @Test
+    fun `nothing said in passing stays over a film`() {
+        show()
+        assertEquals(false, isPlaying)
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Couldn't remove it.") }
+        val toast = shadowOf(ShadowToast.getLatestToast())
+        assertFalse(toast.isCancelled)
+        link = "sashimi://play/0123456789abcdef0123456789abcdef"
+        tv.compose.waitForIdle()
+        assertEquals(page("Player 0123456789abcdef0123456789abcdef"), tv.focusedText())
+        assertEquals(true, isPlaying)
+        assertTrue("one that was up is gone", toast.isCancelled)
+        tv.press(KEYCODE_BACK)
+        assertEquals(false, isPlaying)
     }
 }

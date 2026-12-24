@@ -282,6 +282,7 @@ object ServiceLocator {
                 serverStore = serverStore,
                 tokenStore = tokenStore,
                 scope = appScope,
+                main = Dispatchers.Main,
                 removedServers = serverStore,
                 onServerRemoved = { downloadManager.serverRemoved(it) },
                 onAccount = { seerr.useAccount(it) },
