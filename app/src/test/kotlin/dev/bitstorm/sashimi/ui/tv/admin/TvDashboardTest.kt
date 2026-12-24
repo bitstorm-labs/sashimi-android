@@ -398,6 +398,26 @@ class TvDashboardTest {
     }
 
     @Test
+    fun `the question about stopping goes when the next episode starts, also without a gap`() {
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Stop stream")
+        // Time passing is no new title.
+        streams(nell.copy(playState = PlayStateDto(positionTicks = minutes(21.0))), augie, wick)
+        tv.text("Stop this stream?").assertExists()
+        streams(nell.copy(nowPlayingItem = june.nowPlayingItem), augie, wick)
+        tv.text("Stop this stream?").assertDoesNotExist()
+        // The OK that was on its way asks about the new one, and starts on Cancel.
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(emptyList<String>(), done)
+        assertFocused("Cancel")
+        tv.text("Low Water stops on Living Room TV.").assertExists()
+    }
+
+    @Test
     fun `a server that can't be reached keeps the last update, or says it is trying`() {
         state = TvDashboardState(isFailing = true, isHealthFailing = true)
         show()

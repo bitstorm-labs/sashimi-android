@@ -56,6 +56,9 @@ internal class TvOverDashboard {
     var stream by mutableStateOf<SessionInfoDto?>(null)
     var step by mutableStateOf(Step.DETAILS)
 
+    /** What "Stop this stream?" was asked about. */
+    var asked by mutableStateOf<SessionInfoDto?>(null)
+
     fun open(session: SessionInfoDto) {
         step = Step.DETAILS
         stream = session
@@ -86,13 +89,10 @@ internal fun TvStreamPanels(
             stream.supportsRemoteControl -> Reach.COMMANDS
             else -> Reach.NONE
         }
-    // It isn't asked again when the next episode starts.
-    LaunchedEffect(reach) {
-        if (reach != Reach.COMMANDS &&
-            over.step == TvOverDashboard.Step.STOP
-        ) {
-            over.step = TvOverDashboard.Step.DETAILS
-        }
+    // Only about what was playing when it was asked: with the next episode the question goes.
+    val asks = over.step == TvOverDashboard.Step.STOP && reach == Reach.COMMANDS && over.asked?.isSameStreamAs(stream) == true
+    LaunchedEffect(asks) {
+        if (!asks && over.step == TvOverDashboard.Step.STOP) over.step = TvOverDashboard.Step.DETAILS
     }
 
     fun close() {
@@ -111,14 +111,16 @@ internal fun TvStreamPanels(
         )
         return
     }
-    val asks = over.step == TvOverDashboard.Step.STOP && reach == Reach.COMMANDS
     DetailsPanel(
         stream,
         reach,
         asks,
         onDismiss = ::close,
         onMessage = { over.step = TvOverDashboard.Step.MESSAGE },
-        onStop = { over.step = TvOverDashboard.Step.STOP },
+        onStop = {
+            over.asked = stream
+            over.step = TvOverDashboard.Step.STOP
+        },
     )
     if (asks) {
         TvDialog(

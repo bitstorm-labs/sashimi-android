@@ -68,7 +68,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import java.time.Instant
 
@@ -113,6 +113,9 @@ fun ServerDashboardScreen(
     var detailsFor by remember { mutableStateOf<SessionInfoDto?>(null) }
     var stopFor by remember { mutableStateOf<SessionInfoDto?>(null) }
     var messageFor by remember { mutableStateOf<SessionInfoDto?>(null) }
+    // Only about what was playing when it was asked: with the next episode the question goes.
+    val asksAbout = stopFor?.takeIf { asked -> sessions.orEmpty().any(asked::isSameStreamAs) }
+    LaunchedEffect(asksAbout) { if (asksAbout == null) stopFor = null }
 
     Scaffold(
         topBar = { BackTopBar(title = "Dashboard", onBack = onBack) },
@@ -160,7 +163,7 @@ fun ServerDashboardScreen(
     }
 
     detailsFor?.let { s -> StreamDetailsSheet(s, onDismiss = { detailsFor = null }) }
-    stopFor?.let { s ->
+    asksAbout?.let { s ->
         AlertDialog(
             onDismissRequest = { stopFor = null },
             title = { Text("Stop this stream?") },
@@ -250,7 +253,7 @@ private fun StreamCard(
         ) {
             if (item != null) {
                 AsyncImage(
-                    model = ImageUrls.cardPoster(item, rememberImageWidth(44.dp, 66.dp, 2f / 3f)),
+                    model = LocalImageUrls.current.cardPoster(item, rememberImageWidth(44.dp, 66.dp, 2f / 3f)),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
