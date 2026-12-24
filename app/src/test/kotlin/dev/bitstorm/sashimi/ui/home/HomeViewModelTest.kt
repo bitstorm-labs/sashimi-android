@@ -135,6 +135,43 @@ class HomeViewModelTest {
             assertEquals(listOf("movies"), vm.libraries())
         }
 
+    private fun HomeViewModel.shownLibraries() = shownRows.value.mapNotNull { it.libraryId }
+
+    @Test
+    fun `without a server, a library that has nothing to show yet has no row, until it answers`() =
+        rule.test {
+            savedRows[account] = listOf(HomeRowConfig(HomeRowConfig.Kind.LIBRARY, libraryId = "films", libraryName = "films"))
+            val vm = viewModel()
+            runCurrent()
+            assertEquals("still loading: its placeholders", listOf("films"), vm.shownLibraries())
+
+            server.fail(viewsPath, 503)
+            vm.loadContent()
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), vm.shownLibraries())
+            assertEquals("and nothing is asked for it", 0, server.asked("GET $latestPath"))
+
+            home("films")
+            vm.loadContent()
+            advanceUntilIdle()
+            assertEquals(listOf("films"), vm.shownLibraries())
+        }
+
+    @Test
+    fun `a library already on screen keeps its row when the server goes away`() =
+        rule.test {
+            home("films")
+            val vm = loaded()
+            assertTrue("films" in vm.recentlyAdded.value)
+
+            server.fail(viewsPath, 503)
+            vm.loadContent()
+            advanceUntilIdle()
+
+            assertNotNull(vm.state.value.error)
+            assertEquals(listOf("films"), vm.shownLibraries())
+        }
+
     @Test
     fun `a server that answers with an error is not said to be out of reach`() =
         rule.test {

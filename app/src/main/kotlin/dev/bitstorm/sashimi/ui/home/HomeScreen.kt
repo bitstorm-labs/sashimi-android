@@ -99,7 +99,7 @@ fun HomeScreen(
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
     val requestsVm: dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
-    val rows by vm.rows.collectAsStateWithLifecycle()
+    val rows by vm.shownRows.collectAsStateWithLifecycle()
 
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (state.continueWatching.isEmpty()) vm.loadContent()
@@ -201,8 +201,7 @@ fun HomeScreen(
                     }
                 }
             } else {
-                // Menu-only entries (Search, Watchlist, Lists, Dashboard, Downloads) hold a place in the order, not a row.
-                items(rows.filter { it.isEnabled && !it.isMenuOnly }, key = { it.id }) { row ->
+                items(rows, key = { it.id }) { row ->
                     when (row.kind) {
                         HomeRowConfig.Kind.CONTINUE_WATCHING ->
                             if (state.continueWatching.isNotEmpty()) {
