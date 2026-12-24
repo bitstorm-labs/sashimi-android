@@ -13,6 +13,7 @@ import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,8 @@ data class SearchUiState(
     /** Servers that haven't answered yet, and those that couldn't be asked: [titles] may be missing theirs. */
     val waitingServers: Int = 0,
     val failedServers: Int = 0,
+    /** One of [failedServers] did answer, with a refusal or an error. */
+    val hasRefusal: Boolean = false,
     val isSearching: Boolean = false,
     /**
      * Set when the server did not answer [searchText]. A failed search used to
@@ -50,12 +53,11 @@ data class SearchUiState(
 ) {
     /** What there is to say about [titles] besides how many there are. */
     val missing: String?
-        get() =
-            when {
-                failedServers == 0 || error != null -> null
-                failedServers == 1 -> "1 server couldn't be reached, so this list may be incomplete."
-                else -> "$failedServers servers couldn't be reached, so this list may be incomplete."
-            }
+        get() {
+            if (failedServers == 0 || error != null) return null
+            val servers = if (failedServers == 1) "1 server" else "$failedServers servers"
+            return "$servers couldn't be ${if (hasRefusal) "searched" else "reached"}, so this list may be incomplete."
+        }
 
     /** After the count, while titles may still be added. */
     val stillWaiting: String
@@ -65,6 +67,9 @@ data class SearchUiState(
                 1 -> " · 1 server hasn't answered yet"
                 else -> " · $waitingServers servers haven't answered yet"
             }
+
+    /** Nothing to show for [searchText] so far. [hasMore] is whether there is something to request. */
+    fun isStillEmpty(hasMore: Boolean) = isPending && titles.isEmpty() && !(hasMore && answeredQuery == searchText)
 
     fun hasMenu(title: ServerMediaGroup) = title.primary.serverId == activeServerId
 
@@ -92,6 +97,9 @@ class SearchViewModel(
 
     private var searchJob: Job? = null
 
+    /** Null until Seerr has been asked about the current search. */
+    private var seerrJob: Job? = null
+
     /** The last answer, from which a refresh of the same query goes on. */
     private var progress = SearchProgress()
     private var historyJob: Job? = null
@@ -100,7 +108,7 @@ class SearchViewModel(
         viewModelScope.launch {
             changes.collect {
                 // What was found belongs to whoever searched. Nothing on its way may land either.
-                searchJob?.cancel()
+                cancelSearch()
                 show(SearchProgress(), query = "", isSearching = false)
                 seerr.clear()
                 val text = _state.value.searchText
@@ -110,11 +118,8 @@ class SearchViewModel(
         // A title requested from here says so once its page closes.
         viewModelScope.launch {
             seerr.requestsRevision.drop(1).collect {
-                val now = _state.value
-                // A search on its way asks Seerr itself.
-                if (now.searchText.isEmpty() || now.isPending || now.error != null) return@collect
-                searchJob?.cancel()
-                searchJob = viewModelScope.launch { seerr.search(now.searchText, progress.items) }
+                // Otherwise the search on its way will, or the active server didn't answer.
+                if (seerrJob != null) askSeerr(_state.value.answeredQuery)
             }
         }
     }
@@ -122,7 +127,7 @@ class SearchViewModel(
     fun onSearchTextChange(text: String) {
         _state.update { it.copy(searchText = text) }
 
-        searchJob?.cancel()
+        cancelSearch()
         searchJob =
             viewModelScope.launch {
                 delay(SEARCH_DEBOUNCE_MS)
@@ -161,8 +166,14 @@ class SearchViewModel(
     /** The error state's Try Again: the same query, now. */
     fun retry() {
         val text = _state.value.searchText
-        searchJob?.cancel()
+        cancelSearch()
         searchJob = viewModelScope.launch { performSearch(text) }
+    }
+
+    private fun cancelSearch() {
+        searchJob?.cancel()
+        seerrJob?.cancel()
+        seerrJob = null
     }
 
     private suspend fun performSearch(query: String) {
@@ -173,20 +184,42 @@ class SearchViewModel(
         }
         val earlier = if (_state.value.answeredQuery == query) progress else SearchProgress()
         _state.update { it.copy(isSearching = true, error = null) }
-        // Collected here, so the next keystroke ends it: no answer lands under other words.
-        servers.search(query, earlier).collect { now ->
-            // What Seerr had for the last query doesn't belong under this one's results.
-            if (seerr.answer.value?.query != query.trim()) seerr.clear()
-            show(now, query, isSearching = !now.isComplete)
+        coroutineScope {
+            var latest = SearchProgress()
+            var hasWaited = false
+
+            fun askWhenReady() {
+                if (seerrJob == null && latest.hasActiveAnswer && (hasWaited || latest.isComplete)) askSeerr(query)
+            }
+            // The libraries first, so that little shows in both rows. A silent one doesn't hold it up for long.
+            val wait =
+                launch {
+                    delay(LIBRARIES_FIRST_MS)
+                    hasWaited = true
+                    askWhenReady()
+                }
+            // Collected here, so the next keystroke ends it: no answer lands under other words.
+            servers.search(query, earlier).collect { now ->
+                latest = now
+                show(now, query, isSearching = !now.isComplete)
+                // What Seerr had for the last query doesn't belong under this one's results. Nor does
+                // anything without the active server's: Seerr would list titles that it may well have.
+                if (seerr.answer.value?.query != query.trim() || now.activeServerId in now.failures) seerr.clear()
+                seerr.without(now.items)
+                askWhenReady()
+            }
+            wait.cancel()
         }
-        if (progress.activeServerId !in progress.failures) {
-            // After every library has answered, so nothing appears in both rows.
-            seerr.search(query, progress.items)
-        } else {
-            // No answer from this server's library, so no "Not in your library" row either:
-            // without one, Seerr would list titles the library may well have.
-            seerr.clear()
-        }
+    }
+
+    private fun askSeerr(query: String) {
+        seerrJob?.cancel()
+        seerrJob =
+            viewModelScope.launch {
+                seerr.search(query, progress.items)
+                // Another library may have answered meanwhile.
+                seerr.without(progress.items)
+            }
     }
 
     private fun show(
@@ -202,6 +235,7 @@ class SearchViewModel(
                 activeServerId = now.activeServerId,
                 waitingServers = now.waiting,
                 failedServers = now.failures.size,
+                hasRefusal = now.failures.values.any { error -> ServerFailure.ofServer(error) != ServerFailure.UNREACHABLE },
                 isSearching = isSearching,
                 error = if (now.failures.size == now.asked) whyNothing(now) else null,
                 answeredQuery = query,
@@ -239,5 +273,6 @@ class SearchViewModel(
     companion object {
         private const val SEARCH_DEBOUNCE_MS = 300L
         private const val HISTORY_DEBOUNCE_MS = 1_500L
+        private const val LIBRARIES_FIRST_MS = 3_000L
     }
 }

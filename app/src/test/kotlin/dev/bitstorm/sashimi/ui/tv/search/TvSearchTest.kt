@@ -419,6 +419,33 @@ class TvSearchTest {
     }
 
     @Test
+    fun `a title to request that turns out to be on a server goes without taking the focus far`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+        val here = title("Tin Moon Mile") on listOf(house)
+        answer(here, waiting = 1)
+        answerElsewhere(missing("Morrow Street"), missing("Mole Atlas"), missing("Moth and Lantern"))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Mole Atlas")
+
+        // Another one goes: the focus stays.
+        answer(here, title("Morrow Street") on listOf(den), waiting = 1)
+        answerElsewhere(missing("Mole Atlas"), missing("Moth and Lantern"))
+        assertFocused("Mole Atlas")
+        // This one goes: the next one has it.
+        answer(here, title("Morrow Street") on listOf(den), title("Mole Atlas") on listOf(cabin))
+        answerElsewhere(missing("Moth and Lantern"))
+        assertFocused("Moth and Lantern")
+        // The last one goes, and its row with it.
+        answerElsewhere()
+        assertFocused("Tin Moon Mile")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
+    @Test
     fun `a recent search that only finds something to request goes on to it`() {
         show()
         tv.press(KEYCODE_DPAD_DOWN, times = 8)

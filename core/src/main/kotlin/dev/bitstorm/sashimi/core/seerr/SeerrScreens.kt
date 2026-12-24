@@ -517,6 +517,10 @@ class SeerrSearch(
     /** The session [answer] was read in. */
     private var answeredTo: SeerrClient? = null
 
+    /** Everything the last answer had, which [without] picks from. */
+    private var found: List<SeerrSearchResult> = emptyList()
+    private var foundFor: Int? = null
+
     /**
      * Null before any search (and after [clear]). Lets a page tell "no
      * results" and "Seerr did not answer" apart from "still searching": the
@@ -548,23 +552,15 @@ class SeerrSearch(
         val trimmed = query.trim()
         val client = session.client
         if (!session.isActive || client == null || trimmed.isEmpty()) {
-            _items.value = emptyList()
-            _answer.value = null
+            clear()
             return
         }
         try {
             val page = client.search(trimmed)
             if (!session.isUsing(client)) return clear()
-            val userId = session.user?.id
-            val results =
-                if (includesAvailable) {
-                    SeerrSearchMerge.unique(
-                        page.results,
-                    )
-                } else {
-                    SeerrSearchMerge.requestable(page.results, library)
-                }
-            _items.value = results.map { SeerrSearchItem(it, SeerrBadge.of(it.mediaInfo, userId)) }
+            foundFor = session.user?.id
+            found = page.results
+            without(library)
             answeredTo = client
             _answer.value = Answer(trimmed, failed = false)
         } catch (e: CancellationException) {
@@ -574,6 +570,7 @@ class SeerrSearch(
             // Asked again for the same words, what it found before is better than nothing.
             val hadAnswer = answeredTo === client && _answer.value == Answer(trimmed, failed = false)
             if (!hadAnswer) {
+                found = emptyList()
                 _items.value = emptyList()
                 _answer.value = Answer(trimmed, failed = true)
             }
@@ -582,7 +579,14 @@ class SeerrSearch(
         }
     }
 
+    /** Lists what was found again, for a [library] that turned out to have more. */
+    fun without(library: List<BaseItemDto>) {
+        val results = if (includesAvailable) SeerrSearchMerge.unique(found) else SeerrSearchMerge.requestable(found, library)
+        _items.value = results.map { SeerrSearchItem(it, SeerrBadge.of(it.mediaInfo, foundFor)) }
+    }
+
     fun clear() {
+        found = emptyList()
         _items.value = emptyList()
         _answer.value = null
     }

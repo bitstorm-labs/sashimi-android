@@ -64,6 +64,12 @@ class SearchServersTest {
         fun fails() {
             titles = ""
         }
+
+        /** The server answers, and won't say what it has. */
+        fun refuses(status: Int = 401) {
+            titles = ""
+            http.fail("/Users/user-$id/Items", status)
+        }
     }
 
     private val house = Saved("house")
@@ -257,6 +263,30 @@ class SearchServersTest {
                 ),
             )
         }
+
+    @Test
+    fun `a server that answers without searching isn't said to be out of reach`() =
+        rule.test {
+            house.finds("Moth")
+            den.refuses()
+            cabin.finds()
+            val vm = viewModel()
+            search(vm, "mo")
+            assertEquals("1 server couldn't be searched, so this list may be incomplete.", vm.state.value.missing)
+            cabin.refuses(500)
+            vm.retry()
+            advanceUntilIdle()
+            assertEquals("2 servers couldn't be searched, so this list may be incomplete.", vm.state.value.missing)
+        }
+
+    @Test
+    fun `there is something to show as soon as there is something to request`() {
+        val searching = SearchUiState(searchText = "mo", answeredQuery = "mo", isSearching = true, waitingServers = 1)
+        assertTrue(searching.isStillEmpty(hasMore = false))
+        assertFalse(searching.isStillEmpty(hasMore = true))
+        assertTrue("that was for other words", searching.copy(searchText = "moss").isStillEmpty(hasMore = true))
+        assertFalse(searching.copy(isSearching = false).isStillEmpty(hasMore = false))
+    }
 
     @Test
     fun `only when all of them fail is it an error`() =

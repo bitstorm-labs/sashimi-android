@@ -524,7 +524,6 @@ object ServiceLocator {
     }
 
     /** Re-reads the admin flag for the active server's user. */
-
     suspend fun refreshAdminGate() = adminGate.refresh { client.getCurrentUser() }
 
     /** Asks every saved server, each as its own user. */

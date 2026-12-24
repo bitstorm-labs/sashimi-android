@@ -31,6 +31,8 @@ data class SearchProgress(
     val asked: Int = 1,
     /** The active server, whose failure says the most. */
     val activeServerId: String = "",
+    /** What the active server has is known. Without it, a title may only seem to be missing. */
+    val hasActiveAnswer: Boolean = false,
     val isComplete: Boolean = false,
 ) {
     /** Every copy, on whichever server. */
@@ -96,6 +98,7 @@ class ServerSearch(
                             failures = failures.toMap(),
                             asked = asked.size,
                             activeServerId = active,
+                            hasActiveAnswer = asked.any { it.id == active } && active !in open && active !in failures,
                             isComplete = open.isEmpty(),
                         ),
                     )

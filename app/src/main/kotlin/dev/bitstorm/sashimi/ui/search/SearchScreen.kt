@@ -128,7 +128,7 @@ fun SearchScreen(
                         onClear = vm::clearRecentSearches,
                     )
                 }
-            state.isPending && state.titles.isEmpty() ->
+            state.isStillEmpty(hasMore = seerrRow != null) ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             state.error != null ->
                 Column(
@@ -141,7 +141,11 @@ fun SearchScreen(
                 }
             state.titles.isEmpty() && seerrRow != null ->
                 Column(Modifier.padding(top = 8.dp)) {
-                    Text("Nothing in your library", color = SashimiTextTertiary, modifier = Modifier.padding(horizontal = 16.dp))
+                    Text(
+                        "Nothing in your library${state.stillWaiting}",
+                        color = SashimiTextTertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
                     state.missing?.let { Text(it, color = SashimiTextTertiary, modifier = Modifier.padding(horizontal = 16.dp)) }
                     seerrRow(16.dp)
                 }
