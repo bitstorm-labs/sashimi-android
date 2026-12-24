@@ -67,7 +67,7 @@ interface QuickConnectSignInService {
         pending: PendingQuickConnect,
     ): Boolean
 
-    /** The code comes on screen, or leaves it. */
+    /** The page with the code opens, or closes. The app going to the background is neither. */
     fun onCodeShown(isShown: Boolean) = Unit
 
     /** Trades an approved request for a session, saved as a password sign-in saves it. */

@@ -1,6 +1,6 @@
 package dev.bitstorm.sashimi.core.quickconnect
 
-/** The last Quick Connect code this app asked for, and how long somebody has had it before them. In memory only. */
+/** The last Quick Connect code this app asked for, and how long its page has been open. In memory only. */
 class ShownCode(
     private val nowMillis: () -> Long,
 ) {
@@ -14,7 +14,10 @@ class ShownCode(
         this.serverUrl = serverUrl
     }
 
-    /** Whether the code is on screen now. Only that time counts. */
+    /**
+     * Whether the code's page is open. Only that time counts, but all of it: a code is
+     * often approved in a browser on the same phone, with this app in the background.
+     */
     fun onShown(isShown: Boolean) {
         shownMillis = shownFor()
         shownSince = if (isShown && serverUrl != null) nowMillis() else null
@@ -32,7 +35,7 @@ class ShownCode(
         hasExpired = false
     }
 
-    /** On screen for long enough to be approved, and it wasn't. */
+    /** There for long enough to be approved, and it wasn't. */
     fun wasPassedOver(serverUrl: String): Boolean = this.serverUrl == serverUrl && (hasExpired || shownFor() >= LONG_ENOUGH_MS)
 
     private fun shownFor(): Long = shownMillis + (shownSince?.let { nowMillis() - it } ?: 0)

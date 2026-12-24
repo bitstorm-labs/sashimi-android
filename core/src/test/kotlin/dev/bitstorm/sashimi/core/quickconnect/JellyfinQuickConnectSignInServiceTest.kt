@@ -183,12 +183,12 @@ class JellyfinQuickConnectSignInServiceTest {
         onCodeShown(true)
         now += millis
         onCodeShown(false)
-        // Off screen it doesn't count.
+        // Once its page is closed it doesn't count.
         now += 60_000
     }
 
     @Test
-    fun `after a code that was on screen for thirty seconds, the next for that server is asked for as this install`() =
+    fun `after a code that was there for thirty seconds, the next for that server is asked for as this install`() =
         runTest {
             val (_, service) = signedInAtHome()
             route("POST /QuickConnect/Initiate", 200, PENDING)
@@ -216,7 +216,7 @@ class JellyfinQuickConnectSignInServiceTest {
             service.initiate(CANDIDATE) // device-4
             service.onCodeShown(true)
             now += 30_000
-            assertEquals("still on screen", "test", service.initiate(CANDIDATE).deviceId)
+            assertEquals("its page is still open", "test", service.initiate(CANDIDATE).deviceId)
         }
 
     @Test

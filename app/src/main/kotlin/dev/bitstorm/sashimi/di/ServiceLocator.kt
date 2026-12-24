@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.di
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -285,6 +286,8 @@ object ServiceLocator {
                 onServerRemoved = { downloadManager.serverRemoved(it) },
                 onAccount = { seerr.useAccount(it) },
                 onAccountGone = { account, signedOut -> seerr.forgetAccount(account, keepsAddress = signedOut) },
+                // Goes on while the phone sleeps: a code can be approved on another device meanwhile.
+                nowMillis = SystemClock::elapsedRealtime,
             )
         sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =

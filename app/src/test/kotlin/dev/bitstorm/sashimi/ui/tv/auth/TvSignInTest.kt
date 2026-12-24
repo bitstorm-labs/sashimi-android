@@ -15,9 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.Lifecycle
 import dev.bitstorm.sashimi.core.network.SignInMessages
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 private const val MESSAGE = "Your session has expired. Please sign in again."
 
 private const val CODE = "482915"
+private const val SERVER = "http://jellyfin.test"
 
 /** The sign-in screen with a remote: what has focus on each step, and where Back goes. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +44,8 @@ class TvSignInTest {
     private var state by mutableStateOf(AuthUiState())
     private var phase: QuickConnectSignInPhase by mutableStateOf(QuickConnectSignInPhase.Idle)
     private val done = mutableListOf<String>()
-    private val codeShown = mutableListOf<Boolean>()
+    private var now = 0L
+    private val shownCode = ShownCode { now }
 
     private val actions =
         TvSignInActions(
@@ -48,7 +53,7 @@ class TvSignInTest {
             onCancelAttempt = { done += "cancel attempt" },
             onSignIn = { done += "sign in" },
             onStartQuickConnect = { done += "start code" },
-            onCodeShown = { codeShown += it },
+            onCodeShown = shownCode::onShown,
             onCancelQuickConnect = { done += "password instead" },
             onUseDifferentServer = { done += "different server" },
             onBackToAddress = { done += "address" },
@@ -118,19 +123,23 @@ class TvSignInTest {
     }
 
     @Test
-    fun `a code is on screen until it gives way to something else, or the app does`() {
-        show(connected, QuickConnectSignInPhase.Requesting)
-        assertEquals(emptyList<Boolean>(), codeShown)
+    fun `a code counts while its page is open, also with the app in the background`() {
+        show(connected, QuickConnectSignInPhase.Waiting(CODE))
+        shownCode.onIssued(SERVER)
+        phase = QuickConnectSignInPhase.Requesting
+        tv.compose.waitForIdle()
+        now += 40_000
+        assertFalse("its page isn't open", shownCode.wasPassedOver(SERVER))
+
         phase = QuickConnectSignInPhase.Waiting(CODE)
         tv.compose.waitForIdle()
-        assertEquals(listOf(true), codeShown)
         val app = tv.compose.activityRule.scenario
         app.moveToState(Lifecycle.State.CREATED)
-        assertEquals("Home was pressed", listOf(true, false), codeShown)
+        now += 40_000
         app.moveToState(Lifecycle.State.RESUMED)
-        phase = QuickConnectSignInPhase.Expired
+        phase = QuickConnectSignInPhase.Requesting
         tv.compose.waitForIdle()
-        assertEquals(listOf(true, false, true, false), codeShown)
+        assertTrue(shownCode.wasPassedOver(SERVER))
     }
 
     @Test
