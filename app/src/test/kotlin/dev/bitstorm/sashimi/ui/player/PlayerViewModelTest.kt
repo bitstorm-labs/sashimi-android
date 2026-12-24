@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -55,11 +56,13 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
@@ -154,8 +157,11 @@ class PlayerViewModelTest {
 
     private fun json(body: String) = MockResponse().setBody(body).addHeader("Content-Type", "application/json")
 
-    private fun viewModel(offersDownloads: Boolean = true): PlayerViewModel {
-        val client = JellyfinClient("test").apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
+    private fun viewModel(
+        offersDownloads: Boolean = true,
+        http: OkHttpClient = OkHttpClient(),
+    ): PlayerViewModel {
+        val client = JellyfinClient("test", httpClient = http).apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
         val noDecoders =
             object : CodecCapabilities {
                 override fun canDecode(mimeType: String) = false
@@ -220,6 +226,20 @@ class PlayerViewModelTest {
         assertEquals("Show", vm.state.value.title)
         assertNull(vm.state.value.error)
         assertEquals(1, negotiations.size)
+    }
+
+    @Test
+    fun `playback keeps trying a server that can't be reached, unlike a page`() {
+        val asked = AtomicInteger()
+        val unreachable =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    if (chain.request().url.encodedPath == "/Users/u1/Items/e1") asked.incrementAndGet()
+                    throw SocketTimeoutException("no connection")
+                }.build()
+        viewModel(http = unreachable)
+        until("all four tries for the title") { asked.get() == 4 }
     }
 
     @Test

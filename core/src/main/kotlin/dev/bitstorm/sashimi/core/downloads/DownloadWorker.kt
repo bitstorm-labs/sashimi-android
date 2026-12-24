@@ -12,7 +12,9 @@ import androidx.work.ForegroundInfo
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * WorkManager entry point for a single download. All the real work lives in
@@ -31,7 +33,9 @@ class DownloadWorker(
     /** Null while the app is still starting; the work is then tried again. */
     private val manager: () -> DownloadManager?,
 ) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = withContext(KeepsTrying) { download() }
+
+    private suspend fun download(): Result {
         val itemId = inputData.getString(KEY_ITEM_ID) ?: return Result.failure()
         // Work enqueued before downloads were keyed by server (#86) carries no
         // server id. DownloadManager.recover() cancels it and re-enqueues the

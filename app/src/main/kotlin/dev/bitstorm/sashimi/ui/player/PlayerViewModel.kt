@@ -34,6 +34,7 @@ import dev.bitstorm.sashimi.core.model.ItemImages
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.playback.AdaptiveAuto
 import dev.bitstorm.sashimi.core.playback.AdaptiveAutoState
 import dev.bitstorm.sashimi.core.playback.AudioTrack
@@ -91,6 +92,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import java.util.concurrent.atomic.AtomicLong
 
 data class PlayerUiState(
@@ -176,6 +178,9 @@ class PlayerViewModel(
     /** A TV has none, so it must not suggest one. */
     private val offersDownloads: Boolean = true,
 ) : AndroidViewModel(app) {
+    /** [viewModelScope], for playback: a film shouldn't stop because the server was away for a moment. */
+    private val scope = viewModelScope + KeepsTrying
+
     /** Artwork for the system media surfaces, from the item's own server. */
     private val images = ImageUrlBuilder { client }
 
@@ -193,7 +198,7 @@ class PlayerViewModel(
             .Builder(app, SashimiRenderersFactory(app))
             .setBandwidthMeter(
                 MeteringBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(app), throughputMeter) { reading ->
-                    viewModelScope.launch(Dispatchers.Main) { onThroughputReading(reading) }
+                    scope.launch(Dispatchers.Main) { onThroughputReading(reading) }
                 },
             ).setLoadControl(PauseObservingLoadControl(app, throughputMeter::loadingPaused))
             .setHandleAudioBecomingNoisy(true)
@@ -407,7 +412,7 @@ class PlayerViewModel(
         // Keep-next syncs wait while any player is open (trailers included).
         keepNextSync.playerOpened(this)
         player.addListener(playerListener)
-        initialLoad = viewModelScope.launch { loadInitial() }
+        initialLoad = scope.launch { loadInitial() }
         startTickLoop()
     }
 
@@ -454,7 +459,7 @@ class PlayerViewModel(
     private fun startWatchdog() {
         watchdogJob?.cancel()
         watchdogJob =
-            viewModelScope.launch {
+            scope.launch {
                 delay(CONNECT_WATCHDOG_MS)
                 if (_state.value.isLoading && currentSource == null) {
                     _state.update {
@@ -769,7 +774,7 @@ class PlayerViewModel(
 
     /** Watching a series here brings it back if it was removed from Continue Watching. */
     private fun bringBackToContinueWatching(item: BaseItemDto) {
-        viewModelScope.launch { runCatchingCancellable { continueWatchingHides.onPlaybackStarted(client, item) } }
+        scope.launch { runCatchingCancellable { continueWatchingHides.onPlaybackStarted(client, item) } }
     }
 
     /**
@@ -827,7 +832,7 @@ class PlayerViewModel(
         subtitleFetchIndex = index
         showNotice("Loading subtitles…")
         subtitleFetchJob =
-            viewModelScope.launch {
+            scope.launch {
                 val bytes = engine.fetchSubtitleVtt(item.id, index, source.mediaSourceId)
                 val target = embeddedSubtitleTarget(item.id, source, index)
                 val saved =
@@ -1067,12 +1072,12 @@ class PlayerViewModel(
         val item = currentItem
         if (item == null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
-            initialLoad = viewModelScope.launch { loadInitial() }
+            initialLoad = scope.launch { loadInitial() }
             return
         }
         val local = localKey
         if (local != null) {
-            viewModelScope.launch {
+            scope.launch {
                 _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
                 val file = downloads.localVideoFile(local)
                 if (file != null) {
@@ -1201,7 +1206,7 @@ class PlayerViewModel(
         noticeJob?.cancel()
         _state.update { it.copy(notice = text) }
         noticeJob =
-            viewModelScope.launch {
+            scope.launch {
                 delay(NOTICE_MS)
                 _state.update { if (it.notice == text) it.copy(notice = null) else it }
             }
@@ -1240,7 +1245,7 @@ class PlayerViewModel(
     private fun renegotiate(block: suspend () -> Unit) {
         val previous = prepareJob
         prepareJob =
-            viewModelScope.launch {
+            scope.launch {
                 // cancelAndJoin, not cancel: the prior call must be fully
                 // unwound before this one reads currentSource, or we are back to
                 // two coroutines tearing down the same source.
@@ -1342,7 +1347,7 @@ class PlayerViewModel(
     private fun startTickLoop() {
         tickJob?.cancel()
         tickJob =
-            viewModelScope.launch {
+            scope.launch {
                 while (isActive) {
                     delay(SEGMENT_POLL_MS)
                     if (player.isPlaying) checkSegments()
@@ -1354,7 +1359,7 @@ class PlayerViewModel(
     private fun startProgressLoop() {
         progressJob?.cancel()
         progressJob =
-            viewModelScope.launch {
+            scope.launch {
                 while (isActive) {
                     delay(ProgressReporter.PROGRESS_INTERVAL_MS)
                     reportProgressNow()
@@ -1403,7 +1408,7 @@ class PlayerViewModel(
         _state.update { it.copy(skipSegment = null) }
         if (item.type != ItemType.EPISODE) return
         segmentsJob =
-            viewModelScope.launch {
+            scope.launch {
                 val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
                 segmentTracker = SegmentSkipTracker(segments)
             }
@@ -1430,7 +1435,7 @@ class PlayerViewModel(
         // A credit skip ends the item while the player is still running the
         // credits: hold it under the Up Next screen.
         player.pause()
-        viewModelScope.launch {
+        scope.launch {
             val item = currentItem
             // Absolute item runtime: for an offset transcode player.duration is
             // only the REMAINING runtime, which would report a resumed item as
@@ -1508,7 +1513,7 @@ class PlayerViewModel(
         lookUpFollowing(next)
         upNextTicker?.cancel()
         upNextTicker =
-            viewModelScope.launch {
+            scope.launch {
                 var last = android.os.SystemClock.elapsedRealtime()
                 while (isActive) {
                     delay(UP_NEXT_TICK_MS)
@@ -1523,7 +1528,7 @@ class PlayerViewModel(
     private fun lookUpFollowing(shown: BaseItemDto) {
         followingJob?.cancel()
         followingJob =
-            viewModelScope.launch {
+            scope.launch {
                 val following = resolveNextEpisode(shown)
                 if (following != null && following.id !in upNextArtwork) upNextArtwork[following.id] = artworkFor(following)
                 dispatchUpNext(UpNextEvent.FollowingResolved(shown.id, following))
@@ -1596,7 +1601,7 @@ class PlayerViewModel(
         recovery.reset()
         val local = localKey
         if (local != null) {
-            viewModelScope.launch {
+            scope.launch {
                 _state.update { it.copy(isLoading = true) }
                 val file = downloads.localVideoFile(local)
                 if (file != null) {
@@ -1627,7 +1632,7 @@ class PlayerViewModel(
         if (isBackgrounded) return
         rebuild?.cancel()
         rebuild =
-            viewModelScope.launch {
+            scope.launch {
                 delay(REBUILD_GRACE_MS)
                 onBackgrounded()
             }
@@ -1793,7 +1798,7 @@ class PlayerViewModel(
         }
         private const val UP_NEXT_CARD_MAX_DP = 560f
         private val sessionCounter = AtomicLong()
-        private val teardownScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        private val teardownScope = CoroutineScope(SupervisorJob() + KeepsTrying + Dispatchers.IO)
 
         fun subtitleTrackId(index: Int): String = "sub-$index"
     }

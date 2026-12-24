@@ -8,6 +8,7 @@ import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.Tag
 import retrofit2.http.Url
 
 /**
@@ -24,6 +25,7 @@ interface JellyfinApi {
     suspend fun get(
         @Url url: String,
         @Header("Authorization") authorization: String,
+        @Tag attempt: ConnectAttempt,
     ): Response<ResponseBody>
 
     @POST
