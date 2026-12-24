@@ -1,0 +1,3 @@
+• Switch Server: if two entries look the same, each now shows its address, so you can tell which one you are opening.
+• When your server can't be reached, Home no longer shows grey cards as if something was still loading.
+• The clock and icons at the top of the screen are easy to read, also when your phone uses a light theme.
