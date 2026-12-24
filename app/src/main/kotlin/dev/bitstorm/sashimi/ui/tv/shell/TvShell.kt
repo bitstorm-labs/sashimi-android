@@ -391,6 +391,7 @@ private fun TvNavHost(
             onOpen = { navController.navigate(it) },
             onOpenPerson = { navController.navigate(it) },
             onPlay = navController::play,
+            onOpenSeerrTarget = { navController.navigate(it.route()) },
         )
     }
     composable<PersonRoute> { entry ->

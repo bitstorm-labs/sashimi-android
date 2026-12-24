@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -41,6 +42,7 @@ import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -52,6 +54,7 @@ import dev.bitstorm.sashimi.ui.detail.personRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
+import dev.bitstorm.sashimi.ui.requests.rememberMissingSeasons
 import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
@@ -73,6 +76,7 @@ fun TvDetailScreen(
     onOpen: (DetailRoute) -> Unit,
     onOpenPerson: (PersonRoute) -> Unit,
     onPlay: (PlayerRoute) -> Unit,
+    onOpenSeerrTarget: (SeerrTarget) -> Unit,
     clientForServer: (String) -> JellyfinClient? = ServiceLocator::clientForServer,
 ) {
     // As on the phone, a title from another saved server is read through that server's own client.
@@ -121,6 +125,7 @@ fun TvDetailScreen(
         fromBeginning: Boolean,
     ) = onPlay(PlayerRoute(itemId = itemId, startFromBeginning = fromBeginning, serverId = serverId))
 
+    val missingSeasons = rememberMissingSeasons(item, serverId)
     // The card menu speaks to the active server, so another server's cards have none.
     val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = { vm.reload() })
     val actions =
@@ -143,7 +148,16 @@ fun TvDetailScreen(
             onRetry = vm::retryContent,
             onDelete = vm::deleteItem,
             moreRows = { title, prompts ->
-                moreRows(title, isAdmin && pinned == null, prompts, vm) { onOpen(DetailRoute(it, route.libraryName, serverId)) }
+                tvMoreRows(title, isAdmin && pinned == null, missingSeasons?.let { { onOpenSeerrTarget(it) } }) { entry ->
+                    when (entry) {
+                        DetailMenuItem.GO_TO_SERIES -> title.seriesId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
+                        DetailMenuItem.GO_TO_SEASON -> title.seasonId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
+                        DetailMenuItem.FAVORITE -> vm.toggleFavorite()
+                        DetailMenuItem.FILE_INFO -> prompts.onFileInfo()
+                        DetailMenuItem.REFRESH_METADATA -> vm.refreshMetadata()
+                        DetailMenuItem.DELETE -> prompts.onDelete()
+                    }
+                }
             },
             cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
             // The lists are the active server's.
@@ -160,32 +174,20 @@ fun TvDetailScreen(
     }
 }
 
-private fun moreRows(
+/** More's rows. [onRequestMissing] is null unless aired seasons are missing and nobody has asked for them. */
+internal fun tvMoreRows(
     item: BaseItemDto,
     isAdmin: Boolean,
-    prompts: TvDetailPrompts,
-    vm: DetailViewModel,
-    onOpen: (itemId: String) -> Unit,
+    onRequestMissing: (() -> Unit)?,
+    onEntry: (DetailMenuItem) -> Unit,
 ): List<TvMenuRow> {
     val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin)
-    return entries.mapIndexed { index, entry ->
-        val (label, icon) = entry.look(item)
-        TvMenuRow(
-            label = label,
-            icon = icon,
-            startsGroup = index > 0 && entry.isItemManagement && !entries[index - 1].isItemManagement,
-            onClick = {
-                when (entry) {
-                    DetailMenuItem.GO_TO_SERIES -> item.seriesId?.let(onOpen)
-                    DetailMenuItem.GO_TO_SEASON -> item.seasonId?.let(onOpen)
-                    DetailMenuItem.FAVORITE -> vm.toggleFavorite()
-                    DetailMenuItem.FILE_INFO -> prompts.onFileInfo()
-                    DetailMenuItem.REFRESH_METADATA -> vm.refreshMetadata()
-                    DetailMenuItem.DELETE -> prompts.onDelete()
-                }
-            },
-        )
-    }
+    return listOfNotNull(onRequestMissing?.let { TvMenuRow("Request Missing Seasons", Icons.Filled.MoveToInbox, onClick = it) }) +
+        entries.mapIndexed { index, entry ->
+            val (label, icon) = entry.look(item)
+            val isFirstManaged = index > 0 && entry.isItemManagement && !entries[index - 1].isItemManagement
+            TvMenuRow(label, icon, startsGroup = isFirstManaged || (index == 0 && onRequestMissing != null)) { onEntry(entry) }
+        }
 }
 
 private fun DetailMenuItem.look(item: BaseItemDto): Pair<String, ImageVector> {
