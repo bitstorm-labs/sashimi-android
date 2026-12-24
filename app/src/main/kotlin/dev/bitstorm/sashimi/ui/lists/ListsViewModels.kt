@@ -16,6 +16,7 @@ import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.lists.WatchlistView
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -42,16 +43,16 @@ internal fun listErrorMessage(e: Throwable): String =
         is NoEpisodesException -> e.message ?: "This show has no episodes to add yet."
         is ListMadeWithoutTitleException -> "“${e.listName}” was made, but this title couldn't be added to it."
         is JellyfinError.Forbidden -> "Only the person who made this list can change it."
-        is JellyfinError.HttpError ->
-            if (e.statusCode ==
-                404
-            ) {
-                "This list is no longer available."
-            } else {
-                "Couldn't reach your server. Try again."
+        else ->
+            when (ServerFailure.of(e)) {
+                ServerFailure.GONE -> "This list is no longer available."
+                ServerFailure.UNREACHABLE -> "$UNREACHABLE Try again."
+                else -> "$SERVER_PROBLEM Try again."
             }
-        else -> "Couldn't reach your server. Try again."
     }
+
+internal const val UNREACHABLE = "Couldn't reach your server."
+internal const val SERVER_PROBLEM = "Your server had a problem."
 
 /** [listErrorMessage] for the Watchlist, which has nobody else's lists in it. */
 internal fun watchlistErrorMessage(e: Throwable): String =
@@ -170,6 +171,8 @@ data class ListDetailUiState(
     /** 404: deleted, or made private by its owner. */
     val gone: Boolean = false,
     val error: String? = null,
+    /** Why there is no [list] to show; stays while it is asked for again. */
+    val failure: ServerFailure? = null,
     val subscribed: Boolean = false,
     /** Cards added since the viewer last opened it (subscribers only), fixed at open. */
     val newIds: Set<String> = emptySet(),
@@ -202,7 +205,7 @@ class ListDetailViewModel(
         onPlay: (String) -> Unit,
     ) {
         viewModelScope.launch {
-            spotlight.playTarget(item)?.let(onPlay) ?: _messages.tryEmit("Nothing to play yet.")
+            spotlight.playTarget(item, _messages::tryEmit)?.let(onPlay)
         }
     }
 
@@ -230,6 +233,9 @@ class ListDetailViewModel(
         load(markSeen = true)
     }
 
+    /** For a page with nothing on it. */
+    fun retry() = load(markSeen = false)
+
     /** Nothing is shown or recorded once [session] is over. */
     private fun load(
         markSeen: Boolean,
@@ -238,13 +244,14 @@ class ListDetailViewModel(
         if (markSeen) opening = true
         val subscribeMark = subscribeToggle.mark()
         loadJob?.cancel()
+        if (_state.value.list == null) _state.update { it.copy(isLoading = true) }
         loadJob =
             viewModelScope.launch(session) {
                 val subs = async { runCatchingCancellable { service.subscriptions() } }
                 val result = runCatchingCancellable { service.list(listId) }
                 val list =
                     result.getOrElse { e ->
-                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) }
+                        _state.update { it.copy(isLoading = false, error = listErrorMessage(e), failure = ServerFailure.of(e)) }
                         return@launch
                     }
                 if (list == null) {
@@ -266,6 +273,7 @@ class ListDetailViewModel(
                         isLoading = false,
                         list = list,
                         error = null,
+                        failure = null,
                         // Asked for before the viewer tapped Subscribe: the switch on screen is newer.
                         subscribed = if (subscribeToggle.changedSince(subscribeMark)) it.subscribed else sub != null,
                         newIds = newIds,
@@ -406,10 +414,20 @@ class AddToListViewModel(
      * ViewModel outlives the dialog (it belongs to the detail page), and a
      * list made or changed since must show.
      */
-    fun load() {
+    fun load() = load(after = null)
+
+    /** After a failure, which stays on screen until there is an answer. */
+    fun retry() = load(after = _state.value.failure)
+
+    private fun load(after: ServerFailure?) {
         loading?.cancel()
         // A change may still be on its way from the last time it was open.
-        loading = viewModelScope.launch { picker.load(target).collect { read -> _state.update { read.copy(busy = it.busy) } } }
+        loading =
+            viewModelScope.launch {
+                picker.load(target).collect { read ->
+                    _state.update { read.copy(busy = it.busy, failure = if (read.isLoading) after else read.failure) }
+                }
+            }
     }
 
     /** [done] gets the line to show, and whether it says that it failed. */

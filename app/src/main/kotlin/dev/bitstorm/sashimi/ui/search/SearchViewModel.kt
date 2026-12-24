@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.search.RecentSearchStore
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,8 +133,9 @@ class SearchViewModel(
             if (results == null) {
                 // No library answer, so no "Not in your library" row either:
                 // without one, Seerr would list titles the library may well have.
+                val error = failed(answer.exceptionOrNull(), "Couldn't search your library.")
                 _state.update {
-                    it.copy(results = emptyList(), isSearching = false, error = "Couldn't reach your server.", answeredQuery = query)
+                    it.copy(results = emptyList(), isSearching = false, error = error, answeredQuery = query)
                 }
                 seerr.clear()
                 return

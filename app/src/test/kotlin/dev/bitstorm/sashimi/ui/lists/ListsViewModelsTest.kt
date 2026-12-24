@@ -15,6 +15,8 @@ import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.signedOutSeerr
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +81,70 @@ class ListsViewModelsTest {
 
     @Before
     fun setUp() = server.json(prefs, """{"Id":"x","CustomPrefs":{}}""")
+
+    // MARK: - Out of reach
+
+    @Test
+    fun `a list that doesn't load says why, and opens when it is asked for again`() =
+        rule.test {
+            playlists("a")
+            list("a", me, "alien")
+            server.fail("/Users/$me/Items/a", 503)
+            val vm = detail()
+            advanceUntilIdle()
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
+
+            list("a", me, "alien")
+            val held = server.hold()
+            vm.retry()
+            runCurrent()
+            assertTrue("it is trying", vm.state.value.isLoading)
+            assertEquals("and still says what is wrong", ServerFailure.UNREACHABLE, vm.state.value.failure)
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertEquals(
+                "List a",
+                vm.state.value.list
+                    ?.name,
+            )
+        }
+
+    @Test
+    fun `Add to List that can't read the lists keeps saying so while it tries again, and starts clean when it is opened again`() =
+        rule.test {
+            server.fail("/Items", 503)
+            val vm =
+                AddToListViewModel(
+                    AddToListTarget.Library(BaseItemDto(id = "m", name = "Alien", type = ItemType.MOVIE)),
+                    service,
+                    watchlist,
+                )
+            vm.load()
+            advanceUntilIdle()
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
+
+            val held = server.hold()
+            vm.retry()
+            runCurrent()
+            assertTrue(vm.state.value.isLoading)
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
+            vm.load()
+            runCurrent()
+            assertNull("opened again", vm.state.value.failure)
+            playlists()
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertNull(vm.state.value.failure)
+            assertFalse(vm.state.value.isLoading)
+        }
+
+    @Test
+    fun `a server that answers with an error is not said to be out of reach`() {
+        val said = listOf(500, 503).associateWith { listErrorMessage(JellyfinError.HttpError(it)) }
+        assertEquals(mapOf(500 to "Your server had a problem. Try again.", 503 to "Couldn't reach your server. Try again."), said)
+    }
 
     // MARK: - Lists page
 

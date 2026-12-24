@@ -19,7 +19,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
-import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -55,6 +55,8 @@ data class DetailUiState(
     val similar: List<BaseItemDto> = emptyList(),
     val deleted: Boolean = false,
     val error: String? = null,
+    /** Why there is no [item] to show; stays while it is asked for again. */
+    val failure: ServerFailure? = null,
     /**
      * The seasons or the selected season's episodes did not load. Shown in the
      * episode list's place with a retry; a series page with no seasons and no
@@ -135,6 +137,7 @@ class DetailViewModel(
         // differently: see below.
         val shown = _state.value.item
         val watchedMark = watchedToggle.mark()
+        if (shown == null) _state.update { it.copy(isLoading = true) }
         loadJob =
             viewModelScope.launch {
                 val result = runCatchingCancellable { client.getItem(itemId) }
@@ -160,11 +163,12 @@ class DetailViewModel(
                     // not be reached. A server that answered with an error (a 5xx,
                     // a removed item) is not "offline": the download's page would
                     // hide the error behind no cast and a stale watched state.
-                    if (isUnreachable(result.exceptionOrNull()) && loadOffline()) {
+                    val failure = ServerFailure.of(result.exceptionOrNull())
+                    if (failure == ServerFailure.UNREACHABLE && loadOffline()) {
                         contentLoaded = true
                         return@launch
                     }
-                    _state.update { it.copy(isLoading = false, error = "Could not load item.") }
+                    _state.update { it.copy(isLoading = false, error = "Could not load item.", failure = failure) }
                     return@launch
                 }
                 // Asked for before the viewer marked it: the mark on screen is newer.
@@ -351,15 +355,6 @@ class DetailViewModel(
     }
 
     /**
-     * The server could not be reached: no connection, or a reverse proxy
-     * answering 502/503/504 for a Jellyfin that is down. Only then does a
-     * download stand in for the page.
-     */
-    private fun isUnreachable(error: Throwable?): Boolean =
-        error is JellyfinError.NetworkError ||
-            (error is JellyfinError.HttpError && error.statusCode in UNREACHABLE_STATUSES)
-
-    /**
      * This page's server's downloads (and unstamped ones, which predate
      * server keys). With no server known, all of them.
      */
@@ -446,10 +441,11 @@ class DetailViewModel(
             )
         }
         viewModelScope.launch {
-            val ok =
+            val failure =
                 runCatchingCancellable {
                     if (newState) client.markPlayed(item.id) else client.markUnplayed(item.id)
-                }.isSuccess
+                }.exceptionOrNull()
+            val ok = failure == null
             if (!watchedToggle.finished(tap)) return@launch
             // Written on success too, for the episode rows: a list asked for
             // before the tap can land after it, with the state from before.
@@ -462,6 +458,7 @@ class DetailViewModel(
                     episodes = EpisodeListState.withPlayed(it.episodes, item.id, now),
                 )
             }
+            if (failure != null) sayFailed("mark it as ${if (newState) "watched" else "unwatched"}", failure)
         }
     }
 
@@ -478,13 +475,10 @@ class DetailViewModel(
         val item = _state.value.item ?: return
         val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return
         viewModelScope.launch {
-            val ok =
-                runCatchingCancellable {
-                    if (played) client.markPlayed(seasonId) else client.markUnplayed(seasonId)
-                }.isSuccess
-            if (!ok) {
-                val verb = if (played) "watched" else "unwatched"
-                _state.update { it.copy(error = "Failed to mark season $verb.") }
+            runCatchingCancellable {
+                if (played) client.markPlayed(seasonId) else client.markUnplayed(seasonId)
+            }.onFailure {
+                sayFailed("mark the season as ${if (played) "watched" else "unwatched"}", it)
                 return@launch
             }
             refreshAfterSeasonChange(item.id, seriesId)
@@ -524,14 +518,11 @@ class DetailViewModel(
         val item = _state.value.item ?: return
         val makeFavorite = item.userData?.isFavorite != true
         viewModelScope.launch {
-            val ok =
-                runCatchingCancellable {
-                    if (makeFavorite) client.markFavorite(item.id) else client.removeFavorite(item.id)
-                }.isSuccess
-            if (!ok) {
+            runCatchingCancellable {
+                if (makeFavorite) client.markFavorite(item.id) else client.removeFavorite(item.id)
+            }.onFailure {
                 // The heart did not change; say why, or the tap looks ignored.
-                val verb = if (makeFavorite) "add to" else "remove from"
-                _state.update { it.copy(error = "Couldn't $verb Favorites.") }
+                sayFailed(if (makeFavorite) "add it to Favorites" else "remove it from Favorites", it)
                 return@launch
             }
             runCatchingCancellable { client.getItem(item.id) }.getOrNull()?.let { fresh ->
@@ -555,13 +546,22 @@ class DetailViewModel(
     suspend fun playTarget(): ItemContextActions.PlayTarget? {
         playTargetId()?.let { return ItemContextActions.PlayTarget(it, fromBeginning = false) }
         val item = _state.value.item ?: return null
-        val found = ItemContextActions.playTarget(client, item)
-        if (found == null) _state.update { it.copy(error = "Couldn't find an episode to play.") }
-        return found
+        return ItemContextActions.playTarget(client, item, ::say)
     }
 
-    /** First local trailer item id for the Trailer button, or null. */
-    suspend fun firstLocalTrailerId(): String? = runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }.getOrNull()
+    private fun say(error: String) = _state.update { it.copy(error = error) }
+
+    private fun sayFailed(
+        what: String,
+        failure: Throwable,
+    ) = say(ServerFailure.of(failure).after("Couldn't $what."))
+
+    /** First local trailer item id for the Trailer button. Null, with an error to show, when there is none. */
+    suspend fun firstLocalTrailerId(): String? =
+        runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }
+            .onSuccess { if (it == null) say("The trailer is no longer on your server.") }
+            .onFailure { sayFailed("play the trailer", it) }
+            .getOrNull()
 
     /** Re-fetch after returning from the player so progress/watched state refreshes. */
     fun reload() = load()
@@ -586,19 +586,21 @@ class DetailViewModel(
         }.getOrNull()
     }
 
-    /** Shuffle: a random episode of this series (navigates to its detail). */
+    /** Shuffle: a random episode of this series (navigates to its detail). Null, with an error to show, when there is none. */
     suspend fun randomEpisode(): BaseItemDto? {
         val item = _state.value.item ?: return null
         val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return null
-        return runCatchingCancellable { client.getRandomItem(seriesId, listOf(ItemType.EPISODE)) }.getOrNull()
+        return runCatchingCancellable { client.getRandomItem(seriesId, listOf(ItemType.EPISODE)) }
+            .onSuccess { if (it == null) say("There's nothing to shuffle here.") }
+            .onFailure { sayFailed("start Shuffle", it) }
+            .getOrNull()
     }
 
     fun refreshMetadata() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            val ok = runCatchingCancellable { client.refreshMetadata(item.id) }.isSuccess
-            if (!ok) {
-                _state.update { it.copy(error = "Failed to refresh metadata.") }
+            runCatchingCancellable { client.refreshMetadata(item.id) }.onFailure {
+                sayFailed("refresh the metadata", it)
                 return@launch
             }
             delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
@@ -611,25 +613,13 @@ class DetailViewModel(
     fun deleteItem() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            val ok = runCatchingCancellable { client.deleteItem(item.id) }.isSuccess
-            if (ok) {
-                _state.update { it.copy(deleted = true) }
-            } else {
-                _state.update { it.copy(error = "Failed to delete item.") }
-            }
+            runCatchingCancellable { client.deleteItem(item.id) }
+                .onSuccess { _state.update { it.copy(deleted = true) } }
+                .onFailure { sayFailed("delete it", it) }
         }
     }
 
     fun consumeError() = _state.update { it.copy(error = null) }
-
-    /**
-     * [client] is the shared active-server client unless the route is pinned to
-     * another saved server, in which case it is that server's own client.
-     */
-    private companion object {
-        /** Gateway answers: the proxy is up, the server behind it is not. */
-        val UNREACHABLE_STATUSES = setOf(502, 503, 504)
-    }
 
     class Factory(
         private val itemId: String,

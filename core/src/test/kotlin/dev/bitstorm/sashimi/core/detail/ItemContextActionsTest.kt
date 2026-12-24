@@ -200,10 +200,13 @@ class ItemContextActionsTest {
 
     // MARK: - Play target
 
+    /** What Play says when there is nothing to start. */
+    private val said = mutableListOf<String>()
+
     @Test
     fun `a movie or episode plays itself without a server call`() =
         runTest {
-            val target = ItemContextActions.playTarget(client(), item(ItemType.MOVIE, id = "m1"))
+            val target = ItemContextActions.playTarget(client(), item(ItemType.MOVIE, id = "m1"), said::add)
 
             assertEquals(ItemContextActions.PlayTarget("m1", fromBeginning = false), target)
             assertTrue(server.calls.isEmpty())
@@ -214,7 +217,7 @@ class ItemContextActionsTest {
         runTest {
             server.routes["GET /Shows/NextUp"] = 200 to episodesJson(Triple("e5", 1, false))
 
-            val target = ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1"))
+            val target = ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1"), said::add)
 
             assertEquals("e5", target?.itemId)
             assertEquals("s1", server.queries["GET /Shows/NextUp"]?.get("SeriesId"))
@@ -227,7 +230,7 @@ class ItemContextActionsTest {
             server.routes["GET /Shows/s1/Episodes"] =
                 200 to episodesJson(Triple("sp1", 0, false), Triple("e1", 1, true), Triple("e2", 1, false))
 
-            val target = ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1"))
+            val target = ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1"), said::add)
 
             assertEquals("e2", target?.itemId)
         }
@@ -237,7 +240,7 @@ class ItemContextActionsTest {
         runTest {
             server.routes["GET /Shows/s1/Episodes"] = 200 to episodesJson(Triple("e1", 1, true), Triple("e2", 1, true))
 
-            val target = ItemContextActions.playTarget(client(), item(ItemType.SEASON, id = "season1", seriesId = "s1"))
+            val target = ItemContextActions.playTarget(client(), item(ItemType.SEASON, id = "season1", seriesId = "s1"), said::add)
 
             assertEquals(ItemContextActions.PlayTarget("e1", fromBeginning = true), target)
             assertEquals("season1", server.queries["GET /Shows/s1/Episodes"]?.get("SeasonId"))
@@ -246,7 +249,27 @@ class ItemContextActionsTest {
     @Test
     fun `a series the server can't answer for has nothing to play`() =
         runTest {
-            assertNull(ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1")))
+            assertNull(ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1"), said::add))
+        }
+
+    @Test
+    fun `Play says why nothing starts`() =
+        runTest {
+            val show = item(ItemType.SERIES, id = "s1")
+            ItemContextActions.playTarget(client(), show, said::add)
+            server.routes["GET /Shows/s1/Episodes"] = 400 to ""
+            ItemContextActions.playTarget(client(), show, said::add)
+            server.routes["GET /Shows/s1/Episodes"] = 200 to episodesJson()
+            ItemContextActions.playTarget(client(), show, said::add)
+
+            assertEquals(
+                listOf(
+                    "Couldn't start playing. It's no longer on your server.",
+                    "Couldn't start playing. Your server had a problem. Try again later.",
+                    "Couldn't find an episode to play.",
+                ),
+                said,
+            )
         }
 
     @Test
@@ -262,8 +285,9 @@ class ItemContextActionsTest {
                     }.build()
             val client = JellyfinClient("test", httpClient = http).apply { configure("http://stub.local", "token", user) }
 
-            assertNull(ItemContextActions.playTarget(client, item(ItemType.SERIES, id = "s1")))
+            assertNull(ItemContextActions.playTarget(client, item(ItemType.SERIES, id = "s1"), said::add))
             assertEquals(setOf("/Shows/NextUp"), asked)
+            assertEquals(listOf("Couldn't start playing. Check your server and try again."), said)
         }
 
     @Test
@@ -273,7 +297,7 @@ class ItemContextActionsTest {
 
             val message = ItemContextActions.perform(client(), MARK_WATCHED, item(ItemType.MOVIE))
 
-            assertEquals("Couldn't mark i1 as watched. Try again.", message)
+            assertEquals("Couldn't mark i1 as watched. Your server had a problem. Try again later.", message)
         }
 
     @Test

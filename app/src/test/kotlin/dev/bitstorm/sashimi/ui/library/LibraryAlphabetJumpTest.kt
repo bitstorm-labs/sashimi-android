@@ -120,7 +120,7 @@ class LibraryAlphabetJumpTest {
         runBlocking {
             withTimeout(10_000) {
                 vm.state.first { it.items.isNotEmpty() }
-                withContext(main) { vm.indexForLetter(letter) }!!
+                withContext(main) { vm.indexForLetter(letter, {}) }!!
             }
         }
 

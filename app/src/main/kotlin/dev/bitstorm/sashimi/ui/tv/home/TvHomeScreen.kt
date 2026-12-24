@@ -112,12 +112,13 @@ fun TvHomeScreen(
             rows = shownRows,
             hero = titles,
             isLoading = state.isLoading,
-            // Without the libraries there is nothing to show; anything less is said in its own row.
-            error = state.error.takeIf { state.libraries.isEmpty() },
+            failure = state.failure.takeIf { state.libraries.isEmpty() },
             onOpen = { onOpenDetail(it.item.id, it.libraryName) },
             onPlay = { card ->
                 open {
-                    ItemContextActions.playTarget(ServiceLocator.client, card.item)?.let { { onPlay(it.itemId, it.fromBeginning) } }
+                    ItemContextActions
+                        .playTarget(ServiceLocator.client, card.item) { TvToast.show(context, it, isFailure = true) }
+                        ?.let { { onPlay(it.itemId, it.fromBeginning) } }
                 }
             },
             onRetry = home::loadContent,

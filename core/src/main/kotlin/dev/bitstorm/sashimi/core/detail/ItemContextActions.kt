@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /** An entry in a poster's long-press menu (port of the Swift `ItemContextAction`, #261). */
@@ -67,10 +68,20 @@ object ItemContextActions {
      * Resolves Play: a movie or episode plays itself (resuming as the detail
      * page's Play does), a series its Next Up episode or else its first
      * unwatched regular episode, a season [SeasonPage.playTarget]. A fully
-     * watched series or season starts its first episode over. Null when the
-     * server can't say.
+     * watched series or season starts its first episode over. Null when there
+     * is nothing to play or the server can't say; [say] then gets the reason.
      */
     suspend fun playTarget(
+        client: JellyfinClient,
+        item: BaseItemDto,
+        say: (String) -> Unit,
+    ): PlayTarget? =
+        runCatchingCancellable { findPlayTarget(client, item) }
+            .onSuccess { if (it == null) say("Couldn't find an episode to play.") }
+            .onFailure { say(ServerFailure.of(it).after("Couldn't start playing.")) }
+            .getOrNull()
+
+    private suspend fun findPlayTarget(
         client: JellyfinClient,
         item: BaseItemDto,
     ): PlayTarget? =
@@ -78,19 +89,16 @@ object ItemContextActions {
             ItemType.SERIES -> {
                 val answer = runCatchingCancellable { client.getNextUp(limit = 1, seriesId = item.id) }
                 // Out of reach: asking for the episodes would only take as long again.
-                if (answer.exceptionOrNull() is JellyfinError.NetworkError) return null
+                answer.exceptionOrNull()?.let { if (it is JellyfinError.NetworkError) throw it }
                 val nextUp = answer.getOrNull().orEmpty()
                 NextUpSelector.fromNextUp(nextUp, item.id)?.let { PlayTarget(it.id, fromBeginning = false) }
-                    ?: runCatchingCancellable { client.getEpisodes(item.id) }.getOrNull()?.let { episodes ->
-                        NextUpSelector.firstRegular(episodes)?.let { episode ->
-                            PlayTarget(episode.id, fromBeginning = episode.userData?.played == true)
-                        }
+                    ?: NextUpSelector.firstRegular(client.getEpisodes(item.id))?.let { episode ->
+                        PlayTarget(episode.id, fromBeginning = episode.userData?.played == true)
                     }
             }
             ItemType.SEASON -> {
                 val seriesId = item.seriesId
-                val episodes =
-                    seriesId?.let { runCatchingCancellable { client.getEpisodes(it, seasonId = item.id) }.getOrNull() }
+                val episodes = seriesId?.let { client.getEpisodes(it, seasonId = item.id) }
                 episodes?.let(SeasonPage::playTarget)?.let { PlayTarget(it.episode.id, it.fromBeginning) }
             }
             else -> PlayTarget(item.id, fromBeginning = false)
@@ -130,7 +138,7 @@ object ItemContextActions {
                 ItemContextAction.REFRESH_METADATA -> "refresh ${item.name}"
                 ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> "do that"
             }
-        return "Couldn't $what. Try again."
+        return ServerFailure.of(result.exceptionOrNull()).after("Couldn't $what.")
     }
 
     /** Clears the resume position only; played state and favorite stay as they are. */

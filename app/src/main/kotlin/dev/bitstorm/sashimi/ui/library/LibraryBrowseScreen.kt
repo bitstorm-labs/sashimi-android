@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.library
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -81,13 +83,15 @@ fun LibraryBrowseScreen(
         onOpenDetail(itemId, name)
     }
     val isYouTube = YouTubeLibrary.matches(libraryName)
+    val context = LocalContext.current.applicationContext
+    val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
 
     Scaffold(
         topBar = {
             BackTopBar(title = libraryName, onBack = onBack) {
                 if (!isYouTube) {
                     IconButton(onClick = {
-                        scope.launch { vm.shuffleItem()?.let { open(it.id, libraryName) } }
+                        scope.launch { vm.shuffleItem(say)?.let { open(it.id, libraryName) } }
                     }) {
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
@@ -185,7 +189,7 @@ fun LibraryBrowseScreen(
                                     jump?.cancel()
                                     jump =
                                         scope.launch {
-                                            vm.indexForLetter(letter)?.let { gridState.scrollToLoaded(it + 1) }
+                                            vm.indexForLetter(letter, say)?.let { gridState.scrollToLoaded(it + 1) }
                                         }
                                 },
                                 modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),

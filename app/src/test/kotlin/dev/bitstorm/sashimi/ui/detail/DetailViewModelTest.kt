@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -89,6 +90,55 @@ class DetailViewModelTest {
     private fun DetailViewModel.episodes() = state.value.episodes.map { it.id }
 
     // MARK: - Failures
+
+    @Test
+    fun `a title that doesn't load says why, and says so while it is asked for again`() =
+        rule.test {
+            val item = "/Users/$user/Items/m1"
+            val failures =
+                listOf(503, 404, 400).map { status ->
+                    server.fail(item, status)
+                    val state = loaded("m1").state.value
+                    assertFalse(state.isLoading)
+                    state.failure
+                }
+            assertEquals(listOf(ServerFailure.UNREACHABLE, ServerFailure.GONE, ServerFailure.ERROR), failures)
+
+            server.fail(item, 503)
+            val vm = loaded("m1")
+            movie()
+            val held = server.hold()
+            vm.retryContent()
+            runCurrent()
+            assertTrue("it is trying", vm.state.value.isLoading)
+            assertEquals("and still says what is wrong", ServerFailure.UNREACHABLE, vm.state.value.failure)
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+            assertEquals(
+                "Movie",
+                vm.state.value.item
+                    ?.name,
+            )
+        }
+
+    @Test
+    fun `Trailer and Shuffle that can't start say so`() =
+        rule.test {
+            show()
+            val vm = loaded("s1")
+
+            suspend fun says(press: suspend () -> Any?): String? {
+                vm.consumeError()
+                assertNull(press())
+                return vm.state.value.error
+            }
+            server.fail("/Users/$user/Items/s1/LocalTrailers")
+            server.fail("/Items", 503)
+            server.fail("/Users/$user/Items", 503)
+            assertEquals("Couldn't play the trailer. Your server had a problem. Try again later.", says(vm::firstLocalTrailerId))
+            assertEquals("Couldn't start Shuffle. Check your server and try again.", says(vm::randomEpisode))
+        }
 
     @Test
     fun `seasons that do not load are an error with a retry, not an empty show`() =
@@ -347,6 +397,7 @@ class DetailViewModelTest {
             assertTrue(vm.state.value.isWatched)
             advanceUntilIdle()
             assertFalse(vm.state.value.isWatched)
+            assertEquals("Couldn't mark it as watched. Your account isn't allowed to do that.", vm.state.value.error)
 
             server.json("POST /Users/$user/PlayedItems/m1", "{}")
             vm.toggleWatched()

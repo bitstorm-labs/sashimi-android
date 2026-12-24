@@ -40,7 +40,8 @@ internal object TvToast {
         context: Context,
         message: String,
         isFailure: Boolean = false,
-        length: Int = Toast.LENGTH_SHORT,
+        /** What went wrong is two sentences, read from the sofa. */
+        length: Int = if (isFailure) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
         person: String? = this.person,
     ) {
         if (person != this.person) return

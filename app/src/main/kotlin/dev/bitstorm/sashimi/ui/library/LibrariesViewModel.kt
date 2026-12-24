@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -46,9 +47,9 @@ class LibrariesViewModel(
                         onSuccess = { views ->
                             LibrariesUiState(isLoading = false, libraries = views.filter { SideMenu.isMediaLibrary(it.collectionType) })
                         },
-                        onFailure = {
+                        onFailure = { e ->
                             // Keep what was listed; only say it could not be refreshed.
-                            _state.value.copy(isLoading = false, error = "Couldn't reach your server.")
+                            _state.value.copy(isLoading = false, error = failed(e, "Couldn't load your libraries."))
                         },
                     )
             }

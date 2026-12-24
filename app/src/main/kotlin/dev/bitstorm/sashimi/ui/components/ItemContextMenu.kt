@@ -87,6 +87,7 @@ fun ContextMenuBox(
     val page = LocalLifecycleOwner.current
     val player = LocalItemPlayer.current
     val appContext = LocalContext.current.applicationContext
+    val say: (String) -> Unit = { Toast.makeText(appContext, it, Toast.LENGTH_LONG).show() }
 
     Box(
         modifier =
@@ -131,16 +132,14 @@ fun ContextMenuBox(
                         when (action) {
                             ItemContextAction.PLAY ->
                                 page.launchWhileOpen {
-                                    ItemContextActions.playTarget(client, item)?.let { player?.invoke(it.itemId, it.fromBeginning) }
+                                    ItemContextActions
+                                        .playTarget(client, item, say)
+                                        ?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
                             else ->
                                 scope.launch {
-                                    runServerAction(
-                                        action,
-                                        item,
-                                        onAction,
-                                    ) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
+                                    runServerAction(action, item, onAction, say)
                                 }
                         }
                     },

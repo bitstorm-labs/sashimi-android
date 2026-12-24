@@ -51,6 +51,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
@@ -77,6 +78,7 @@ class TvDetailActions(
     val onOpen: (itemId: String) -> Unit = {},
     val onOpenPerson: (PersonInfo) -> Unit = {},
     val onRetry: () -> Unit = {},
+    val onBack: () -> Unit = {},
     val onDelete: () -> Unit = {},
     /** More: everything but File Info and Delete, which ask on the page itself. */
     val moreRows: (BaseItemDto, TvDetailPrompts) -> List<TvMenuRow> = { _, _ -> emptyList() },
@@ -138,10 +140,11 @@ internal fun TvDetail(
     val item = state.item
     if (item == null) {
         Box(Modifier.fillMaxSize().background(SashimiBackground), Alignment.Center) {
-            if (state.isLoading) {
+            val failure = state.failure
+            if (failure == null) {
                 CircularProgressIndicator(color = SashimiAccent)
             } else {
-                CouldNotLoad("Could not load item.", actions.onRetry)
+                TvCannotLoad(failure, "this title", state.isLoading, actions.onRetry, actions.onBack)
             }
         }
         return

@@ -61,10 +61,10 @@ class LibraryBrowseViewModelTest {
                     ?.let { """{"Id":"$it","Name":"$it","Type":"Movie","UserData":{"Played":${it in played}}}""" }
             } else {
                 pages += url
-                val start = url.queryParameter("StartIndex")!!.toInt()
+                val start = url.queryParameter("StartIndex")?.toInt() ?: 0
                 val left = names.filter { it !in deleted }
                 val all = if (url.queryParameter("SortOrder") == "Descending") left.reversed() else left
-                val page = all.drop(start).take(url.queryParameter("Limit")!!.toInt())
+                val page = all.drop(start).take(url.queryParameter("Limit")?.toInt() ?: 0)
                 page
                     .joinToString(prefix = """{"Items":[""", postfix = """],"TotalRecordCount":${left.size}}""") { item(it) }
                     .takeIf { answersPage(start) }
@@ -114,6 +114,26 @@ class LibraryBrowseViewModelTest {
 
             assertNull(vm.state.value.error)
             assertEquals(names, vm.ids())
+        }
+
+    @Test
+    fun `Shuffle and a letter that the server doesn't answer say so`() =
+        rule.test {
+            val vm = loaded()
+            val said = mutableListOf<String>()
+            answersPage = { false }
+            assertNull(vm.shuffleItem(said::add))
+            assertEquals(1, said.size)
+            assertTrue(said.single(), said.single().startsWith("Couldn't start Shuffle. "))
+
+            said.clear()
+            answersPage = { start -> start == 0 }
+            val cutShort = loaded()
+            assertNull("found, and not loaded", cutShort.indexForLetter('Z', said::add))
+            answersPage = { false }
+            assertNull("not found", cutShort.indexForLetter('Z', said::add))
+            assertEquals(2, said.size)
+            assertTrue("$said", said.all { it.startsWith("Couldn't jump to that letter. ") })
         }
 
     @Test

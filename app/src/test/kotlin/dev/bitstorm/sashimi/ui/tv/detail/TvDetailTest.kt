@@ -16,7 +16,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -27,6 +31,7 @@ import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.detail.DetailUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -194,6 +199,7 @@ class TvDetailTest {
                 done += "retry"
                 state = state.copy(contentError = null, isLoadingEpisodes = true)
             },
+            onBack = { done += "back" },
             onDelete = { done += "delete" },
             moreRows = { title, prompts ->
                 if (hasRealMore) {
@@ -324,6 +330,59 @@ class TvDetailTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("watched"), done)
         assertFocused("Watched")
+    }
+
+    @Test
+    fun `a title that can't be reached offers Try Again, which keeps the focus while it tries, and then opens as usual`() {
+        show(DetailUiState(isLoading = false, failure = ServerFailure.UNREACHABLE))
+        tv.text("Can't reach your server").assertExists()
+        assertFocused("Try Again")
+        tv.screenshot("offline-title")
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = state.copy(isLoading = true)
+        idle()
+        assertFocused("Trying…")
+        tv.screenshot("offline-title-trying")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("one try at a time", listOf("retry"), done)
+
+        state = state.copy(isLoading = false)
+        idle()
+        assertFocused("Try Again")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Back")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("back", done.last())
+
+        state = movieState
+        idle()
+        assertFocused("Play")
+    }
+
+    @Test
+    fun `a title that is gone, or that the server has trouble with, doesn't blame the connection`() {
+        show(DetailUiState(isLoading = false, failure = ServerFailure.ERROR))
+        tv.text("Couldn't load this title").assertExists()
+        assertFocused("Try Again")
+        tv.screenshot("title-error")
+
+        state = DetailUiState(isLoading = false, failure = ServerFailure.GONE)
+        idle()
+        tv.text("Can't find this title").assertExists()
+        tv.text("Can't reach your server").assertDoesNotExist()
+        tv.text("Try Again").assertDoesNotExist()
+        assertFocused("Back")
+        tv.screenshot("title-gone")
+    }
+
+    @Test
+    fun `TalkBack reads out what is wrong, and that it is trying`() {
+        show(DetailUiState(isLoading = false, failure = ServerFailure.UNREACHABLE))
+        val pane = "Can't reach your server. Check that it's running and that this TV is on the right network."
+        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, pane)).assertExists()
+        state = state.copy(isLoading = true)
+        idle()
+        tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertTextEquals("Trying…")
     }
 
     @Test

@@ -21,6 +21,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -93,7 +94,7 @@ class TvLibraryTest {
             onShuffle = { done += "shuffle" },
             onRetry = {
                 done += "retry"
-                state = state.copy(isLoading = true, error = null)
+                state = state.copy(isLoading = true, failure = null)
             },
             onOpen = onOpen,
             indexForLetter = { letter ->
@@ -238,11 +239,11 @@ class TvLibraryTest {
 
     @Test
     fun `a library that fails to load offers Try Again, also when only the rest failed`() {
-        show(loaded.copy(items = emptyList(), totalCount = 0, error = "Couldn't reach your server."))
+        show(loaded.copy(items = emptyList(), totalCount = 0, failure = ServerFailure.UNREACHABLE))
         tv.press(KEYCODE_DPAD_RIGHT)
         tv.press(KEYCODE_DPAD_DOWN)
         assertEquals("Try Again", tv.focusedText())
-        state = loaded.copy(items = films.take(6), error = "Couldn't reach your server.")
+        state = loaded.copy(items = films.take(6), failure = ServerFailure.UNREACHABLE)
         idle()
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
         assertEquals("Try Again", tv.focusedText())
