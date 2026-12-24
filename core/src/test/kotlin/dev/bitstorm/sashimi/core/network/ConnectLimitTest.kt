@@ -2,8 +2,10 @@ package dev.bitstorm.sashimi.core.network
 
 import dev.bitstorm.sashimi.core.util.appCoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -20,8 +22,10 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
+import kotlin.time.Duration.Companion.seconds
 
 /** How long a page waits for a server that is off, slow, or back again. No real time passes: the sockets only say how long they'd take. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -49,6 +53,10 @@ class ConnectLimitTest {
     private var onIpv4: Line? = null
     private var waitedMs = 0L
 
+    /** When set, whoever has 30 seconds to connect uses them all: until this opens. */
+    private var backgroundWaits: CountDownLatch? = null
+    private val waitingInBackground = CountDownLatch(OKHTTP_LINE)
+
     private inner class Wire(
         private var line: Line,
     ) : Socket() {
@@ -59,6 +67,11 @@ class ConnectLimitTest {
             endpoint: SocketAddress,
             timeout: Int,
         ) {
+            backgroundWaits?.takeIf { timeout == BACKGROUND_CONNECT_MS }?.let {
+                waitingInBackground.countDown()
+                it.await()
+                throw SocketTimeoutException("after $timeout ms")
+            }
             if ((endpoint as InetSocketAddress).address is Inet4Address) onIpv4?.let { line = it }
             if (line == Line.DEAD) runsOut(timeout)
             if (line == Line.REFUSED) throw ConnectException("refused")
@@ -249,6 +262,22 @@ class ConnectLimitTest {
         }
 
     @Test
+    fun `a page doesn't wait in line behind background work`() =
+        runTest(timeout = 20.seconds) {
+            val untilTheEnd = CountDownLatch(1).also { backgroundWaits = it }
+            val background = List(OKHTTP_LINE) { launch(KeepsTrying) { open() } }
+            runCurrent()
+            assertTrue("as many as go out at a time", waitingInBackground.await(10, TimeUnit.SECONDS))
+            try {
+                assertTrue(open() is JellyfinError.NetworkError)
+                assertEquals("its own two tries", 21, seconds)
+            } finally {
+                background.forEach { it.cancel() }
+                untilTheEnd.countDown()
+            }
+        }
+
+    @Test
     fun `a removal isn't a page, and keeps its tries`() =
         runTest {
             assertTrue(runCatching { client.removeFavorite("x") }.exceptionOrNull() is JellyfinError.NetworkError)
@@ -257,5 +286,9 @@ class ConnectLimitTest {
 
     private companion object {
         const val ANSWERS_AFTER_MS = 20_000
+        const val BACKGROUND_CONNECT_MS = 30_000
+
+        /** How many requests OkHttp sends to one server at a time. */
+        const val OKHTTP_LINE = 5
     }
 }
