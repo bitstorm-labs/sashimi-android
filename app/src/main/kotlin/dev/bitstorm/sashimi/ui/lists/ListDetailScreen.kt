@@ -64,6 +64,7 @@ import dev.bitstorm.sashimi.core.lists.ListItem
 import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.SharedList
 import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -88,8 +89,8 @@ fun ListDetailScreen(
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit,
     onPlay: (String) -> Unit,
+    vm: ListDetailViewModel = viewModel(key = "list-$listId", factory = ListDetailViewModel.Factory(listId)),
 ) {
-    val vm: ListDetailViewModel = viewModel(key = "list-$listId", factory = ListDetailViewModel.Factory(listId))
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var editMode by remember { mutableStateOf(EditMode.NONE) }
@@ -110,7 +111,7 @@ fun ListDetailScreen(
             when {
                 list == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 state.gone -> Message("This list is no longer available.")
-                list == null -> Message(state.error ?: "Couldn't load this list.")
+                list == null -> CannotLoad(state.error ?: "Couldn't load this list.", vm::retry)
                 editMode != EditMode.NONE ->
                     EditTitles(list, editMode, isCompact, vm, onDone = { editMode = EditMode.NONE })
                 else ->

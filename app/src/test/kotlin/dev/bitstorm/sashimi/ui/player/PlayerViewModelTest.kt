@@ -99,6 +99,8 @@ class PlayerViewModelTest {
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
 
+    private var itemStatus = 200
+
     /** The film's audio, as the server lists it. */
     private var sound = """"MediaStreams":[]"""
 
@@ -147,7 +149,8 @@ class PlayerViewModelTest {
                         Regex("/Users/u1/Items/e[12]").matches(path) -> {
                             itemRequests += path
                             item.await(20, TimeUnit.SECONDS)
-                            json(episode(path.last().digitToInt()))
+                            val number = path.last().digitToInt()
+                            if (itemStatus == 200) json(episode(number)) else MockResponse().setResponseCode(itemStatus)
                         }
                         path == "/Shows/s1/Episodes" -> json("""{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2}""")
                         else -> MockResponse().setResponseCode(404)
@@ -247,6 +250,25 @@ class PlayerViewModelTest {
         assertEquals("Show", vm.state.value.title)
         assertNull(vm.state.value.error)
         assertEquals(1, negotiations.size)
+    }
+
+    @Test
+    fun `a title that can't be opened says why`() {
+        val said =
+            listOf(403, 404).associateWith { status ->
+                itemStatus = status
+                store.clear()
+                val vm = viewModel()
+                until("it says so") { vm.state.value.error != null }
+                vm.state.value.error
+            }
+        assertEquals(
+            mapOf(
+                403 to "Couldn't load this title. Your account isn't allowed to see it.",
+                404 to "Couldn't load this title. It's no longer on your server.",
+            ),
+            said,
+        )
     }
 
     @Test
