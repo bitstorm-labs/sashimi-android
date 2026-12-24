@@ -104,6 +104,9 @@ data class SeerrSeasonPlan(
 
     fun setAllMissing(on: Boolean): SeerrSeasonPlan = copy(selected = if (on) selected + missing else emptySet())
 
+    /** Seasons the server has in 4K start unticked, and can still be picked. */
+    fun withoutThoseIn4k(): SeerrSeasonPlan = copy(selected = selected - seasons.filter { it.isOnServerIn4k }.map { it.number }.toSet())
+
     companion object {
         fun of(
             details: SeerrTitleDetails,

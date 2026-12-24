@@ -691,7 +691,11 @@ class SeerrTitle(
         if (session.isUsing(client)) _state.update { it.copy(quotaNote = note) }
     }
 
-    fun seasonPlan(): SeerrSeasonPlan? = _state.value.details?.let(::seasonPlan)
+    /** What the season picker opens with. */
+    fun seasonPlan(): SeerrSeasonPlan? =
+        _state.value.details
+            ?.let(::seasonPlan)
+            ?.let { if (target.isForMissingSeasons) it.withoutThoseIn4k() else it }
 
     suspend fun requestMovie() = submit { it.requestMovie(target.tmdbId) }
 
@@ -782,7 +786,17 @@ class SeerrTitle(
                 }
             if (!session.isUsing(client)) return null
             val plan = SeerrSeasonPlan.of(details, partialRequestsEnabled = session.partialRequestsEnabled)
-            return if (plan.lacksSeasons) SeerrTarget(SeerrMediaKind.TV, tmdbId, details.title, details.posterPath) else null
+            return if (plan.lacksSeasons) {
+                SeerrTarget(
+                    SeerrMediaKind.TV,
+                    tmdbId,
+                    details.title,
+                    details.posterPath,
+                    isForMissingSeasons = true,
+                )
+            } else {
+                null
+            }
         }
     }
 }

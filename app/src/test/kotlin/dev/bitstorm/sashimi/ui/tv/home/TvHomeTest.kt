@@ -151,7 +151,7 @@ class TvHomeTest {
                     },
                     onOpenRequest = {
                         opened += it.title
-                        nav.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath))
+                        nav.navigate(SeerrTitleRoute(it))
                     },
                 )
             }

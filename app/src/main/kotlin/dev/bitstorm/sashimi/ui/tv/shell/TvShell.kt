@@ -54,8 +54,6 @@ import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
-import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
-import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -402,7 +400,7 @@ private fun TvNavHost(
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
-            onOpenSeerrTarget = { navController.navigate(it.route()) },
+            onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
         )
     }
     composable<DetailRoute> { entry ->
@@ -412,7 +410,7 @@ private fun TvNavHost(
             onOpen = { navController.navigate(it) },
             onOpenPerson = { navController.navigate(it) },
             onPlay = navController::play,
-            onOpenSeerrTarget = { navController.navigate(it.route()) },
+            onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
         )
     }
     composable<PersonRoute> { entry ->
@@ -426,7 +424,7 @@ private fun TvNavHost(
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
-            onOpenSeerrTarget = { navController.navigate(it.route()) },
+            onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
         )
     }
     composable<LibraryBrowseRoute> { entry ->
@@ -477,16 +475,13 @@ private fun TvNavHost(
     }
     composable<RequestsRoute> {
         TvRequestsScreen(
-            onOpen = { navController.navigate(it.route()) },
+            onOpen = { navController.navigate(SeerrTitleRoute(it)) },
             onSignIn = { navController.navigate(RequestsSettingsRoute) },
         )
     }
     composable<SeerrTitleRoute> { entry ->
         TvRequestTitleScreen(
-            target =
-                entry.toRoute<SeerrTitleRoute>().let {
-                    SeerrTarget(SeerrMediaKind.from(it.kind) ?: SeerrMediaKind.MOVIE, it.tmdbId, it.title, it.posterPath)
-                },
+            target = entry.toRoute<SeerrTitleRoute>().target(),
             onOpenLibraryItem = { navController.navigate(DetailRoute(it)) },
         )
     }
@@ -565,5 +560,3 @@ private fun rememberSectionsWith(
     }
     return items.toMutableList().apply { add(lastPlace[0].coerceAtMost(size), section) }
 }
-
-private fun SeerrTarget.route() = SeerrTitleRoute(kind.wire, tmdbId, title, posterPath)

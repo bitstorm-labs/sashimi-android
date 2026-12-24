@@ -839,6 +839,27 @@ class SeerrRequestManagementTest {
         }
 
     @Test
+    fun `from the show's own menu a season it has in 4K starts unticked`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on(
+                "GET",
+                "/api/v1/tv/77",
+                body =
+                    """{"id":77,"name":"Love Is Blind","seasons":[{"seasonNumber":1,"episodeCount":10,"airDate":"2020-02-13"},
+                    {"seasonNumber":2,"episodeCount":10,"airDate":"2022-02-13"}],
+                    "mediaInfo":{"status":1,"status4k":4,"seasons":[{"seasonNumber":1,"status":1,"status4k":5}]}}""",
+            )
+
+            suspend fun picker(target: SeerrTarget) = SeerrTitle(target, session, noLibrary).apply { load() }.seasonPlan()!!
+            val fromMenu = picker(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session)!!)
+            assertEquals(listOf(2), fromMenu.requestSeasons)
+            assertEquals("it can still be picked", listOf(1, 2), fromMenu.toggle(1).requestSeasons)
+            val fromRequests = picker(SeerrTarget(SeerrMediaKind.TV, 77, "Love Is Blind"))
+            assertEquals(listOf(1, 2), fromRequests.requestSeasons)
+        }
+
+    @Test
     fun `missing seasons needs an account and a tmdb id`() =
         runTest {
             assertNull(SeerrTitle.missingSeasonsTarget(libraryShow("77"), SeerrFixtures.session(stub)))

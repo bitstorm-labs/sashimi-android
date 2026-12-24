@@ -262,7 +262,7 @@ private fun AppShell(
     }
 
     val openSeerrTarget: (dev.bitstorm.sashimi.core.seerr.SeerrTarget) -> Unit = { target ->
-        navController.navigate(SeerrTitleRoute(target.kind.wire, target.tmdbId, target.title, target.posterPath))
+        navController.navigate(SeerrTitleRoute(target))
     }
 
     // A poster's long-press Play (#261): the active server's item, and its
@@ -341,14 +341,8 @@ private fun AppShell(
                 RequestsSettingsScreen(onBack = { navController.popBackStack() })
             }
             composable<SeerrTitleRoute> { entry ->
-                val route = entry.toRoute<SeerrTitleRoute>()
-                val kind =
-                    dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
-                        .from(route.kind) ?: dev.bitstorm.sashimi.core.seerr.SeerrMediaKind.MOVIE
                 SeerrTitleScreen(
-                    target =
-                        dev.bitstorm.sashimi.core.seerr
-                            .SeerrTarget(kind, route.tmdbId, route.title, route.posterPath),
+                    target = entry.toRoute<SeerrTitleRoute>().target(),
                     onBack = { navController.popBackStack() },
                     onOpenLibraryItem = { id -> navController.navigate(DetailRoute(id)) },
                 )

@@ -13,6 +13,8 @@ data class SeerrTarget(
     val tmdbId: Int,
     val title: String,
     val posterPath: String? = null,
+    /** From "Request Missing Seasons" on a show's own menu: a season they have in 4K isn't missing to them. */
+    val isForMissingSeasons: Boolean = false,
 ) {
     val id: String get() = "${kind.wire}-$tmdbId"
 
