@@ -38,6 +38,7 @@ import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AdaptiveAuto
 import dev.bitstorm.sashimi.core.playback.AdaptiveAutoState
+import dev.bitstorm.sashimi.core.playback.AudioPick
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.AutoBitrate
 import dev.bitstorm.sashimi.core.playback.AutoPlayNextResolver
@@ -65,9 +66,12 @@ import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.playback.SubtitleChange
 import dev.bitstorm.sashimi.core.playback.SubtitleDecisions
 import dev.bitstorm.sashimi.core.playback.SubtitleDelivery
+import dev.bitstorm.sashimi.core.playback.SubtitlePick
 import dev.bitstorm.sashimi.core.playback.SubtitleTrack
 import dev.bitstorm.sashimi.core.playback.SustainedUpgradeContext
 import dev.bitstorm.sashimi.core.playback.ThroughputMeter
+import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.playback.TrackPicks
 import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.UpNextEvent
 import dev.bitstorm.sashimi.core.playback.UpNextState
@@ -177,6 +181,7 @@ class PlayerViewModel(
     /** Told while any player is open, so it deletes nothing being watched. */
     private val keepNextSync: KeepNextEpisodesSync,
     private val continueWatchingHides: ContinueWatchingHides,
+    private val trackMemory: TrackMemory,
     /** A TV has none, so it must not suggest one. */
     private val offersDownloads: Boolean = true,
 ) : AndroidViewModel(app) {
@@ -315,14 +320,13 @@ class PlayerViewModel(
     private var desiredAudioLanguage: String? = null
     private var desiredSubtitleIndex: Int = PlayerUiState.OFF_SUBTITLE
 
-    /**
-     * True once the user picks a subtitle for the CURRENT item, so a
-     * re-negotiation does not overwrite the choice with the settings default.
-     * Reset when the item changes, because stream indices are per-item.
-     */
-    private var userChoseSubtitle: Boolean = false
+    /** What the viewer picked, here or when they last watched this title or its series. */
+    private var picks = TrackPicks()
 
-    /** Jellyfin audio-stream index the user explicitly chose, if any. */
+    /** The current item's tracks are settled, so a re-negotiation keeps them. Stream indices are per item. */
+    private var hasChosenTracks = false
+
+    /** Jellyfin audio-stream index of the user's pick, if any. */
     private var desiredAudioIndex: Int? = null
 
     /** The single in-flight re-negotiation, so a second one cannot race it. */
@@ -454,8 +458,7 @@ class PlayerViewModel(
         currentItem = fresh
         // Trailers always play from the beginning.
         val fromBeginning = startFromBeginning || trailerItemId != null
-        // Apply the user's preferred-language defaults before the first negotiate.
-        desiredAudioLanguage = settings.preferredAudioLanguage.value.takeIf { it.isNotEmpty() }
+        startTracks(fresh)
         prepare(fresh, resumeTicksFor(fresh, fromBeginning), QualityOption.AUTO, forceTranscode = false)
         watchdogJob?.cancel()
     }
@@ -507,6 +510,7 @@ class PlayerViewModel(
                     return
                 }
         currentItem = item
+        startTracks(item)
         stallDetector.reset()
 
         val serverTicks = if (startFromBeginning) 0 else item.userData?.playbackPositionTicks ?: 0
@@ -555,9 +559,10 @@ class PlayerViewModel(
         player.setMediaItem(mediaItem, startTicks / Ticks.PER_MS)
         player.prepare()
 
-        // Resolve the initial subtitle selection from the user's preferences.
+        // The viewer's pick, else the user's preferences. The file's audio tracks aren't listed: only their language can be asked for.
+        picks.audio?.language?.let { desiredAudioLanguage = it }
         desiredSubtitleIndex =
-            if (subTracks.isEmpty() || !settings.subtitlesEnabled.value) {
+            picks.subtitle?.findIn(subTracks)?.index ?: if (subTracks.isEmpty() || !settings.subtitlesEnabled.value) {
                 PlayerUiState.OFF_SUBTITLE
             } else {
                 val pref = settings.preferredSubtitleLanguage.value
@@ -634,7 +639,6 @@ class PlayerViewModel(
         startTicks: Long,
         quality: QualityOption,
         forceTranscode: Boolean,
-        audioStreamIndex: Int? = desiredAudioIndex,
     ) {
         _state.update { it.copy(isLoading = true, error = null, errorRetryable = false, playbackEnded = false) }
         stopProgressLoop()
@@ -682,7 +686,7 @@ class PlayerViewModel(
                     maxWidth = maxWidth,
                     forceDirectPlay = settings.forceDirectPlay.value,
                     forceTranscode = transcodeForced,
-                    audioStreamIndex = audioStreamIndex,
+                    audioStreamIndex = desiredAudioIndex,
                     // Always explicit: -1 unless the user asked for an image
                     // track to be burned in. A null let the server apply its
                     // own default and burn in a track the app showed as "Off".
@@ -690,6 +694,7 @@ class PlayerViewModel(
                     // Without an explicit pick, the server is told the preferred
                     // language: on a transcode it, not ExoPlayer, picks the track.
                     preferredAudioLanguage = desiredAudioLanguage,
+                    picks = if (hasChosenTracks) TrackPicks() else picks,
                 )
             }.getOrElse { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -707,15 +712,8 @@ class PlayerViewModel(
             }
         currentSource = source
 
-        // Resolve the subtitle selection to apply once tracks are known.
-        // Only fall back to the settings-derived default when the user has not
-        // chosen for THIS item. This used to be unconditional, so any
-        // re-negotiation -- a quality change, an audio change on a transcode --
-        // silently reverted the user's subtitle pick: off with default settings,
-        // or back to the first matching-language track.
-        if (!userChoseSubtitle) {
-            desiredSubtitleIndex = initialSubtitleSelection(source)
-        }
+        // Once per item: a quality change must not take the viewer's choice back.
+        if (!hasChosenTracks) chooseTracks(source)
 
         val mediaItem = buildMediaItem(item, source)
         // A progressive direct play holds one transfer open and stops reading
@@ -779,6 +777,43 @@ class PlayerViewModel(
     /** Watching a series here brings it back if it was removed from Continue Watching. */
     private fun bringBackToContinueWatching(item: BaseItemDto) {
         scope.launch { runCatchingCancellable { continueWatchingHides.onPlaybackStarted(client, item) } }
+    }
+
+    /** A title is about to play: nothing is known of its tracks yet. */
+    private fun startTracks(item: BaseItemDto) {
+        if (trailerItemId == null) {
+            // None left after a night's pause: the next episode goes on with those in hand.
+            picks = trackMemory.recall(client.currentUserId, item).takeUnless { it.isEmpty } ?: picks
+            // Again, so that they last from now on.
+            rememberPicks()
+        }
+        hasChosenTracks = false
+        desiredAudioIndex = null
+        desiredAudioLanguage = settings.preferredAudioLanguage.value.takeIf { it.isNotEmpty() }
+        desiredSubtitleIndex = PlayerUiState.OFF_SUBTITLE
+        burnInSubtitle = false
+    }
+
+    /** The viewer's picks among this item's tracks, else what the settings say. */
+    private fun chooseTracks(source: PlaybackSource) {
+        hasChosenTracks = true
+        picks.audio?.findIn(source.audioTracks)?.let {
+            desiredAudioIndex = it.index
+            desiredAudioLanguage = it.languageCode
+        }
+        val subtitle = picks.subtitle?.findIn(source.subtitleTracks)
+        desiredSubtitleIndex = subtitle?.index ?: initialSubtitleSelection(source)
+        burnInSubtitle = SubtitleDecisions.needsBurnIn(subtitle, source.carriesEmbeddedSubtitles)
+    }
+
+    private fun pick(change: (TrackPicks) -> TrackPicks) {
+        picks = change(picks)
+        rememberPicks()
+    }
+
+    private fun rememberPicks() {
+        val item = currentItem ?: return
+        if (trailerItemId == null) trackMemory.remember(client.currentUserId, item, picks)
     }
 
     /**
@@ -1256,6 +1291,7 @@ class PlayerViewModel(
         // language tag at all, which made the tap a literal no-op. Remember the
         // index and override on it.
         desiredAudioIndex = track.index
+        pick { it.copy(audio = AudioPick(track)) }
         _state.update { it.copy(selectedAudioIndex = track.index) }
         val source = currentSource
         val item = currentItem
@@ -1263,7 +1299,7 @@ class PlayerViewModel(
             // A transcode bakes the audio track server-side → re-negotiate.
             val posTicks = absolutePositionMs * Ticks.PER_MS
             renegotiate {
-                prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = true, audioStreamIndex = track.index)
+                prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = true)
             }
         } else {
             applyTrackSelections()
@@ -1276,8 +1312,8 @@ class PlayerViewModel(
         val to = tracks.firstOrNull { !it.isOff && it.index == index }
         val source = currentSource
         val item = currentItem
-        userChoseSubtitle = true
         desiredSubtitleIndex = index
+        pick { it.copy(subtitle = SubtitlePick(to ?: SubtitleTrack.OFF)) }
         _state.update { it.copy(selectedSubtitleIndex = index) }
         val change =
             if (source == null || isLocalPlayback) {
@@ -1470,12 +1506,7 @@ class PlayerViewModel(
         clearUpNext()
         isHandlingEnd = false
         currentItem = next
-        // Stream indices are per-item, so a choice made on the previous
-        // episode is meaningless here. The preferred LANGUAGE is kept,
-        // since that is a standing preference rather than a per-item pick.
-        userChoseSubtitle = false
-        desiredAudioIndex = null
-        burnInSubtitle = false
+        startTracks(next)
         recovery.nextItem()
         // Mirror loadInitial: prefer a completed download. Without this,
         // auto-play-next always server-negotiated -- so with a whole
@@ -1760,6 +1791,7 @@ class PlayerViewModel(
                 remotePresence = ServiceLocator.remotePresence,
                 keepNextSync = ServiceLocator.keepNextSync,
                 continueWatchingHides = ServiceLocator.continueWatchingHides,
+                trackMemory = ServiceLocator.trackMemory,
                 offersDownloads = offersDownloads,
             ) as T
     }

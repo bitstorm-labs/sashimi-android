@@ -113,24 +113,32 @@ object SubtitleDecisions {
                 )
         }
 
+    /**
+     * Whether only the server can show [track]. A direct play carries the image tracks
+     * inside the file too, and Media3 renders PGS, VobSub and DVB from the container
+     * itself: no transcode needed. One in a file of its own always needs the server.
+     */
+    fun needsBurnIn(
+        track: SubtitleTrack?,
+        streamCarriesEmbedded: Boolean,
+    ): Boolean =
+        track != null &&
+            !track.isOff &&
+            track.delivery == SubtitleDelivery.BURN_IN &&
+            (track.isExternal || !streamCarriesEmbedded)
+
     /** What switching from [from] to [to] (either may be Off/null) requires. */
     fun change(
         from: SubtitleTrack?,
         to: SubtitleTrack?,
         streamCarriesEmbedded: Boolean,
-    ): SubtitleChange {
-        // A direct play carries the image tracks inside the file too, and Media3 renders
-        // PGS, VobSub and DVB from the container itself: no transcode needed. One in a
-        // file of its own only the server can show.
-        fun SubtitleTrack?.needsBurnIn() =
-            this != null && !isOff && delivery == SubtitleDelivery.BURN_IN && (isExternal || !streamCarriesEmbedded)
-        return when {
-            from.needsBurnIn() || to.needsBurnIn() -> SubtitleChange.RENEGOTIATE
+    ): SubtitleChange =
+        when {
+            needsBurnIn(from, streamCarriesEmbedded) || needsBurnIn(to, streamCarriesEmbedded) -> SubtitleChange.RENEGOTIATE
             streamCarriesEmbedded -> SubtitleChange.IN_PLAYER
             to != null && !to.isOff && to.delivery == SubtitleDelivery.EMBEDDED_TEXT -> SubtitleChange.RELOAD
             else -> SubtitleChange.IN_PLAYER
         }
-    }
 
     /**
      * The track to pre-select when playback starts, or null for none: the

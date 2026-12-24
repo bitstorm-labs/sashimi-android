@@ -63,11 +63,15 @@ class PlaybackEngine(
         subtitleStreamIndex: Int = SubtitleDecisions.NO_SERVER_SUBTITLE,
         mediaSourceId: String = itemId,
         preferredAudioLanguage: String? = null,
+        /** For a title just opened, whose stream indices aren't known yet; [audioStreamIndex] wins. */
+        picks: TrackPicks = TrackPicks(),
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
         val streamingBitrate = maxBitrate ?: autoCeiling()
         var audioIndex = audioStreamIndex
+        var subtitleIndex = subtitleStreamIndex
+        var transcode = forceTranscode
 
         suspend fun post(width: Int?) =
             post(
@@ -78,18 +82,42 @@ class PlaybackEngine(
                 width,
                 resumeTicks,
                 forceDirectPlay,
-                forceTranscode,
+                transcode,
                 audioIndex,
-                subtitleStreamIndex,
+                subtitleIndex,
             )
         var first = post(maxWidth)
         // The server picks the one audio track a transcode or remux carries.
         // When that is not the preferred language, ask again naming the
         // matching track; like the width retry below, a PlaybackInfo answer
         // starts nothing on the server, so the first one costs nothing to drop.
-        if (audioIndex == null) {
-            PreferredAudioTrack.indexToRequest(first.second, preferredAudioLanguage)?.let { wanted ->
-                audioIndex = wanted
+        // Likewise for what the viewer picked, and an image subtitle the player
+        // can't get at has to be burned in, which takes a transcode.
+        val answer = first.second
+
+        fun wantedAudio(answer: MediaSourceInfo): Int? {
+            val picked = picks.audio?.findIn(audioTracks(answer))?.index
+            return when {
+                audioIndex != null -> null
+                picked != null -> PreferredAudioTrack.unlessCarried(answer, picked)
+                else -> PreferredAudioTrack.indexToRequest(answer, preferredAudioLanguage)
+            }
+        }
+        val audio = wantedAudio(answer)
+        val burnedIn =
+            picks.subtitle?.findIn(subtitleTracks(answer))?.takeIf {
+                SubtitleDecisions.needsBurnIn(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
+            }
+        if (audio != null || burnedIn != null) {
+            audioIndex = audio ?: audioIndex
+            if (burnedIn != null) {
+                subtitleIndex = burnedIn.index
+                transcode = true
+            }
+            first = post(maxWidth)
+            // A direct play had every audio track; the transcode it became has one.
+            wantedAudio(first.second)?.let {
+                audioIndex = it
                 first = post(maxWidth)
             }
         }

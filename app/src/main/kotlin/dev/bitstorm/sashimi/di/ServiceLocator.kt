@@ -27,6 +27,7 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PrefsThroughputPersistence
 import dev.bitstorm.sashimi.core.playback.SustainedThroughputStore
+import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
@@ -43,6 +44,7 @@ import dev.bitstorm.sashimi.core.session.PrefsKeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
+import dev.bitstorm.sashimi.core.session.PrefsTrackMemoryStore
 import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -138,6 +140,9 @@ object ServiceLocator {
         private set
 
     lateinit var recentSearchStore: RecentSearchStore
+        private set
+
+    lateinit var trackMemory: TrackMemory
         private set
 
     lateinit var appSettings: AppSettings
@@ -324,6 +329,7 @@ object ServiceLocator {
         }
         continueWatchingHides = ContinueWatchingHides(PrefsHiddenSeriesStore(app))
         recentSearchStore = RecentSearchStore(PrefsRecentSearchStore(app))
+        trackMemory = TrackMemory(PrefsTrackMemoryStore(app))
         appSettings = AppSettings(app)
         startSettingsSync(app, homeRowStore)
         val seerrSettings = PrefsSeerrSettingsStore(app)
