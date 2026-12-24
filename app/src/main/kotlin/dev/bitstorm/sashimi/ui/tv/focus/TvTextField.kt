@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.tv.focus
 
 import android.os.SystemClock
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +102,7 @@ fun TvTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     state: TvTextFieldState = remember { TvTextFieldState() },
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     LaunchedEffect(interaction, state) {

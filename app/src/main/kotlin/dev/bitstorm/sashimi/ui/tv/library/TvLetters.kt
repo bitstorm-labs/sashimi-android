@@ -3,7 +3,6 @@ package dev.bitstorm.sashimi.ui.tv.library
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 
@@ -74,7 +74,7 @@ internal fun TvLetters(
             }.focusGroup(),
     ) {
         for (letter in letters) {
-            val interaction = remember { MutableInteractionSource() }
+            val interaction = remember { TvInteractionSource() }
             val highlighted = interaction.isHighlighted()
             Box(
                 Modifier

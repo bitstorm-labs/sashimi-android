@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,6 +58,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiBadge
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 
@@ -159,7 +159,7 @@ private fun Entries(
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         entries.forEach { entry ->
             val isSelected = entry.key == selectedKey
-            val interaction = remember(entry.key) { MutableInteractionSource() }
+            val interaction = remember(entry.key) { TvInteractionSource() }
             // Asked for even while closed: focus is what opens the menu, and one
             // that started listening afterwards would miss it.
             val hasFocus = interaction.isHighlighted()
@@ -201,7 +201,7 @@ private fun Account(
     onOpenAccount: () -> Unit,
     modifier: Modifier,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val hasFocus = interaction.isHighlighted()
     MenuLine(
         highlighted = isOpen && hasFocus,

@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +34,7 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -97,6 +97,36 @@ fun TvSidePanel(
     }
 }
 
+/** Red enough to say what it does, light enough to read on a panel. */
+private val DestructiveColor = Color(0xFFFF7B72)
+
+/** Something a side panel can do. */
+@Composable
+internal fun TvPanelLine(
+    text: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isDestructive: Boolean = false,
+) {
+    val interaction = remember { TvInteractionSource() }
+    val color = if (isDestructive) DestructiveColor else Color.White
+    Row(
+        modifier
+            .tvRowHighlight(interaction.isHighlighted())
+            .tvClickable(interaction, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.Button }
+            .fillMaxWidth()
+            .heightIn(min = 38.dp)
+            .padding(horizontal = 13.dp),
+        Arrangement.spacedBy(10.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(icon, contentDescription = null, Modifier.size(17.dp), tint = color)
+        Text(text, color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
 /** A side panel of choices. Focus starts on the current one. */
 @Composable
 fun TvChoicePanel(
@@ -114,7 +144,7 @@ fun TvChoicePanel(
         Arrangement.spacedBy(6.dp),
     ) {
         rows.forEachIndexed { index, row ->
-            val interaction = remember { MutableInteractionSource() }
+            val interaction = remember { TvInteractionSource() }
             Row(
                 (if (index == firstIndex) Modifier.focusRequester(first) else Modifier)
                     .tvRowHighlight(interaction.isHighlighted(), RowColor)

@@ -180,12 +180,15 @@ class TvComposeRule : TestRule {
                 .map { it.text }
     }
 
-    /** Whether the focused element draws the ring's colour inside its own bounds: focus nobody can see is no focus. */
+    /** Whether the ring's colour is on the focused element or just around it: focus nobody can see is no focus. */
     fun focusIsVisible(): Boolean {
-        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
-        val image = node.captureToImage().asAndroidBitmap()
+        val node = compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val area = node.boundsInRoot.inflate(RING_PX)
         val accent = SashimiAccent.toArgb()
-        return (0 until image.width).any { x -> (0 until image.height).any { y -> image.getPixel(x, y) == accent } }
+        val columns = area.left.toInt().coerceAtLeast(0)..<area.right.toInt().coerceAtMost(image.width)
+        val rows = area.top.toInt().coerceAtLeast(0)..<area.bottom.toInt().coerceAtMost(image.height)
+        return columns.any { x -> rows.any { y -> image.getPixel(x, y) == accent } }
     }
 
     fun hasFocus(): Boolean =
@@ -211,5 +214,8 @@ class TvComposeRule : TestRule {
 
     private companion object {
         const val REPEAT_MS = 50L
+
+        /** The ring is 2 dp wide, at 2 px each, around whatever has the focus. */
+        const val RING_PX = 4f
     }
 }

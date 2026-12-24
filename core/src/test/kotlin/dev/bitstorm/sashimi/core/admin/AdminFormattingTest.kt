@@ -50,6 +50,7 @@ class AdminFormattingTest {
         assertEquals("ozzy is online from 72.x.x.x", rows[1].text)
         assertFalse(rows[1].isFailure)
         assertEquals(listOf("1 h", "now"), rows.map { it.`when` })
+        assertEquals(listOf(ActivityKind.FAILURE, ActivityKind.PEOPLE), rows.map { it.kind })
     }
 
     @Test

@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.admin.ActivityRows
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.ui.components.BackTopBar
@@ -29,7 +28,7 @@ import java.time.Instant
 @Composable
 fun AdminActivityScreen(
     onBack: () -> Unit,
-    vm: AdminViewModel = viewModel(factory = AdminViewModel.Factory()),
+    vm: AdminViewModel,
 ) {
     val load by vm.health.collectAsStateWithLifecycle()
     val forbidden by vm.forbidden.collectAsStateWithLifecycle()

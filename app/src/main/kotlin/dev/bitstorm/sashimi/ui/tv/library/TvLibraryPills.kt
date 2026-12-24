@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.tv.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -49,6 +48,7 @@ import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
@@ -105,7 +105,7 @@ internal fun TvLibraryPills(
         icon: ImageVector?,
         opensMenu: Boolean = false,
     ) {
-        val interaction = remember { MutableInteractionSource() }
+        val interaction = remember { TvInteractionSource() }
         val highlighted = interaction.isHighlighted() || open == pill
         val shape = RoundedCornerShape(50)
         Row(
