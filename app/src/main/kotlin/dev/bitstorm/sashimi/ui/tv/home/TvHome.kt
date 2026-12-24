@@ -88,7 +88,7 @@ private class OpenMenu(
     val near: Rect,
 )
 
-/** The row in use, as of the last time Home was drawn. */
+/** The row the viewer was in, as of the last time Home was drawn. */
 private class RowInUse(
     var key: String = "",
     var index: Int = 0,
@@ -137,6 +137,10 @@ internal fun TvHome(
         }
     TvFirstFocus(target, ready)
 
+    // Where the row in use is now, also after others came or went: when it goes, the next one takes its place.
+    val indexInUse = usable.indexOfFirst { it.key == lastKey }
+    SideEffect { if (indexInUse >= 0) lastIndex = indexInUse }
+
     // The row in use went away (its last card was removed), or one came above it before the viewer
     // did anything: the row that is in use now gets focus. Noted while composing, as a row that goes
     // takes the focus with it.
@@ -151,7 +155,8 @@ internal fun TvHome(
     SideEffect { noticeRow[0] = targetKey.takeIf { hasNotice } }
     LaunchedEffect(targetKey, hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
 
-    val rowInUse = rows.indexOfFirst { it.key == targetKey }
+    // While the rows load, the only one with something in it can be far down. The page doesn't go there.
+    val rowInUse = if (hasMoved) rows.indexOfFirst { it.key == targetKey } else 0
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
     // A row that comes or goes above the one in use doesn't move it on screen. Only where it becomes
     // the first does the page go back to the top.
@@ -167,7 +172,8 @@ internal fun TvHome(
         }
     SideEffect {
         if (keptAt != null && drawn.index != rowInUse) listState.requestScrollToItem(rowInUse + 1, -keptAt)
-        drawn.key = targetKey
+        // Before the viewer moves the page is at the top, wherever that row is.
+        drawn.key = if (hasMoved) targetKey else ""
         drawn.index = rowInUse
     }
     LaunchedEffect(targetKey, rowInUse) {
@@ -200,10 +206,9 @@ internal fun TvHome(
                             row = row,
                             focusRequester = if (row.key == targetKey) target else null,
                             onFocus = {
-                                // Without a key: a screen reader moves the focus itself.
-                                if (row.key != targetKey) hasMoved = true
+                                // Without a key here: from the side menu while rows still load, or by a screen reader.
+                                if (!ready || row.key != targetKey) hasMoved = true
                                 lastKey = row.key
-                                lastIndex = usable.indexOfFirst { it.key == row.key }.coerceAtLeast(0)
                             },
                             isLoading = isLoading,
                             onRetry = onRetry,

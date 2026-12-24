@@ -12,6 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -484,6 +487,67 @@ class TvHomeTest {
         assertFocused("Marrow Bay Radio")
     }
 
+    /** The top corner of the hero, which goes black when a lower row is in use. */
+    private fun heroIsLit(): Boolean {
+        val screen =
+            tv.compose
+                .onRoot()
+                .captureToImage()
+                .asAndroidBitmap()
+        return screen.getPixel(screen.width - 1, 0) != android.graphics.Color.BLACK
+    }
+
+    @Test
+    fun `Home opens at the top, whichever row is there first`() {
+        val libraries = listOf(row("Movies", "A"), row("Shows", "D"), row("Kids", "F"), row("Anime", "H"))
+
+        fun loaded(count: Int) =
+            libraries.mapIndexed { index, row -> if (index >= libraries.size - count) row else row.copy(cards = null) } + requests(winter)
+        rows = loaded(0)
+        show()
+        val tops = mutableListOf<Float>()
+        for (count in 0..libraries.size) {
+            rows = loaded(count)
+            idle()
+            tops += top("Movies")
+            assertTrue("$count loaded", heroIsLit())
+        }
+        assertFocused("A")
+        assertEquals("the page never moved: $tops", 1, tops.distinct().size)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("D")
+        assertFalse("a lower row is in use", heroIsLit())
+    }
+
+    @Test
+    fun `from the side menu a viewer can go to a row before those above it have loaded`() {
+        rows = listOf(row("Movies").copy(cards = null), row("Shows", "D", "E"))
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", focused())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("D")
+        assertTrue(tv.focusIsOnScreen())
+        rows = listOf(row("Movies", "A"), row("Shows", "D", "E"))
+        idle()
+        assertFocused("D")
+    }
+
+    @Test
+    fun `when a row goes, the next one has the focus, also after another came above`() {
+        val shows = row("Shows", "D")
+        rows = listOf(watching, row("Movies", "A"), shows)
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("A")
+        rows = listOf(requests(winter)) + rows
+        idle()
+        assertFocused("A")
+        rows = listOf(requests(winter), watching, shows)
+        idle()
+        assertFocused("D")
+    }
+
     @Test
     fun `a row that comes or goes above doesn't move the card in use on screen`() {
         val movies = row("Movies", "A", "B")
@@ -631,8 +695,15 @@ class TvHomeTest {
         tv.screenshot("home-requests-first")
         rows = listOf(watching) + rows
         idle()
+        tv.screenshot("home-row-came-above-requests")
         tv.press(KEYCODE_DPAD_UP)
         tv.press(KEYCODE_DPAD_DOWN)
         tv.screenshot("home-requests")
+        tv.press(KEYCODE_DPAD_UP)
+        rows = listOf(watching) + rows.drop(2)
+        idle()
+        rows = listOf(requests(winter, kettle, regatta)) + rows
+        idle()
+        tv.screenshot("home-requests-came-above")
     }
 }
