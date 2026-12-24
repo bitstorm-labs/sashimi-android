@@ -370,7 +370,10 @@ class TvSettingsTest {
             }
         val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true)
         assertEquals(listOf("Continue Watching", "Movies", "List", "Requests", "Lists", "Watchlist", "Search"), offered.map { it.name })
-        assertEquals("a TV's Home has no requests row yet", null, offered.first { it.name == "Requests" }.isOnHome)
+        val onHome = offered.filter { it.isOnHome != null }.map { it.name }
+        assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests"), onHome)
+        val hidden = listOf(HomeRowConfig.requests().copy(isEnabled = false))
+        assertEquals(false, tvEditorRows(hidden, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
     }
 
     @Test

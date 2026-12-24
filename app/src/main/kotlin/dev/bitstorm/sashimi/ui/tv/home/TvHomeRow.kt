@@ -52,9 +52,13 @@ fun tvHomeRows(
                 }
                 HomeRowConfig.Kind.LIBRARY -> libraryRow(row, recentlyAdded[row.libraryId])
                 HomeRowConfig.Kind.LIST -> listRow(row, lists[row.listId])
-                // Comes when there is something to show: no placeholder for what many don't have.
+                // Comes when there is something to show: no placeholder for what many don't have. Not before the
+                // server has answered: Requests can be up while it is down, and the page has to say so.
                 HomeRowConfig.Kind.REQUESTS ->
-                    requests?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
+                    requests
+                        ?.takeIf {
+                            state.libraries.isNotEmpty()
+                        }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
                 HomeRowConfig.Kind.LISTS,
                 HomeRowConfig.Kind.DASHBOARD,
                 HomeRowConfig.Kind.WATCHLIST,

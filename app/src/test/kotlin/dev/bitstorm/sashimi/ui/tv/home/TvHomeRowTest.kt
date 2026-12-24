@@ -47,13 +47,18 @@ class TvHomeRowTest {
         val configs = listOf(movies, HomeRowConfig.requests(), HomeRowConfig.continueWatching())
         val added = mapOf("m" to RecentlyAddedData(listOf(item)))
 
-        fun titles(requests: TvHomeRequests?) =
-            tvHomeRows(configs, HomeUiState(continueWatching = listOf(item)), added, emptyMap(), requests).map { it.title }
+        val loaded = HomeUiState(continueWatching = listOf(item), libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
+
+        fun titles(
+            requests: TvHomeRequests?,
+            state: HomeUiState = loaded,
+        ) = tvHomeRows(configs, state, added, emptyMap(), requests).map { it.title }
         val without = listOf("Recently Added Movies", "Continue Watching")
         assertEquals(without, titles(null))
         assertEquals(without, titles(TvHomeRequests("Your Requests", emptyList())))
         val some = TvHomeRequests("Your Requests", listOf(homeRequest(1, "Dune", SeerrRequestState.Pending)))
         assertEquals(listOf("Recently Added Movies", "Your Requests", "Continue Watching"), titles(some))
+        assertEquals("not before the server has answered", without, titles(some, loaded.copy(libraries = emptyList())))
     }
 
     @Test

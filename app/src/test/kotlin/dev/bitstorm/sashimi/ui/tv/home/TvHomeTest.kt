@@ -16,12 +16,15 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
@@ -457,6 +460,116 @@ class TvHomeTest {
         }
     }
 
+    private fun top(title: String) =
+        tv
+            .text(title)
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
+    @Test
+    fun `before the viewer does anything, a row that comes first is where Home starts`() {
+        rows = listOf(watching, row("Movies", "A"))
+        show()
+        assertFocused("Marrow Bay Radio")
+        val first = top("Continue Watching")
+        rows = listOf(requests(winter, kettle)) + rows
+        idle()
+        assertFocused("Winter Atlas")
+        assertEquals("still at the top", first, top("Recent Requests"))
+        // From here on Home is as they left it.
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Marrow Bay Radio")
+        rows = listOf(row("New", "N")) + rows
+        idle()
+        assertFocused("Marrow Bay Radio")
+    }
+
+    @Test
+    fun `a row that comes or goes above doesn't move the card in use on screen`() {
+        val movies = row("Movies", "A", "B")
+        rows = listOf(watching, movies, row("Shows", "D"))
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Night Desk")
+        val first = top("Continue Watching")
+        rows = listOf(requests(winter)) + rows
+        idle()
+        assertFocused("Night Desk")
+        assertEquals("came above the first row", first, top("Continue Watching"))
+        rows = rows.drop(1)
+        idle()
+        assertFocused("Night Desk")
+        assertEquals("and went", first, top("Continue Watching"))
+
+        tv.press(KEYCODE_DPAD_DOWN)
+        val second = top("Movies")
+        for (place in 0..1) {
+            rows = listOf(watching, movies, row("Shows", "D")).toMutableList().apply { add(place, requests(winter)) }
+            idle()
+            assertEquals("came at $place", second, top("Movies"))
+            rows = listOf(watching, movies, row("Shows", "D"))
+            idle()
+            assertEquals("went from $place", second, top("Movies"))
+        }
+    }
+
+    /** As the app fills Home, with Requests that has answered. */
+    private fun homeRows(state: HomeUiState) =
+        tvHomeRows(
+            listOf(HomeRowConfig.continueWatching(), HomeRowConfig.requests(), HomeRowConfig.library("m", "Movies")),
+            state,
+            emptyMap(),
+            emptyMap(),
+            TvHomeRequests("Recent Requests", listOf(winter)),
+        )
+
+    @Test
+    fun `requests don't hide that the server can't be reached`() {
+        rows = homeRows(HomeUiState(error = "down"))
+        error = "down"
+        show()
+        tv.text("Can't reach your server").assertExists()
+        assertEquals("Try Again", focused())
+    }
+
+    @Test
+    fun `requests that are there first don't get the focus at launch`() {
+        rows = homeRows(HomeUiState(isLoading = true))
+        show()
+        val loaded =
+            HomeUiState(
+                continueWatching = watching.cards.orEmpty().map { it.item },
+                libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")),
+            )
+        rows = homeRows(loaded)
+        idle()
+        assertFocused("Marrow Bay Radio")
+        assertTrue(tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Winter Atlas")
+    }
+
+    @Test
+    fun `Back from a request that is gone goes to the one beside it, or to the next row`() {
+        rows = listOf(watching, requests(winter, kettle, regatta), row("Movies", "A"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Request page: coming soon", focused())
+        rows = listOf(watching, requests(winter, regatta), row("Movies", "A"))
+        tv.press(KEYCODE_BACK)
+        assertFocused("The Paper Regatta")
+        assertTrue(tv.focusIsOnScreen())
+
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Request page: coming soon", focused())
+        rows = listOf(watching, row("Movies", "A"))
+        tv.press(KEYCODE_BACK)
+        assertFocused("A")
+        assertTrue(tv.focusIsOnScreen())
+    }
+
     @Test
     fun `a request opens its page, and Back returns to the same poster`() {
         rows = listOf(watching, requests(winter, kettle, regatta), row("Movies", "A"))
@@ -518,6 +631,8 @@ class TvHomeTest {
         tv.screenshot("home-requests-first")
         rows = listOf(watching) + rows
         idle()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_DOWN)
         tv.screenshot("home-requests")
     }
 }
