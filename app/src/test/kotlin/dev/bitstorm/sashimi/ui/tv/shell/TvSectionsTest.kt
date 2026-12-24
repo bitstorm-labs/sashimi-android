@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -422,6 +423,13 @@ class TvSectionsTest {
         tv.press(KEYCODE_DPAD_CENTER)
     }
 
+    private fun layoutOf(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val line = tv.compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        line.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        return results.single()
+    }
+
     @Test
     fun `servers that look the same show their address, and TalkBack reads all of it`() {
         val long = "media.library-of-long-winter-evenings.example/jellyfin"
@@ -430,8 +438,12 @@ class TvSectionsTest {
         assertEquals(listOf("Fable House · maple", "fablehouse.local:8096"), tv.focusedSpeech())
         tv.press(KEYCODE_DPAD_DOWN)
         assertEquals(listOf("Fable House · maple", long), tv.focusedSpeech())
-        val shown = tv.focusedText()
-        assertTrue(shown, "media.library" in shown && "…" in shown && shown.endsWith("example/jellyfin"))
+        val line = tv.compose.onNodeWithContentDescription(long, useUnmergedTree = true).fetchSemanticsNode()
+        val shown = line.config[SemanticsProperties.Text].single().text
+        assertTrue(shown, shown.startsWith("media.library") && "…" in shown && shown.endsWith("example/jellyfin"))
+        val layout = layoutOf(shown)
+        assertEquals(1, layout.lineCount)
+        assertFalse("shortened once, not once more by the menu", layout.isLineEllipsized(0))
         tv.press(KEYCODE_DPAD_DOWN)
         assertEquals("the only one of its name and user", listOf("Fable House · birch"), tv.focusedSpeech())
         tv.press(KEYCODE_DPAD_DOWN)
@@ -445,10 +457,8 @@ class TvSectionsTest {
         openServers("http://$east", "http://$west")
         tv.screenshot("server-menu-addresses-whole")
         for (address in listOf(east, west)) {
-            val results = mutableListOf<TextLayoutResult>()
-            val line = tv.compose.onNodeWithText(address, useUnmergedTree = true).fetchSemanticsNode()
-            line.config[SemanticsActions.GetTextLayoutResult].action!!(results)
-            assertTrue("$address over lines enough", results.single().lineCount > 1 && !results.single().hasVisualOverflow)
+            val layout = layoutOf(address)
+            assertTrue("$address over lines enough", layout.lineCount > 1 && !layout.hasVisualOverflow)
         }
         assertEquals(listOf("Fable House · maple", east), tv.focusedSpeech())
         tv.press(KEYCODE_DPAD_DOWN, times = 9)

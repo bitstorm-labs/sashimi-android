@@ -170,7 +170,7 @@ class ServerMenuTest {
             )
         screenshot("phone-server-menu-addresses")
 
-        assertFalse(layoutOf("fablehouse.local:8096").hasVisualOverflow)
+        assertFalse(layoutOf("fablehouse.local:8096").isLineEllipsized(0))
         compose.onAllNodes(hasText("den.local", substring = true), useUnmergedTree = true).assertCountEquals(0)
         val cut = compose.onNodeWithContentDescription(long, useUnmergedTree = true).fetchSemanticsNode()
         val shown = cut.config[SemanticsProperties.Text].single().text
