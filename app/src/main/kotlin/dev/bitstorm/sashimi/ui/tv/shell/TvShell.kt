@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.ui.admin.AdminPage
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
+import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
@@ -91,8 +92,10 @@ import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
 import dev.bitstorm.sashimi.ui.tv.focus.TvArrows
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuAddressStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
+import dev.bitstorm.sashimi.ui.tv.focus.tvMenuAddressRoom
 import dev.bitstorm.sashimi.ui.tv.home.TvHomeScreen
 import dev.bitstorm.sashimi.ui.tv.library.TvLibraryScreen
 import dev.bitstorm.sashimi.ui.tv.lists.TvListDetailScreen
@@ -315,7 +318,7 @@ internal fun TvSections(
                     choosesServer = false
                     focusAccountLine()
                 },
-                Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(280.dp),
+                Modifier.align(Alignment.BottomStart).offset(x = TvMargins.Side + 170.dp, y = -TvMargins.Vertical).width(ServerMenuWidth),
             )
         }
     }
@@ -359,17 +362,21 @@ private class ViewerInMenu {
     }
 }
 
+private val ServerMenuWidth = 280.dp
+
 @Composable
 private fun ServerMenu(
     account: TvAccount,
     onClose: () -> Unit,
     modifier: Modifier,
 ) {
+    val addresses = rememberServerAddresses(account.servers, TvMenuAddressStyle, tvMenuAddressRoom(ServerMenuWidth))
     val saved =
         account.servers.map { server ->
             TvMenuRow(
                 label = server.label,
                 isCurrent = server.id == account.activeServerId,
+                address = addresses[server.id],
                 onClick = {
                     onClose()
                     account.onSwitch(server.id)

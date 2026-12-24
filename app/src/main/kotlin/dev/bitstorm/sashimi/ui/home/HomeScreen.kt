@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +70,8 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
 import dev.bitstorm.sashimi.ui.components.PosterCard
+import dev.bitstorm.sashimi.ui.components.ServerAddress
+import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
@@ -314,9 +317,20 @@ internal fun HomeTopBar(
                 )
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                val addresses = rememberServerAddresses(servers, AddressStyle, AddressRoom)
                 servers.forEach { server ->
                     DropdownMenuItem(
-                        text = { ServerLabel(server) },
+                        text = {
+                            val address = addresses[server.id]
+                            if (address == null) {
+                                ServerLabel(server)
+                            } else {
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    ServerLabel(server)
+                                    ServerAddress(address, AddressStyle)
+                                }
+                            }
+                        },
                         leadingIcon = {
                             if (server.id == activeId) Icon(Icons.Filled.Check, contentDescription = null)
                         },
@@ -340,6 +354,11 @@ internal fun HomeTopBar(
         Spacer(Modifier.width(8.dp))
     }
 }
+
+private val AddressStyle = TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+
+/** What a menu's widest line, 280 dp, leaves beside the tick. */
+private val AddressRoom = 220.dp
 
 /** The username's share of the row when both are too long. */
 private const val USERNAME_SHARE = 0.6f

@@ -22,7 +22,20 @@ data class ServerConfig(
 
     /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
     fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
+
+    /**
+     * What tells it from others of [servers] with the same [label], and null when there are none: the address,
+     * with http:// or https:// only where the rest of it is the same too.
+     */
+    fun addressAmong(servers: List<ServerConfig>): String? {
+        val alike = servers.filter { it.label == label }
+        if (alike.size < 2) return null
+        val forms = listOf<(ServerConfig) -> String>({ it.url.trimEnd('/').replace(Scheme, "") }, { it.url.trimEnd('/') })
+        return forms.firstOrNull { form -> alike.count { form(it) == form(this) } == 1 }?.invoke(this) ?: url
+    }
 }
+
+private val Scheme = Regex("^https?://", RegexOption.IGNORE_CASE)
 
 /** One person on one Jellyfin server, whichever saved entry signed them in. What belongs to them alone is stored under [key]. */
 data class JellyfinAccount(

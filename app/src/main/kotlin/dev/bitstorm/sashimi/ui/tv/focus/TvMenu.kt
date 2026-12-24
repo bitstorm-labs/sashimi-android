@@ -37,13 +37,28 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.ui.components.ServerAddress
+import dev.bitstorm.sashimi.ui.components.ShownAddress
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+
+/** An address in a [TvMenu], and the room for one in a menu [menuWidth] wide with ticks. */
+internal val TvMenuAddressStyle = TextStyle(fontSize = 11.5.sp, lineHeight = 14.sp)
+
+internal fun tvMenuAddressRoom(menuWidth: Dp): Dp = menuWidth - (PanelPadding + RowMargin + RowPadding) * 2 - IconSize - IconGap
+
+private val PanelPadding = 6.dp
+private val RowMargin = 1.dp
+private val RowPadding = 9.dp
+private val IconSize = 17.dp
+private val IconGap = 8.dp
 
 internal val TvPanelColor = Color(0xF71F1F24)
 private val PanelShape = RoundedCornerShape(12.dp)
@@ -58,6 +73,8 @@ data class TvMenuRow(
     val startsGroup: Boolean = false,
     /** The new group's name, above it. */
     val groupTitle: String? = null,
+    /** Under the label, where another row has the same one. */
+    val address: ShownAddress? = null,
     val onClick: () -> Unit,
 )
 
@@ -85,7 +102,7 @@ fun TvMenu(
             .ignoreHeldOk()
             .background(TvPanelColor, PanelShape)
             .border(0.5.dp, Color.White.copy(alpha = 0.09f), PanelShape)
-            .padding(horizontal = 6.dp, vertical = 7.dp),
+            .padding(horizontal = PanelPadding, vertical = 7.dp),
     ) {
         if (title != null) {
             Text(
@@ -132,7 +149,7 @@ private fun MenuRow(
     val highlighted = interaction.isHighlighted()
     Row(
         modifier
-            .padding(horizontal = 1.dp, vertical = 1.dp)
+            .padding(RowMargin)
             .fillMaxWidth()
             .then(
                 if (highlighted) {
@@ -144,19 +161,29 @@ private fun MenuRow(
             .semantics {
                 role = Role.Button
                 if (hasTicks) selected = row.isCurrent
-            }.height(30.dp)
-            .padding(horizontal = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            }.then(if (row.address == null) Modifier.height(30.dp) else Modifier.heightIn(min = 44.dp).padding(vertical = 5.dp))
+            .padding(horizontal = RowPadding),
+        horizontalArrangement = Arrangement.spacedBy(IconGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // One column for ticks and icons, so the words line up.
         val icon = if (row.isCurrent) Icons.Filled.Check else row.icon
         if (icon != null) {
-            Icon(icon, contentDescription = null, Modifier.size(17.dp))
+            Icon(icon, contentDescription = null, Modifier.size(IconSize))
         } else if (hasTicks) {
-            Spacer(Modifier.width(17.dp))
+            Spacer(Modifier.width(IconSize))
         }
-        Text(row.label, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column {
+            Text(
+                row.label,
+                fontSize = 14.sp,
+                lineHeight = if (row.address == null) TextUnit.Unspecified else 17.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            row.address?.let { ServerAddress(it, TvMenuAddressStyle) }
+        }
     }
 }
 

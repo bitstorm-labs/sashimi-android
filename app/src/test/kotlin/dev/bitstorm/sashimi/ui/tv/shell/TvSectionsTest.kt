@@ -12,12 +12,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +77,11 @@ class TvSectionsTest {
     private var isReady by mutableStateOf(true)
 
     private var activeServer by mutableStateOf("a")
+    private var servers =
+        listOf(
+            ServerConfig("a", "Attic", "http://a.test", "Alice", "1"),
+            ServerConfig("b", "Barn", "http://b.test", "Alice", "2"),
+        )
     private var person by mutableStateOf("alice")
     private var isCovered by mutableStateOf(false)
     private var link by mutableStateOf<String?>(null)
@@ -87,11 +96,7 @@ class TvSectionsTest {
                 account =
                     TvAccount(
                         userName = "Alice",
-                        servers =
-                            listOf(
-                                ServerConfig("a", "Attic", "http://a.test", "Alice", "1"),
-                                ServerConfig("b", "Barn", "http://b.test", "Alice", "2"),
-                            ),
+                        servers = servers,
                         activeServerId = activeServer,
                         onSwitch = { switchedTo += it },
                         onAdd = { added++ },
@@ -405,6 +410,59 @@ class TvSectionsTest {
         assertEquals("focus stays in the list", "Add Server", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, added)
+    }
+
+    private fun openServers(vararg addresses: String) {
+        servers = addresses.mapIndexed { at, url -> ServerConfig("$at", "Fable House", url, "maple", "1") } +
+            ServerConfig("birch", "Fable House", addresses.last(), "birch", "2") +
+            ServerConfig("den", "Den", "http://den.local", "maple", "3")
+        activeServer = "0"
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        tv.press(KEYCODE_DPAD_CENTER)
+    }
+
+    private fun layoutOf(text: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        val line = tv.compose.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        line.config[SemanticsActions.GetTextLayoutResult].action!!(results)
+        return results.single()
+    }
+
+    @Test
+    fun `servers that look the same show their address, and TalkBack reads all of it`() {
+        val long = "media.library-of-long-winter-evenings.example/jellyfin"
+        openServers("http://fablehouse.local:8096", "https://$long")
+        tv.screenshot("server-menu-addresses")
+        assertEquals(listOf("Fable House · maple", "fablehouse.local:8096"), tv.focusedSpeech())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals(listOf("Fable House · maple", long), tv.focusedSpeech())
+        val line = tv.compose.onNodeWithContentDescription(long, useUnmergedTree = true).fetchSemanticsNode()
+        val shown = line.config[SemanticsProperties.Text].single().text
+        assertTrue(shown, shown.startsWith("media.library") && "…" in shown && shown.endsWith("example/jellyfin"))
+        val layout = layoutOf(shown)
+        assertEquals(1, layout.lineCount)
+        assertFalse("shortened once, not once more by the menu", layout.isLineEllipsized(0))
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("the only one of its name and user", listOf("Fable House · birch"), tv.focusedSpeech())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals(listOf("Den · maple"), tv.focusedSpeech())
+    }
+
+    @Test
+    fun `addresses that would be shortened to the same are whole`() {
+        val east = "media.library-of-long-winter-evenings-east-of-town.example/jellyfin"
+        val west = east.replace("east", "west")
+        openServers("http://$east", "http://$west")
+        tv.screenshot("server-menu-addresses-whole")
+        for (address in listOf(east, west)) {
+            val layout = layoutOf(address)
+            assertTrue("$address over lines enough", layout.lineCount > 1 && !layout.hasVisualOverflow)
+        }
+        assertEquals(listOf("Fable House · maple", east), tv.focusedSpeech())
+        tv.press(KEYCODE_DPAD_DOWN, times = 9)
+        assertEquals("Add Server", tv.focusedText())
     }
 
     @Test

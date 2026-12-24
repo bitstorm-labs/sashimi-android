@@ -9,8 +9,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -62,14 +65,16 @@ class ServerMenuTest {
     private fun open(
         name: String,
         vararg usernames: String,
-    ): SessionManager {
+    ) = open(usernames.map { ServerConfig("id-$it", name, "http://saved.local", it, "user-$it") })
+
+    private fun open(entries: List<ServerConfig>): SessionManager {
         val saved =
             object : ServerStore {
-                override fun loadServers() = usernames.map { ServerConfig("id-$it", name, "http://saved.local", it, "user-$it") }
+                override fun loadServers() = entries
 
                 override fun saveServers(servers: List<ServerConfig>) = Unit
 
-                override fun getActiveServerId() = "id-${usernames.first()}"
+                override fun getActiveServerId() = entries.first().id
 
                 override fun setActiveServerId(id: String?) = Unit
             }
@@ -142,5 +147,52 @@ class ServerMenuTest {
         open("Den", "maple@example.com")
         assertFalse(layoutOf("Den").isLineEllipsized(0))
         assertFalse(layoutOf(" · maple@example.com").isLineEllipsized(0))
+    }
+
+    private fun entry(
+        id: String,
+        name: String,
+        username: String,
+        url: String,
+    ) = ServerConfig(id, name, url, username, "user-$username")
+
+    @Test
+    fun `entries that look the same show their address, and only those`() {
+        val long = "media.library-of-long-winter-evenings.example/jellyfin"
+        val session =
+            open(
+                listOf(
+                    entry("1", "Fable House", "maple", "http://fablehouse.local:8096"),
+                    entry("2", "Fable House", "maple", "https://$long"),
+                    entry("3", "Fable House", "birch", "https://$long"),
+                    entry("4", "Den", "maple", "http://den.local"),
+                ),
+            )
+        screenshot("phone-server-menu-addresses")
+
+        assertFalse(layoutOf("fablehouse.local:8096").isLineEllipsized(0))
+        compose.onAllNodes(hasText("den.local", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        val cut = compose.onNodeWithContentDescription(long, useUnmergedTree = true).fetchSemanticsNode()
+        val shown = cut.config[SemanticsProperties.Text].single().text
+        assertTrue(shown, shown.startsWith("media.library") && "…" in shown && shown.endsWith("example/jellyfin"))
+        val layout = layoutOf(shown)
+        assertFalse("shortened here and not once more by the menu", layout.isLineEllipsized(0))
+        assertEquals(1, layout.lineCount)
+
+        // One row, so a screen reader reads the whole address with the name.
+        compose.onNode(hasText("Fable House") and hasContentDescription(long)).performClick()
+        assertEquals("2", session.activeServerId.value)
+    }
+
+    @Test
+    fun `two addresses that would be shortened to the same are whole`() {
+        val east = "media.library-of-long-winter-evenings-east-of-town.example/jellyfin"
+        val west = east.replace("east", "west")
+        open(listOf(entry("1", "Fable House", "maple", "http://$east"), entry("2", "Fable House", "maple", "http://$west")))
+        screenshot("phone-server-menu-addresses-whole")
+        for (address in listOf(east, west)) {
+            val layout = layoutOf(address)
+            assertTrue("over lines enough", layout.lineCount > 1 && !layout.hasVisualOverflow)
+        }
     }
 }
