@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -28,6 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 /** The worker as WorkManager builds it: by class name, through [DownloadWorkerFactory]. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,6 +43,9 @@ class DownloadWorkerTest {
     private lateinit var db: DownloadDatabase
     private lateinit var repository: DownloadRepository
     private lateinit var manager: DownloadManager
+
+    /** How long each question about the title may take to connect. */
+    private val connectLimits = CopyOnWriteArrayList<Int>()
 
     @Before
     fun setUp() {
@@ -55,7 +61,19 @@ class DownloadWorkerTest {
                     }
             }
         server.start()
-        val client = JellyfinClient("device-1").apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") }
+        val http =
+            OkHttpClient
+                .Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor {
+                    connectLimits += it.connectTimeoutMillis()
+                    it.proceed(it.request())
+                }.build()
+        val client =
+            JellyfinClient(
+                "device-1",
+                httpClient = http,
+            ).apply { configure(server.url("/").toString().trimEnd('/'), "token", "user") }
         db =
             Room
                 .inMemoryDatabaseBuilder(context, DownloadDatabase::class.java)
@@ -116,6 +134,12 @@ class DownloadWorkerTest {
         assertEquals(Result.success(), run(input))
 
         assertEquals(DownloadStatus.COMPLETED, runBlocking { repository.get(key) }!!.downloadStatus)
+    }
+
+    @Test
+    fun `a download has longer to connect than a page that is waiting`() {
+        run(input)
+        assertEquals(setOf(30_000), connectLimits.toSet())
     }
 
     @Test

@@ -28,7 +28,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -40,6 +44,7 @@ import dev.bitstorm.sashimi.ui.downloads.QualityDialog
 import dev.bitstorm.sashimi.ui.downloads.rememberNotificationPermissionGate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -76,8 +81,10 @@ fun ContextMenuBox(
     // inside LazyVerticalGrid and LazyRow items, so a composable-tied scope dies
     // the moment the item leaves the viewport or the screen is popped, and would
     // cancel an in-flight POST ("Mark as Watched" silently doing nothing).
+    // Play is the exception: it goes with the page, see [launchWhileOpen].
     val scope = ServiceLocator.appScope
     val client = ServiceLocator.client
+    val page = LocalLifecycleOwner.current
     val player = LocalItemPlayer.current
     val appContext = LocalContext.current.applicationContext
 
@@ -123,7 +130,7 @@ fun ContextMenuBox(
                         expanded = false
                         when (action) {
                             ItemContextAction.PLAY ->
-                                scope.launch(Dispatchers.Main) {
+                                page.launchWhileOpen {
                                     ItemContextActions.playTarget(client, item)?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
@@ -143,6 +150,27 @@ fun ContextMenuBox(
         if (downloading) {
             ContextMenuDownload(item = item, onDone = { downloading = false })
         }
+    }
+}
+
+/**
+ * For work that opens something: given up as soon as this page is no longer the one in
+ * front, so the player can't come up over whatever the person has gone on to. A card
+ * scrolled out of view doesn't end it.
+ */
+internal fun LifecycleOwner.launchWhileOpen(work: suspend () -> Unit) {
+    val states = lifecycle.currentStateFlow
+    lifecycleScope.launch {
+        val working = launch { work() }
+        val watching =
+            launch {
+                // It may still be sliding in.
+                states.first { it == Lifecycle.State.RESUMED }
+                states.first { it != Lifecycle.State.RESUMED }
+                working.cancel()
+            }
+        working.join()
+        watching.cancel()
     }
 }
 

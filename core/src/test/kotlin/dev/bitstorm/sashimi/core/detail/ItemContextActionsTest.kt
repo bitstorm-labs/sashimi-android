@@ -25,6 +25,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.util.Collections
 
 /** Answers "METHOD /path" from a table (unlisted = 404) and records each call, its query and body. */
@@ -246,6 +247,23 @@ class ItemContextActionsTest {
     fun `a series the server can't answer for has nothing to play`() =
         runTest {
             assertNull(ItemContextActions.playTarget(client(), item(ItemType.SERIES, id = "s1")))
+        }
+
+    @Test
+    fun `a series on a server out of reach isn't asked for twice`() =
+        runTest {
+            val asked = mutableSetOf<String>()
+            val http =
+                OkHttpClient
+                    .Builder()
+                    .addInterceptor {
+                        asked += it.request().url.encodedPath
+                        throw SocketTimeoutException("no connection")
+                    }.build()
+            val client = JellyfinClient("test", httpClient = http).apply { configure("http://stub.local", "token", user) }
+
+            assertNull(ItemContextActions.playTarget(client, item(ItemType.SERIES, id = "s1")))
+            assertEquals(setOf("/Shows/NextUp"), asked)
         }
 
     @Test

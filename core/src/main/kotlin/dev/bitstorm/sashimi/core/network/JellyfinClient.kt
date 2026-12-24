@@ -57,6 +57,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -108,6 +109,21 @@ class JellyfinClient(
             .baseUrl("http://localhost/")
             .client(httpClient)
             .build()
+            .create(JellyfinApi::class.java)
+
+    // A page that is waiting: nothing but the time to connect is shorter. A server that has the
+    // connection may be waking its disks.
+    private val pageApi: JellyfinApi =
+        Retrofit
+            .Builder()
+            .baseUrl("http://localhost/")
+            .client(
+                httpClient
+                    .newBuilder()
+                    .connectTimeout(PAGE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    .eventListener(ConnectAttempt.Listener)
+                    .build(),
+            ).build()
             .create(JellyfinApi::class.java)
 
     // Sign-in steps get their own bounded call (#59). newBuilder() shares the
@@ -297,6 +313,10 @@ class JellyfinClient(
      *    fine, the action isn't allowed). A 401 on any other request → notify
      *    the session-expiry handler (SessionManager gates the actual logout on
      *    the active server) and throw SessionExpired.
+     *  - A GET for a page (not [KeepsTrying]) waits [PAGE_CONNECT_TIMEOUT_SECONDS] at most
+     *    for a connection, and is only tried once more when that has run out: its server is
+     *    off or out of reach, and the page should say so. A connection refused at once
+     *    costs no time, and may be a server that is just starting: all the tries.
      *  - [isSignInStep] uses the sign-in call budget and never retries: a retried
      *    probe would multiply the budget the user is sitting through (#59).
      *
@@ -313,6 +333,8 @@ class JellyfinClient(
         /** For a request that may only go out again exactly as it first did. */
         firstTry: Account? = null,
         askedAs: Account = account,
+        /** A try before this one spent its whole time without getting a connection. */
+        hasWaitedToConnect: Boolean = false,
         /** What a 403 on an auth request means. */
         ifForbidden: JellyfinError = JellyfinError.InvalidCredentials,
     ): Response<okhttp3.ResponseBody> {
@@ -329,12 +351,19 @@ class JellyfinClient(
 
         fun isStillSignedIn() = account.let { if (method == "DELETE") it == sentAs else it.isSamePersonAs(askedAs) }
 
-        val service = if (isSignInStep) signInApi else api
+        val isForPage = method == "GET" && !isSignInStep && !KeepsTrying.isIn(currentCoroutineContext())
+        val attempt = ConnectAttempt()
+        val service =
+            when {
+                isSignInStep -> signInApi
+                isForPage -> pageApi
+                else -> api
+            }
 
         val response: Response<okhttp3.ResponseBody> =
             try {
                 when (method) {
-                    "GET" -> service.get(url, auth)
+                    "GET" -> service.get(url, auth, attempt)
                     "DELETE" -> service.delete(url, auth)
                     "POST" ->
                         if (jsonBody != null) {
@@ -348,11 +377,14 @@ class JellyfinClient(
                 throw e
             } catch (e: Exception) {
                 if (session?.isOver == true) throw SessionOver()
-                if (mayRetry && retryCount < maxRetries) {
+                val hasWaited = hasWaitedToConnect || (e is SocketTimeoutException && !attempt.hasConnected)
+                // One more try once that time has run out, whatever ended the tries before or after it.
+                val isLastTry = isForPage && !attempt.hasConnected && hasWaited && retryCount >= PAGE_CONNECT_RETRIES
+                if (mayRetry && retryCount < maxRetries && !isLastTry) {
                     delay(backoffMillis(retryCount))
                     if (session?.isOver == true) throw SessionOver()
                     if (isStillSignedIn()) {
-                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs)
+                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs, hasWaited)
                     }
                 }
                 throw JellyfinError.NetworkError(e)
@@ -1625,6 +1657,10 @@ class JellyfinClient(
 
         /** Connection setup allowed on top of the probe's own time budget. */
         private const val PROBE_CONNECT_ALLOWANCE_MS = 5_000L
+
+        /** See [send]. */
+        private const val PAGE_CONNECT_TIMEOUT_SECONDS = 10L
+        private const val PAGE_CONNECT_RETRIES = 1
 
         /** See [endSession]. */
         private const val SIGN_OUT_TIMEOUT_MS = 5_000L
