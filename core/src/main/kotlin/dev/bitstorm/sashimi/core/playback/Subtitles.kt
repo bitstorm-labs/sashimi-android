@@ -119,13 +119,14 @@ object SubtitleDecisions {
         to: SubtitleTrack?,
         streamCarriesEmbedded: Boolean,
     ): SubtitleChange {
-        // A direct play carries the image tracks too, and Media3 renders PGS,
-        // VobSub and DVB from the container itself: no transcode needed.
-        if (streamCarriesEmbedded) return SubtitleChange.IN_PLAYER
-        val fromBurn = from != null && !from.isOff && from.delivery == SubtitleDelivery.BURN_IN
-        val toBurn = to != null && !to.isOff && to.delivery == SubtitleDelivery.BURN_IN
+        // A direct play carries the image tracks inside the file too, and Media3 renders
+        // PGS, VobSub and DVB from the container itself: no transcode needed. One in a
+        // file of its own only the server can show.
+        fun SubtitleTrack?.needsBurnIn() =
+            this != null && !isOff && delivery == SubtitleDelivery.BURN_IN && (isExternal || !streamCarriesEmbedded)
         return when {
-            fromBurn || toBurn -> SubtitleChange.RENEGOTIATE
+            from.needsBurnIn() || to.needsBurnIn() -> SubtitleChange.RENEGOTIATE
+            streamCarriesEmbedded -> SubtitleChange.IN_PLAYER
             to != null && !to.isOff && to.delivery == SubtitleDelivery.EMBEDDED_TEXT -> SubtitleChange.RELOAD
             else -> SubtitleChange.IN_PLAYER
         }
