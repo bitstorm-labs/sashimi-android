@@ -146,6 +146,20 @@ class ListsViewModelsTest {
         assertEquals(mapOf(500 to "Your server had a problem. Try again.", 503 to "Couldn't reach your server. Try again."), said)
     }
 
+    /** As some proxies answer for a server that is down. */
+    @Test
+    fun `a 404 for all the lists is a server out of reach, not a list that is gone`() =
+        rule.test {
+            server.fail("/Items", 404)
+            val picker = picker()
+            picker.load()
+            val lists = ListsViewModel(service, watchlist)
+            advanceUntilIdle()
+            assertEquals(ServerFailure.UNREACHABLE, picker.state.value.failure)
+            val said = listOf(picker.state.value.error, lists.state.value.error)
+            assertEquals(List(2) { "Couldn't reach your server. Try again." }, said)
+        }
+
     // MARK: - Lists page
 
     @Test

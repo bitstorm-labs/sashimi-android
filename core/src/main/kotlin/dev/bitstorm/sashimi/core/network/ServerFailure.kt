@@ -24,6 +24,12 @@ enum class ServerFailure(
         private val BEHIND_PROXY = setOf(502, 503, 504)
         private const val NOT_FOUND = 404
 
+        /**
+         * For what every server has, such as its libraries. A 404 for those comes from a proxy
+         * whose server is down: some answer that way.
+         */
+        fun ofServer(error: Throwable?): ServerFailure = of(error).let { if (it == GONE) UNREACHABLE else it }
+
         fun of(error: Throwable?): ServerFailure =
             when (error) {
                 is JellyfinError.NetworkError -> UNREACHABLE

@@ -370,9 +370,16 @@ class TvDetailTest {
         idle()
         tv.text("Can't find this title").assertExists()
         tv.text("Can't reach your server").assertDoesNotExist()
-        tv.text("Try Again").assertDoesNotExist()
-        assertFocused("Back")
+        assertFocused("Try Again")
         tv.screenshot("title-gone")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Back")
+
+        state = DetailUiState(isLoading = false, failure = ServerFailure.NOT_ALLOWED)
+        idle()
+        tv.text("Your account isn't allowed to see it.").assertExists()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.screenshot("title-not-allowed")
     }
 
     @Test

@@ -39,7 +39,6 @@ internal fun TvCannotLoad(
     /** Null where there is nowhere to go back to. */
     onBack: (() -> Unit)?,
 ) {
-    val canRetry = failure != ServerFailure.GONE || onBack == null
     val (title, text) = words(failure, what)
     Column(
         // TalkBack reads this out when the page comes up, and again when it has something else to say.
@@ -52,10 +51,8 @@ internal fun TvCannotLoad(
         val first = remember { FocusRequester() }
         TvFirstFocus(first)
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp)) {
-            if (canRetry) TvTryAgain(isTrying, onRetry, Modifier.focusRequester(first), TvButtonStyle.Submit)
-            if (onBack != null) {
-                TvButton("Back", onBack, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Submit)
-            }
+            TvTryAgain(isTrying, onRetry, Modifier.focusRequester(first), TvButtonStyle.Submit)
+            if (onBack != null) TvButton("Back", onBack, style = TvButtonStyle.Submit)
         }
     }
 }
@@ -83,6 +80,8 @@ private fun words(
             "Can't reach your server" to "Check that it's running and that this TV is on the right network."
         ServerFailure.GONE ->
             "Can't find $what" to "It's no longer on your server."
-        ServerFailure.NOT_ALLOWED, ServerFailure.ERROR ->
+        ServerFailure.NOT_ALLOWED ->
+            "Couldn't load $what" to "Your account isn't allowed to see it."
+        ServerFailure.ERROR ->
             "Couldn't load $what" to failure.hint
     }

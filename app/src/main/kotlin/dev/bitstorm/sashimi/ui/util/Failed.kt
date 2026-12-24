@@ -6,4 +6,4 @@ import dev.bitstorm.sashimi.core.network.ServerFailure
 internal fun failed(
     error: Throwable?,
     what: String,
-): String = if (ServerFailure.of(error) == ServerFailure.UNREACHABLE) "Couldn't reach your server." else what
+): String = if (ServerFailure.ofServer(error) == ServerFailure.UNREACHABLE) "Couldn't reach your server." else what

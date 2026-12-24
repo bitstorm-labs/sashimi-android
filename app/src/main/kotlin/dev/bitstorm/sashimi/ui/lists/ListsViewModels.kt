@@ -54,6 +54,10 @@ internal fun listErrorMessage(e: Throwable): String =
 internal const val UNREACHABLE = "Couldn't reach your server."
 internal const val SERVER_PROBLEM = "Your server had a problem."
 
+/** [listErrorMessage] for all the lists at once, which can't be gone. */
+internal fun listsErrorMessage(e: Throwable): String =
+    if (ServerFailure.ofServer(e) == ServerFailure.UNREACHABLE) "$UNREACHABLE Try again." else listErrorMessage(e)
+
 /** [listErrorMessage] for the Watchlist, which has nobody else's lists in it. */
 internal fun watchlistErrorMessage(e: Throwable): String =
     if (e is JellyfinError.Forbidden) "Your server doesn't allow it." else listErrorMessage(e)
@@ -133,7 +137,7 @@ class ListsViewModel(
                                 subscribed = subscribed,
                                 watchlist = watchlistSlot.await(),
                             )
-                    }.onFailure { e -> _state.update { it.copy(isLoading = false, error = listErrorMessage(e)) } }
+                    }.onFailure { e -> _state.update { it.copy(isLoading = false, error = listsErrorMessage(e)) } }
             }
     }
 
@@ -406,7 +410,7 @@ class AddToListViewModel(
 
     private val libraryItem: BaseItemDto? get() = (target as? AddToListTarget.Library)?.item
 
-    private val picker = AddToListPicker(service, watchlist, ::listErrorMessage)
+    private val picker = AddToListPicker(service, watchlist, ::listsErrorMessage)
     private var loading: Job? = null
 
     /**

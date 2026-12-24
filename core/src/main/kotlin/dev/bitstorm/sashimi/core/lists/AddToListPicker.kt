@@ -90,7 +90,7 @@ class AddToListPicker(
                 val mine =
                     runCatchingCancellable { lists.allLists().filter { it.isMine } }.getOrElse { e ->
                         read.cancel()
-                        emit(AddToListUiState(isLoading = false, error = errorMessage(e), failure = ServerFailure.of(e)))
+                        emit(AddToListUiState(isLoading = false, error = errorMessage(e), failure = ServerFailure.ofServer(e)))
                         return@coroutineScope
                     }
                 val storedId = stored.await()

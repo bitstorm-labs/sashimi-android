@@ -144,6 +144,16 @@ class HomeViewModelTest {
             assertEquals("Couldn't load your library. Your server had a problem. Try again later.", vm.state.value.error)
         }
 
+    /** As some proxies answer for a server that is down. */
+    @Test
+    fun `a 404 for the libraries is a server out of reach, not a library that is gone`() =
+        rule.test {
+            server.fail(viewsPath, 404)
+            val vm = loaded()
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
+            assertEquals("Couldn't reach your server. Check that it's running, then try again.", vm.state.value.error)
+        }
+
     @Test
     fun `Continue Watching failing on a reload keeps the row and says so`() =
         rule.test {

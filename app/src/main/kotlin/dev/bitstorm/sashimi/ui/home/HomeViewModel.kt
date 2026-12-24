@@ -268,7 +268,7 @@ class HomeViewModel(
             if (librariesResult.isFailure) {
                 continueWatchingDeferred.cancel()
                 if (!isCurrent()) return@runCatchingCancellable
-                val failure = ServerFailure.of(librariesResult.exceptionOrNull())
+                val failure = ServerFailure.ofServer(librariesResult.exceptionOrNull())
                 val error =
                     if (failure == ServerFailure.UNREACHABLE) {
                         "Couldn't reach your server. Check that it's running, then try again."
