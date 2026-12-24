@@ -24,6 +24,7 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.EmptyCoroutineContext
 
 private const val HOME = "http://home.local"
 private const val CABIN = "http://cabin.local"
@@ -103,7 +104,7 @@ class SignOutOnServerTest {
                     tokens.remove(key)
                 }
             }
-        return SessionManager(client, serverStore, tokenStore, scope).also { it.restoreSession() }
+        return SessionManager(client, serverStore, tokenStore, scope, EmptyCoroutineContext).also { it.restoreSession() }
     }
 
     private fun server(

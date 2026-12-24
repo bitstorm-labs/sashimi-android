@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.EmptyCoroutineContext
 
 private const val HOME = "http://home.local"
 private const val CANDIDATE = "http://candidate.local"
@@ -89,7 +90,7 @@ class JellyfinQuickConnectSignInServiceTest {
     private val client = JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(stub).build())
 
     private suspend fun TestScope.signedInAtHome(): Pair<SessionManager, QuickConnectSignInService> {
-        val session = SessionManager(client, servers, tokens, backgroundScope, idGenerator = { "b" })
+        val session = SessionManager(client, servers, tokens, backgroundScope, EmptyCoroutineContext, idGenerator = { "b" })
         session.restoreSession()
         return session to JellyfinQuickConnectSignInService(client, session)
     }

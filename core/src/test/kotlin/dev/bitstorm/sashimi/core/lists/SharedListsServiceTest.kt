@@ -43,7 +43,7 @@ class SharedListsServiceTest {
     private val client =
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(stub).build()).also {
             it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = me)
-            it.sessionExpiredHandler = { expired = true }
+            it.sessionExpiredHandler = { _, _ -> expired = true }
         }
 
     private val service = SharedListsService(client, publicRecheckDelayMs = 2_000)

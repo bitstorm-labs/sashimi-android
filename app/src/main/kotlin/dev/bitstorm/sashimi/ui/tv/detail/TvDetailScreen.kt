@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.ui.tv.detail
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +55,7 @@ import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.requests.rememberMissingSeasons
 import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
@@ -100,7 +100,7 @@ fun TvDetailScreen(
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
     LaunchedEffect(state.error) {
         state.error?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            TvToast.show(context, it)
             vm.consumeError()
         }
     }

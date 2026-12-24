@@ -120,7 +120,7 @@ class ServerScopedPlaybackTest {
         runBlocking {
             val (shared, other) = clients { 401 to "" }
             var expiredFor: String? = null
-            shared.sessionExpiredHandler = { expiredFor = it }
+            shared.sessionExpiredHandler = { url, _ -> expiredFor = url }
 
             try {
                 PlaybackEngine(shared, profiles).withClient(other).negotiate(itemId = "item-1")
