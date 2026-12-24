@@ -19,8 +19,8 @@ const val SIGN_IN_TIMEOUT_SECONDS = 12L
  * The user-facing reason a sign-in step failed, or null when the failure is not
  * one of the cases below (the caller then keeps its existing message).
  *
- * Unreachable host, connection refused, TLS rejected, reachable-but-silent and
- * bad credentials are five different problems with five different fixes, so
+ * Unreachable host, connection refused, TLS rejected, reachable-but-silent, bad
+ * credentials and an account that isn't let in are different problems with different fixes, so
  * each gets its own message. The copy matches sashimi-apple and sashimi-roku.
  *
  * Walks the cause chain outermost-first, because OkHttp wraps the interesting
@@ -32,7 +32,8 @@ const val SIGN_IN_TIMEOUT_SECONDS = 12L
  * Pure: no Android dependencies, so a TV client can reuse it.
  */
 fun signInFailureMessage(error: Throwable): String? {
-    if (error is JellyfinError.InvalidCredentials || error is JellyfinError.SignInRefused) return SignInMessages.WRONG_CREDENTIALS
+    if (error is JellyfinError.InvalidCredentials) return SignInMessages.WRONG_CREDENTIALS
+    if (error is JellyfinError.SignInRefused) return SignInMessages.NOT_ALLOWED
     if (error is JellyfinError.HttpError && error.statusCode == 401) return SignInMessages.WRONG_CREDENTIALS
 
     for (e in causeChain(error)) {
@@ -64,6 +65,8 @@ object SignInMessages {
     const val TIMED_OUT =
         "The server didn't answer within $SIGN_IN_TIMEOUT_SECONDS seconds. It may be down or busy. Try again."
     const val WRONG_CREDENTIALS = "Wrong username or password."
+    const val NOT_ALLOWED =
+        "The server didn't allow this sign-in. The account may be restricted or disabled. Ask the server's administrator."
 }
 
 // Android: "... isConnected failed: ECONNREFUSED (Connection refused)"; JVM: "Connection refused".

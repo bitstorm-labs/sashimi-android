@@ -149,8 +149,8 @@ class QuickConnectApproval(
                 // after 10 minutes). 400: malformed code. 500: Jellyfin's
                 // answer for a code that was already approved.
                 error is JellyfinError.HttpError && error.statusCode in setOf(400, 404, 500) -> NOT_FOUND_MESSAGE
-                // Authorize is an auth request, so a 401/403 lands here and
-                // the phone's own session is left alone.
+                // Authorize is an auth request, so a 401 lands here and the
+                // phone's own session is left alone. A 403 is about the account: it isn't let in.
                 error is JellyfinError.InvalidCredentials -> REFUSED_MESSAGE
                 else ->
                     signInFailureMessage(error)

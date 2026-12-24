@@ -95,8 +95,8 @@ class JellyfinQuickConnectSignInService(
             PendingQuickConnect(deviceId, client.forSignIn(serverUrl, deviceId).initiateQuickConnect())
                 .also { session.lastCode.onIssued(serverUrl) }
         } catch (e: JellyfinError) {
-            // 401: turned off. 404: a server from before Quick Connect.
-            throw if (e is JellyfinError.InvalidCredentials || e.isNotFound()) QuickConnectError.Disabled else e
+            // 404: a server from before Quick Connect.
+            throw if (e.isTurnedOff() || e.isNotFound()) QuickConnectError.Disabled else e
         }
 
     override suspend fun isApproved(
@@ -113,7 +113,7 @@ class JellyfinQuickConnectSignInService(
             if (e.isNotFound()) session.lastCode.onExpired()
             throw when {
                 e.isNotFound() -> QuickConnectError.Expired
-                e is JellyfinError.InvalidCredentials -> QuickConnectError.Disabled
+                e.isTurnedOff() -> QuickConnectError.Disabled
                 else -> e
             }
         }
@@ -129,6 +129,9 @@ class JellyfinQuickConnectSignInService(
         // The server drops approved requests as well, after 10 minutes.
         throw if (e.isNotFound()) QuickConnectError.Expired else e
     }
+
+    /** A 401, or a 403: no account is involved yet that could be refused. */
+    private fun JellyfinError.isTurnedOff() = this is JellyfinError.InvalidCredentials || this is JellyfinError.SignInRefused
 
     private fun JellyfinError.isNotFound() = this is JellyfinError.HttpError && statusCode == 404
 }

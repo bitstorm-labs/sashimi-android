@@ -135,6 +135,13 @@ class SignInFailureTest {
     }
 
     @Test
+    fun `an account the server doesn't let in is not told its password is wrong`() {
+        val expected = "The server didn't allow this sign-in. The account may be restricted or disabled. Ask the server's administrator."
+        assertEquals(expected, message(JellyfinError.SignInRefused))
+        assertEquals(expected, JellyfinError.SignInRefused.userMessage)
+    }
+
+    @Test
     fun `http 401 is wrong username or password`() {
         assertEquals(SignInMessages.WRONG_CREDENTIALS, message(JellyfinError.HttpError(401)))
     }

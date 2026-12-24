@@ -20,7 +20,7 @@ sealed class JellyfinError(
      * The server took the name and password and lets nobody in all the same. It doesn't
      * say why; the device id can be the reason.
      */
-    object SignInRefused : JellyfinError("Incorrect username or password.")
+    object SignInRefused : JellyfinError(SignInMessages.NOT_ALLOWED)
 
     object SessionExpired : JellyfinError("Session expired. Please sign in again.")
 
