@@ -195,15 +195,22 @@ class TvDetailTest {
                 state = state.copy(contentError = null, isLoadingEpisodes = true)
             },
             onDelete = { done += "delete" },
-            moreRows = { _, prompts ->
-                listOfNotNull(requestMissing) +
-                    listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
+            moreRows = { title, prompts ->
+                if (hasRealMore) {
+                    tvMoreRows(title, isAdmin = true, onRequestMissing = {}) {}
+                } else {
+                    listOfNotNull(requestMissing) +
+                        listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
+                }
             },
             cardRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }).takeIf { hasCardMenu }.orEmpty() },
             addToList = addToList,
         )
 
     private var hasCardMenu = true
+
+    /** More as the app fills it, for its picture. */
+    private var hasRealMore = false
 
     /** Null until it is known that seasons are missing. */
     private var requestMissing by mutableStateOf<TvMenuRow?>(null)
@@ -531,6 +538,11 @@ class TvDetailTest {
         tv.press(KEYCODE_DPAD_RIGHT)
         tv.screenshot("series-episodes")
         tv.press(KEYCODE_DPAD_UP, times = 2)
+        hasRealMore = true
+        tv.press(KEYCODE_DPAD_RIGHT, times = 4)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("series-more")
+        tv.press(KEYCODE_BACK)
         state = seasonState
         idle()
         tv.screenshot("season")
