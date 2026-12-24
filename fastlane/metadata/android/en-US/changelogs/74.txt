@@ -1,0 +1,4 @@
+• The same server saved under two addresses: signing in to one no longer signs you out of the other. If one is already signed out, sign in to it once more.
+• If your server doesn't answer, the app says so after about 20 seconds, not two minutes.
+• A short outage no longer drops lists you subscribed to.
+• If a server doesn't allow a sign-in, the app says that instead of blaming your password.
