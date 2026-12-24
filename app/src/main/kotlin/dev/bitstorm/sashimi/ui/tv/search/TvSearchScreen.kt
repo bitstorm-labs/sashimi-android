@@ -21,11 +21,13 @@ fun TvSearchScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val seerrItems by vm.seerr.items.collectAsStateWithLifecycle()
+    val seerrAnswer by vm.seerr.answer.collectAsStateWithLifecycle()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { vm.retry() })
     TvSearch(
         state = state,
         recent = recent,
         elsewhere = tvElsewhereRow(vm.seerr.sectionTitle, seerrItems),
+        hasSearchedElsewhere = vm.seerr.hasSearched(state.answeredQuery, seerrAnswer),
         actions =
             TvSearchActions(
                 onEdit = vm::editSearchText,

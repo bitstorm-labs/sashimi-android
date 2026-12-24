@@ -22,6 +22,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +39,8 @@ class SearchElsewhereTest {
     /** Seerr's status for the titles it finds: 2 is waiting for approval. */
     @Volatile private var status = 1
 
+    @Volatile private var fails = false
+
     /** Seerr doesn't answer a search for this until [answered] opens. */
     private val slowQuery = "heat"
     private val answered = CountDownLatch(1)
@@ -53,7 +56,7 @@ class SearchElsewhereTest {
                 val body =
                     when (url.encodedPath) {
                         "/api/v1/auth/local" -> """{"id":7,"displayName":"mom","permissions":2}"""
-                        "/api/v1/search" ->
+                        "/api/v1/search".takeUnless { fails } ->
                             """{"page":1,"totalPages":1,"results":[{"id":${query.hashCode()},"mediaType":"movie",""" +
                                 """"title":"$query elsewhere","mediaInfo":{"id":1,"status":$status}}]}"""
                         else -> null
@@ -117,9 +120,62 @@ class SearchElsewhereTest {
                     vm.seerr.items.value
                         .map { it.result.title },
                 )
+                assertFalse("still being asked", vm.hasSearched(slowQuery))
 
                 answered.countDown()
                 vm.lists("$slowQuery elsewhere")
+                vm.seerr.answer.first { it?.query == slowQuery }
+                assertTrue(vm.hasSearched(slowQuery))
+            }
+        }
+
+    private fun SearchViewModel.hasSearched(query: String) = seerr.hasSearched(query, seerr.answer.value)
+
+    @Test
+    fun `a title stays when asking again fails, and goes with another search that fails`() =
+        rule.test {
+            libraryIsEmpty()
+            val session = signedIn()
+            page(session) { vm ->
+                vm.onSearchTextChange("alien")
+                vm.lists("alien elsewhere")
+                vm.seerr.answer.first { it?.query == "alien" }
+
+                fails = true
+                vm.seerr.search("alien", emptyList())
+                assertEquals(listOf("alien", "alien"), asked.toList())
+                vm.lists("alien elsewhere")
+                assertTrue(vm.hasSearched("alien"))
+
+                vm.onSearchTextChange("moss")
+                vm.seerr.answer.first { it?.query == "moss" }
+                assertEquals(
+                    emptyList<String>(),
+                    vm.seerr.items.value
+                        .map { it.result.title },
+                )
+                assertFalse("it didn't answer", vm.hasSearched("moss"))
+            }
+        }
+
+    @Test
+    fun `what one person found isn't kept when the next one's same search fails`() =
+        rule.test {
+            libraryIsEmpty()
+            val session = signedIn()
+            page(session) { vm ->
+                vm.onSearchTextChange("alien")
+                vm.lists("alien elsewhere")
+                vm.seerr.answer.first { it?.query == "alien" }
+
+                session.useAccount(JellyfinAccount("https://jellyfin.test", "bob"))
+                session.setServerAddress("https://seerr.test")
+                session.signInLocal("bob@example.com", "pw")
+                assertTrue(session.isActive)
+                fails = true
+                vm.seerr.search("alien", emptyList())
+                assertEquals(0, vm.seerr.items.value.size)
+                assertFalse(vm.hasSearched("alien"))
             }
         }
 
