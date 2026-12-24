@@ -92,8 +92,14 @@ class JellyfinQuickConnectSignInServiceTest {
     private suspend fun TestScope.signedInAtHome(): Pair<SessionManager, QuickConnectSignInService> {
         val session = SessionManager(client, servers, tokens, backgroundScope, EmptyCoroutineContext, idGenerator = { "b" })
         session.restoreSession()
-        return session to JellyfinQuickConnectSignInService(client, session)
+        var devices = 0
+        return session to JellyfinQuickConnectSignInService(client, session) { "device-${devices++}" }
     }
+
+    private val pending = PendingQuickConnect("asked-with", QuickConnectRequest(secret = "abc123", code = "482917"))
+
+    private fun deviceIdOf(request: Request) =
+        Regex("DeviceId=\"([^\"]*)\"").find(request.header("Authorization").orEmpty())!!.groupValues[1]
 
     /** [call] is "METHOD /path" on the candidate server. */
     private fun route(
@@ -116,9 +122,14 @@ class JellyfinQuickConnectSignInServiceTest {
 
             assertTrue(service.isEnabled(CANDIDATE))
             val request = service.initiate(CANDIDATE)
-            assertFalse(service.isApproved(CANDIDATE, request.secret))
+            assertFalse(service.isApproved(CANDIDATE, request))
 
-            assertEquals("482917", request.code)
+            assertEquals("482917", request.request.code)
+            assertEquals(
+                "the code belongs to the id that asks for it",
+                listOf("test", "device-0", "device-0"),
+                stub.requests.map(::deviceIdOf),
+            )
             assertEquals(listOf("GET", "POST", "GET"), stub.requests.map { it.method })
             assertEquals(
                 "abc123",
@@ -149,14 +160,16 @@ class JellyfinQuickConnectSignInServiceTest {
             )
             route("GET /System/Info/Public", 200, """{"ServerName":"Candidate"}""")
 
-            service.signIn(CANDIDATE, "abc123")
+            service.signIn(CANDIDATE, pending)
 
             val exchange = stub.requests.first()
             assertEquals("POST", exchange.method)
             assertEquals("""{"Secret":"abc123"}""", Buffer().also { exchange.body?.writeTo(it) }.readUtf8())
             assertEquals("b", session.activeServerId.value)
             assertEquals(ServerConfig("b", "Candidate", CANDIDATE, "Bob", "user-b"), servers.servers.last())
+            assertEquals("asked-with", deviceIdOf(exchange))
             assertEquals("new-token", tokens.get("accessToken.b"))
+            assertEquals("asked-with", tokens.get("deviceId.b"))
             assertFalse("the secret is never stored", tokens.tokens.values.contains("abc123"))
         }
 
@@ -166,7 +179,7 @@ class JellyfinQuickConnectSignInServiceTest {
             val (session, service) = signedInAtHome()
             route("POST /Users/AuthenticateWithQuickConnect", 401)
 
-            val error = failureOf { service.signIn(CANDIDATE, "abc123") }
+            val error = failureOf { service.signIn(CANDIDATE, pending) }
 
             assertEquals(QuickConnectSignIn.REFUSED_MESSAGE, QuickConnectSignIn.message(requireNotNull(error)))
             assertTrue(session.isAuthenticated.value)
@@ -186,7 +199,7 @@ class JellyfinQuickConnectSignInServiceTest {
         runTest {
             val (_, service) = signedInAtHome()
             route("GET /QuickConnect/Connect", 404)
-            assertEquals(QuickConnectError.Expired, failureOf { service.isApproved(CANDIDATE, "abc123") })
+            assertEquals(QuickConnectError.Expired, failureOf { service.isApproved(CANDIDATE, pending) })
         }
 
     @Test
@@ -209,7 +222,7 @@ class JellyfinQuickConnectSignInServiceTest {
             route("POST /QuickConnect/Initiate", 405)
             route("GET /QuickConnect/Initiate", 200, PENDING)
 
-            assertEquals("482917", service.initiate(CANDIDATE).code)
+            assertEquals("482917", service.initiate(CANDIDATE).request.code)
             assertEquals(listOf("POST", "GET"), stub.requests.map { it.method })
         }
 
@@ -229,7 +242,7 @@ class JellyfinQuickConnectSignInServiceTest {
         runTest {
             val (_, service) = signedInAtHome()
             route("POST /Users/AuthenticateWithQuickConnect", 404)
-            assertEquals(QuickConnectError.Expired, failureOf { service.signIn(CANDIDATE, "abc123") })
+            assertEquals(QuickConnectError.Expired, failureOf { service.signIn(CANDIDATE, pending) })
         }
 
     @Test
@@ -237,7 +250,7 @@ class JellyfinQuickConnectSignInServiceTest {
         runTest {
             val (_, service) = signedInAtHome()
             route("GET /QuickConnect/Connect", 503)
-            failureOf { service.isApproved(CANDIDATE, "abc123") }
+            failureOf { service.isApproved(CANDIDATE, pending) }
             assertEquals(1, stub.requests.size)
         }
 }

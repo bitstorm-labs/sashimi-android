@@ -30,8 +30,11 @@ import kotlin.coroutines.EmptyCoroutineContext
 private open class FakeServerStore : ServerStore {
     var servers: MutableList<ServerConfig> = mutableListOf()
     var activeId: String? = null
+    var isUnreadableKept = false
 
     override fun loadServers(): List<ServerConfig> = servers.toList()
+
+    override fun hasUnreadableServers() = isUnreadableKept
 
     override fun saveServers(servers: List<ServerConfig>) {
         this.servers = servers.toMutableList()
@@ -52,16 +55,25 @@ private class FakeTokenStore : TokenStore {
     /** Thrown by a write when set: the real store's keys can be lost under it. */
     var writeFailure: Exception? = null
 
-    override fun get(key: String): String? = tokens[key]
+    /** The store can't be opened now. */
+    var isClosed = false
+
+    /** As the real one: what a failed write put in memory is read back until the app is closed. */
+    var remembersRefused = false
+
+    override fun get(key: String): String? = tokens[key].takeUnless { isClosed }
+
+    override fun getAll(keys: Set<String>) = if (isClosed) null else super.getAll(keys)
+
+    override fun keys() = tokens.keys.toSet().takeUnless { isClosed }
 
     override fun save(
         value: String,
         key: String,
     ): Boolean {
         writeFailure?.let { throw it }
-        if (!saveSucceeds) return false
-        tokens[key] = value
-        return true
+        if (saveSucceeds || remembersRefused) tokens[key] = value
+        return saveSucceeds
     }
 
     override fun delete(key: String) {
@@ -86,10 +98,25 @@ private class FakeGateway : JellyfinAuthGateway {
     /** When set, the answer to a sign-in waits on it. */
     var authGate: CompletableDeferred<Unit>? = null
 
+    /** When set, the server's name waits on it. */
+    var nameGate: CompletableDeferred<Unit>? = null
+
+    /** Called once the client points at a server. */
+    var onConfigure: () -> Unit = {}
+
     var authCalls = 0
 
     /** Every server signed in to, or tried. */
     val signInUrls = mutableListOf<String>()
+
+    /** The device ids they were given. */
+    val signInIds = mutableListOf<String>()
+
+    /** Every session ended, as "address token id". */
+    val ended = mutableListOf<String>()
+
+    /** When set, ending a session waits on it. */
+    var endGate: CompletableDeferred<Unit>? = null
 
     /** Thrown by [authenticate] when set: a wrong password or an unreachable server. */
     var authFailure: Exception? = null
@@ -101,6 +128,7 @@ private class FakeGateway : JellyfinAuthGateway {
     ) {
         currentServerUrl = serverUrl
         currentCredential = credential
+        onConfigure()
     }
 
     override fun clearCredentials() {
@@ -115,13 +143,17 @@ private class FakeGateway : JellyfinAuthGateway {
         deviceId: String,
     ): JellyfinAuthGateway {
         signInUrls += serverUrl
+        signInIds += deviceId
         return this
     }
 
     override suspend fun endSession(
         serverUrl: String,
         credential: Credential,
-    ) = Unit
+    ) {
+        ended += "$serverUrl ${credential.token} ${credential.deviceId}"
+        endGate?.await()
+    }
 
     override suspend fun authenticate(
         username: String,
@@ -144,7 +176,10 @@ private class FakeGateway : JellyfinAuthGateway {
 
     override suspend fun authenticateWithQuickConnect(secret: String): AuthenticationResult = authenticate("", "")
 
-    override suspend fun getPublicSystemInfo(): PublicSystemInfo = PublicSystemInfo(serverName = "Test Server")
+    override suspend fun getPublicSystemInfo(): PublicSystemInfo {
+        nameGate?.await()
+        return PublicSystemInfo(serverName = "Test Server")
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -160,6 +195,7 @@ class SessionManagerTest {
         onAccount: (JellyfinAccount?) -> Unit = {},
     ): Triple<SessionManager, FakeGateway, Pair<FakeServerStore, FakeTokenStore>> {
         var counter = 0
+        var devices = 0
         val sm =
             SessionManager(
                 gateway = gateway,
@@ -168,6 +204,7 @@ class SessionManagerTest {
                 scope = scope,
                 main = main,
                 idGenerator = { "id-${counter++}" },
+                newDeviceId = { "device-${devices++}" },
                 onAccount = onAccount,
                 onAccountGone = onAccountGone,
             )
@@ -270,25 +307,25 @@ class SessionManagerTest {
         }
 
     @Test
-    fun `adding the server you are signed in to keeps you signed in, on the token it just issued`() =
+    fun `adding the server you are signed in to changes nothing, and ends the session it was given`() =
         runTest {
             val signIns: List<suspend (SessionManager) -> Unit> =
                 listOf(
                     { it.login("https://media.example.com", "alice", "pw") },
-                    { it.loginWithQuickConnect("https://media.example.com", "secret") },
+                    { it.loginWithQuickConnect("https://media.example.com", "secret", "device-1") },
                 )
             for (again in signIns) {
                 val (sm, gateway, stores) = manager()
                 sm.login("https://media.example.com", "alice", "pw")
-                val key = "accessToken.${sm.activeServerId.value}"
+                val saved = stores.second.tokens.toMap()
 
-                // The server issues a new token and revokes the old one.
                 gateway.authToken = "token-new"
                 val ex = runCatching { again(sm) }.exceptionOrNull()
 
                 assertTrue(ex is SessionError.DuplicateServer)
-                assertEquals("token-new", stores.second.get(key))
-                assertEquals("token-new", gateway.currentToken)
+                assertEquals(saved, stores.second.tokens)
+                assertEquals(Credential("token-abc", "device-0"), gateway.currentCredential)
+                assertEquals(listOf("https://media.example.com token-new device-1"), gateway.ended)
                 assertTrue(sm.isAuthenticated.value)
             }
         }
@@ -313,15 +350,14 @@ class SessionManagerTest {
         }
 
     @Test
-    fun `backing out as the server issues a new token keeps the new one, and stays signed in`() =
+    fun `backing out as the server issues a new token keeps the old one, and ends the new`() =
         runTest {
-            val (sm, gateway, stores) = manager()
-            sm.login("https://media.example.com", "alice", "pw")
-            val key = "accessToken.${sm.activeServerId.value}"
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
             val answer = CompletableDeferred<Unit>()
             gateway.authGate = answer
-            gateway.authToken = "token-new"
-            val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
+            gateway.authUserId = "user-b"
+            val attempt = launch { sm.login("https://b.example.com", "bob", "pw") }
             runCurrent()
 
             attempt.cancel()
@@ -329,17 +365,150 @@ class SessionManagerTest {
             attempt.join()
 
             assertTrue(attempt.isCancelled)
-            assertEquals("token-new", stores.second.get(key))
-            assertEquals("token-new", gateway.currentToken)
-            assertTrue(sm.isAuthenticated.value)
+            assertEquals(mapOf("accessToken.a" to "tok-a", "accessToken.b" to "tok-b"), stores.second.tokens)
+            assertEquals("tok-a", gateway.currentToken)
+            assertEquals(listOf("https://b.example.com token-abc device-0"), gateway.ended)
         }
 
     @Test
-    fun `a retry asks only once the cancelled attempt before it is over, so the last token saved is the live one`() =
+    fun `backing out while the server's name is asked for ends the session too`() =
         runTest {
             val (sm, gateway, stores) = manager()
-            sm.login("https://media.example.com", "alice", "pw")
-            val key = "accessToken.${sm.activeServerId.value}"
+            gateway.nameGate = CompletableDeferred()
+            val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
+            runCurrent()
+            attempt.cancel()
+            attempt.join()
+
+            assertEquals(emptyList<ServerConfig>(), sm.servers.value)
+            assertEquals(emptyMap<String, String>(), stores.second.tokens)
+            assertEquals(listOf("https://media.example.com token-abc device-0"), gateway.ended)
+        }
+
+    @Test
+    fun `signing in again to a saved server replaces its token and id, and ends the old session last, at its own address`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            stores.second.tokens["deviceId.b"] = "id-b"
+            sm.restoreSession()
+            val held = CompletableDeferred<Unit>()
+            gateway.endGate = held
+            gateway.authUserId = "user-b"
+            sm.login("https://b.example.com", "bob", "pw")
+
+            // Nobody waits for the end of the old one, the next sign-in neither.
+            assertEquals(listOf("https://b.example.com tok-b id-b"), gateway.ended)
+            assertEquals(Credential("token-abc", "device-0"), gateway.currentCredential)
+            assertEquals(Credential("token-abc", "device-0"), sm.credentialFor("b"))
+            gateway.authUserId = "user-a"
+            gateway.authToken = "token-a2"
+            sm.login("https://a.example.com", "alice", "pw")
+            assertEquals("https://a.example.com tok-a install", gateway.ended.last())
+            assertEquals("a", sm.activeServerId.value)
+            held.complete(Unit)
+            assertEquals(Credential("token-a2", "device-1"), sm.credentialFor("a"))
+            assertEquals(listOf("device-0", "device-1"), gateway.signInIds)
+        }
+
+    @Test
+    fun `a session another entry still has is not ended, nor any when the store can't say`() =
+        runTest {
+            for (isClosed in listOf(false, true)) {
+                // Servers before 10.9 gave one token to both.
+                val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to if (isClosed) "tok-b" else "tok-a"))
+                sm.restoreSession()
+                gateway.authUserId = "user-b"
+                gateway.onConfigure = { stores.second.isClosed = isClosed }
+                sm.login("https://b.example.com", "bob", "pw")
+                assertEquals("b", sm.activeServerId.value)
+                assertEquals(emptyList<String>(), gateway.ended)
+            }
+        }
+
+    @Test
+    fun `a session shared with another entry survives a removal and a sign-out`() =
+        runTest {
+            val leave: List<(SessionManager) -> Unit> = listOf({ it.removeServer("b") }, { it.logout() })
+            for (leaving in leave) {
+                val (sm, gateway, _) = twoServers(mapOf("a" to "tok", "b" to "tok"))
+                sm.restoreSession()
+                leaving(sm)
+                assertEquals(emptyList<String>(), gateway.ended)
+                sm.logout()
+                assertEquals("the last one ends it", 1, gateway.ended.size)
+            }
+        }
+
+    @Test
+    fun `nothing is asked when the token has no place to go`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            stores.second.isClosed = true
+            val ex = runCatching { sm.login("https://media.example.com", "alice", "pw") }.exceptionOrNull()
+            assertTrue("$ex", ex is SessionError.CredentialStorageFailed)
+            assertEquals(0, gateway.authCalls)
+        }
+
+    @Test
+    fun `a write the disk refuses leaves the entry with what it had`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            stores.second.tokens["deviceId.b"] = "id-b"
+            sm.restoreSession()
+            stores.second.saveSucceeds = false
+            stores.second.remembersRefused = true
+            gateway.authUserId = "user-b"
+
+            val ex = runCatching { sm.login("https://b.example.com", "bob", "pw") }.exceptionOrNull()
+            assertTrue("$ex", ex is SessionError.CredentialStorageFailed)
+            assertEquals(Credential("tok-b", "id-b"), sm.credentialFor("b"))
+
+            runCatching { sm.login("https://new.example.com", "carol", "pw") }
+            assertEquals(setOf("accessToken.a", "accessToken.b", "deviceId.b"), stores.second.tokens.keys)
+            assertEquals(
+                listOf("https://b.example.com token-abc device-0", "https://new.example.com token-abc device-1"),
+                gateway.ended,
+            )
+            assertEquals("tok-a", gateway.currentToken)
+        }
+
+    @Test
+    fun `a sign-in made by an older version, beside a newer id, goes on and is put right by the next`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-old-app"))
+            stores.second.tokens["deviceId.a"] = "id-before"
+            sm.restoreSession()
+            assertEquals(Credential("tok-old-app", "id-before"), gateway.currentCredential)
+            sm.logout(LogoutReason.SESSION_EXPIRED)
+            gateway.authUserId = "user-a"
+            sm.login("https://a.example.com", "alice", "pw")
+            assertEquals(Credential("token-abc", "device-0"), sm.credentialFor("a"))
+        }
+
+    @Test
+    fun `the start clears what a kill left behind, and nothing else`() =
+        runTest {
+            val left = mapOf("accessToken.gone" to "t", "deviceId.gone" to "i")
+            val kept =
+                mapOf("accessToken.a" to "tok-a", "deviceId.a" to "id-a", "accessToken.b" to "tok-b", "seerr.session.gone" to "cookie")
+
+            fun started(change: (FakeServerStore) -> Unit): suspend () -> Map<String, String> =
+                {
+                    val (sm, _, stores) = twoServers(emptyMap())
+                    stores.second.tokens += left + kept
+                    change(stores.first)
+                    sm.restoreSession()
+                    stores.second.tokens
+                }
+            assertEquals(kept, started {}())
+            assertEquals("a list that is kept may want them", left + kept, started { it.isUnreadableKept = true }())
+            assertEquals("no list says nothing", left + kept, started { it.servers.clear() }())
+        }
+
+    @Test
+    fun `a retry doesn't wait for the attempt that was cancelled, and it doesn't matter which is answered first`() =
+        runTest {
+            val (sm, gateway, _) = manager()
             val late = CompletableDeferred<Unit>()
             gateway.authGate = late
             gateway.authToken = "token-first"
@@ -348,34 +517,15 @@ class SessionManagerTest {
             first.cancel()
             gateway.authGate = null
             gateway.authToken = "token-retry"
-            val asked = gateway.authCalls
-            val retry = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
-            runCurrent()
-            val askedMeanwhile = gateway.authCalls
-            // Answered before anything is asserted: the first can't be cancelled, so a failure here would wait for it.
-            late.complete(Unit)
-            retry.join()
-            // The server revokes in the order it gets to them, which is not always the order they were sent.
-            assertEquals("the retry waits", asked, askedMeanwhile)
-            assertEquals("token-retry", stores.second.get(key))
-            assertEquals("token-retry", gateway.currentToken)
-        }
-
-    @Test
-    fun `a retry cancelled while it waits never asks`() =
-        runTest {
-            val (sm, gateway, _) = manager()
-            val late = CompletableDeferred<Unit>()
-            gateway.authGate = late
-            val first = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
-            runCurrent()
             val retry = launch { sm.login("https://media.example.com", "alice", "pw") }
             runCurrent()
-            retry.cancel()
+            val isDone = retry.isCompleted
+            // Answered before anything is asserted: the first can't be cancelled, so a failure here would wait for it.
             late.complete(Unit)
             first.join()
-            retry.join()
-            assertEquals(1, gateway.authCalls)
+            assertTrue(isDone)
+            assertEquals(Credential("token-retry", "device-1"), gateway.currentCredential)
+            assertEquals(listOf("https://media.example.com token-first device-0"), gateway.ended)
         }
 
     @Test
@@ -465,6 +615,7 @@ class SessionManagerTest {
             assertEquals("a", sm.activeServerId.value)
             assertEquals(setOf("accessToken.a"), stores.second.tokens.keys)
             assertEquals("tok-a", gateway.currentToken)
+            assertEquals("the server's session goes too", listOf("https://candidate.example.com token-abc device-0"), gateway.ended)
         }
 
     @Test
@@ -479,6 +630,7 @@ class SessionManagerTest {
             assertFalse(sm.isAuthenticated.value)
             assertEquals(0, sm.servers.value.size)
             assertNull(gateway.currentToken)
+            assertEquals(listOf("https://media.example.com token-abc device-0"), gateway.ended)
         }
 
     @Test
@@ -515,7 +667,7 @@ class SessionManagerTest {
         runTest {
             val (sm, gateway, stores) = manager()
             sm.login("https://media.example.com", "alice", "pw")
-            assertEquals(mapOf("accessToken.id-0" to "token-abc", "deviceId.id-0" to "install"), stores.second.tokens)
+            assertEquals(mapOf("accessToken.id-0" to "token-abc", "deviceId.id-0" to "device-0"), stores.second.tokens)
 
             gateway.sessionExpiredHandler!!.invoke("https://media.example.com", "token-abc")
             assertFalse(sm.isAuthenticated.value)
@@ -675,7 +827,7 @@ class SessionManagerTest {
         }
 
     @Test
-    fun `the old token refused while the same person signs in again signs nobody out, unless that fails`() =
+    fun `a live token refused while its person signs in again ends that session, and the new one takes its place`() =
         runTest {
             for (failure in listOf(null, IllegalStateException("no answer"))) {
                 val (sm, gateway, _) = manager()
@@ -686,7 +838,6 @@ class SessionManagerTest {
                 gateway.authFailure = failure
                 val again = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
                 runCurrent()
-                // The server has revoked it, and its answer with the new one is still on its way.
                 gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
                 runCurrent()
                 answer.complete(Unit)
@@ -694,45 +845,36 @@ class SessionManagerTest {
                 runCurrent()
                 assertEquals("$failure", failure == null, sm.isAuthenticated.value)
                 assertEquals("$failure", if (failure == null) "token-new" else null, gateway.currentToken)
+                assertEquals("$failure", 1, sm.servers.value.size)
             }
         }
 
     @Test
     fun `a token refused for one account signs nobody else out on the same server`() =
         runTest {
-            for (waitsForSignIn in listOf(false, true)) {
-                val (sm, gateway, _) =
-                    twoServers(mapOf("a" to "tok-a", "b" to "tok-b"), urls = List(2) { "https://media.example.com" })
-                sm.restoreSession()
-                val answer = CompletableDeferred<Unit>()
-                gateway.authGate = answer
-                gateway.authFailure = IllegalStateException("no answer")
-                val signIn = launch { if (waitsForSignIn) runCatching { sm.login("https://other.example.com", "cy", "pw") } }
-                runCurrent()
-                if (waitsForSignIn) gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-a")
-                sm.switchServer("b")
-                if (!waitsForSignIn) gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-a")
-                answer.complete(Unit)
-                signIn.join()
-                runCurrent()
-                assertTrue("$waitsForSignIn", sm.isAuthenticated.value)
-                assertEquals("$waitsForSignIn", "tok-b", gateway.currentToken)
+            val (sm, gateway, _) =
+                twoServers(mapOf("a" to "tok-a", "b" to "tok-b"), urls = List(2) { "https://media.example.com" })
+            sm.restoreSession()
+            sm.switchServer("b")
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-a")
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("tok-b", gateway.currentToken)
 
-                gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-b")
-                assertFalse("their own still counts", sm.isAuthenticated.value)
-            }
+            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "tok-b")
+            assertFalse("their own still counts", sm.isAuthenticated.value)
         }
 
     @Test
-    fun `the old token refused after the same person signed in again signs nobody out`() =
+    fun `the replaced token refused after its session was ended signs nobody out`() =
         runTest {
-            val (sm, gateway, _) = manager()
-            sm.login("https://media.example.com", "alice", "pw")
-            gateway.authToken = "token-new"
-            runCatching { sm.login("https://media.example.com", "alice", "pw") }
-            gateway.sessionExpiredHandler?.invoke("https://media.example.com", "token-abc")
+            val (sm, gateway, _) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
+            gateway.authUserId = "user-b"
+            sm.login("https://b.example.com", "bob", "pw")
+            assertEquals(listOf("https://b.example.com tok-b install"), gateway.ended)
+            gateway.sessionExpiredHandler?.invoke("https://b.example.com", "tok-b")
             assertTrue(sm.isAuthenticated.value)
-            assertEquals("token-new", gateway.currentToken)
+            assertEquals("token-abc", gateway.currentToken)
         }
 
     @Test

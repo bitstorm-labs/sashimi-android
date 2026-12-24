@@ -37,23 +37,23 @@ private class StubSignInService(
 
     override suspend fun isEnabled(serverUrl: String) = enabled
 
-    override suspend fun initiate(serverUrl: String): QuickConnectRequest {
+    override suspend fun initiate(serverUrl: String): PendingQuickConnect {
         val mine = ++initiations
         initiateGate?.let { withContext(NonCancellable) { it.await() } }
         initiateFailure?.let { throw it }
-        return QuickConnectRequest(secret = "secret-$mine", code = CODE)
+        return PendingQuickConnect("device-$mine", QuickConnectRequest(secret = "secret-$mine", code = CODE))
     }
 
     override suspend fun isApproved(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ): Boolean = answers[minOf(polls++, answers.lastIndex)].getOrThrow()
 
     override suspend fun signIn(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ) {
-        signedInSecrets += secret
+        signedInSecrets += pending.request.secret
         signInFailure?.let { throw it }
     }
 }

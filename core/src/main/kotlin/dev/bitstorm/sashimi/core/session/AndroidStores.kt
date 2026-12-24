@@ -39,6 +39,8 @@ class PrefsServerStore(
         }
     }
 
+    override fun hasUnreadableServers(): Boolean = prefs.contains(KEY_SERVERS_UNREADABLE)
+
     override fun saveServers(servers: List<ServerConfig>) {
         // commit, not apply: the token for a newly added server is already
         // committed, so a kill before an async write landed left a token with
@@ -143,6 +145,10 @@ class EncryptedTokenStore(
         prefs?.edit()?.remove(key)?.apply()
     }
 
+    override fun getAll(keys: Set<String>): Map<String, String>? = prefs.readAll(keys)
+
+    override fun keys(): Set<String>? = runCatching { prefs?.all?.keys?.toSet() }.getOrNull()
+
     override fun saveAll(values: Map<String, String>): Boolean = prefs.commit { values.forEach { (key, value) -> putString(key, value) } }
 
     // commit: a kill right after must not bring a token back that belongs to no server any more.
@@ -155,7 +161,15 @@ class EncryptedTokenStore(
 
 /** Everything in one edit, on disk when this returns true. A store that can't be opened, or that throws, changes nothing. */
 internal fun SharedPreferences?.commit(change: SharedPreferences.Editor.() -> Unit): Boolean =
-    runCatching { this?.edit()?.apply(change)?.commit() }.getOrNull() ?: false
+    runCatching { this?.let { prefs -> synchronized(prefs) { prefs.edit().apply(change).commit() } } }.getOrNull() ?: false
+
+/** One reading, never of half a [commit]. Null for a store that can't be opened, or a value that can't be read. */
+internal fun SharedPreferences?.readAll(keys: Set<String>): Map<String, String>? =
+    runCatching {
+        this?.let { prefs ->
+            synchronized(prefs) { keys.mapNotNull { key -> prefs.getString(key, null)?.let { key to it } }.toMap() }
+        }
+    }.getOrNull()
 
 /**
  * Plain prefs for [TokenStoreOpener]'s cross-launch failure count: never a

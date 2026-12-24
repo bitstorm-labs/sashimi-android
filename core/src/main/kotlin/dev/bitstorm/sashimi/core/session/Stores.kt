@@ -9,6 +9,9 @@ package dev.bitstorm.sashimi.core.session
 interface ServerStore {
     fun loadServers(): List<ServerConfig>
 
+    /** Whether an earlier list that couldn't be read is still kept. Its servers' tokens may be wanted again. */
+    fun hasUnreadableServers(): Boolean = false
+
     fun saveServers(servers: List<ServerConfig>)
 
     fun getActiveServerId(): String?
@@ -24,6 +27,15 @@ interface ServerStore {
  */
 interface TokenStore {
     fun get(key: String): String?
+
+    /**
+     * [get] for values that belong together, all from before a [saveAll] or all from
+     * after it. Those there are; null when the store can't say, which is not "none".
+     */
+    fun getAll(keys: Set<String>): Map<String, String>? = keys.mapNotNull { key -> get(key)?.let { key to it } }.toMap()
+
+    /** Everything stored, or null when the store can't say. */
+    fun keys(): Set<String>? = null
 
     fun save(
         value: String,

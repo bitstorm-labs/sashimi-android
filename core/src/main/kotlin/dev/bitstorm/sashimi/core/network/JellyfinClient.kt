@@ -918,7 +918,7 @@ class JellyfinClient(
     override fun forSignIn(
         serverUrl: String,
         deviceId: String,
-    ): JellyfinAuthGateway = signedOutAt(serverUrl, deviceId)
+    ): JellyfinClient = signedOutAt(serverUrl, deviceId)
 
     private fun signedOutAt(
         serverUrl: String,
@@ -1246,11 +1246,14 @@ class JellyfinClient(
      * stopActiveEncoding. Only call when a transcode was actually running.
      */
     suspend fun stopActiveEncoding(playSessionId: String) {
-        execute(
-            method = "DELETE",
-            path = "/Videos/ActiveEncodings",
-            query = listOf("deviceId" to account.deviceId, "playSessionId" to playSessionId),
-        )
+        // Pinned: the id in the address must be that of the entry whose token goes with it.
+        pinned().run {
+            execute(
+                method = "DELETE",
+                path = "/Videos/ActiveEncodings",
+                query = listOf("deviceId" to account.deviceId, "playSessionId" to playSessionId),
+            )
+        }
     }
 
     // MARK: - Shared lists (core.lists.SharedListsService)
@@ -1608,7 +1611,7 @@ class JellyfinClient(
         /** See [endSession]. */
         private const val SIGN_OUT_TIMEOUT_MS = 5_000L
 
-        /** A stable per-install device id, generated once and passed in. */
+        /** For this install (kept for good), and for each sign-in (kept with its token). */
         fun newDeviceId(): String = UUID.randomUUID().toString()
 
         private fun defaultHttpClient(): OkHttpClient =

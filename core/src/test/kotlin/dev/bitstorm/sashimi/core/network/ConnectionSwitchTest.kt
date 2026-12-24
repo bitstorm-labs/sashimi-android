@@ -26,7 +26,17 @@ class ConnectionSwitchTest {
                     .Builder()
                     .addInterceptor { chain ->
                         val request = chain.request()
-                        see("request", request.url.toString(), said(request.header("Authorization")))
+                        see(
+                            if (request.method ==
+                                "DELETE"
+                            ) {
+                                "stop"
+                            } else {
+                                "request"
+                            },
+                            request.url.toString(),
+                            said(request.header("Authorization")),
+                        )
                         Response
                             .Builder()
                             .request(request)
@@ -62,6 +72,7 @@ class ConnectionSwitchTest {
         val asks: List<suspend () -> Unit> =
             listOf(
                 { client.getStorage() },
+                { client.stopActiveEncoding("play") },
                 { client.remoteTarget()?.let { see("socket", it.socketUrl, said(it.authorization)) } },
                 {
                     DownloadUrlBuilder
@@ -88,6 +99,7 @@ class ConnectionSwitchTest {
             listOf("home", "away").flatMap {
                 listOf(
                     "request: $it.test got $it-token from $it-id",
+                    "stop: $it.test got $it-token from $it-id, asked by $it-id",
                     "socket: $it.test got $it-token from $it-id, asked by $it-id",
                     "download: $it.test got $it-token from $it-id, asked by $it-id",
                     "player: $it.test got $it-token, asked by $it-id",

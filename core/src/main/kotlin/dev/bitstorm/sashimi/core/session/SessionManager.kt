@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
+import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -13,8 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.coroutines.CoroutineContext
@@ -36,6 +35,8 @@ class SessionManager(
     private val main: CoroutineContext,
     /** Seam for deterministic tests; production uses random UUIDs. */
     private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+    /** For each sign-in: the server ends a session when somebody signs in again with the same id. */
+    private val newDeviceId: () -> String = JellyfinClient::newDeviceId,
     private val removedServers: RemovedServers = InMemoryRemovedServers(),
     /** The user removed a server or signed out of it; never called for an expired session. */
     private val onServerRemoved: suspend (serverId: String) -> Unit = {},
@@ -95,8 +96,6 @@ class SessionManager(
     val activeServer: ServerConfig?
         get() = _servers.value.firstOrNull { it.id == _activeServerId.value }
 
-    private val signIns = Mutex()
-
     init {
         // Wire the 401 handler: the client fires this with the failing request's
         // server URL and token; we only expire the session when they are the ACTIVE
@@ -112,9 +111,9 @@ class SessionManager(
         _logoutReason.value = null
     }
 
-    private fun tokenKey(id: String): String = "accessToken.$id"
+    private fun tokenKey(id: String): String = TOKEN_PREFIX + id
 
-    private fun deviceIdKey(id: String): String = "deviceId.$id"
+    private fun deviceIdKey(id: String): String = DEVICE_ID_PREFIX + id
 
     /**
      * The saved token for one server with the device id it was given to, or null when it has none (never signed in,
@@ -122,9 +121,10 @@ class SessionManager(
      * client of their own for that server without touching the shared one.
      */
     fun credentialFor(serverId: String): Credential? {
-        val token = tokenStore.get(tokenKey(serverId)) ?: return null
+        val saved = tokenStore.getAll(setOf(tokenKey(serverId), deviceIdKey(serverId))) ?: return null
+        val token = saved[tokenKey(serverId)] ?: return null
         // Entries saved by earlier versions have no id with their token: it was this install's.
-        return Credential(token, tokenStore.get(deviceIdKey(serverId)) ?: gateway.installId)
+        return Credential(token, saved[deviceIdKey(serverId)] ?: gateway.installId)
     }
 
     /** One that can't be deleted now is of no use to anybody: nothing asks for it without its entry. */
@@ -147,6 +147,7 @@ class SessionManager(
     private suspend fun restoreSessionInternal() {
         _servers.value = serverStore.loadServers()
         val savedId = serverStore.getActiveServerId()
+        deleteUnlistedCredentials()
 
         // The active server first; when its token is gone (a past expiry) or the
         // id points at a removed server, any other server that is still signed
@@ -161,6 +162,22 @@ class SessionManager(
         }
         activate(signedIn.first, signedIn.second)
         if (signedIn.first.id != savedId) saveServers()
+    }
+
+    /**
+     * A kill during a sign-in can leave a credential whose server never reached the list.
+     * Only when the list is sure to be whole: a missing or unreadable one says nothing
+     * about whose credentials are still wanted.
+     */
+    private fun deleteUnlistedCredentials() {
+        val listed = _servers.value.map { it.id }.toSet()
+        if (listed.isEmpty() || serverStore.hasUnreadableServers()) return
+        val unlisted =
+            tokenStore.keys().orEmpty().filter { key ->
+                val id = listOf(TOKEN_PREFIX, DEVICE_ID_PREFIX).firstOrNull(key::startsWith)?.let(key::removePrefix)
+                id != null && id !in listed
+            }
+        if (unlisted.isNotEmpty()) runCatching { tokenStore.deleteAll(unlisted.toSet()) }
     }
 
     /**
@@ -195,102 +212,128 @@ class SessionManager(
         serverUrl: String,
         username: String,
         password: String,
-    ) = signIn(serverUrl) { it.authenticate(username, password) }
+    ) = signIn(serverUrl, newDeviceId()) { it.authenticate(username, password) }
 
-    /** [login], with an approved Quick Connect request in place of the password. */
+    /** [login], with an approved Quick Connect request in place of the password. [deviceId] is the one that asked for the code. */
     suspend fun loginWithQuickConnect(
         serverUrl: String,
         secret: String,
-    ) = signIn(serverUrl) { it.authenticateWithQuickConnect(secret) }
+        deviceId: String,
+    ) = signIn(serverUrl, deviceId) { it.authenticateWithQuickConnect(secret) }
 
     /**
      * Everything up to a saved session runs on a client of its own, so the shared
      * one keeps serving the live session until this one is ready to replace it (#318).
      *
-     * One at a time: the server revokes tokens in the order it gets to the requests,
-     * so with two under way there is no telling which token is the live one. A retry
-     * waits for the attempt before it, at most the length of one request.
+     * [deviceId] is new, so the server ends nothing by itself. The entry takes the new
+     * token and [deviceId] together; only then is the session it had before ended.
      */
     private suspend fun signIn(
         serverUrl: String,
-        authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
-    ) = signIns.withLock { signInAlone(serverUrl, authenticate) }
-
-    private suspend fun signInAlone(
-        serverUrl: String,
+        deviceId: String,
         authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
-        val candidate = gateway.forSignIn(serverUrl, gateway.installId)
-        var hadToken = false
-        // Not cancellable, though the wait is bounded: since 10.9 the server revokes this
-        // device's old token as it issues a new one. Backing out in between would keep the
-        // dead one, and the next request would sign the user out. Hence plain runCatching too.
-        val answer =
-            withContext(NonCancellable) {
-                runCatching {
-                    val result = authenticate(candidate)
-                    val existing = _servers.value.firstOrNull { it.url == serverUrl && it.userId == result.user.id }
-                    hadToken = existing != null && credentialFor(existing.id) != null
-                    if (existing != null && hadToken) {
-                        saveCredential(result.toCredential(), existing.id)
-                        if (existing.id == _activeServerId.value) restoreActiveClient()
-                    }
-                    result to existing
-                }
+        // Before asking for a token there would be no place for.
+        if (tokenStore.getAll(emptySet()) == null) throw SessionError.CredentialStorageFailed
+        val candidate = gateway.forSignIn(serverUrl, deviceId)
+        // Not cancellable, though the wait is bounded: the answer is the token to end when
+        // nobody wants it any more. Hence plain runCatching too.
+        val answer = withContext(NonCancellable) { runCatching { authenticate(candidate) } }
+        // Before a failure is looked at: whoever cancelled must not be shown it later.
+        if (answer.isFailure) currentCoroutineContext().ensureActive()
+        val result = answer.getOrThrow()
+        val credential = Credential(result.accessToken, deviceId)
+        val entry =
+            try {
+                currentCoroutineContext().ensureActive()
+                val name = if (entryFor(serverUrl, result.user) == null) nameOf(serverUrl, candidate) else null
+                currentCoroutineContext().ensureActive()
+                adopt(credential, serverUrl, result.user, name)
+            } catch (e: Throwable) {
+                // Nothing has it, and nothing ever will.
+                scope.launch { endSession(serverUrl, credential) }
+                throw e
             }
-        // Before the answer is looked at: whoever cancelled must not be shown its error later.
-        currentCoroutineContext().ensureActive()
-        val (result, existing) = answer.getOrThrow()
 
-        if (existing != null) {
-            // Genuine duplicate: the live session goes on, with the token just saved.
-            if (hadToken && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
-            if (!hadToken) saveCredential(result.toCredential(), existing.id)
-            activate(existing, result.toCredential())
-            saveServers()
-            return
+        activate(entry.server, credential)
+        serverStore.setActiveServerId(entry.server.id)
+        if (entry.isNew) {
+            // activate() knows only what is saved; the server's answer has the picture too.
+            _currentUser.value = result.user
+            _logoutReason.value = null
+            _reauthServer.value = null
         }
+        // Last, and nobody waits for it. At the entry's own address, as whoever it was then.
+        entry.replaced?.let { old -> scope.launch { endReplacedSession(entry.server.url, old) } }
+    }
 
-        var serverName = hostOf(serverUrl) ?: "Jellyfin"
-        runCatchingCancellable { candidate.getPublicSystemInfo() }.getOrNull()?.serverName?.let { serverName = it }
+    private class SignedInEntry(
+        val server: ServerConfig,
+        val isNew: Boolean,
+        val replaced: Credential?,
+    )
 
-        val config =
+    /** Saves the session, to the entry there is or to a new one called [name]. Never suspends: nothing can come in between. */
+    private fun adopt(
+        credential: Credential,
+        serverUrl: String,
+        user: UserDto,
+        name: String?,
+    ): SignedInEntry {
+        val existing = entryFor(serverUrl, user)
+        if (existing != null) {
+            val old = credentialFor(existing.id)
+            // Genuine duplicate: the live session goes on as it is.
+            if (old != null && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
+            saveCredential(credential, existing.id, replacing = old)
+            return SignedInEntry(existing, isNew = false, replaced = old)
+        }
+        val server =
             ServerConfig(
                 id = idGenerator(),
-                name = serverName,
+                name = name ?: hostOf(serverUrl) ?: DEFAULT_NAME,
                 url = serverUrl,
-                username = result.user.name,
-                userId = result.user.id,
+                username = user.name,
+                userId = user.id,
             )
-
-        saveCredential(result.toCredential(), config.id)
-        _servers.value = _servers.value + config
-        activate(config, result.toCredential())
-        saveServers()
-        // activate() knows only what is saved; the server's answer has the picture too.
-        _currentUser.value = result.user
-        _logoutReason.value = null
-        _reauthServer.value = null
+        saveCredential(credential, server.id, replacing = null)
+        _servers.value = _servers.value + server
+        serverStore.saveServers(_servers.value)
+        return SignedInEntry(server, isNew = true, replaced = null)
     }
+
+    private fun entryFor(
+        serverUrl: String,
+        user: UserDto,
+    ) = _servers.value.firstOrNull { it.url == serverUrl && it.userId == user.id }
+
+    private suspend fun nameOf(
+        serverUrl: String,
+        candidate: JellyfinAuthGateway,
+    ): String =
+        runCatchingCancellable { candidate.getPublicSystemInfo() }.getOrNull()?.serverName
+            ?: hostOf(serverUrl)
+            ?: DEFAULT_NAME
 
     /** Before anything else: a rejected write fails the sign-in visibly, not as a session that vanishes on next launch. */
     private fun saveCredential(
         credential: Credential,
         serverId: String,
+        replacing: Credential?,
     ) {
-        val values = mapOf(tokenKey(serverId) to credential.token, deviceIdKey(serverId) to credential.deviceId)
-        // One that throws has saved nothing either.
-        if (!runCatching { tokenStore.saveAll(values) }.getOrDefault(false)) throw SessionError.CredentialStorageFailed
+        if (write(credential, serverId)) return
+        // What the disk refused can still be there until the app is closed, and is about to be ended.
+        if (replacing == null) deleteCredential(serverId) else write(replacing, serverId)
+        throw SessionError.CredentialStorageFailed
     }
 
-    /** Signed in as [gateway]'s install (see [signInAlone]). */
-    private fun AuthenticationResult.toCredential() = Credential(accessToken, gateway.installId)
-
-    /** Points the shared client at the active server with its saved credential. */
-    private fun restoreActiveClient() {
-        val server = activeServer ?: return
-        val credential = credentialFor(server.id) ?: return
-        gateway.configure(server.url, credential, server.userId)
+    /** One that throws has saved nothing either. */
+    private fun write(
+        credential: Credential,
+        serverId: String,
+    ): Boolean {
+        val values = mapOf(tokenKey(serverId) to credential.token, deviceIdKey(serverId) to credential.deviceId)
+        return runCatching { tokenStore.saveAll(values) }.getOrDefault(false)
     }
 
     /**
@@ -370,7 +413,26 @@ class SessionManager(
         credential: Credential?,
     ) {
         runCatchingCancellable { onServerRemoved(server.id) }
-        if (credential != null) runCatchingCancellable { gateway.endSession(server.url, credential) }
+        if (credential != null) endReplacedSession(server.url, credential)
+    }
+
+    /**
+     * For a credential its entry no longer has. Servers before 10.9 gave the same token
+     * again to the same user and device id, so another entry may still live on it.
+     */
+    private suspend fun endReplacedSession(
+        serverUrl: String,
+        credential: Credential,
+    ) {
+        val saved = tokenStore.getAll(_servers.value.map { tokenKey(it.id) }.toSet()) ?: return
+        if (credential.token !in saved.values) endSession(serverUrl, credential)
+    }
+
+    private suspend fun endSession(
+        serverUrl: String,
+        credential: Credential,
+    ) {
+        runCatchingCancellable { gateway.endSession(serverUrl, credential) }
     }
 
     /**
@@ -412,15 +474,11 @@ class SessionManager(
         refusedToken: String?,
     ) {
         scope.launch(main) {
-            // Signing in again revokes the old token before its own answer arrives. Only
-            // when that is over is it known whether this was the end of the session.
-            signIns.withLock {
-                val active = activeServer ?: return@withLock
-                if (!_isAuthenticated.value || !normalizedEquals(active.url, failingServerUrl)) return@withLock
-                val saved = tokenStore.get(tokenKey(active.id))
-                // One that can't be read is no session to go back to either.
-                if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
-            }
+            val active = activeServer ?: return@launch
+            if (!_isAuthenticated.value || !normalizedEquals(active.url, failingServerUrl)) return@launch
+            val saved = credentialFor(active.id)?.token
+            // One that can't be read is no session to go back to either.
+            if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
         }
     }
 
@@ -435,4 +493,10 @@ class SessionManager(
     ): Boolean = a.trimEnd('/') == b.trimEnd('/')
 
     private fun hostOf(url: String): String? = runCatching { java.net.URI(url).host }.getOrNull()
+
+    private companion object {
+        const val DEFAULT_NAME = "Jellyfin"
+        const val TOKEN_PREFIX = "accessToken."
+        const val DEVICE_ID_PREFIX = "deviceId."
+    }
 }

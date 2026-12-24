@@ -5,11 +5,14 @@ import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 /** A token and its device id are written and deleted as one. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,6 +43,35 @@ class TokenStoreEditTest {
             }
         assertFalse(saved)
         assertEquals(emptyMap<String, Any>(), prefs.all)
+    }
+
+    @Test
+    fun `a pair is read whole while another replaces it`() {
+        val done = AtomicBoolean()
+        val writing =
+            thread {
+                repeat(2_000) { n ->
+                    prefs.commit {
+                        putString("token", "$n")
+                        putString("id", "$n")
+                    }
+                }
+                done.set(true)
+            }
+        while (!done.get()) prefs.readAll(setOf("token", "id"))!!.let { assertEquals(it["token"], it["id"]) }
+        writing.join()
+    }
+
+    @Test
+    fun `a store that can't be opened, or a value that can't be read, isn't the same as none`() {
+        val closed: SharedPreferences? = null
+        assertNull(closed.readAll(setOf("token")))
+        prefs.commit {
+            putString("token", "t")
+            putInt("id", 1)
+        }
+        assertNull(prefs.readAll(setOf("token", "id")))
+        assertEquals(mapOf("token" to "t"), prefs.readAll(setOf("token", "none")))
     }
 
     @Test

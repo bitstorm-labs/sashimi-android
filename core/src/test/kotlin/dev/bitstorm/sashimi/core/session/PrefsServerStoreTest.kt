@@ -25,6 +25,7 @@ class PrefsServerStoreTest {
         store.saveServers(listOf(ServerConfig("b", "B", "https://b.example.com", "Bo", "user-b")))
 
         assertEquals(corrupt, prefs.getString(PrefsServerStore.KEY_SERVERS_UNREADABLE, null))
+        assertTrue(store.hasUnreadableServers())
         assertEquals(listOf("b"), store.loadServers().map { it.id })
     }
 

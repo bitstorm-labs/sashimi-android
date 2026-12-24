@@ -32,6 +32,17 @@ class QuickConnectRequest(
     override fun toString(): String = "QuickConnectRequest(authenticated=$authenticated)"
 }
 
+/**
+ * A request this app made, and the device id it was made with: the server gives the
+ * session to that id, so everything after goes with it too. In memory only.
+ */
+class PendingQuickConnect(
+    val deviceId: String,
+    val request: QuickConnectRequest,
+) {
+    override fun toString(): String = "PendingQuickConnect($request)"
+}
+
 /** Why a Quick Connect request can't go on. Any other failure may be a blip. */
 sealed class QuickConnectError(
     message: String,
@@ -48,18 +59,18 @@ interface QuickConnectSignInService {
     /** Whether the server accepts Quick Connect. Any failure reads as false. */
     suspend fun isEnabled(serverUrl: String): Boolean
 
-    suspend fun initiate(serverUrl: String): QuickConnectRequest
+    suspend fun initiate(serverUrl: String): PendingQuickConnect
 
     /** Whether another device has approved the request. Throws [QuickConnectError.Expired] once it is gone. */
     suspend fun isApproved(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ): Boolean
 
     /** Trades an approved request for a session, saved as a password sign-in saves it. */
     suspend fun signIn(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     )
 }
 
@@ -72,12 +83,14 @@ interface QuickConnectSignInService {
 class JellyfinQuickConnectSignInService(
     private val client: JellyfinClient,
     private val session: SessionManager,
+    private val newDeviceId: () -> String = JellyfinClient::newDeviceId,
 ) : QuickConnectSignInService {
     override suspend fun isEnabled(serverUrl: String): Boolean = client.forProbe(serverUrl).isQuickConnectEnabled()
 
-    override suspend fun initiate(serverUrl: String): QuickConnectRequest =
+    override suspend fun initiate(serverUrl: String): PendingQuickConnect =
         try {
-            client.forProbe(serverUrl).initiateQuickConnect()
+            val deviceId = newDeviceId()
+            PendingQuickConnect(deviceId, client.forSignIn(serverUrl, deviceId).initiateQuickConnect())
         } catch (e: JellyfinError) {
             // 401: turned off. 404: a server from before Quick Connect.
             throw if (e is JellyfinError.InvalidCredentials || e.isNotFound()) QuickConnectError.Disabled else e
@@ -85,10 +98,10 @@ class JellyfinQuickConnectSignInService(
 
     override suspend fun isApproved(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ): Boolean =
         try {
-            client.forProbe(serverUrl).quickConnectState(secret).authenticated
+            client.forSignIn(serverUrl, pending.deviceId).quickConnectState(pending.request.secret).authenticated
         } catch (e: JellyfinError) {
             throw when {
                 e.isNotFound() -> QuickConnectError.Expired
@@ -99,9 +112,9 @@ class JellyfinQuickConnectSignInService(
 
     override suspend fun signIn(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ) = try {
-        session.loginWithQuickConnect(serverUrl, secret)
+        session.loginWithQuickConnect(serverUrl, pending.request.secret, pending.deviceId)
     } catch (e: JellyfinError) {
         // The server drops approved requests as well, after 10 minutes.
         throw if (e.isNotFound()) QuickConnectError.Expired else e
@@ -179,14 +192,14 @@ class QuickConnectSignIn(
     private suspend fun run(serverUrl: String) {
         val outcome =
             try {
-                val request = service.initiate(serverUrl)
+                val pending = service.initiate(serverUrl)
                 coroutineContext.ensureActive()
-                _phase.value = QuickConnectSignInPhase.Waiting(request.code)
-                awaitApproval(serverUrl, request.secret)
+                _phase.value = QuickConnectSignInPhase.Waiting(pending.request.code)
+                awaitApproval(serverUrl, pending)
                 coroutineContext.ensureActive()
                 // Not retried when it fails: the reason is shown, with a way to start over.
                 _phase.value = QuickConnectSignInPhase.SigningIn
-                service.signIn(serverUrl, request.secret)
+                service.signIn(serverUrl, pending)
                 QuickConnectSignInPhase.SignedIn
             } catch (e: CancellationException) {
                 throw e
@@ -203,13 +216,13 @@ class QuickConnectSignIn(
     /** Returns once approved. A failed poll is asked again, up to [maxConsecutiveFailures] in a row. */
     private suspend fun awaitApproval(
         serverUrl: String,
-        secret: String,
+        pending: PendingQuickConnect,
     ) {
         var failures = 0
         while (true) {
             delay(pollIntervalMillis)
             try {
-                if (service.isApproved(serverUrl, secret)) return
+                if (service.isApproved(serverUrl, pending)) return
                 failures = 0
             } catch (e: CancellationException) {
                 throw e
