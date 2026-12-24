@@ -189,6 +189,8 @@ class HomeRequestsViewModel(
 ) : ViewModel() {
     val model = SeerrHomeRequests(session)
 
+    private var loading: Job? = null
+
     init {
         viewModelScope.launch {
             session.state
@@ -199,7 +201,9 @@ class HomeRequestsViewModel(
         viewModelScope.launch { session.requestsRevision.drop(1).collect { load() } }
     }
 
+    /** The last one counts: an answer from before a change must not come after the one that has it. */
     fun load() {
-        viewModelScope.launch { model.load() }
+        loading?.cancel()
+        loading = viewModelScope.launch { model.load() }
     }
 }

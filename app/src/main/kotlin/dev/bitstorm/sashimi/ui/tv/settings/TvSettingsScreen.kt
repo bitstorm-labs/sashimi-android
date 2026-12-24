@@ -214,8 +214,7 @@ internal fun tvEditorRows(
             TvEditorRow(
                 id = row.id,
                 name = if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
-                // Its row on Home joins with #164.
-                isOnHome = row.isEnabled.takeUnless { row.isMenuOnly || row.kind == HomeRowConfig.Kind.REQUESTS },
+                isOnHome = row.isEnabled.takeUnless { row.isMenuOnly },
                 isInMenu =
                     when {
                         row.kind == HomeRowConfig.Kind.LISTS -> showLists

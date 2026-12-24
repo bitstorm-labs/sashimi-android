@@ -15,9 +15,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
+import dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
@@ -31,19 +33,24 @@ private const val REFRESH_MS = 5 * 60_000L
 fun TvHomeScreen(
     onOpenDetail: (itemId: String, libraryName: String?) -> Unit,
     onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
+    onOpenSeerrTarget: (SeerrTarget) -> Unit,
 ) {
     val home: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
     val hero: TvHeroViewModel = viewModel { TvHeroViewModel() }
+    val requests: HomeRequestsViewModel = viewModel()
     val state by home.state.collectAsStateWithLifecycle()
     val rows by home.rows.collectAsStateWithLifecycle()
     val recentlyAdded by home.recentlyAdded.collectAsStateWithLifecycle()
     val lists by home.listRows.collectAsStateWithLifecycle()
     val titles by hero.titles.collectAsStateWithLifecycle()
+    val requested by requests.model.rows.collectAsStateWithLifecycle()
+    val requestsAccount by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { if (state.continueWatching.isEmpty()) home.loadContent() }
     LifecycleResumeEffect(home) {
         home.onScreenResumed()
+        requests.load()
         onPauseOrDispose {}
     }
     // The libraries whose rows Home shows: hiding a row takes its titles out of the hero too.
@@ -59,6 +66,7 @@ fun TvHomeScreen(
                 hero.load(heroLibraries)
                 delay(REFRESH_MS)
                 home.loadContent()
+                requests.load()
             }
         }
     }
@@ -74,7 +82,10 @@ fun TvHomeScreen(
         }
     }
 
-    val shownRows = remember(rows, state, recentlyAdded, lists) { tvHomeRows(rows, state, recentlyAdded, lists) }
+    val shownRows =
+        remember(rows, state, recentlyAdded, lists, requested, requestsAccount) {
+            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model))
+        }
     val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
     Box(Modifier.fillMaxSize()) {
@@ -94,6 +105,7 @@ fun TvHomeScreen(
             menuRows = { row, card ->
                 menu(card.item, if (row.isContinueWatching) ({ home.removeFromContinueWatching(card.item) }) else null)
             },
+            onOpenRequest = onOpenSeerrTarget,
         )
     }
 }

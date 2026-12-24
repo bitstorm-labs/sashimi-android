@@ -27,6 +27,9 @@ class SeerrHomeRequests(
     private val _rows = MutableStateFlow<List<SeerrRequestRow>>(emptyList())
     val rows: StateFlow<List<SeerrRequestRow>> = _rows.asStateFlow()
 
+    /** The session [rows] were read in. */
+    @Volatile private var readBy: SeerrClient? = null
+
     var errorMessage: String? = null
         private set
 
@@ -40,9 +43,12 @@ class SeerrHomeRequests(
     /** Who asked, under the title; only on everyone's row ("Your Requests" would always be the person). */
     fun requester(row: SeerrRequestRow): String? = if (showsEveryone) row.requesterName else null
 
-    /** Only while something waits or arrived in the last week. */
+    /** Only while something waits or arrived in the last week, and only for whoever they were read for. */
     fun homeRows(now: Instant = Instant.now()): List<SeerrRequestRow> =
-        _rows.value.filter { SeerrRequestState.showsOnHome(it.request, now) }
+        _rows.value
+            .takeIf { readBy?.let(session::isUsing) == true }
+            .orEmpty()
+            .filter { SeerrRequestState.showsOnHome(it.request, now) }
 
     suspend fun load() {
         val client = session.client
@@ -51,6 +57,7 @@ class SeerrHomeRequests(
             _rows.value = emptyList()
             return
         }
+        if (readBy !== client) _rows.value = emptyList()
         try {
             val requests =
                 if (showsEveryone) {
@@ -64,6 +71,7 @@ class SeerrHomeRequests(
             // Newest first, so the first request per title is the one shown:
             // several people asking for one title is still one poster.
             val seen = mutableSetOf<String>()
+            readBy = client
             _rows.value = requests.mapNotNull { SeerrRequestRow.of(it, titles, now) }.filter { seen.add("${it.kind.wire}-${it.tmdbId}") }
             errorMessage = null
         } catch (e: CancellationException) {
