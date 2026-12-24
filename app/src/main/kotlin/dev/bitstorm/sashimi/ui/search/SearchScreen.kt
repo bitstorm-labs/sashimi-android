@@ -51,6 +51,7 @@ fun SearchScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val recent by vm.recentSearches.collectAsStateWithLifecycle()
     val seerrItems by vm.seerr.items.collectAsStateWithLifecycle()
+    val seerrAnswer by vm.seerr.answer.collectAsStateWithLifecycle()
     val seerrRow: (@Composable (androidx.compose.ui.unit.Dp) -> Unit)? =
         if (seerrItems.isEmpty()) {
             null
@@ -121,7 +122,11 @@ fun SearchScreen(
                     seerrRow(16.dp)
                 }
             state.results.isEmpty() ->
-                CenteredMessage("No results found for \"${state.searchText}\"")
+                if (vm.seerr.hasSearched(state.searchText, seerrAnswer)) {
+                    CenteredMessage("No results found for \"${state.searchText}\"")
+                } else {
+                    CenteredMessage("Nothing in your library for \"${state.searchText}\"")
+                }
             else ->
                 PosterGrid(
                     items = state.results,

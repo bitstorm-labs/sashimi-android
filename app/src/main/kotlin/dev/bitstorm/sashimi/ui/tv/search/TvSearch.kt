@@ -151,6 +151,8 @@ internal fun TvSearch(
     actions: TvSearchActions,
     /** Under the library's own rows, or alone when the library has nothing. */
     elsewhere: TvResultRow? = null,
+    /** False while that is still being looked up, or couldn't be: then only the library is known to have nothing. */
+    hasSearchedElsewhere: Boolean = true,
 ) {
     val keyboard = remember { FocusRequester() }
     val results = remember { FocusRequester() }
@@ -232,7 +234,7 @@ internal fun TvSearch(
                 keyboard.requestFocus()
                 actions.onRetry()
             }
-            Results(state, rows, actions, onRetry, results)
+            Results(state, rows, hasSearchedElsewhere, actions, onRetry, results)
         }
     }
 }
@@ -363,6 +365,7 @@ private fun RecentSearch(
 private fun Results(
     state: SearchUiState,
     rows: List<TvResultRow>,
+    hasSearchedElsewhere: Boolean,
     actions: TvSearchActions,
     onRetry: () -> Unit,
     focusRequester: FocusRequester,
@@ -370,6 +373,7 @@ private fun Results(
     val error = state.error
     // Of what was answered: the posters stay while the next search runs.
     val asked = "“${state.answeredQuery.trim().uppercase()}”"
+    val nothingHere = "Nothing in your library for $asked"
     val count = state.results.size
     when {
         state.searchText.isEmpty() -> Prompt()
@@ -387,7 +391,7 @@ private fun Results(
             key(state.answeredQuery) {
                 ResultRows(
                     rows,
-                    if (count == 0) "Nothing in your library for $asked" else "$count result${if (count == 1) "" else "s"} for $asked",
+                    if (count == 0) nothingHere else "$count result${if (count == 1) "" else "s"} for $asked",
                     actions,
                     focusRequester,
                 )
@@ -395,7 +399,11 @@ private fun Results(
         state.isPending -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
         else ->
             Box(Modifier.fillMaxSize(), Alignment.Center) {
-                Text("No results found for $asked", color = SashimiTextSecondary, fontSize = 16.sp)
+                Text(
+                    if (hasSearchedElsewhere) "No results found for $asked" else nothingHere,
+                    color = SashimiTextSecondary,
+                    fontSize = 16.sp,
+                )
             }
     }
 }

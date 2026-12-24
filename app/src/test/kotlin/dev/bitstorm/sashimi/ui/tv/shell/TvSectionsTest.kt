@@ -94,7 +94,7 @@ class TvSectionsTest {
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
-                TvToastsEndWithPlayback(nav)
+                TvToastsWaitForPlayback(nav)
                 LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
@@ -406,7 +406,11 @@ class TvSectionsTest {
         assertEquals(page("Player 0123456789abcdef0123456789abcdef"), tv.focusedText())
         assertEquals(true, isPlaying)
         assertTrue("one that was up is gone", toast.isCancelled)
+        // Whoever says it, such as a list on a slow server.
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Added to Road Trip") }
+        assertEquals("not over the film", "Couldn't remove it.", ShadowToast.getTextOfLatestToast())
         tv.press(KEYCODE_BACK)
         assertEquals(false, isPlaying)
+        assertEquals("Added to Road Trip", ShadowToast.getTextOfLatestToast())
     }
 }
