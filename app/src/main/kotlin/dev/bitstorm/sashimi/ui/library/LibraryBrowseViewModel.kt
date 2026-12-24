@@ -21,6 +21,7 @@ import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,12 +50,7 @@ data class LibraryBrowseUiState(
     val failure: ServerFailure? = null,
 ) {
     val error: String?
-        get() =
-            when (failure) {
-                null -> null
-                ServerFailure.UNREACHABLE -> "Couldn't reach your server."
-                else -> "Couldn't load this library."
-            }
+        get() = failure?.let { failed(it, "Couldn't load this library.") }
 
     /**
      * Paging failed after some pages had loaded. The grid still shows what

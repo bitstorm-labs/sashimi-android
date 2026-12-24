@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -43,6 +42,7 @@ import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.PosterCells
@@ -131,14 +131,7 @@ fun SearchScreen(
             state.isStillEmpty(hasMore = seerrRow != null) ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             state.error != null ->
-                Column(
-                    Modifier.fillMaxSize().padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(state.error ?: "", color = SashimiTextTertiary, textAlign = TextAlign.Center)
-                    TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
-                }
+                CannotLoad(state.error.orEmpty(), vm::retry)
             state.titles.isEmpty() && seerrRow != null ->
                 Column(Modifier.padding(top = 8.dp)) {
                     Text(

@@ -35,6 +35,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.KeepsTrying
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AdaptiveAuto
 import dev.bitstorm.sashimi.core.playback.AdaptiveAutoState
 import dev.bitstorm.sashimi.core.playback.AudioTrack
@@ -80,6 +81,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.downloads.OfflineImages
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -435,14 +437,16 @@ class PlayerViewModel(
         // Online path: a 5s watchdog surfaces the offline hint if the server never
         // answers (port of the Swift connect-timeout error).
         startWatchdog()
-        val fresh = runCatchingCancellable { client.getItem(playbackTargetId) }.getOrNull()
+        val answer = runCatchingCancellable { client.getItem(playbackTargetId) }
+        val fresh = answer.getOrNull()
         if (fresh == null) {
             watchdogJob?.cancel()
             _state.update {
                 if (it.error != null) {
                     it
                 } else {
-                    it.copy(isLoading = false, error = "Could not load item.", errorRetryable = true)
+                    val error = failed(ServerFailure.of(answer.exceptionOrNull()), "Couldn't load this title.")
+                    it.copy(isLoading = false, error = error, errorRetryable = true)
                 }
             }
             return

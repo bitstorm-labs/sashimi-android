@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
@@ -74,10 +73,7 @@ fun ListsScreen(
                     state.isLoading ->
                         Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator() }
                     state.error != null ->
-                        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(state.error.orEmpty(), color = SashimiTextTertiary)
-                            TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
-                        }
+                        CannotLoad(state.error.orEmpty(), vm::load, Modifier.fillMaxWidth())
                     else -> {
                         Section("Your lists") {
                             state.watchlist?.let { slot -> WatchlistCard(slot, cardWidth, onOpenWatchlist) }

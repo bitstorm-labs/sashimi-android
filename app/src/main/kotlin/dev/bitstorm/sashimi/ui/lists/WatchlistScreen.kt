@@ -75,6 +75,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.requests.color
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -136,14 +137,7 @@ fun WatchlistScreen(
                 state.gone -> CenteredMessage("Your server no longer has a Watchlist.")
                 view == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 view == null ->
-                    Column(
-                        Modifier.fillMaxSize(),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(state.error ?: "Couldn't load your Watchlist.", color = SashimiTextTertiary)
-                        TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
-                    }
+                    CannotLoad(state.error ?: "Couldn't load your Watchlist.", vm::load)
                 removing -> RemoveTitles(view, state, isCompact, vm, onDone = { removing = false })
                 else ->
                     WatchlistGrid(

@@ -100,9 +100,16 @@ class DetailViewModelTest {
                     server.fail(item, status)
                     val state = loaded("m1").state.value
                     assertFalse(state.isLoading)
-                    state.failure
+                    state.failure to state.error
                 }
-            assertEquals(listOf(ServerFailure.UNREACHABLE, ServerFailure.GONE, ServerFailure.ERROR), failures)
+            assertEquals(
+                listOf(
+                    ServerFailure.UNREACHABLE to "Couldn't reach your server. Check that it's running, then try again.",
+                    ServerFailure.GONE to "Couldn't load this title. It's no longer on your server.",
+                    ServerFailure.ERROR to "Couldn't load this title. Your server had a problem. Try again later.",
+                ),
+                failures,
+            )
 
             server.fail(item, 503)
             val vm = loaded("m1")
@@ -146,7 +153,7 @@ class DetailViewModelTest {
             show()
             server.fail("/Shows/s1/Seasons")
             val vm = loaded("s1")
-            assertNotNull(vm.state.value.contentError)
+            assertEquals("Couldn't load the seasons. Your server had a problem. Try again later.", vm.state.value.contentError)
             assertEquals(emptyList<Any>(), vm.state.value.seasons)
 
             show()
@@ -162,12 +169,17 @@ class DetailViewModelTest {
         rule.test {
             show()
             server.answer = { null }
-            server.fail("/Shows/s1/Episodes")
+            server.fail("/Shows/s1/Episodes", 403)
             val vm = loaded("s1")
 
-            assertNotNull(vm.state.value.contentError)
+            assertEquals("Couldn't load the episodes. Your account isn't allowed to see it.", vm.state.value.contentError)
             assertEquals(emptyList<Any>(), vm.state.value.episodes)
             assertFalse(vm.state.value.isLoadingEpisodes)
+
+            server.fail("/Shows/s1/Episodes", 404)
+            vm.retryContent()
+            advanceUntilIdle()
+            assertEquals("Couldn't load the episodes. It's no longer on your server.", vm.state.value.contentError)
         }
 
     @Test

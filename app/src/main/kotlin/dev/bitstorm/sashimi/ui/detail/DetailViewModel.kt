@@ -24,6 +24,7 @@ import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.OptimisticToggle
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -168,7 +169,7 @@ class DetailViewModel(
                         contentLoaded = true
                         return@launch
                     }
-                    _state.update { it.copy(isLoading = false, error = "Could not load item.", failure = failure) }
+                    _state.update { it.copy(isLoading = false, error = failed(failure, "Couldn't load this title."), failure = failure) }
                     return@launch
                 }
                 // Asked for before the viewer marked it: the mark on screen is newer.
@@ -232,14 +233,15 @@ class DetailViewModel(
 
     private suspend fun loadSeriesContent(item: BaseItemDto) {
         val generation = loadGeneration
-        val fetched = runCatchingCancellable { client.getSeasons(item.id) }.getOrNull()
+        val answer = runCatchingCancellable { client.getSeasons(item.id) }
+        val fetched = answer.getOrNull()
         if (generation != loadGeneration) return
         // A failure keeps the seasons already shown; with none, it says so.
         val seasons = fetched ?: _state.value.seasons
         _state.update {
             it.copy(
                 seasons = seasons,
-                contentError = if (fetched == null && seasons.isEmpty()) "Couldn't load the seasons." else null,
+                contentError = answer.exceptionOrNull()?.takeIf { seasons.isEmpty() }?.let { e -> why(e, "Couldn't load the seasons.") },
             )
         }
         if (fetched == null && seasons.isEmpty()) return
@@ -364,6 +366,11 @@ class DetailViewModel(
         return all.filter { it.serverId == server || it.serverId == DownloadKey.UNKNOWN_SERVER }
     }
 
+    private fun why(
+        error: Throwable?,
+        what: String,
+    ) = failed(ServerFailure.of(error), what)
+
     /** The content error's Try Again: the seasons if there are none, else the selected season. */
     fun retryContent() {
         val selected = _state.value.selectedSeasonId
@@ -403,13 +410,12 @@ class DetailViewModel(
         generation: Int,
     ) {
         _state.update { it.copy(isLoadingEpisodes = true) }
-        val episodes =
-            runCatchingCancellable {
-                client.getEpisodes(seriesId = seriesId, seasonId = seasonId)
-            }.getOrNull()
+        val answer = runCatchingCancellable { client.getEpisodes(seriesId = seriesId, seasonId = seasonId) }
+        val episodes = answer.getOrNull()
         // A full reload while this was in flight owns the state now.
         if (generation != loadGeneration) return
         if (episodes == null) {
+            val why = why(answer.exceptionOrNull(), "Couldn't load the episodes.")
             // Not an empty season. A failed refresh of the season on screen
             // keeps its list; another season's list must not stay under this
             // season's tab, so that one empties.
@@ -418,7 +424,7 @@ class DetailViewModel(
                 it.copy(
                     episodes = if (keep) it.episodes else emptyList(),
                     isLoadingEpisodes = false,
-                    contentError = if (keep && it.episodes.isNotEmpty()) it.contentError else "Couldn't load the episodes.",
+                    contentError = if (keep && it.episodes.isNotEmpty()) it.contentError else why,
                 )
             }
             return
