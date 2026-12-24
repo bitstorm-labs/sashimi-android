@@ -46,9 +46,13 @@ internal object PlayerTracks {
     ): Tracks.Group? {
         val wanted = listed.firstOrNull { it.index == index } ?: return null
         val groups = tracks.of(type).filterNot { it.id?.matches(addedId) == true }
-        if (groups.size == listed.size) return groups[listed.indexOf(wanted)]
+        // Captions can stand in for one the player couldn't read. Then the numbers match, and the places don't.
+        val isSameList =
+            groups.size == listed.size &&
+                (groups.none { it.isCaptions } || listed.zip(groups).all { (one, group) -> one.speaks(group.language) })
+        if (isSameList) return groups[listed.indexOf(wanted)]
         val alike = listed.filter { it.speaks(wanted.language) }
-        val alikeGroups = groups.filter { !it.isCaptions && wanted.speaks(it.getTrackFormat(0).language) }
+        val alikeGroups = groups.filter { !it.isCaptions && wanted.speaks(it.language) }
         return if (alikeGroups.size == alike.size) alikeGroups[alike.indexOf(wanted)] else null
     }
 
@@ -60,6 +64,8 @@ internal object PlayerTracks {
     private fun Tracks.of(type: @C.TrackType Int) = groups.filter { it.type == type }
 
     private val Tracks.Group.id: String? get() = getTrackFormat(0).id
+
+    private val Tracks.Group.language: String? get() = getTrackFormat(0).language
 
     /** Captions hidden in the picture itself. */
     private val Tracks.Group.isCaptions: Boolean

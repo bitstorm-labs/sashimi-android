@@ -63,6 +63,18 @@ class PlayerTracksTest {
     }
 
     @Test
+    fun `captions don't take the place of a subtitle the player couldn't read`() {
+        val captions = subtitle("1/8219", null, codecs = MimeTypes.APPLICATION_CEA608)
+        val listed = listOf(Listed(2, "ger"), Listed(3, "eng"))
+        assertEquals(listOf(null, "a"), played(listed, captions, subtitle("a", "en")))
+        assertEquals(
+            "listed by the server too",
+            listOf("1/8219", "a"),
+            played(listOf(Listed(2, null), Listed(3, "eng")), captions, subtitle("a", "en")),
+        )
+    }
+
+    @Test
     fun `which of two in one language is missing can't be told`() {
         assertEquals(listOf(null, null), played(listOf(Listed(2, "eng"), Listed(3, "eng")), subtitle("4", "en")))
     }
