@@ -14,7 +14,9 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.ConnectException
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
 import java.net.SocketTimeoutException
@@ -42,10 +44,13 @@ class ConnectLimitTest {
     /** One for each connection; the last goes on. */
     private var lines = listOf(Line.DEAD)
     private var connections = 0
+
+    /** When set, IPv4 addresses do this, whatever [lines] says. */
+    private var onIpv4: Line? = null
     private var waitedMs = 0L
 
     private inner class Wire(
-        private val line: Line,
+        private var line: Line,
     ) : Socket() {
         private var readTimeoutMs = 0
         private var isUp = false
@@ -54,6 +59,7 @@ class ConnectLimitTest {
             endpoint: SocketAddress,
             timeout: Int,
         ) {
+            if ((endpoint as InetSocketAddress).address is Inet4Address) onIpv4?.let { line = it }
             if (line == Line.DEAD) runsOut(timeout)
             if (line == Line.REFUSED) throw ConnectException("refused")
             isUp = true
@@ -137,7 +143,8 @@ class ConnectLimitTest {
                                 localPort: Int,
                             ) = error("not used")
                         },
-                    ).build(),
+                    ).dns { listOf(InetAddress.getByName("2001:db8::1"), InetAddress.getByName("192.0.2.1")) }
+                    .build(),
         ).also { it.configure("http://192.0.2.1:8096", "token", "u1") }
 
     /** On the wire, and between the tries. */
@@ -201,6 +208,16 @@ class ConnectLimitTest {
                     lines.map { it.name.first() }.joinToString("") to (waitedMs + currentTime - began) / 1000
                 }
             assertEquals(emptyList<Any>(), ends.filter { it.second > 21 })
+        }
+
+    @Test
+    fun `a name with one address that refuses and one that is silent takes no longer`() =
+        runTest {
+            lines = listOf(Line.REFUSED)
+            onIpv4 = Line.DEAD
+            client.configure("http://media.test:8096", "token", "u1")
+            assertTrue(open() is JellyfinError.NetworkError)
+            assertEquals("both addresses, twice: connections and seconds", 4 to 21L, connections to seconds)
         }
 
     @Test

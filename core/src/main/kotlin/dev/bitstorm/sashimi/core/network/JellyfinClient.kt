@@ -57,7 +57,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
-import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -374,7 +373,7 @@ class JellyfinClient(
                 throw e
             } catch (e: Exception) {
                 if (session?.isOver == true) throw SessionOver()
-                val hasWaited = hasWaitedToConnect || (e is SocketTimeoutException && !attempt.hasConnected)
+                val hasWaited = hasWaitedToConnect || (!attempt.hasConnected && e.ranOutOfTime())
                 // One more try once that time has run out, whatever ended the tries before or after it.
                 val isLastTry = isForPage && !attempt.hasConnected && hasWaited && retryCount >= PAGE_CONNECT_RETRIES
                 if (mayRetry && retryCount < maxRetries && !isLastTry) {

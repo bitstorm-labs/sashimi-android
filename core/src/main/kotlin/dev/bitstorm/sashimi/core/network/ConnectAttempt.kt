@@ -5,6 +5,7 @@ import okhttp3.Connection
 import okhttp3.EventListener
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.SocketTimeoutException
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -45,3 +46,10 @@ class ConnectAttempt {
         }
     }
 }
+
+/**
+ * Whether some address of the server never answered. Of a name with several, the first
+ * failure is what is thrown, and it carries the others. Coroutines can wrap it once more.
+ */
+internal fun Throwable.ranOutOfTime(): Boolean =
+    generateSequence(this) { it.cause }.any { it is SocketTimeoutException || it.suppressed.any { other -> other.ranOutOfTime() } }
