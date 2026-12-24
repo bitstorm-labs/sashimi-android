@@ -111,9 +111,12 @@ class JellyfinClient(
             .build()
             .create(JellyfinApi::class.java)
 
+    // What somebody is waiting for has a line of its own: OkHttp sends five requests to a server at a
+    // time, and behind background work, which tries for longer, a page waited for up to a minute.
+    private val waitedForLine = httpClient.dispatcher.withOwnLine()
+
     // A page that is waiting: nothing but the time to connect is shorter. A server that has the
-    // connection may be waking its disks. It has a line of its own: OkHttp sends five requests to a
-    // server at a time, and behind background work, which tries for longer, a page waited for up to a minute.
+    // connection may be waking its disks.
     private val pageApi: JellyfinApi =
         Retrofit
             .Builder()
@@ -121,7 +124,7 @@ class JellyfinClient(
             .client(
                 httpClient
                     .newBuilder()
-                    .dispatcher(httpClient.dispatcher.withOwnLine())
+                    .dispatcher(waitedForLine)
                     .connectTimeout(PAGE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     .eventListener(ConnectAttempt.Listener)
                     .build(),
@@ -129,8 +132,8 @@ class JellyfinClient(
             .create(JellyfinApi::class.java)
 
     // Sign-in steps get their own bounded call (#59). newBuilder() shares the
-    // browsing client's connection pool and dispatcher; only the budget differs,
-    // and the browsing client's timeouts are untouched.
+    // browsing client's connection pool. The budget starts once a call leaves the
+    // line, so waiting there would come on top of it.
     private val signInApi: JellyfinApi =
         Retrofit
             .Builder()
@@ -138,6 +141,7 @@ class JellyfinClient(
             .client(
                 httpClient
                     .newBuilder()
+                    .dispatcher(waitedForLine)
                     .callTimeout(signInTimeoutMillis, TimeUnit.MILLISECONDS)
                     .build(),
             ).build()
@@ -318,7 +322,9 @@ class JellyfinClient(
      *  - A GET for a page (not [KeepsTrying]) waits [PAGE_CONNECT_TIMEOUT_SECONDS] at most
      *    for a connection, and is only tried once more when that has run out: its server is
      *    off or out of reach, and the page should say so. A connection refused at once
-     *    costs no time, and may be a server that is just starting: all the tries.
+     *    costs no time, and may be a server that is just starting: all the tries. When a
+     *    connection from before gives no answer, the next try gets a new one, which shows
+     *    whether the server is still there.
      *  - [isSignInStep] uses the sign-in call budget and never retries: a retried
      *    probe would multiply the budget the user is sitting through (#59).
      *
@@ -356,7 +362,8 @@ class JellyfinClient(
         val service =
             when {
                 isSignInStep -> signInApi
-                isForPage -> pageApi
+                // Also approving a code for a TV, which somebody is looking at.
+                isForPage || isAuthRequest -> pageApi
                 else -> api
             }
 
@@ -380,6 +387,8 @@ class JellyfinClient(
                 val hasWaited = hasWaitedToConnect || (!attempt.hasConnected && e.ranOutOfTime())
                 // One more try once that time has run out, whatever ended the tries before or after it.
                 val isLastTry = isForPage && !attempt.hasConnected && hasWaited && retryCount >= PAGE_CONNECT_RETRIES
+                // The others are as old: each would cost its whole time again before a new one is tried.
+                if (isForPage && attempt.usedOldConnection && e.ranOutOfTime()) httpClient.connectionPool.evictAll()
                 if (mayRetry && retryCount < maxRetries && !isLastTry) {
                     delay(backoffMillis(retryCount))
                     if (session?.isOver == true) throw SessionOver()

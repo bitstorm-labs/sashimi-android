@@ -20,10 +20,15 @@ object KeepsTrying : AbstractCoroutineContextElement(Key) {
     fun isIn(context: CoroutineContext): Boolean = context[Key] != null
 }
 
-/** Whether one request got a connection to the server at all: tagged onto it, and noted by [Listener]. */
+/** Whether one request got a connection to the server at all, and a new one: tagged onto it, and noted by [Listener]. */
 class ConnectAttempt {
     @Volatile var hasConnected = false
         private set
+
+    @Volatile private var askedForNew = false
+
+    /** It went out on a connection from before, which says nothing about whether the server is still there. */
+    val usedOldConnection get() = hasConnected && !askedForNew
 
     internal object Listener : EventListener() {
         /** Also when the connection there was turned out to be dead, and a new one is needed. */
@@ -31,7 +36,10 @@ class ConnectAttempt {
             call: Call,
             inetSocketAddress: InetSocketAddress,
             proxy: Proxy,
-        ) = note(call, hasConnected = false)
+        ) {
+            call.request().tag(ConnectAttempt::class.java)?.askedForNew = true
+            note(call, hasConnected = false)
+        }
 
         override fun connectionAcquired(
             call: Call,
