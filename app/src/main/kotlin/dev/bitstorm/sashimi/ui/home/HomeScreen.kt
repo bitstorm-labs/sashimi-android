@@ -75,7 +75,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
-import kotlinx.coroutines.CancellationException
+import dev.bitstorm.sashimi.ui.wrapped.routeTo
 import kotlinx.coroutines.launch
 
 /**
@@ -129,18 +129,11 @@ fun HomeScreen(
     val context = LocalContext.current
     // A past year's story is fetched before it opens, so a failure stays on Home as a toast.
     val openWrappedYear: (Int) -> Unit = { year ->
-        if (year == shownWrapped?.year) {
-            onOpenWrapped(null)
-        } else {
-            scope.launch {
-                try {
-                    if (ServiceLocator.wrapped.loadYear(year) != null) onOpenWrapped(year)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
+        scope.launch {
+            ServiceLocator.wrapped
+                .routeTo(year, shownWrapped?.year) {
                     Toast.makeText(context, "Couldn't open your $year Wrapped. Try again.", Toast.LENGTH_SHORT).show()
-                }
-            }
+                }?.let { onOpenWrapped(it.year) }
         }
     }
 

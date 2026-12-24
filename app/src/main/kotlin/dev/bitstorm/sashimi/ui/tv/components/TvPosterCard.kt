@@ -55,7 +55,7 @@ import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 internal val PosterSize = DpSize(110.dp, 165.dp)
-private val WideSize = DpSize(220.dp, 124.dp)
+internal val WideSize = DpSize(220.dp, 124.dp)
 
 /** What a card shows beside the title's own facts. */
 data class TvCardItem(

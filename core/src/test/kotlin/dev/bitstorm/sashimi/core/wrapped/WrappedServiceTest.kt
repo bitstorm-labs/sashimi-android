@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.wrapped
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -113,6 +114,43 @@ class WrappedServiceTest {
             assertEquals(1, stub.calls(path).size)
             service.refresh(force = true)
             assertEquals(2, stub.calls(path).size)
+        }
+
+    @Test
+    fun `a screen that stays open asks again after some hours, and at once after a failure`() =
+        runTest {
+            var now = 1_000_000_000L
+            val service = WrappedService(client, zoneId = { "UTC" }, now = { now })
+            stub.routes[path] = 200 to WRAPPED_FULL
+            service.refreshWhenOld()
+            now += 5 * 3_600_000
+            service.refreshWhenOld()
+            assertEquals(1, stub.calls(path).size)
+            now += 2 * 3_600_000
+            stub.routes[path] = 404 to ""
+            service.refreshWhenOld()
+            assertEquals(2, stub.calls(path).size)
+            assertNull("the weeks are over", service.current.value)
+
+            service.clear()
+            stub.unreachable += path
+            service.refreshWhenOld()
+            assertNull(service.current.value)
+            stub.unreachable -= path
+            stub.routes[path] = 200 to WRAPPED_FULL
+            service.refreshWhenOld()
+            assertEquals(2026, service.current.value?.year)
+        }
+
+    @Test
+    fun `a screen that opens while the app is asking already doesn't ask again`() =
+        runTest {
+            stub.routes[path] = 200 to WRAPPED_FULL
+            val launch = async(start = CoroutineStart.UNDISPATCHED) { service.refresh() }
+            service.refreshWhenOld()
+            launch.await()
+            assertEquals(2026, service.current.value?.year)
+            assertEquals(1, stub.calls(path).size)
         }
 
     @Test

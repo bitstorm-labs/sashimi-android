@@ -114,7 +114,7 @@ private fun CardColumn(
 }
 
 /** Measures at natural height and, when that overflows the bounds, scales down about the centre. */
-private fun Modifier.fitHeight(): Modifier =
+internal fun Modifier.fitHeight(): Modifier =
     layout { measurable, constraints ->
         val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
         val bounded = constraints.hasBoundedHeight
@@ -197,22 +197,24 @@ private fun LabeledValue(
 
 /** A 2:3 poster, or the title's name on a tile when there is no poster or it fails to load. */
 @Composable
-private fun Poster(
+internal fun WrappedPoster(
     itemId: String?,
     name: String,
     width: Dp,
     posterUrl: (String?, Int) -> String?,
+    modifier: Modifier = Modifier,
+    corner: Dp = POSTER_CORNER,
 ) {
     val url = posterUrl(itemId, rememberImageWidth(width))
-    val modifier = Modifier.width(width).aspectRatio(POSTER_ASPECT).clip(RoundedCornerShape(POSTER_CORNER))
+    val poster = modifier.width(width).aspectRatio(POSTER_ASPECT).clip(RoundedCornerShape(corner))
     if (url == null) {
-        NameTile(name, width, modifier)
+        NameTile(name, width, poster)
     } else {
         SubcomposeAsyncImage(
             model = url,
             contentDescription = name,
             contentScale = ContentScale.Crop,
-            modifier = modifier,
+            modifier = poster,
             loading = { Box(Modifier.fillMaxSize().background(LocalWrappedColors.current.secondary.copy(alpha = TILE_ALPHA))) },
             error = { NameTile(name, width, Modifier.fillMaxSize()) },
         )
@@ -317,7 +319,7 @@ private fun ShowOfYearCard(
     CardColumn {
         Eyebrow("Your show of the year")
         Spacer(Modifier.height(20.dp))
-        Poster(show.id, show.name, posterWidth(FEATURE_POSTER, it), posterUrl)
+        WrappedPoster(show.id, show.name, posterWidth(FEATURE_POSTER, it), posterUrl)
         Spacer(Modifier.height(20.dp))
         Hero(show.name, maxSize = TITLE_MAX)
         Spacer(Modifier.height(8.dp))
@@ -342,7 +344,7 @@ private fun TopShowsCard(
                     color = colors.secondary,
                     modifier = Modifier.width(RANK_WIDTH),
                 )
-                Poster(show.id, show.name, ROW_POSTER, posterUrl)
+                WrappedPoster(show.id, show.name, ROW_POSTER, posterUrl)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -370,7 +372,7 @@ private fun MoviesCard(
         if (movie != null) {
             Eyebrow("Your movie of the year")
             Spacer(Modifier.height(16.dp))
-            Poster(movie.id, movie.name, posterWidth(MOVIE_POSTER, it), posterUrl)
+            WrappedPoster(movie.id, movie.name, posterWidth(MOVIE_POSTER, it), posterUrl)
             Spacer(Modifier.height(16.dp))
             Hero(movie.name, maxSize = TITLE_MAX, maxLines = 2)
             Spacer(Modifier.height(8.dp))
@@ -420,7 +422,7 @@ private fun SummaryCard(
         Spacer(Modifier.height(20.dp))
         if (favourite != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Poster(favourite.itemId, favourite.name, SUMMARY_POSTER, posterUrl)
+                WrappedPoster(favourite.itemId, favourite.name, SUMMARY_POSTER, posterUrl)
                 Spacer(Modifier.width(16.dp))
                 LabeledValue(favourite.label, favourite.name, Modifier.weight(1f))
             }

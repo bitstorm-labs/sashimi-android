@@ -38,6 +38,7 @@ import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
+import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import org.junit.Assert.assertEquals
@@ -106,6 +107,7 @@ class TvSectionsTest {
                     composable<SearchRoute> { Section("Search") }
                     composable<DetailRoute> { Section("Title ${it.toRoute<DetailRoute>().itemId}") }
                     composable<PlayerRoute> { Section("Player ${it.toRoute<PlayerRoute>().itemId}") }
+                    composable<WrappedRoute> { Section("Story") }
                     composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
                     composable<SettingsRoute> { Section("Settings") }
                     composable<WatchlistRoute> { Section("Watchlist") }
@@ -455,6 +457,15 @@ class TvSectionsTest {
         tv.press(KEYCODE_BACK)
         assertEquals(false, isPlaying)
         assertEquals("Added to Road Trip", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `nothing is said over the story of a year either`() {
+        show()
+        tv.compose.runOnUiThread { navigator.navigate(WrappedRoute()) }
+        tv.compose.waitForIdle()
+        assertEquals(page("Story"), tv.focusedText())
+        assertEquals(true, isPlaying)
     }
 
     @Test

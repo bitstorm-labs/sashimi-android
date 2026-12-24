@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +76,8 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedCard
+import dev.bitstorm.sashimi.ui.wrapped.wrappedHomeTitle
 
 /** The first row starts just under the hero's faded edge. */
 private val FirstRowTop = 242.5.dp
@@ -83,11 +87,14 @@ private val RowTop = 33.dp
 private val PagePadding = PaddingValues(start = 20.dp, end = TvMargins.Side)
 private const val PLACEHOLDERS = 6
 
-/** What a held OK opened: the card, its row, and where the card is. */
+/** What a held OK opened: the card's menu, and where the card is. */
 private class OpenMenu(
-    val row: TvHomeRow,
-    val card: TvCardItem,
+    val rowKey: String,
+    /** The card's own key in its row. */
+    val card: String,
+    val title: String,
     val near: Rect,
+    val rows: () -> List<TvMenuRow>,
 )
 
 /** The row the viewer was in, as of the last time Home was drawn. */
@@ -110,7 +117,11 @@ internal fun TvHome(
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
     onOpenRequest: (SeerrTarget) -> Unit = {},
-) = key(account) { Rows(rows, hero, isLoading, error, onOpen, onPlay, onRetry, menuRows, onOpenRequest) }
+    onOpenWrapped: (year: Int) -> Unit = {},
+    onHideWrapped: () -> Unit = {},
+) = key(account) {
+    Rows(rows, hero, isLoading, error, onOpen, onPlay, onRetry, menuRows, onOpenRequest, onOpenWrapped, onHideWrapped)
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -124,6 +135,8 @@ private fun Rows(
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
     onOpenRequest: (SeerrTarget) -> Unit,
+    onOpenWrapped: (year: Int) -> Unit,
+    onHideWrapped: () -> Unit,
 ) {
     if (allRows.none { it.isUsable }) {
         if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || allRows.isNotEmpty())
@@ -136,6 +149,7 @@ private fun Rows(
     var hasMoved by rememberSaveable { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
     var openMenu by remember { mutableStateOf<OpenMenu?>(null) }
+    val rowsFor by rememberUpdatedState(menuRows)
     val target = remember { FocusRequester() }
 
     val usable = allRows.filter { it.isUsable }
@@ -250,13 +264,17 @@ private fun Rows(
                             onOpen = onOpen,
                             onOpenRequest = onOpenRequest,
                             onPlay = onPlay,
-                            onMenu = { card, near -> openMenu = OpenMenu(row, card, near) },
-                            heldId =
-                                openMenu
-                                    ?.takeIf { it.row.key == row.key }
-                                    ?.card
-                                    ?.item
-                                    ?.id,
+                            onOpenWrapped = onOpenWrapped,
+                            onMenu = { card, near ->
+                                openMenu = OpenMenu(row.key, card.item.id, card.item.name, near) { rowsFor(row, card) }
+                            },
+                            onWrappedMenu = { year, near ->
+                                openMenu =
+                                    OpenMenu(row.key, "$year", wrappedHomeTitle(year), near) {
+                                        listOf(TvMenuRow("Hide Wrapped", Icons.Filled.VisibilityOff, onClick = onHideWrapped))
+                                    }
+                            },
+                            heldId = openMenu?.takeIf { it.rowKey == row.key }?.card,
                         )
                     }
                 }
@@ -267,7 +285,7 @@ private fun Rows(
                 openMenu = null
                 target.requestFocus()
             }
-            TvCardMenu(menu.card.item.name, menuRows(menu.row, menu.card), menu.near, onClose = close)
+            TvCardMenu(menu.title, menu.rows(), menu.near, onClose = close)
         }
     }
 }
@@ -281,11 +299,13 @@ private fun HomeRow(
     onRetry: () -> Unit,
     onOpen: (TvCardItem) -> Unit,
     onOpenRequest: (SeerrTarget) -> Unit,
+    onOpenWrapped: (year: Int) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onMenu: (TvCardItem, Rect) -> Unit,
+    onWrappedMenu: (year: Int, Rect) -> Unit,
     /** The card whose menu is open: it stays highlighted while the menu has focus. */
     heldId: String?,
-) = Column(Modifier.padding(bottom = if (row.isContinueWatching) 26.dp else 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
+) = Column(Modifier.padding(bottom = if (row.isWide) 26.dp else 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
     Text(
         row.title,
         Modifier.padding(PagePadding),
@@ -295,7 +315,7 @@ private fun HomeRow(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
     )
-    Spacer(Modifier.height(if (row.isContinueWatching) 20.dp else 17.dp))
+    Spacer(Modifier.height(if (row.isWide) 20.dp else 17.dp))
     if (row.notice != null) {
         RowNotice(row.notice, isLoading, onRetry, focusRequester)
         return@Column
@@ -304,6 +324,19 @@ private fun HomeRow(
     if (row.requests.isNotEmpty()) {
         TvRow(row.requests, key = { it.id }, focusRequester = focus, contentPadding = PagePadding) { request, modifier ->
             TvRequestCard(request, onClick = { onOpenRequest(request.row.target) }, modifier)
+        }
+        return@Column
+    }
+    if (row.wrappedYears.isNotEmpty()) {
+        TvRow(row.wrappedYears, key = Int::toString, focusRequester = focus, contentPadding = PagePadding) { year, modifier ->
+            val place = remember { arrayOf(Rect.Zero) }
+            TvWrappedCard(
+                year,
+                onClick = { onOpenWrapped(year) },
+                modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
+                onLongClick = { onWrappedMenu(year, place[0]) },
+                isHeld = heldId == "$year",
+            )
         }
         return@Column
     }

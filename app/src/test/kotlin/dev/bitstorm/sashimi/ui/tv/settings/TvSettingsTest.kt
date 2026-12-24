@@ -9,20 +9,31 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.core.wrapped.Wrapped
+import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +54,8 @@ class TvSettingsTest {
     private var bitrate by mutableStateOf(0)
     private var autoPlay by mutableStateOf(true)
     private var language by mutableStateOf("")
+    private var wrapped by mutableStateOf<Wrapped?>(Wrapped(year = 2026, window = WrappedWindow(open = true), eligible = true))
+    private lateinit var nav: NavHostController
     private var servers by mutableStateOf(listOf("Attic", "Barn"))
 
     private val names =
@@ -92,14 +105,22 @@ class TvSettingsTest {
                     choice("Preferred audio language", LanguageOptions, language) { language = it },
                     choice("Preferred subtitle language", LanguageOptions, language) { language = it },
                 )
+            TvSettingsSection.GENERAL ->
+                listOfNotNull(TvSettingRow.Switch("24-Hour Time", false) {}, wrappedSettingRow(wrapped) { nav.navigate(WrappedRoute()) })
             TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("Version", "1.0"), TvSettingRow.Info("Build", "64"))
             else -> emptyList()
         }
 
     private fun show() =
         tv.show {
-            TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
-                NavHost(nav, HomeRoute) {
+            TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { controller ->
+                nav = controller
+                NavHost(controller, HomeRoute) {
+                    composable<WrappedRoute> {
+                        val story = remember { FocusRequester() }
+                        TvFirstFocus(story)
+                        TvButton("Story", onClick = {}, Modifier.focusRequester(story))
+                    }
                     composable<HomeRoute> {
                         TvSettings(::rows, onSignOut = { done += "sign out" }) { modifier ->
                             TvMenuEditor(
@@ -184,6 +205,32 @@ class TvSettingsTest {
         assertFocused(options[1].key)
         tv.press(KEYCODE_BACK)
         assertFocused("Maximum bitrate")
+    }
+
+    @Test
+    fun `the year's Wrapped opens from General, and Back returns to its row`() {
+        show()
+        openSection(TvSettingsSection.GENERAL)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Your 2026 Wrapped")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Story")
+        tv.press(KEYCODE_BACK)
+        assertFocused("Your 2026 Wrapped")
+        // The window closes while somebody is on it.
+        wrapped = wrapped?.copy(window = WrappedWindow(open = false))
+        tv.compose.waitForIdle()
+        assertFocused("24-Hour Time")
+        tv.text("Your 2026 Wrapped").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Wrapped has a row only while the server offers one to this person`() {
+        assertNull(wrappedSettingRow(null) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(eligible = false)) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(window = WrappedWindow(open = false))) {})
+        assertEquals("Your 2026 Wrapped", wrappedSettingRow(wrapped) {}?.label)
     }
 
     @Test

@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicLong
 class WrappedService(
     private val client: JellyfinClient,
     private val zoneId: () -> String = { ZoneId.systemDefault().id },
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val mutex = Mutex()
     private val lock = Any()
@@ -30,6 +31,7 @@ class WrappedService(
 
     /** The session key [state] was last settled for; null before the first answer or after [clear]. */
     private var loadedKey: String? = null
+    private var loadedAt = 0L
 
     val current: StateFlow<Wrapped?> = state.asStateFlow()
 
@@ -56,14 +58,23 @@ class WrappedService(
     }
 
     /**
+     * For a screen that stays open for days, as on a TV: asks again when the last answer is some hours
+     * old, so the row comes and goes with the window, and at once when there has been none.
+     */
+    suspend fun refreshWhenOld() = refreshIf { now() - loadedAt !in 0..<OLD_MS }
+
+    /**
      * Fetches once per session unless [force]. A 404 clears [current]; any other failure keeps it
      * for the same session and drops it when the session changed. An answer that arrives after
      * [clear] or a session switch is discarded, so one user's Wrapped never shows for another.
      */
-    suspend fun refresh(force: Boolean = false) {
+    suspend fun refresh(force: Boolean = false) = refreshIf { force }
+
+    /** [isDue] is asked once a request that was already running has answered. */
+    private suspend fun refreshIf(isDue: () -> Boolean) {
         mutex.withLock {
             val key = sessionKey()
-            if (!force && synchronized(lock) { loadedKey == key }) return
+            if (synchronized(lock) { loadedKey == key && !isDue() }) return
             val startGeneration = generation.get()
             val result: Result<Wrapped?> =
                 try {
@@ -80,6 +91,7 @@ class WrappedService(
                 } else if (result.isSuccess) {
                     state.value = result.getOrNull()
                     loadedKey = key
+                    loadedAt = now()
                 } else if (loadedKey != key) {
                     reset()
                 }
@@ -132,6 +144,10 @@ class WrappedService(
     private fun reset() {
         state.value = null
         loadedKey = null
+    }
+
+    private companion object {
+        const val OLD_MS = 6 * 60 * 60_000L
     }
 }
 

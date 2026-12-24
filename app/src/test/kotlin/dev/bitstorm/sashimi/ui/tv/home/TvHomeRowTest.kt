@@ -62,6 +62,19 @@ class TvHomeRowTest {
     }
 
     @Test
+    fun `Wrapped is above every other row, once the server has answered`() {
+        val loaded = HomeUiState(continueWatching = listOf(item), libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
+
+        fun titles(
+            years: List<Int>,
+            state: HomeUiState = loaded,
+        ) = tvHomeRows(listOf(HomeRowConfig.continueWatching()), state, emptyMap(), emptyMap(), wrappedYears = years).map { it.title }
+        assertEquals(listOf("Sashimi Wrapped", "Continue Watching"), titles(listOf(2026, 2025)))
+        assertEquals(listOf("Continue Watching"), titles(emptyList()))
+        assertEquals(listOf("Continue Watching"), titles(listOf(2026), loaded.copy(libraries = emptyList())))
+    }
+
+    @Test
     fun `a request says when, and leaves how far it is to the bar`() {
         val request = homeRequest(1, "Dune", SeerrRequestState.Coming(0.62), subtitle = "Approved Tue · 62% downloaded")
         assertEquals("Approved Tue", request.day)

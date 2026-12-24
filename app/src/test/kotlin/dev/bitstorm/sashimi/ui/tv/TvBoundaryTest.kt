@@ -63,6 +63,6 @@ class TvBoundaryTest {
 
     private companion object {
         /** Already built for a remote (see the plan's screen table). */
-        val SHARED_SCREENS = setOf("UpNextScreen", "WrappedStoryScreen")
+        val SHARED_SCREENS = setOf("UpNextScreen")
     }
 }

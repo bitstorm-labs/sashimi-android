@@ -16,6 +16,8 @@ import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.util.AppVersion
+import dev.bitstorm.sashimi.core.wrapped.Wrapped
+import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
@@ -29,6 +31,7 @@ import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 internal fun TvSettingsScreen(
     session: SessionManager,
     onAddServer: () -> Unit,
+    onOpenWrapped: () -> Unit,
     /** Where it opens, when something else asked for a setting. */
     start: TvSettingsSection? = null,
 ) {
@@ -39,7 +42,8 @@ internal fun TvSettingsScreen(
     val requestsRefused by seerr.serverSetRefused.collectAsStateWithLifecycle()
     val servers = serverRows(session, onAddServer)
     val playback = playbackRows(ServiceLocator.appSettings)
-    val general = generalRows(ServiceLocator.appSettings)
+    val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
+    val general = generalRows(ServiceLocator.appSettings) + listOfNotNull(wrappedSettingRow(wrapped, onOpenWrapped))
     // A read that failed at launch is tried again here, as on the phone. Without it an admin has no Dashboard.
     val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
     LaunchedEffect(isSignedIn) {
@@ -69,6 +73,12 @@ internal fun TvSettingsScreen(
         editor = { MenuEditor(it) },
     )
 }
+
+/** Also when Wrapped is hidden on Home: this is the way back to it. */
+internal fun wrappedSettingRow(
+    wrapped: Wrapped?,
+    onOpen: () -> Unit,
+): TvSettingRow? = wrapped?.takeIf { it.showsEntry }?.let { TvSettingRow.Action("Your ${it.year} Wrapped", onClick = onOpen) }
 
 private const val REMOVE_LABEL = "Sign Out and Remove"
 

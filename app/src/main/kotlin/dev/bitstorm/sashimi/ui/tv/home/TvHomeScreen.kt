@@ -16,6 +16,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
+import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
@@ -23,7 +24,9 @@ import dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
+import dev.bitstorm.sashimi.ui.wrapped.routeTo
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Nothing on a TV asks for a refresh, so Home asks for itself, less often than Apple TV: a load here is dozens of requests. */
 private const val REFRESH_MS = 5 * 60_000L
@@ -34,6 +37,8 @@ fun TvHomeScreen(
     onOpenDetail: (itemId: String, libraryName: String?) -> Unit,
     onPlay: (itemId: String, fromBeginning: Boolean) -> Unit,
     onOpenSeerrTarget: (SeerrTarget) -> Unit,
+    /** Null is this year's. */
+    onOpenWrapped: (year: Int?) -> Unit,
 ) {
     val home: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
     val hero: TvHeroViewModel = viewModel { TvHeroViewModel() }
@@ -71,6 +76,8 @@ fun TvHomeScreen(
     LaunchedEffect(heroLibraries) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
+                // By itself: working a year out can take the server a while.
+                launch { ServiceLocator.wrapped.refreshWhenOld() }
                 hero.load(heroLibraries)
                 delay(REFRESH_MS)
                 home.loadContent()
@@ -90,9 +97,12 @@ fun TvHomeScreen(
         }
     }
 
+    val wrappedNow by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
+    val hiddenYears by ServiceLocator.wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
+    val wrapped = remember(wrappedNow, hiddenYears) { wrappedNow?.takeIf(ServiceLocator.wrappedHomeRow::showsHomeRow) }
     val shownRows =
-        remember(rows, state, recentlyAdded, lists, requested, requestsAccount) {
-            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model))
+        remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped) {
+            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty())
         }
     val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
@@ -115,6 +125,18 @@ fun TvHomeScreen(
                 menu(card.item, if (row.isContinueWatching) ({ home.removeFromContinueWatching(card.item) }) else null)
             },
             onOpenRequest = onOpenSeerrTarget,
+            onOpenWrapped = { year ->
+                val person = TvToast.person
+                open {
+                    val route =
+                        ServiceLocator.wrapped.routeTo(year, wrapped?.year) {
+                            TvToast.show(context, "Couldn't open your $year Wrapped. Try again.", isFailure = true, person = person)
+                        }
+                    route?.let { { onOpenWrapped(it.year) } }
+                }
+            },
+            // All years go, until next year's comes.
+            onHideWrapped = { wrapped?.let { ServiceLocator.wrappedHomeRow.dismiss(it.year) } },
         )
     }
 }
