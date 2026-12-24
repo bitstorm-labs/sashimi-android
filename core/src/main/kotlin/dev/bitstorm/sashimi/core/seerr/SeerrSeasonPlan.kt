@@ -12,6 +12,8 @@ data class SeerrSeasonPlan(
     val selected: Set<Int>,
     /** Off on the server: a show is requested whole, every missing season. */
     val partialRequestsEnabled: Boolean,
+    /** Missing ones that start unticked because the server has them in 4K: their row says so. */
+    val leftOutIn4k: Set<Int> = emptySet(),
 ) {
     enum class State {
         /** Aired, not on the server, nobody's asked: ticked by default. */
@@ -86,7 +88,11 @@ data class SeerrSeasonPlan(
                     Row(
                         id = "season-${season.number}",
                         title = "Season ${season.number}",
-                        detail = detail(season),
+                        detail =
+                            listOfNotNull(
+                                detail(season).ifEmpty { null },
+                                "In 4K".takeIf { season.number in leftOutIn4k },
+                            ).joinToString(" · "),
                         seasons = listOf(season.number),
                         isPickable = partialRequestsEnabled && season.state.isPickable,
                     )
@@ -104,8 +110,12 @@ data class SeerrSeasonPlan(
 
     fun setAllMissing(on: Boolean): SeerrSeasonPlan = copy(selected = if (on) selected + missing else emptySet())
 
-    /** Seasons the server has in 4K start unticked, and can still be picked. */
-    fun withoutThoseIn4k(): SeerrSeasonPlan = copy(selected = selected - seasons.filter { it.isOnServerIn4k }.map { it.number }.toSet())
+    /** Seasons the server has in 4K start unticked, and can still be picked. Where a show is requested whole they stay in. */
+    fun withoutThoseIn4k(): SeerrSeasonPlan {
+        if (!partialRequestsEnabled) return this
+        val in4k = selected intersect seasons.filter { it.isOnServerIn4k }.map { it.number }.toSet()
+        return copy(selected = selected - in4k, leftOutIn4k = in4k)
+    }
 
     companion object {
         fun of(

@@ -855,8 +855,41 @@ class SeerrRequestManagementTest {
             val fromMenu = picker(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session)!!)
             assertEquals(listOf(2), fromMenu.requestSeasons)
             assertEquals("it can still be picked", listOf(1, 2), fromMenu.toggle(1).requestSeasons)
+            assertEquals(listOf("10 episodes · In 4K", "10 episodes"), fromMenu.rows.map { it.detail })
+            assertEquals(
+                "ticked, it still says so",
+                "10 episodes · In 4K",
+                fromMenu
+                    .toggle(1)
+                    .rows
+                    .first()
+                    .detail,
+            )
             val fromRequests = picker(SeerrTarget(SeerrMediaKind.TV, 77, "Love Is Blind"))
             assertEquals(listOf(1, 2), fromRequests.requestSeasons)
+            assertEquals(listOf("10 episodes", "10 episodes"), fromRequests.rows.map { it.detail })
+        }
+
+    @Test
+    fun `requested whole, a show's season in 4K stays in, as nobody could tick it`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/settings/public", body = """{"partialRequestsEnabled":false}""")
+            session.refreshPublicSettings()
+            stub.on(
+                "GET",
+                "/api/v1/tv/77",
+                body =
+                    """{"id":77,"name":"Love Is Blind","seasons":[{"seasonNumber":1,"episodeCount":10,"airDate":"2020-02-13"},
+                    {"seasonNumber":2,"episodeCount":10,"airDate":"2022-02-13"}],
+                    "mediaInfo":{"status":1,"status4k":4,"seasons":[{"seasonNumber":1,"status":1,"status4k":5}]}}""",
+            )
+            val model = SeerrTitle(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session)!!, session, noLibrary)
+            model.load()
+            val plan = model.seasonPlan()!!
+            assertFalse(plan.rows.any { it.isPickable })
+            assertEquals(listOf(1, 2), plan.requestSeasons)
+            assertEquals(listOf("10 episodes", "10 episodes"), plan.rows.map { it.detail })
         }
 
     @Test
