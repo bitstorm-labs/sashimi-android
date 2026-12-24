@@ -1,0 +1,197 @@
+package dev.bitstorm.sashimi.core.network
+
+import dev.bitstorm.sashimi.core.util.appCoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
+
+/** How long a page waits for a server that is off, slow, or back again. No real time passes: the sockets only say how long they'd take. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConnectLimitTest {
+    /** What a connection does. */
+    private enum class Line {
+        /** Nobody there: the time to connect runs out. */
+        DEAD,
+
+        /** Connects at once, and answers after 20 seconds. */
+        SLOW,
+
+        /** Connects, and nothing ever comes. */
+        SILENT,
+    }
+
+    /** One for each connection; the last goes on. */
+    private var lines = listOf(Line.DEAD)
+    private var connections = 0
+    private var waitedMs = 0L
+
+    private inner class Wire(
+        private val line: Line,
+    ) : Socket() {
+        private var readTimeoutMs = 0
+        private var isUp = false
+
+        override fun connect(
+            endpoint: SocketAddress,
+            timeout: Int,
+        ) {
+            if (line == Line.DEAD) runsOut(timeout)
+            isUp = true
+        }
+
+        private fun runsOut(timeoutMs: Int): Nothing {
+            check(timeoutMs > 0) { "would wait for ever" }
+            waitedMs += timeoutMs
+            throw SocketTimeoutException("after $timeoutMs ms")
+        }
+
+        override fun isConnected() = isUp
+
+        override fun setSoTimeout(timeout: Int) {
+            readTimeoutMs = timeout
+        }
+
+        override fun getSoTimeout() = readTimeoutMs
+
+        override fun getOutputStream() = ByteArrayOutputStream()
+
+        override fun getInputStream(): InputStream =
+            object : InputStream() {
+                private val body = """{"Id":"x","Name":"n","Type":"Movie"}"""
+                private val answer =
+                    ByteArrayInputStream(
+                        "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body".toByteArray(),
+                    )
+                private var hasAnswered = false
+
+                override fun read(): Int = error("read in blocks")
+
+                override fun read(
+                    into: ByteArray,
+                    offset: Int,
+                    length: Int,
+                ): Int {
+                    if (!hasAnswered) {
+                        if (line == Line.SILENT || readTimeoutMs < ANSWERS_AFTER_MS) runsOut(readTimeoutMs)
+                        waitedMs += ANSWERS_AFTER_MS
+                        hasAnswered = true
+                    }
+                    return answer.read(into, offset, length)
+                }
+            }
+    }
+
+    private val client =
+        JellyfinClient(
+            deviceId = "test",
+            httpClient =
+                OkHttpClient
+                    .Builder()
+                    .connectTimeout(30, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .socketFactory(
+                        object : SocketFactory() {
+                            override fun createSocket(): Socket = Wire(lines.getOrElse(connections++) { lines.last() })
+
+                            override fun createSocket(
+                                host: String,
+                                port: Int,
+                            ) = error("not used")
+
+                            override fun createSocket(
+                                host: String,
+                                port: Int,
+                                localHost: InetAddress,
+                                localPort: Int,
+                            ) = error("not used")
+
+                            override fun createSocket(
+                                host: InetAddress,
+                                port: Int,
+                            ) = error("not used")
+
+                            override fun createSocket(
+                                address: InetAddress,
+                                port: Int,
+                                localAddress: InetAddress,
+                                localPort: Int,
+                            ) = error("not used")
+                        },
+                    ).build(),
+        ).also { it.configure("http://192.0.2.1:8096", "token", "u1") }
+
+    /** On the wire, and between the tries. */
+    private val TestScope.seconds get() = (waitedMs + currentTime) / 1000
+
+    private suspend fun open(): Any = runCatching { client.getItem("x").id }.getOrElse { it }
+
+    @Test
+    fun `a page gives up on a server that never accepts after two tries of ten seconds`() =
+        runTest {
+            assertTrue(open() is JellyfinError.NetworkError)
+            assertEquals(2, connections)
+            assertEquals(21, seconds)
+        }
+
+    @Test
+    fun `a server that accepts and answers after twenty seconds isn't cut off`() =
+        runTest {
+            lines = listOf(Line.SLOW)
+            assertEquals("x", open())
+            assertEquals(1, connections)
+            assertEquals(20, seconds)
+        }
+
+    @Test
+    fun `a server that is back at the second try opens the page`() =
+        runTest {
+            lines = listOf(Line.DEAD, Line.SLOW)
+            assertEquals("x", open())
+            assertEquals(2, connections)
+            assertEquals(31, seconds)
+        }
+
+    @Test
+    fun `a server that accepts and says nothing keeps its four tries`() =
+        runTest {
+            lines = listOf(Line.SILENT)
+            assertTrue(open() is JellyfinError.NetworkError)
+            assertEquals(4, connections)
+            assertEquals(4 * 30 + 1 + 2 + 4, seconds)
+        }
+
+    @Test
+    fun `playback, downloads and background work keep trying as long as before`() =
+        runTest {
+            assertTrue(withContext(KeepsTrying) { open() } is JellyfinError.NetworkError)
+            assertEquals(4, connections)
+            assertEquals(4 * 30 + 1 + 2 + 4, seconds)
+            assertTrue("what outlives any page", KeepsTrying.isIn(appCoroutineScope().coroutineContext))
+        }
+
+    @Test
+    fun `a removal isn't a page, and keeps its tries`() =
+        runTest {
+            assertTrue(runCatching { client.removeFavorite("x") }.exceptionOrNull() is JellyfinError.NetworkError)
+            assertEquals(4, connections)
+        }
+
+    private companion object {
+        const val ANSWERS_AFTER_MS = 20_000
+    }
+}

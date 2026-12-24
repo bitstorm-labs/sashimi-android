@@ -359,13 +359,14 @@ class JellyfinClientExecuteTest {
                             }.build(),
                 ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1") }
 
-            assertTrue(failureOf { dropping.exchange("GET") } is JellyfinError.NetworkError)
+            // Not for a page, which only tries once more here: ConnectLimitTest.
+            assertTrue(failureOf { withContext(KeepsTrying) { dropping.exchange("GET") } } is JellyfinError.NetworkError)
             assertEquals(4, calls)
             calls = 0
             assertTrue(failureOf { dropping.exchange("POST") } is JellyfinError.NetworkError)
             assertEquals(1, calls)
             calls = 0
-            assertTrue(failureOf { dropping.getItem("x") } is JellyfinError.NetworkError)
+            assertTrue(failureOf { withContext(KeepsTrying) { dropping.getItem("x") } } is JellyfinError.NetworkError)
             assertEquals(4, calls)
         }
 
