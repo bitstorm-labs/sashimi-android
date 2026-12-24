@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.tv.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +63,7 @@ import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
@@ -228,7 +228,7 @@ private fun EditorRow(
 ) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(place) { if (isPicked) view.bringIntoView() }
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     Row(
         Modifier
@@ -279,7 +279,7 @@ private fun Toggle(
         Text("—", color = SashimiTextSecondary, fontSize = 13.sp)
         return@Box
     }
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     Box(
         modifier
             .tvFocusRing(interaction.isHighlighted(), CircleShape)

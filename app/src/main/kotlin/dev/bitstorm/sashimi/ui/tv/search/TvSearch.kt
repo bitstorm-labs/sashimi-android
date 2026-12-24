@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +82,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
@@ -308,7 +308,7 @@ private fun Recent(
 ) = Column(Modifier.padding(top = 11.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
         Text("RECENT", color = SashimiTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
-        val interaction = remember { MutableInteractionSource() }
+        val interaction = remember { TvInteractionSource() }
         val highlighted = interaction.isHighlighted()
         val shape = RoundedCornerShape(50)
         Text(
@@ -335,7 +335,7 @@ private fun RecentSearch(
     search: String,
     onClick: () -> Unit,
 ) {
-    val interaction = remember(search) { MutableInteractionSource() }
+    val interaction = remember(search) { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(50)
     Row(

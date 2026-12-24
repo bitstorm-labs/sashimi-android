@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.tv.settings
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,6 +44,11 @@ internal fun TvSettingsScreen(
     val playback = playbackRows(ServiceLocator.appSettings)
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
     val general = generalRows(ServiceLocator.appSettings) + listOfNotNull(wrappedSettingRow(wrapped, onOpenWrapped))
+    // A read that failed at launch is tried again here, as on the phone. Without it an admin has no Dashboard.
+    val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
+    LaunchedEffect(isSignedIn) {
+        if (isSignedIn && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
+    }
     TvSettings(
         rows = { section ->
             when (section) {

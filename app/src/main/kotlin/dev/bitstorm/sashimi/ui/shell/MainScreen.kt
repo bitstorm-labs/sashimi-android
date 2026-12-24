@@ -55,6 +55,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
 import dev.bitstorm.sashimi.ui.admin.AdminActivityScreen
 import dev.bitstorm.sashimi.ui.admin.AdminHealthScreen
+import dev.bitstorm.sashimi.ui.admin.AdminPage
 import dev.bitstorm.sashimi.ui.admin.ServerDashboardScreen
 import dev.bitstorm.sashimi.ui.auth.AuthScreen
 import dev.bitstorm.sashimi.ui.auth.AuthSheet
@@ -428,17 +429,20 @@ private fun AppShell(
                 )
             }
             composable<ServerDashboardRoute> {
-                ServerDashboardScreen(
-                    onBack = { navController.popBackStack() },
-                    onOpenActivity = { navController.navigate(AdminActivityRoute) },
-                    onOpenHealth = { navController.navigate(AdminHealthRoute) },
-                )
+                AdminPage { vm ->
+                    ServerDashboardScreen(
+                        onBack = { navController.popBackStack() },
+                        onOpenActivity = { navController.navigate(AdminActivityRoute) },
+                        onOpenHealth = { navController.navigate(AdminHealthRoute) },
+                        vm = vm,
+                    )
+                }
             }
             composable<AdminActivityRoute> {
-                AdminActivityScreen(onBack = { navController.popBackStack() })
+                AdminPage { AdminActivityScreen(onBack = { navController.popBackStack() }, vm = it) }
             }
             composable<AdminHealthRoute> {
-                AdminHealthScreen(onBack = { navController.popBackStack() })
+                AdminPage { AdminHealthScreen(onBack = { navController.popBackStack() }, vm = it) }
             }
             composable<HomeRowOrderRoute> {
                 dev.bitstorm.sashimi.ui.settings

@@ -27,6 +27,7 @@ data class SessionInfoDto(
     @SerialName("Id") val id: String,
     @SerialName("UserName") val userName: String? = null,
     @SerialName("Client") val client: String? = null,
+    @SerialName("ApplicationVersion") val applicationVersion: String? = null,
     @SerialName("DeviceName") val deviceName: String? = null,
     @SerialName("SupportsRemoteControl") val supportsRemoteControl: Boolean = false,
     @SerialName("NowPlayingItem") val nowPlayingItem: BaseItemDto? = null,
@@ -34,7 +35,10 @@ data class SessionInfoDto(
     @SerialName("TranscodingInfo") val transcodingInfo: TranscodingInfoDto? = null,
     /** Only ever classified as Local/Remote ([StreamCards.whereLabel]); never shown, never sent anywhere. */
     @SerialName("RemoteEndPoint") val remoteEndPoint: String? = null,
-)
+) {
+    /** The same title in the same session: a session goes on when the next episode starts. */
+    fun isSameStreamAs(other: SessionInfoDto): Boolean = id == other.id && nowPlayingItem?.id == other.nowPlayingItem?.id
+}
 
 @Serializable
 data class PlayStateDto(

@@ -98,9 +98,9 @@ class TvSectionsTest {
                     ),
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
+                navigator = nav
                 TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
                 TvToastsWaitForPlayback(nav, person)
-                navigator = nav
                 LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
@@ -259,6 +259,44 @@ class TvSectionsTest {
         assertEquals("Home", tv.focusedText())
         assertEquals("Home", opened.last())
     }
+
+    @Test
+    fun `a dashboard that closes by itself leaves a viewer in the menu on Home's line`() {
+        val withDashboard = listOf(SideMenuItem.Home, SideMenuItem.Dashboard, SideMenuItem.Settings)
+        show(withDashboard)
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Dashboard", tv.focusedText())
+        withdrawDashboard()
+        assertEquals("Home", tv.focusedText())
+        // The page is ready later than its line, and doesn't pull the viewer in.
+        tv.compose.waitForIdle()
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Settings", tv.focusedText())
+    }
+
+    @Test
+    fun `a dashboard that closes by itself takes a viewer on its page to Home`() {
+        show(listOf(SideMenuItem.Home, SideMenuItem.Dashboard, SideMenuItem.Settings))
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals(page("Dashboard"), tv.focusedText())
+        withdrawDashboard()
+        assertEquals(page("Home"), tv.focusedText())
+    }
+
+    /** As the server refusing an admin page does: out of the menu, and its page closes. */
+    private fun withdrawDashboard() {
+        tv.compose.runOnUiThread {
+            shown = listOf(SideMenuItem.Home, SideMenuItem.Settings)
+            navigator.popBackStack(HomeRoute, inclusive = false)
+        }
+        tv.compose.waitForIdle()
+    }
+
+    private lateinit var navigator: NavHostController
 
     private fun open(link: String) {
         this.link = link
@@ -429,8 +467,6 @@ class TvSectionsTest {
         assertEquals(page("Story"), tv.focusedText())
         assertEquals(true, isPlaying)
     }
-
-    private lateinit var navigator: NavHostController
 
     @Test
     fun `what was said early in a film isn't said after it`() {

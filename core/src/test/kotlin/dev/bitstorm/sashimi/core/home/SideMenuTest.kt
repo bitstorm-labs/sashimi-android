@@ -61,7 +61,7 @@ class SideMenuTest {
         val rows = listOf(row(movies), HomeRowConfig.continueWatching())
         val everything = SideMenu.items(rows, listOf(movies), showLists = true, showRequests = true, showDashboard = true)
         assertEquals(
-            listOf("home", "search", "watchlist", "library:movies", "lists", "requests", "settings"),
+            listOf("home", "search", "watchlist", "library:movies", "lists", "requests", "dashboard", "settings"),
             keys(SideMenu.onTelevision(everything)),
         )
         assertEquals(

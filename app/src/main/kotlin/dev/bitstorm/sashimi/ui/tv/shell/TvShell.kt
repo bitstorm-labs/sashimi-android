@@ -58,6 +58,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
+import dev.bitstorm.sashimi.ui.admin.AdminPage
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -83,6 +84,7 @@ import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.admin.TvDashboardScreen
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
@@ -386,7 +388,7 @@ private fun ServerMenu(
     )
 }
 
-/** The sections and the pages they open. One without a TV page yet is left out of the menu ([SideMenu.onTelevision]). */
+/** The sections and the pages they open. */
 @Composable
 private fun TvNavHost(
     navController: NavHostController,
@@ -494,6 +496,9 @@ private fun TvNavHost(
             target = entry.toRoute<SeerrTitleRoute>().target(),
             onOpenLibraryItem = { navController.navigate(DetailRoute(it)) },
         )
+    }
+    composable<ServerDashboardRoute> {
+        AdminPage { vm -> TvDashboardScreen(onClose = { navController.popBackStack(HomeRoute, inclusive = false) }, vm) }
     }
     val openWrapped = { navController.navigate(WrappedRoute()) }
     composable<SettingsRoute> { TvSettingsScreen(session, onAddServer, openWrapped) }

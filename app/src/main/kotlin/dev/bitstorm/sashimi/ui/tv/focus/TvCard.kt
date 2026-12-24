@@ -1,7 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.focus
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -55,7 +54,7 @@ fun TvCard(
     overlay: @Composable BoxScope.() -> Unit = {},
     caption: @Composable ColumnScope.() -> Unit = {},
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted() || isHeld
     Column(
         modifier
@@ -117,7 +116,7 @@ fun TvButton(
     style: TvButtonStyle = TvButtonStyle.Normal,
     iconTint: Color = style.content,
 ) {
-    val interaction = remember { MutableInteractionSource() }
+    val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(50)
     Row(

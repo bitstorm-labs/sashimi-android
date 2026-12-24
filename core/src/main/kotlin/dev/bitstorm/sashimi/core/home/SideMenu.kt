@@ -144,15 +144,8 @@ object SideMenu {
         return listOf(SideMenuItem.Home) + shown + listOf(SideMenuItem.Settings)
     }
 
-    /**
-     * A TV downloads nothing. The others have no TV page yet (#441): the PR that
-     * builds one takes it out of here.
-     */
-    private val NOT_ON_TELEVISION =
-        mapOf(
-            HomeRowConfig.Kind.DOWNLOADS to SideMenuItem.Downloads,
-            HomeRowConfig.Kind.DASHBOARD to SideMenuItem.Dashboard,
-        )
+    /** A TV downloads nothing. */
+    private val NOT_ON_TELEVISION = mapOf(HomeRowConfig.Kind.DOWNLOADS to SideMenuItem.Downloads)
 
     /**
      * [items] as a TV lists them. Only what is shown changes: the saved rows keep
