@@ -126,8 +126,8 @@ class PersonClientTest {
         val first = registry.clientFor(a, Credential("t1", "id"))
         assertSame(first, registry.clientFor(a, Credential("t1", "id")))
         assertNotSame(first, registry.clientFor(b, Credential("t1", "id")))
-        assertNotSame(first, registry.clientFor(a, Credential("t2", "id")))
         assertNotSame(first, registry.clientFor(a, Credential("t1", "new id")))
+        assertNotSame(first, registry.clientFor(a, Credential("t2", "id")))
         assertEquals(4, builds)
     }
 
