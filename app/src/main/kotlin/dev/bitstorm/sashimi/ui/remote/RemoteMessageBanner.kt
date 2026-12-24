@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -39,6 +40,36 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 fun RemoteMessageBanner(
     board: RemoteMessageBoard,
     modifier: Modifier = Modifier,
+) = PassingMessage(board, modifier.safeDrawingPadding().padding(16.dp)) { message ->
+    Column(
+        Modifier
+            .widthIn(max = 560.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MessageBackground)
+            .clickable(onClickLabel = "Dismiss") { board.dismiss() }
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 18.dp, vertical = 12.dp),
+    ) {
+        message.header?.let {
+            Text(
+                it,
+                color = SashimiAccent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(message.text, color = SashimiTextPrimary, fontSize = 15.sp)
+    }
+}
+
+/** What [board] shows, sliding in from the top and fading out. Phone and TV each draw it their way. */
+@Composable
+internal fun PassingMessage(
+    board: RemoteMessageBoard,
+    modifier: Modifier = Modifier,
+    content: @Composable (ShownMessage) -> Unit,
 ) {
     val current by board.current.collectAsStateWithLifecycle()
     // Keep the last message so the exit animation still has text to fade out.
@@ -48,24 +79,8 @@ fun RemoteMessageBanner(
         visible = current != null,
         enter = fadeIn() + slideInVertically { -it / 2 },
         exit = fadeOut(),
-        modifier = modifier.safeDrawingPadding().padding(16.dp),
-    ) {
-        val message = last.value ?: return@AnimatedVisibility
-        Column(
-            Modifier
-                .widthIn(max = 560.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(BannerBackground)
-                .clickable(onClickLabel = "Dismiss") { board.dismiss() }
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .padding(horizontal = 18.dp, vertical = 12.dp),
-        ) {
-            message.header?.let {
-                Text(it, color = SashimiAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Text(message.text, color = SashimiTextPrimary, fontSize = 15.sp)
-        }
-    }
+        modifier = modifier,
+    ) { last.value?.let { content(it) } }
 }
 
 private class LastMessage {
@@ -73,4 +88,4 @@ private class LastMessage {
 }
 
 /** Readable over bright video as well as the app's dark screens. */
-private val BannerBackground = Color(0xE61F1F24)
+internal val MessageBackground = Color(0xE61F1F24)
