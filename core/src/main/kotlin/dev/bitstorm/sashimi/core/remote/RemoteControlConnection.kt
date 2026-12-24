@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.min
@@ -80,6 +81,12 @@ class ReconnectBackoff(
     }
 }
 
+/** A command, and whose socket it came in on. */
+data class ReceivedCommand(
+    val command: RemoteCommand,
+    val person: RemoteSessionKey,
+)
+
 /** Who the socket belongs to. A change (server switch, other user) reconnects. */
 data class RemoteSessionKey(
     val serverId: String,
@@ -132,8 +139,10 @@ class RemoteControlConnection(
 
     // A command nobody is listening for (a Stop with no player open) is dropped,
     // never replayed later onto a player that opens afterwards.
-    private val _commands = MutableSharedFlow<RemoteCommand>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    val commands: SharedFlow<RemoteCommand> = _commands.asSharedFlow()
+    private val _received = MutableSharedFlow<ReceivedCommand>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val received: SharedFlow<ReceivedCommand> = _received.asSharedFlow()
+
+    val commands: Flow<RemoteCommand> = _received.map { it.command }
 
     /** Runs until cancelled. A null key closes the socket; a new key reconnects. */
     suspend fun run(keys: Flow<RemoteSessionKey?>) {
@@ -142,7 +151,7 @@ class RemoteControlConnection(
                 if (key == null) {
                     _state.value = State.IDLE
                 } else {
-                    maintain()
+                    maintain(key)
                 }
             }
         } finally {
@@ -150,11 +159,11 @@ class RemoteControlConnection(
         }
     }
 
-    private suspend fun maintain() {
+    private suspend fun maintain(key: RemoteSessionKey) {
         var failures = 0
         while (true) {
             val target = resolveTarget()
-            val registeredAt = target?.let { session(it) }
+            val registeredAt = target?.let { session(it, key) }
             // Registering is not enough to count as healthy: a server or proxy
             // that accepts the upgrade, takes the capabilities POST and then
             // closes reset the count every time, so it was met with a socket
@@ -169,7 +178,10 @@ class RemoteControlConnection(
     }
 
     /** One socket's life: when it registered capabilities ([clock] time), or null when it never got that far. */
-    private suspend fun session(target: RemoteTarget): Long? =
+    private suspend fun session(
+        target: RemoteTarget,
+        key: RemoteSessionKey,
+    ): Long? =
         coroutineScope {
             _state.value = State.CONNECTING
             val events = Channel<SocketEvent>(Channel.UNLIMITED)
@@ -196,7 +208,7 @@ class RemoteControlConnection(
                                             }
                                         }
                                 }
-                                is Inbound.Command -> _commands.tryEmit(inbound.command)
+                                is Inbound.Command -> _received.tryEmit(ReceivedCommand(inbound.command, key))
                                 Inbound.Ignored -> Unit
                             }
                         SocketEvent.Closed -> break

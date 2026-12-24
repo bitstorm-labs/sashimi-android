@@ -84,6 +84,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
+import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
 import dev.bitstorm.sashimi.ui.tv.focus.TvArrows
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
@@ -131,27 +132,29 @@ fun TvShell(
         LocalShowReviewRatings provides showReviewRatings,
         LocalUseEpisodeRatings provides useEpisodeRatings,
     ) {
-        TvSections(
-            items = SideMenu.onTelevision(items),
-            account =
-                TvAccount(
-                    userName = user?.name ?: "Account",
-                    servers = servers,
-                    activeServerId = activeServerId,
-                    onSwitch = session::switchServer,
-                    onAdd = { addsServer = true },
-                ),
-            cover = signInAgain ?: addServer.takeIf { addsServer },
-        ) { navController ->
-            val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
-            TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::play)
-            val linker = ServiceLocator.watchlistLinker
-            val prompt by linker.prompt.collectAsStateWithLifecycle()
-            TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
-            TvToastsWaitForPlayback(navController, person)
-            // One asked of somebody else, signed out or switched since, is dropped.
-            TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
-                TvNavHost(navController, session, onAddServer = { addsServer = true })
+        WithServerMessages(ServiceLocator.remoteMessages) {
+            TvSections(
+                items = SideMenu.onTelevision(items),
+                account =
+                    TvAccount(
+                        userName = user?.name ?: "Account",
+                        servers = servers,
+                        activeServerId = activeServerId,
+                        onSwitch = session::switchServer,
+                        onAdd = { addsServer = true },
+                    ),
+                cover = signInAgain ?: addServer.takeIf { addsServer },
+            ) { navController ->
+                val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
+                TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::play)
+                val linker = ServiceLocator.watchlistLinker
+                val prompt by linker.prompt.collectAsStateWithLifecycle()
+                TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
+                TvToastsWaitForPlayback(navController, person)
+                // One asked of somebody else, signed out or switched since, is dropped.
+                TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
+                    TvNavHost(navController, session, onAddServer = { addsServer = true })
+                }
             }
         }
     }

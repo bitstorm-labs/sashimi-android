@@ -124,6 +124,23 @@ class RemoteControlConnectionTest {
         }
 
     @Test
+    fun `a command says whose socket it came in on`() =
+        runTest {
+            val c = started()
+            val got = mutableListOf<ReceivedCommand>()
+            backgroundScope.launch { c.received.collect { got += it } }
+            connector.sockets.single().open()
+            connector.sockets.single().receive(STOP)
+            runCurrent()
+            keys.value = RemoteSessionKey("s1", "u2")
+            runCurrent()
+            connector.sockets.last().open()
+            connector.sockets.last().receive(STOP)
+            runCurrent()
+            assertEquals(listOf("u1", "u2"), got.map { it.person.userId })
+        }
+
+    @Test
     fun `keep-alives go out at half the server's window, not before`() =
         runTest {
             started()

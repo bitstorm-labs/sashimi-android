@@ -26,7 +26,6 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PrefsThroughputPersistence
 import dev.bitstorm.sashimi.core.playback.SustainedThroughputStore
-import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
@@ -69,7 +68,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -120,7 +118,7 @@ object ServiceLocator {
     lateinit var remoteControl: RemoteControlConnection
         private set
 
-    /** The server message on screen, drawn over everything by MainScreen. */
+    /** The server message on screen, drawn over everything by MainScreen and TvShell. */
     lateinit var remoteMessages: RemoteMessageBoard
         private set
 
@@ -513,9 +511,12 @@ object ServiceLocator {
                 RemoteSessionKey.of(auth, server, user?.id, wanted, online)
             }
         appScope.launch { remoteControl.run(keys) }
-        appScope.launch {
-            remoteControl.commands.filterIsInstance<RemoteCommand.DisplayMessage>().collect(remoteMessages::show)
-        }
+        // Not of [keys]: a message stays up when the connection drops.
+        val person =
+            combine(session.isAuthenticated, session.activeServerId, session.currentUser) { auth, server, user ->
+                RemoteSessionKey.of(auth, server, user?.id, wanted = true, online = true)
+            }
+        appScope.launch { remoteMessages.follow(person, remoteControl.received) }
     }
 
     /** Re-reads the admin flag for the active server's user. */

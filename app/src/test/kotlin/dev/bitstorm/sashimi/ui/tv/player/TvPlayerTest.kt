@@ -26,9 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.lifecycle.Lifecycle
@@ -47,13 +49,18 @@ import dev.bitstorm.sashimi.core.playback.SubtitleTrack
 import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
+import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,9 +146,63 @@ class TvPlayerTest {
                         actAsSystem(it.nativeKeyEvent)
                         false
                     },
-                ) { Player() }
+                ) { WithServerMessages(messages) { Player() } }
             }
         }
+    }
+
+    private val messageTime = TestScope()
+    private val messages = RemoteMessageBoard(messageTime.backgroundScope)
+
+    private fun say(
+        text: String,
+        ms: Long,
+    ) = tv.compose.runOnIdle { messages.show(RemoteCommand.DisplayMessage("Sashimi", text, ms)) }
+
+    private fun messageAges(ms: Long) {
+        tv.compose.runOnIdle {
+            messageTime.advanceTimeBy(ms)
+            messageTime.runCurrent()
+        }
+        pass(1_000)
+    }
+
+    @Test
+    fun `a message from the server is over the film for as long as it was sent for, and the remote still works the film`() {
+        show()
+        val focused = tv.focusedWords()
+        say("Dinner in ten minutes", 10_000)
+        tv.compose.waitForIdle()
+        pass(500)
+        tv.text("Dinner in ten minutes").assertIsDisplayed()
+        tv.text("Sashimi").assertIsDisplayed()
+        tv.screenshot("message-player")
+        assertEquals(focused, tv.focusedWords())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("toggle"), done)
+        tv.press(KEYCODE_BACK)
+        tv.press(KEYCODE_BACK)
+        assertEquals("Back leaves the film, not the message", listOf("toggle", "exit"), done)
+        messageAges(9_000)
+        tv.text("Dinner in ten minutes").assertIsDisplayed()
+        messageAges(1_001)
+        tv.text("Dinner in ten minutes").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a new message takes the place of the last, and a long one leaves the film in view`() {
+        show()
+        say("Dinner in ten minutes", 10_000)
+        say(List(200) { "word" }.joinToString(" "), 10_000)
+        pass(500)
+        tv.text("Dinner in ten minutes").assertDoesNotExist()
+        val message = tv.compose.onNodeWithText("word word", substring = true).fetchSemanticsNode()
+        val screen =
+            tv.compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.height
+        assertTrue(message.boundsInRoot.bottom < screen * 0.45f)
     }
 
     @Composable

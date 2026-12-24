@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.remote
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -128,6 +130,37 @@ class RemoteMessageBoardTest {
             val first = board.current.value
             board.show(msg("same", 4_000))
             assertTrue(first != board.current.value)
+        }
+
+    @Test
+    fun `a message is only for whoever is signed in, and goes when they do`() =
+        runTest {
+            val alice = RemoteSessionKey("s1", "alice")
+            val bob = RemoteSessionKey("s1", "bob")
+            val person = MutableStateFlow<RemoteSessionKey?>(alice)
+            val received = MutableSharedFlow<ReceivedCommand>(extraBufferCapacity = 4)
+            val board = RemoteMessageBoard(backgroundScope)
+            backgroundScope.launch { board.follow(person, received) }
+            runCurrent()
+
+            received.emit(ReceivedCommand(msg("for alice", 60_000), alice))
+            received.emit(ReceivedCommand(RemoteCommand.Stop, alice))
+            runCurrent()
+            assertEquals("for alice", board.current.value?.text)
+
+            person.value = bob
+            runCurrent()
+            assertNull("bob doesn't see it", board.current.value)
+            received.emit(ReceivedCommand(msg("late, for alice", 60_000), alice))
+            runCurrent()
+            assertNull("nor one from the socket that is closing", board.current.value)
+            received.emit(ReceivedCommand(msg("for bob", 60_000), bob))
+            runCurrent()
+            assertEquals("for bob", board.current.value?.text)
+
+            person.value = null
+            runCurrent()
+            assertNull("nor does the sign-in screen", board.current.value)
         }
 
     @Test
