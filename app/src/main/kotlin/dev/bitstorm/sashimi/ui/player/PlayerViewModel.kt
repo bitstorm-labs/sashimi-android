@@ -531,7 +531,7 @@ class PlayerViewModel(
                     .Builder(android.net.Uri.fromFile(file))
                     .setMimeType(MimeTypes.TEXT_VTT)
                     .setLanguage(sub.language)
-                    .setId(subtitleTrackId(sub.subtitleIndex))
+                    .setId(PlayerTracks.addedSubtitleId(sub.subtitleIndex))
                     .build(),
             )
             subTracks.add(
@@ -568,7 +568,6 @@ class PlayerViewModel(
                     }
                 (match ?: subTracks.first()).index
             }
-        applyTrackSelections()
         // Not even for a moment once the viewer has left: asking to play stops other apps' music.
         player.playWhenReady = !isBackgrounded
 
@@ -608,6 +607,7 @@ class PlayerViewModel(
                 selectedQuality = QualityOption.AUTO,
             )
         }
+        applyTrackSelections()
         loadSegments(item)
         // Local playback needs the checkpoint loop too. It was never started
         // here, so a downloaded item's position was persisted exactly once, in
@@ -718,7 +718,6 @@ class PlayerViewModel(
         handoff.handOver()
         player.setMediaItem(mediaItem, source.playerStartPositionMs)
         player.prepare()
-        applyTrackSelections()
         player.playWhenReady = !isBackgrounded
 
         reports.start(
@@ -766,6 +765,7 @@ class PlayerViewModel(
                 selectedQuality = quality,
             )
         }
+        applyTrackSelections()
         bringBackToContinueWatching(item)
         loadSegments(item)
     }
@@ -920,7 +920,7 @@ class PlayerViewModel(
                         .Builder(uri)
                         .setMimeType(MimeTypes.TEXT_VTT)
                         .setLanguage(track.languageCode)
-                        .setId(subtitleTrackId(track.index))
+                        .setId(PlayerTracks.addedSubtitleId(track.index))
                         .build()
                 }
         return MediaItem
@@ -959,51 +959,42 @@ class PlayerViewModel(
      */
     private fun applyTrackSelections() {
         val builder = player.trackSelectionParameters.buildUpon()
+        val source = currentSource
+        val tracks = player.currentTracks
+
         // Audio. Language is only the fallback: it cannot pick between several
         // same-language tracks, and it does nothing at all for an untagged
-        // commentary track. Prefer an explicit override on the chosen index,
-        // matched the same way subtitles are.
+        // commentary track. A conversion carries the one the server was asked for.
         desiredAudioLanguage?.let { builder.setPreferredAudioLanguage(it) }
-        //
-        // Matched by ordinal rather than by id: unlike subtitles, which we
-        // side-load with ids we choose, audio tracks come from the container and
-        // carry whatever id the extractor assigned. Jellyfin's MediaStream.index
-        // is an absolute index across all streams, so it cannot be compared to
-        // an ExoPlayer group index directly -- but the Nth audio stream Jellyfin
-        // reports is the Nth audio group ExoPlayer exposes.
-        val desiredOrdinal = desiredAudioIndex?.let { wanted -> _state.value.audioTracks.indexOfFirst { it.index == wanted } }
-        if (desiredOrdinal != null && desiredOrdinal >= 0) {
-            val audioGroups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-            audioGroups.getOrNull(desiredOrdinal)?.let { group ->
-                builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
-                builder.addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
-            }
-        }
+        builder.clearOverridesOfType(C.TRACK_TYPE_AUDIO)
+        desiredAudioIndex
+            ?.takeIf { source?.isTranscoding == false }
+            ?.let { index ->
+                val listed = _state.value.audioTracks.map { PlayerTracks.Listed(it.index, it.languageCode) }
+                PlayerTracks.inFile(tracks, C.TRACK_TYPE_AUDIO, listed, index)
+            }?.let { builder.addOverride(TrackSelectionOverride(it.mediaTrackGroup, 0)) }
 
         // Subtitles. A burned-in track is in the picture, not a player track.
-        val burnedIn =
-            currentSource?.carriesEmbeddedSubtitles == false && desiredSubtitleTrack()?.delivery == SubtitleDelivery.BURN_IN
-        if (desiredSubtitleIndex == PlayerUiState.OFF_SUBTITLE || burnedIn) {
-            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-            builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-        } else {
-            builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-            val targetId = subtitleTrackId(desiredSubtitleIndex)
-            val group =
-                player.currentTracks.groups.firstOrNull { g ->
-                    g.type == C.TRACK_TYPE_TEXT && (0 until g.length).any { i -> g.getTrackFormat(i).id == targetId }
+        builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
+        val wanted = desiredSubtitleTrack()
+        val isInFile = source?.carriesEmbeddedSubtitles == true && wanted?.isExternal == false
+        val group =
+            when {
+                wanted == null -> null
+                isInFile -> {
+                    val listed =
+                        _state.value.subtitleTracks
+                            .filter { !it.isOff && !it.isExternal }
+                            .map { PlayerTracks.Listed(it.index, it.languageCode) }
+                    PlayerTracks.inFile(tracks, C.TRACK_TYPE_TEXT, listed, wanted.index)
                 }
-            if (group != null) {
-                builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                builder.addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
-            } else {
-                // Embedded track (direct play): fall back to language preference.
-                _state.value.subtitleTracks
-                    .firstOrNull { it.index == desiredSubtitleIndex }
-                    ?.languageCode
-                    ?.let { builder.setPreferredTextLanguage(it) }
+                else -> PlayerTracks.addedSubtitle(tracks, wanted.index)
             }
-        }
+        if (group != null) builder.addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
+        // Nothing rather than another track: Off, burned in, or not fetched yet. Only for
+        // one inside the file that can't be told from the others does its language decide.
+        builder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, group == null && !isInFile)
+        wanted?.languageCode?.let { builder.setPreferredTextLanguage(it) }
         player.trackSelectionParameters = builder.build()
     }
 
@@ -1831,7 +1822,5 @@ class PlayerViewModel(
         private const val UP_NEXT_CARD_MAX_DP = 560f
         private val sessionCounter = AtomicLong()
         private val teardownScope = CoroutineScope(SupervisorJob() + KeepsTrying + Dispatchers.IO)
-
-        fun subtitleTrackId(index: Int): String = "sub-$index"
     }
 }

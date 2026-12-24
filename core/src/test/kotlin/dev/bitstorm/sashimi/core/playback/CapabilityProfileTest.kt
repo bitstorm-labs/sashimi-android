@@ -220,6 +220,9 @@ class SubtitleDecisionsTest {
         assertEquals(SubtitleChange.RENEGOTIATE, SubtitleDecisions.change(off, embeddedPgs, streamCarriesEmbedded = false))
         assertEquals(SubtitleChange.RENEGOTIATE, SubtitleDecisions.change(embeddedPgs, off, streamCarriesEmbedded = false))
         assertEquals(SubtitleChange.IN_PLAYER, SubtitleDecisions.change(off, embeddedPgs, streamCarriesEmbedded = true))
+        // The player has no file for this one, so only the server can show it.
+        val externalPgs = embeddedPgs.copy(isExternal = true)
+        assertEquals(SubtitleChange.RENEGOTIATE, SubtitleDecisions.change(off, externalPgs, streamCarriesEmbedded = true))
         assertEquals(SubtitleChange.IN_PLAYER, SubtitleDecisions.change(externalSrt, off, streamCarriesEmbedded = false))
     }
 
