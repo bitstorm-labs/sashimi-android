@@ -56,7 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.io.IOException
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -236,7 +236,7 @@ class PlayerViewModelTest {
                 .Builder()
                 .addInterceptor { chain ->
                     if (chain.request().url.encodedPath == "/Users/u1/Items/e1") asked.incrementAndGet()
-                    throw IOException("no connection")
+                    throw SocketTimeoutException("no connection")
                 }.build()
         viewModel(http = unreachable)
         until("all four tries for the title") { asked.get() == 4 }

@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.net.SocketTimeoutException
 
 /** The side menu follows the server, its user and the network, and keeps asking a server that did not answer. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,6 +78,23 @@ class SideMenuViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf("films"), vm.libraryIds())
+        }
+
+    @Test
+    fun `a server that can't be reached is asked as long as background work is, not as briefly as for a page`() =
+        rule.test {
+            server.answer = { throw SocketTimeoutException("no connection") }
+            // Held, or Retrofit hands the failure on from a thread outside the test's time.
+            val requests = server.hold()
+            viewModel()
+            var tries = 0
+            while (true) {
+                advanceUntilIdle()
+                if (requests.count == 0) break
+                tries += requests.count
+                requests.release()
+            }
+            assertEquals("six rounds of four", 6 * 4, tries)
         }
 
     @Test

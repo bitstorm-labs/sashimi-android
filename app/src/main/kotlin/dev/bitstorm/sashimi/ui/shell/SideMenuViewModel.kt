@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.util.retryWithBackoff
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -42,7 +43,8 @@ class SideMenuViewModel(
     private val serverLibraries = MutableStateFlow<List<JellyfinLibrary>?>(null)
 
     init {
-        viewModelScope.launch {
+        // No page waits for it: the rows stand in meanwhile.
+        viewModelScope.launch(KeepsTrying) {
             combine(activeServerId, currentUser, isOnline) { server, user, online ->
                 Triple(server, user?.id, online)
             }.distinctUntilChanged().collectLatest { (server, user, online) ->

@@ -13,6 +13,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.ConnectException
 import java.net.InetAddress
 import java.net.Socket
 import java.net.SocketAddress
@@ -27,6 +28,9 @@ class ConnectLimitTest {
     private enum class Line {
         /** Nobody there: the time to connect runs out. */
         DEAD,
+
+        /** Refused at once: the server is there, and isn't running yet. */
+        REFUSED,
 
         /** Connects at once, and answers after 20 seconds. */
         SLOW,
@@ -51,6 +55,7 @@ class ConnectLimitTest {
             timeout: Int,
         ) {
             if (line == Line.DEAD) runsOut(timeout)
+            if (line == Line.REFUSED) throw ConnectException("refused")
             isUp = true
         }
 
@@ -164,6 +169,48 @@ class ConnectLimitTest {
             assertEquals("x", open())
             assertEquals(2, connections)
             assertEquals(31, seconds)
+        }
+
+    @Test
+    fun `a server that is still starting, and back after three seconds, opens the page`() =
+        runTest {
+            lines = listOf(Line.REFUSED, Line.REFUSED, Line.SLOW)
+            assertEquals("x", open())
+            assertEquals(3 + 20, seconds)
+        }
+
+    @Test
+    fun `refused at every try ends after seven seconds, as before`() =
+        runTest {
+            lines = listOf(Line.REFUSED)
+            assertTrue(open() is JellyfinError.NetworkError)
+            assertEquals(4, connections)
+            assertEquals(1 + 2 + 4, seconds)
+        }
+
+    @Test
+    fun `no mix of refusals and silence takes longer than two tries of ten seconds`() =
+        runTest {
+            val ends =
+                (0 until 16).map { mix ->
+                    lines = List(4) { if (mix shr it and 1 == 0) Line.REFUSED else Line.DEAD }
+                    connections = 0
+                    waitedMs = 0
+                    val began = currentTime
+                    assertTrue(open() is JellyfinError.NetworkError)
+                    lines.map { it.name.first() }.joinToString("") to (waitedMs + currentTime - began) / 1000
+                }
+            assertEquals(emptyList<Any>(), ends.filter { it.second > 21 })
+        }
+
+    @Test
+    fun `a server that did accept keeps its tries, whatever came before or comes after`() =
+        runTest {
+            for (mix in listOf(listOf(Line.SILENT, Line.REFUSED, Line.SLOW), listOf(Line.DEAD, Line.SILENT, Line.SLOW))) {
+                lines = mix
+                connections = 0
+                assertEquals("$mix", "x", open())
+            }
         }
 
     @Test

@@ -57,6 +57,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -311,9 +312,10 @@ class JellyfinClient(
      *    fine, the action isn't allowed). A 401 on any other request → notify
      *    the session-expiry handler (SessionManager gates the actual logout on
      *    the active server) and throw SessionExpired.
-     *  - A GET for a page (not [KeepsTrying]) that never got a connection is only tried
-     *    once more, each time for [PAGE_CONNECT_TIMEOUT_SECONDS] at most: its server is
-     *    off or out of reach, and the page should say so.
+     *  - A GET for a page (not [KeepsTrying]) waits [PAGE_CONNECT_TIMEOUT_SECONDS] at most
+     *    for a connection, and is only tried once more when that has run out: its server is
+     *    off or out of reach, and the page should say so. A connection refused at once
+     *    costs no time, and may be a server that is just starting: all the tries.
      *  - [isSignInStep] uses the sign-in call budget and never retries: a retried
      *    probe would multiply the budget the user is sitting through (#59).
      *
@@ -330,6 +332,8 @@ class JellyfinClient(
         /** For a request that may only go out again exactly as it first did. */
         firstTry: Account? = null,
         askedAs: Account = account,
+        /** A try before this one spent its whole time without getting a connection. */
+        hasWaitedToConnect: Boolean = false,
     ): Response<okhttp3.ResponseBody> {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
         if (session?.isOver == true) throw SessionOver()
@@ -370,12 +374,14 @@ class JellyfinClient(
                 throw e
             } catch (e: Exception) {
                 if (session?.isOver == true) throw SessionOver()
-                val retries = if (isForPage && !attempt.hasConnected) PAGE_CONNECT_RETRIES else maxRetries
-                if (mayRetry && retryCount < retries) {
+                val hasWaited = hasWaitedToConnect || (e is SocketTimeoutException && !attempt.hasConnected)
+                // One more try once that time has run out, whatever ended the tries before or after it.
+                val isLastTry = isForPage && !attempt.hasConnected && hasWaited && retryCount >= PAGE_CONNECT_RETRIES
+                if (mayRetry && retryCount < maxRetries && !isLastTry) {
                     delay(backoffMillis(retryCount))
                     if (session?.isOver == true) throw SessionOver()
                     if (isStillSignedIn()) {
-                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs)
+                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs, hasWaited)
                     }
                 }
                 throw JellyfinError.NetworkError(e)

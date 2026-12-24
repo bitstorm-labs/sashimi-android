@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /** An entry in a poster's long-press menu (port of the Swift `ItemContextAction`, #261). */
@@ -75,8 +76,10 @@ object ItemContextActions {
     ): PlayTarget? =
         when (item.type) {
             ItemType.SERIES -> {
-                val nextUp =
-                    runCatchingCancellable { client.getNextUp(limit = 1, seriesId = item.id) }.getOrNull().orEmpty()
+                val answer = runCatchingCancellable { client.getNextUp(limit = 1, seriesId = item.id) }
+                // Out of reach: asking for the episodes would only take as long again.
+                if (answer.exceptionOrNull() is JellyfinError.NetworkError) return null
+                val nextUp = answer.getOrNull().orEmpty()
                 NextUpSelector.fromNextUp(nextUp, item.id)?.let { PlayTarget(it.id, fromBeginning = false) }
                     ?: runCatchingCancellable { client.getEpisodes(item.id) }.getOrNull()?.let { episodes ->
                         NextUpSelector.firstRegular(episodes)?.let { episode ->
