@@ -107,6 +107,7 @@ fun AuthScreen(
             QuickConnectEntry(
                 phase = quickConnect,
                 onNewCode = viewModel::startQuickConnect,
+                onCodeShown = viewModel::onQuickConnectCodeShown,
                 onCancel = viewModel::cancelQuickConnect,
                 modifier = fieldModifier,
             )

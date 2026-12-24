@@ -33,6 +33,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 internal fun QuickConnectEntry(
     phase: QuickConnectSignInPhase,
     onNewCode: () -> Unit,
+    onCodeShown: (Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier,
 ) = Column(
@@ -41,6 +42,7 @@ internal fun QuickConnectEntry(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     if (phase is QuickConnectSignInPhase.Waiting) {
+        WhileCodeIsShown(phase.code, onCodeShown)
         SelectionContainer {
             Text(
                 QuickConnectSignIn.spaced(phase.code),

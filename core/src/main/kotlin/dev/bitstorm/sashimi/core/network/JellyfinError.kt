@@ -16,6 +16,12 @@ sealed class JellyfinError(
 
     object InvalidCredentials : JellyfinError("Incorrect username or password.")
 
+    /**
+     * The server took the name and password and lets nobody in all the same. It doesn't
+     * say why; the device id can be the reason.
+     */
+    object SignInRefused : JellyfinError("Incorrect username or password.")
+
     object SessionExpired : JellyfinError("Session expired. Please sign in again.")
 
     /** An admin endpoint refused a valid token (403): the user is not an admin. */

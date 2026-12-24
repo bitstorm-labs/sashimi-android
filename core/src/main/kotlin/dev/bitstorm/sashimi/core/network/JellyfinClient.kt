@@ -254,8 +254,9 @@ class JellyfinClient(
         jsonBody: String? = null,
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
+        ifForbidden: JellyfinError = JellyfinError.InvalidCredentials,
     ): String {
-        val response = send(method, path, query, jsonBody, isAuthRequest, isSignInStep)
+        val response = send(method, path, query, jsonBody, isAuthRequest, isSignInStep, ifForbidden = ifForbidden)
         if (!response.isSuccessful) {
             response.errorBody()?.close()
             throw JellyfinError.HttpError(response.code())
@@ -334,6 +335,8 @@ class JellyfinClient(
         askedAs: Account = account,
         /** A try before this one spent its whole time without getting a connection. */
         hasWaitedToConnect: Boolean = false,
+        /** What a 403 on an auth request means. */
+        ifForbidden: JellyfinError = JellyfinError.InvalidCredentials,
     ): Response<okhttp3.ResponseBody> {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
         if (session?.isOver == true) throw SessionOver()
@@ -407,7 +410,7 @@ class JellyfinClient(
 
         if (code == 401 || code == 403) {
             response.errorBody()?.close()
-            if (isAuthRequest) throw JellyfinError.InvalidCredentials
+            if (isAuthRequest) throw if (code == 403) ifForbidden else JellyfinError.InvalidCredentials
             // An answer about a token replaced while the request was out says nothing
             // about the session there is now.
             if (sentAs.token == account.token) {
@@ -454,6 +457,7 @@ class JellyfinClient(
                 jsonBody = body,
                 isAuthRequest = true,
                 isSignInStep = true,
+                ifForbidden = JellyfinError.SignInRefused,
             )
         return adoptSession(decode(data))
     }
@@ -950,7 +954,7 @@ class JellyfinClient(
     override fun forSignIn(
         serverUrl: String,
         deviceId: String,
-    ): JellyfinAuthGateway = signedOutAt(serverUrl, deviceId)
+    ): JellyfinClient = signedOutAt(serverUrl, deviceId)
 
     private fun signedOutAt(
         serverUrl: String,
@@ -962,10 +966,24 @@ class JellyfinClient(
         serverUrl: String,
         credential: Credential,
     ) {
-        val leaving = sibling(signInTimeoutMillis = SIGN_OUT_TIMEOUT_MS)
-        leaving.configure(serverUrl, credential, userId = null)
-        leaving.execute("POST", "/Sessions/Logout", isSignInStep = true)
+        oneShortTry(serverUrl, credential).execute("POST", "/Sessions/Logout", isSignInStep = true)
     }
+
+    override suspend fun isRefused(
+        serverUrl: String,
+        credential: Credential,
+    ): Boolean =
+        try {
+            oneShortTry(serverUrl, credential).execute("GET", "/Users/Me", isSignInStep = true)
+            false
+        } catch (e: JellyfinError) {
+            e is JellyfinError.SessionExpired
+        }
+
+    private fun oneShortTry(
+        serverUrl: String,
+        credential: Credential,
+    ) = sibling(signInTimeoutMillis = SIGN_OUT_TIMEOUT_MS).also { it.configure(serverUrl, credential, userId = null) }
 
     private fun sibling(signInTimeoutMillis: Long = this.signInTimeoutMillis): JellyfinClient =
         JellyfinClient(
@@ -1278,11 +1296,14 @@ class JellyfinClient(
      * stopActiveEncoding. Only call when a transcode was actually running.
      */
     suspend fun stopActiveEncoding(playSessionId: String) {
-        execute(
-            method = "DELETE",
-            path = "/Videos/ActiveEncodings",
-            query = listOf("deviceId" to account.deviceId, "playSessionId" to playSessionId),
-        )
+        // Pinned: the id in the address must be that of the entry whose token goes with it.
+        pinned().run {
+            execute(
+                method = "DELETE",
+                path = "/Videos/ActiveEncodings",
+                query = listOf("deviceId" to account.deviceId, "playSessionId" to playSessionId),
+            )
+        }
     }
 
     // MARK: - Shared lists (core.lists.SharedListsService)
@@ -1644,7 +1665,7 @@ class JellyfinClient(
         /** See [endSession]. */
         private const val SIGN_OUT_TIMEOUT_MS = 5_000L
 
-        /** A stable per-install device id, generated once and passed in. */
+        /** For this install (kept for good), and for each sign-in (kept with its token). */
         fun newDeviceId(): String = UUID.randomUUID().toString()
 
         private fun defaultHttpClient(): OkHttpClient =
