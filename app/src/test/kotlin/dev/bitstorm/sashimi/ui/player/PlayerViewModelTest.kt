@@ -28,8 +28,10 @@ import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
+import dev.bitstorm.sashimi.core.playback.InMemoryTrackMemoryStore
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.QualityOption
+import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
@@ -99,6 +101,11 @@ class PlayerViewModelTest {
     /** The film's audio, as the server lists it. */
     private var sound = """"MediaStreams":[]"""
 
+    /** The second episode's tracks, when they aren't the first one's. */
+    private var nextSound: String? = null
+    private var clock = 0L
+    private val memory = TrackMemory(InMemoryTrackMemoryStore()) { clock }
+
     @Before
     fun setUp() {
         runCatching {
@@ -109,14 +116,16 @@ class PlayerViewModelTest {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.requestUrl!!.encodedPath
                     return when {
-                        path == "/Items/e1/PlaybackInfo" -> {
+                        path.startsWith("/Items/e") && path.endsWith("/PlaybackInfo") -> {
+                            val id = path.split("/")[2]
+                            val tracks = nextSound.takeIf { id == "e2" } ?: sound
                             negotiations += request.body.readUtf8()
                             json(
-                                """{"PlaySessionId":"ps${negotiations.size}","MediaSources":[{"Id":"e1","Container":"mp4",""" +
-                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$sound}]}""",
+                                """{"PlaySessionId":"ps${negotiations.size}","MediaSources":[{"Id":"$id","Container":"mp4",""" +
+                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$tracks}]}""",
                             )
                         }
-                        path.startsWith("/Videos/e1/") -> {
+                        path.startsWith("/Videos/e") -> {
                             streamRequests += path
                             stream.await(20, TimeUnit.SECONDS)
                             MockResponse().setResponseCode(404)
@@ -125,10 +134,10 @@ class PlayerViewModelTest {
                             segments.await(20, TimeUnit.SECONDS)
                             json("""{"Items":[]}""")
                         }
-                        path == "/Users/u1/Items/e1" -> {
+                        Regex("/Users/u1/Items/e[12]").matches(path) -> {
                             itemRequests += path
                             item.await(20, TimeUnit.SECONDS)
-                            json(episode(1))
+                            json(episode(path.last().digitToInt()))
                         }
                         path == "/Shows/s1/Episodes" -> json("""{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2}""")
                         else -> MockResponse().setResponseCode(404)
@@ -160,6 +169,7 @@ class PlayerViewModelTest {
     private fun viewModel(
         offersDownloads: Boolean = true,
         http: OkHttpClient = OkHttpClient(),
+        itemId: String = "e1",
     ): PlayerViewModel {
         val client = JellyfinClient("test", httpClient = http).apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
         val noDecoders =
@@ -182,7 +192,7 @@ class PlayerViewModelTest {
                     scope = scope,
                     tierEncodes = InMemoryTierEncodeLedger(),
                 ),
-            itemId = "e1",
+            itemId = itemId,
             startFromBeginning = false,
             trailerItemId = null,
             downloadServerId = null,
@@ -199,6 +209,7 @@ class PlayerViewModelTest {
                     scope = scope,
                 ),
             continueWatchingHides = ContinueWatchingHides(InMemoryHiddenSeriesStore()),
+            trackMemory = memory,
             offersDownloads = offersDownloads,
         ).also { store.put("player", it) }
     }
@@ -407,6 +418,122 @@ class PlayerViewModelTest {
         vm.selectAudioTrack(vm.state.value.audioTracks[1])
         vm.playerListener.onTracksChanged(twoAudioTracks(playing = 0))
         assertEquals("the switch is still to come", 2, vm.state.value.selectedAudioIndex)
+    }
+
+    private fun tracks(vararg streams: String) = """"MediaStreams":[${streams.joinToString()}]"""
+
+    private fun stream(
+        type: String,
+        index: Int,
+        title: String,
+        language: String,
+    ) =
+        """{"Type":"$type","Index":$index,"DisplayTitle":"$title","Language":"$language","Codec":"${if (type == "Audio") "aac" else "srt"}"}"""
+
+    private fun loaded(itemId: String = "e1"): PlayerViewModel {
+        val vm = viewModel(itemId = itemId)
+        until("it is negotiated") { !vm.state.value.isLoading }
+        return vm
+    }
+
+    private fun PlayerViewModel.pick(
+        audio: String? = null,
+        subtitle: String? = null,
+    ) {
+        audio?.let { name -> selectAudioTrack(state.value.audioTracks.first { it.displayName == name }) }
+        subtitle?.let { name ->
+            selectSubtitle(
+                state.value.subtitleTracks
+                    .first { it.displayName == name }
+                    .index,
+            )
+        }
+    }
+
+    private val firstEpisode =
+        tracks(
+            stream("Audio", 1, "English", "eng"),
+            stream("Audio", 2, "Japanese", "jpn"),
+            stream("Subtitle", 3, "English", "eng"),
+            stream("Subtitle", 4, "English SDH", "eng"),
+        )
+
+    /** The same tracks elsewhere in the file. */
+    private val secondEpisode =
+        tracks(
+            stream("Audio", 1, "Japanese", "jpn"),
+            stream("Audio", 2, "English", "eng"),
+            stream("Subtitle", 3, "English SDH", "eng"),
+            stream("Subtitle", 4, "English", "eng"),
+        )
+
+    @Test
+    fun `a title opened again, or another episode, starts with the audio and subtitles picked last time`() {
+        sound = firstEpisode
+        nextSound = secondEpisode
+        loaded().pick(audio = "Japanese", subtitle = "English SDH")
+        store.clear()
+
+        val again = loaded()
+        assertEquals(2, again.state.value.selectedAudioIndex)
+        assertEquals(4, again.state.value.selectedSubtitleIndex)
+        store.clear()
+
+        val other = loaded(itemId = "e2")
+        assertEquals(1, other.state.value.selectedAudioIndex)
+        assertEquals(3, other.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
+    fun `picks last from when the title was last watched`() {
+        sound = firstEpisode
+        loaded().pick(subtitle = "English SDH")
+        repeat(2) {
+            store.clear()
+            clock += TrackMemory.LIFETIME_MS - 1
+            assertEquals(4, loaded().state.value.selectedSubtitleIndex)
+        }
+    }
+
+    @Test
+    fun `the next episode goes on with the picks, wherever its tracks are`() {
+        sound = firstEpisode
+        nextSound = secondEpisode
+        val vm = loaded()
+        vm.pick(audio = "Japanese", subtitle = "English SDH")
+        vm.onPlaybackEnded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("the next one is loaded") { negotiations.size == 2 && !vm.state.value.isLoading }
+        assertEquals(1, vm.state.value.selectedAudioIndex)
+        assertEquals(3, vm.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
+    fun `subtitles turned off stay off, though the settings ask for them`() {
+        AppSettings(app).setSubtitlesEnabled(true)
+        try {
+            sound = firstEpisode
+            val vm = loaded()
+            assertEquals("the settings' own choice", 3, vm.state.value.selectedSubtitleIndex)
+            vm.selectSubtitle(PlayerUiState.OFF_SUBTITLE)
+            store.clear()
+            assertEquals(PlayerUiState.OFF_SUBTITLE, loaded().state.value.selectedSubtitleIndex)
+        } finally {
+            AppSettings(app).setSubtitlesEnabled(false)
+        }
+    }
+
+    @Test
+    fun `a pick stays through a change of quality`() {
+        sound = firstEpisode
+        val vm = loaded()
+        vm.pick(audio = "Japanese", subtitle = "English SDH")
+        vm.selectQuality(QualityOption.P720)
+        until("the picked quality is loaded") { negotiations.size == 2 && !vm.state.value.isLoading }
+        assertEquals(2, vm.state.value.selectedAudioIndex)
+        assertEquals(4, vm.state.value.selectedSubtitleIndex)
+        assertTrue(negotiations.last().contains(""""AudioStreamIndex":2"""))
     }
 
     @Test

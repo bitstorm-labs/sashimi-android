@@ -11,6 +11,8 @@ import dev.bitstorm.sashimi.core.home.HiddenSeries
 import dev.bitstorm.sashimi.core.home.HiddenSeriesStore
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowStore
+import dev.bitstorm.sashimi.core.playback.RememberedPicks
+import dev.bitstorm.sashimi.core.playback.TrackMemoryStore
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowStore
 import kotlinx.serialization.encodeToString
@@ -260,6 +262,30 @@ class PrefsRecentSearchStore(
     companion object {
         private const val PREFS_NAME = "sashimi_recent_searches"
         private const val KEY_SEARCHES = "recentSearches"
+    }
+}
+
+/** SharedPreferences-backed [TrackMemoryStore]. */
+class PrefsTrackMemoryStore(
+    context: Context,
+) : TrackMemoryStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun load(): List<RememberedPicks> {
+        val raw = prefs.getString(KEY_PICKS, null) ?: return emptyList()
+        // Unreadable only costs the picks: the settings decide again.
+        return runCatching { json.decodeFromString<List<RememberedPicks>>(raw) }.getOrDefault(emptyList())
+    }
+
+    override fun save(entries: List<RememberedPicks>) {
+        prefs.edit().putString(KEY_PICKS, json.encodeToString(entries)).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_track_memory"
+        private const val KEY_PICKS = "picks"
     }
 }
 

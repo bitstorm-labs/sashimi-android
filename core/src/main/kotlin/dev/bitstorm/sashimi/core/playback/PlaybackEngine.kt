@@ -63,11 +63,14 @@ class PlaybackEngine(
         subtitleStreamIndex: Int = SubtitleDecisions.NO_SERVER_SUBTITLE,
         mediaSourceId: String = itemId,
         preferredAudioLanguage: String? = null,
+        /** For a title just opened, whose stream indices aren't known yet; [audioStreamIndex] wins. */
+        picks: TrackPicks = TrackPicks(),
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
         val streamingBitrate = maxBitrate ?: autoCeiling()
         var audioIndex = audioStreamIndex
+        var subtitleIndex = subtitleStreamIndex
 
         suspend fun post(width: Int?) =
             post(
@@ -80,18 +83,32 @@ class PlaybackEngine(
                 forceDirectPlay,
                 forceTranscode,
                 audioIndex,
-                subtitleStreamIndex,
+                subtitleIndex,
             )
         var first = post(maxWidth)
         // The server picks the one audio track a transcode or remux carries.
         // When that is not the preferred language, ask again naming the
         // matching track; like the width retry below, a PlaybackInfo answer
         // starts nothing on the server, so the first one costs nothing to drop.
-        if (audioIndex == null) {
-            PreferredAudioTrack.indexToRequest(first.second, preferredAudioLanguage)?.let { wanted ->
-                audioIndex = wanted
-                first = post(maxWidth)
+        // Likewise for what the viewer picked, and an image subtitle has to be
+        // burned into a stream that doesn't carry it.
+        val answer = first.second
+        val pickedAudio = picks.audio?.findIn(audioTracks(answer))?.index
+        val wantedAudio =
+            when {
+                audioIndex != null -> null
+                pickedAudio != null -> PreferredAudioTrack.unlessCarried(answer, pickedAudio)
+                else -> PreferredAudioTrack.indexToRequest(answer, preferredAudioLanguage)
             }
+        val wantedSubtitle =
+            SubtitleDecisions.serverIndex(
+                picks.subtitle?.findIn(subtitleTracks(answer)),
+                transcoding = SourceSelector.choose(answer) != SourceChoice.DirectPlay,
+            )
+        if (wantedAudio != null || wantedSubtitle != SubtitleDecisions.NO_SERVER_SUBTITLE) {
+            audioIndex = wantedAudio ?: audioIndex
+            if (wantedSubtitle != SubtitleDecisions.NO_SERVER_SUBTITLE) subtitleIndex = wantedSubtitle
+            first = post(maxWidth)
         }
         // Auto's first request carries no width: Jellyfin applies a Width
         // condition to direct play too, and would push a 4K source that fits

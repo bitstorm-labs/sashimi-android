@@ -303,6 +303,44 @@ class NegotiationBodyTest {
             assertEquals(1, bodies.size)
         }
 
+    private fun asked(
+        body: String,
+        field: String,
+    ) = Json
+        .parseToJsonElement(body)
+        .jsonObject[field]
+        ?.jsonPrimitive
+        ?.int
+
+    @Test
+    fun `remembered picks are asked for once the tracks are known, on a transcode only`() =
+        runBlocking {
+            val picks =
+                TrackPicks(AudioPick("jpn", "Japanese"), SubtitlePick("eng", "PGS", isImage = true))
+            engine { TRANSCODE_WITH_PGS }
+                .negotiate(itemId = "item-1", maxBitrate = 8_000_000, preferredAudioLanguage = "eng", picks = picks)
+            assertEquals("both in one more ask", 2, bodies.size)
+            assertEquals(2, asked(bodies[1], "AudioStreamIndex"))
+            assertEquals(3, asked(bodies[1], "SubtitleStreamIndex"))
+
+            bodies.clear()
+            engine { DIRECT_PLAY_TWO_AUDIO }.negotiate(itemId = "item-1", maxBitrate = 8_000_000, picks = picks)
+            assertEquals("the player has every track itself", 1, bodies.size)
+        }
+
+    @Test
+    fun `a remembered pick that this title doesn't have leaves the preferred language in charge`() =
+        runBlocking {
+            engine { TRANSCODE_TWO_AUDIO }.negotiate(
+                itemId = "item-1",
+                maxBitrate = 8_000_000,
+                preferredAudioLanguage = "ja",
+                picks = TrackPicks(AudioPick("fra", "French"), SubtitlePick("eng", "English")),
+            )
+            assertEquals(2, asked(bodies.last(), "AudioStreamIndex"))
+            assertEquals(-1, asked(bodies.last(), "SubtitleStreamIndex"))
+        }
+
     @Test
     fun `a bandwidth reading is kept per link kind, so Wi-Fi's does not start a title on mobile data`() =
         runBlocking {
@@ -339,6 +377,11 @@ class NegotiationBodyTest {
             """{"MediaSources":[{"Id":"item-1","Container":"mkv",
             "TranscodingUrl":"/videos/item-1/main.m3u8?AudioStreamIndex=1&VideoBitrate=3616000",
             "MediaStreams":$TWO_AUDIO}],"PlaySessionId":"ps"}"""
+        const val TRANSCODE_WITH_PGS =
+            """{"MediaSources":[{"Id":"item-1","Container":"mkv",
+            "TranscodingUrl":"/videos/item-1/main.m3u8?AudioStreamIndex=1&VideoBitrate=3616000",
+            "MediaStreams":[{"Type":"Audio","Index":1,"Language":"eng"},{"Type":"Audio","Index":2,"Language":"jpn"},
+            {"Type":"Subtitle","Index":3,"Codec":"pgssub","Language":"eng"}]}],"PlaySessionId":"ps"}"""
         const val DIRECT_PLAY_TWO_AUDIO =
             """{"MediaSources":[{"Id":"item-1","Container":"mkv","MediaStreams":$TWO_AUDIO}],"PlaySessionId":"ps"}"""
         const val TRANSCODE_1080 =

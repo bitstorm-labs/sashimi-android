@@ -25,11 +25,19 @@ object PreferredAudioTrack {
         preferredLanguage: String?,
     ): Int? {
         if (preferredLanguage.isNullOrBlank()) return null
-        val url = source.transcodingUrl ?: source.directStreamUrl ?: return null
         val wanted =
             source.audioStreams
                 .firstOrNull { !it.language.isNullOrBlank() && LanguageMatcher.matches(it.language, preferredLanguage) }
                 ?.index ?: return null
+        return unlessCarried(source, wanted)
+    }
+
+    /** [wanted], unless the player gets every track itself or the server chose this one already. */
+    fun unlessCarried(
+        source: MediaSourceInfo,
+        wanted: Int,
+    ): Int? {
+        val url = source.transcodingUrl ?: source.directStreamUrl ?: return null
         val chosen =
             Regex("[?&]AudioStreamIndex=(\\d+)", RegexOption.IGNORE_CASE)
                 .find(url)
