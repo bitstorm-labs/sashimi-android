@@ -527,4 +527,12 @@ class TvSectionsTest {
         say("Couldn't delete it.", isFailure = true)
         assertEquals("Couldn't delete it.", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    fun `a pointer shows on the closed menu, which it doesn't open`() {
+        show()
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Movies")))
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Alice, switch server")))
+        assertEquals(listOf("Home"), opened)
+    }
 }

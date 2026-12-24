@@ -923,6 +923,22 @@ class TvPlayerTest {
         pass(2_000)
         assertFalse(controlsShow())
     }
+
+    @Test
+    fun `a pointer shows on Skip Intro, on the player's buttons and on Up Next's`() {
+        state = state.copy(skipSegment = intro)
+        show()
+        // The controls lift the skip button, and it keeps still from then on.
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Skip Intro", substring = true)))
+        assertTrue(tv.showsPointerOn(tv.compose.onNodeWithContentDescription("Audio")))
+
+        val next = BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE)
+        state = state.copy(skipSegment = null, upNext = UpNextUi(UpNext.start(next, autoPlay = false)))
+        pass(1_000)
+        assertTrue(tv.showsPointerOn(tv.text("Cancel")))
+    }
 }
 
 private val PlayAndPause = setOf(KEYCODE_MEDIA_PLAY, KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_PLAY_PAUSE)

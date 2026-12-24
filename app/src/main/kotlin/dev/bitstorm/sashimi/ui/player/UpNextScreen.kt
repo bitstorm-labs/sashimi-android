@@ -23,6 +23,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -451,8 +452,11 @@ private fun FocusRinged(content: @Composable (MutableInteractionSource, Modifier
     // Play holds focus from the start so a remote works at once; on a touch
     // screen that focus is invisible, so the ring only shows for keys.
     val focused = hasFocus && LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val scale by animateFloatAsState(if (focused && !reduceMotion()) 1.05f else 1f, label = "focusScale")
-    val ring = if (focused) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier
+    // A mouse, or a TV remote that points.
+    val isHovered by source.collectIsHoveredAsState()
+    val highlighted = focused || isHovered
+    val scale by animateFloatAsState(if (highlighted && !reduceMotion()) 1.05f else 1f, label = "focusScale")
+    val ring = if (highlighted) Modifier.border(2.dp, Color.White, RoundedCornerShape(50)) else Modifier
     content(source, Modifier.scale(scale).then(ring))
 }
 

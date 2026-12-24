@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -165,8 +166,10 @@ private fun Entries(
             // Asked for even while closed: focus is what opens the menu, and one
             // that started listening afterwards would miss it.
             val hasFocus = interaction.isHighlighted()
+            // A pointer doesn't open it.
+            val isUnderPointer by interaction.collectIsHoveredAsState()
             MenuLine(
-                highlighted = isOpen && hasFocus,
+                highlighted = (isOpen && hasFocus) || isUnderPointer,
                 modifier =
                     Modifier
                         .then(if (isSelected) Modifier.focusRequester(selected) else Modifier)
@@ -207,8 +210,9 @@ private fun Account(
 ) {
     val interaction = remember { TvInteractionSource() }
     val hasFocus = interaction.isHighlighted()
+    val isUnderPointer by interaction.collectIsHoveredAsState()
     MenuLine(
-        highlighted = isOpen && hasFocus,
+        highlighted = (isOpen && hasFocus) || isUnderPointer,
         modifier =
             modifier.tvClickable(interaction, onClick = onOpenAccount).semantics {
                 if (!isOpen) contentDescription = "$userName, switch server"

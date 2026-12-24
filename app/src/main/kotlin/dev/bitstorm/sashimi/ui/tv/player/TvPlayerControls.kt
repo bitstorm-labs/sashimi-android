@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -450,17 +451,20 @@ internal fun BoxScope.TvSkipButton(
     val fraction = SkipCountdown.fraction(segment, seconds)
     val description = SkipCountdown.contentDescription(segment.type, left)
     val click by rememberUpdatedState(onClick)
+    val interaction = remember { TvInteractionSource() }
+    val highlighted = hasFocus || interaction.isHighlighted()
     Row(
         Modifier
             .align(Alignment.BottomEnd)
             .padding(end = 55.dp, bottom = 55.dp)
             .offset(y = -lift)
-            .scale(if (hasFocus) 1.05f else 1f)
+            .scale(if (highlighted) 1.05f else 1f)
             .clip(CircleShape)
             .background(SkipBackground)
             .drawBehind { drawRect(SashimiAccent, size = Size(size.width * fraction, size.height)) }
-            .border(if (hasFocus) 2.dp else 0.5.dp, Color.White.copy(alpha = if (hasFocus) 1f else 0.3f), CircleShape)
+            .border(if (highlighted) 2.dp else 0.5.dp, Color.White.copy(alpha = if (highlighted) 1f else 0.3f), CircleShape)
             // Not clickable(): that would let the arrows focus it.
+            .hoverable(interaction)
             .pointerInput(Unit) { detectTapGestures { click() } }
             .semantics(mergeDescendants = true) {
                 contentDescription = description
