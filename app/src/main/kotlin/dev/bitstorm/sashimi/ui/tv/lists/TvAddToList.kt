@@ -34,10 +34,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +62,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
@@ -134,7 +133,7 @@ internal fun TvAddToList(
                 )
             }
         }
-    TvSidePanel("Add “$title” to…", onDismiss) {
+    TvSidePanel(onDismiss) {
         val first = remember { FocusRequester() }
         val waiting = remember { FocusRequester() }
         // Something must have focus while the lists are on their way, or the remote would work the page behind.
@@ -151,7 +150,7 @@ internal fun TvAddToList(
         }
         Text(
             "Add “$title” to…",
-            Modifier.padding(top = 27.dp, bottom = 9.dp),
+            Modifier.announced().padding(top = 27.dp, bottom = 9.dp),
             fontSize = 19.sp,
             lineHeight = 23.sp,
             fontWeight = FontWeight.Bold,
@@ -186,7 +185,7 @@ internal fun TvAddToList(
                     val why = if (isUnreachable) "Can't reach your server." else "Couldn't load your lists. ${failure.hint}"
                     Text(
                         why,
-                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        Modifier.announced(),
                         color = SashimiTextSecondary,
                         fontSize = 13.sp,
                     )
@@ -195,10 +194,7 @@ internal fun TvAddToList(
                         TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
                     }
                 }
-                error != null -> {
-                    val spoken = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                    Text(error, spoken.padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
-                }
+                error != null -> Text(error, Modifier.announced().padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
                 state.isLoading ->
                     Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(26.dp), color = SashimiAccent)

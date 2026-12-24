@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -70,8 +69,6 @@ fun Modifier.tvRowHighlight(
  */
 @Composable
 fun TvSidePanel(
-    /** What it is, for TalkBack as it opens. */
-    title: String,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -87,7 +84,6 @@ fun TvSidePanel(
             Modifier
                 .align(Alignment.CenterEnd)
                 .ignoreHeldOk()
-                .semantics { paneTitle = title }
                 .width(380.dp)
                 .fillMaxHeight()
                 .background(PanelColor)
@@ -137,11 +133,17 @@ fun TvChoicePanel(
     title: String,
     rows: List<TvMenuRow>,
     onDismiss: () -> Unit,
-) = TvSidePanel(title, onDismiss) {
+) = TvSidePanel(onDismiss) {
     val first = remember { FocusRequester() }
     val firstIndex = rows.indexOfFirst { it.isCurrent }.coerceAtLeast(0)
     LaunchedEffect(Unit) { first.requestFocus() }
-    Text(title, Modifier.padding(top = 27.dp, bottom = 9.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    Text(
+        title,
+        Modifier.announced().padding(top = 27.dp, bottom = 9.dp),
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.Bold,
+    )
     Column(
         // Room for the first and last row's glow inside what scrolls.
         Modifier.verticalScroll(rememberScrollState()).padding(top = 5.dp, bottom = TvMargins.Vertical),

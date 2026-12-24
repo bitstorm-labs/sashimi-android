@@ -43,6 +43,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 
 private const val PER_ROW = 6
@@ -86,7 +87,14 @@ internal fun TvKeyboard(
                         onClick = { onEdit { withCharacter(it, character) } },
                         modifier = Modifier.weight(1f).then(keyModifier(character.toString())),
                     ) { tint ->
-                        Text(character.uppercase(), color = tint, fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            character.uppercase(),
+                            Modifier.notSpoken(),
+                            color = tint,
+                            fontSize = 18.sp,
+                            lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }

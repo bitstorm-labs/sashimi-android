@@ -50,6 +50,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 
@@ -129,7 +130,7 @@ internal fun TvLibraryPills(
             Alignment.CenterVertically,
         ) {
             if (icon != null) Icon(icon, contentDescription = null, Modifier.size(15.dp))
-            Text(text, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(text, Modifier.notSpoken(), fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
             if (opensMenu) Icon(Icons.Filled.ArrowDropDown, contentDescription = null, Modifier.size(15.dp))
         }
     }

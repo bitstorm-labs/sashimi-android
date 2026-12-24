@@ -29,6 +29,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -107,6 +111,15 @@ fun Modifier.tvRing(
             val outline = shape.createOutline(Size(size.width + ring, size.height + ring), layoutDirection, this)
             translate(-ring / 2, -ring / 2) { drawOutline(outline, color, style = Stroke(ring)) }
         }
+
+/** Left out by TalkBack: for a sign between words, or words that what is around them already says. */
+internal fun Modifier.notSpoken(): Modifier = semantics { hideFromAccessibility() }
+
+/**
+ * Read out by TalkBack as it appears and when it changes, though the focus is elsewhere. Not a
+ * paneTitle: TalkBack then says that alone, and not which button the focus is on.
+ */
+internal fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
 
 /**
  * For anything a held OK opens, such as an item menu. The key is still down when

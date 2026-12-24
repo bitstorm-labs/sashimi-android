@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +74,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
 import dev.bitstorm.sashimi.ui.tv.focus.tvRing
@@ -312,6 +314,8 @@ internal fun TvPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
+    /** What TalkBack says in place of [text], where that alone doesn't say what for. */
+    description: String? = null,
 ) {
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
@@ -326,12 +330,25 @@ internal fun TvPill(
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
                 selected = isSelected
+                if (description != null) contentDescription = description
             }.height(28.dp)
             .padding(horizontal = 13.dp),
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, Modifier.size(14.dp))
-        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(
+            text,
+            if (description ==
+                null
+            ) {
+                Modifier
+            } else {
+                Modifier.notSpoken()
+            },
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
     }
 }

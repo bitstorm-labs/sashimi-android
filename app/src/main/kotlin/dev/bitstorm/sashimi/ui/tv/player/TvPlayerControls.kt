@@ -85,6 +85,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvPanelColor
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
@@ -471,8 +472,8 @@ internal fun BoxScope.TvSkipButton(
         Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.SkipNext, contentDescription = null, Modifier.size(20.dp))
-        Text(SkipCountdown.label(segment.type), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text(SkipCountdown.clock(left), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, style = Digits)
+        Text(SkipCountdown.label(segment.type), Modifier.notSpoken(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(SkipCountdown.clock(left), Modifier.notSpoken(), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, style = Digits)
     }
 }
 

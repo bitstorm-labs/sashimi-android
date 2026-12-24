@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -133,6 +134,8 @@ fun TvButton(
     icon: ImageVector? = null,
     style: TvButtonStyle = TvButtonStyle.Normal,
     iconTint: Color = style.content,
+    /** What TalkBack says in place of [text], where that alone doesn't say what for. */
+    description: String? = null,
 ) {
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
@@ -144,13 +147,16 @@ fun TvButton(
             .clip(shape)
             .background(style.container)
             .tvClickable(interaction, onClick = onClick)
-            .semantics { role = Role.Button }
-            .height(style.height)
+            .semantics {
+                role = Role.Button
+                if (description != null) contentDescription = description
+            }.height(style.height)
             .padding(start = style.startPadding, end = style.endPadding),
         horizontalArrangement = Arrangement.spacedBy(4.5.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) Icon(icon, contentDescription = null, Modifier.size(style.iconSize), tint = iconTint)
-        Text(text, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val words = if (description == null) Modifier else Modifier.notSpoken()
+        Text(text, words, color = style.content, fontSize = style.fontSize, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }

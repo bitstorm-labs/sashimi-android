@@ -34,7 +34,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +83,6 @@ fun TvMenu(
     Column(
         modifier
             .ignoreHeldOk()
-            .semantics { if (title != null) paneTitle = title }
             .background(TvPanelColor, PanelShape)
             .border(0.5.dp, Color.White.copy(alpha = 0.09f), PanelShape)
             .padding(horizontal = 6.dp, vertical = 7.dp),
@@ -92,7 +90,7 @@ fun TvMenu(
         if (title != null) {
             Text(
                 title,
-                Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
+                Modifier.announced().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 5.dp),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

@@ -41,11 +41,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +66,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -157,9 +156,12 @@ internal fun TvPlayer(
         keysPressed++
         if (isInCharge && !state.isLoading) handle(PlayerRemoteInput.Back) else actions.onExit()
     }
+    val accessibility = LocalAccessibilityManager.current
     // Restarted by every key, so the bar stays while it is being used.
     LaunchedEffect(keysPressed, shown.level == PlayerControlsLevel.ProgressBar) {
-        delay(shown.idleHideDelayMs ?: return@LaunchedEffect)
+        val delayMs = shown.idleHideDelayMs ?: return@LaunchedEffect
+        // Longer for who has asked Android for more time, or uses TalkBack.
+        delay(accessibility?.calculateRecommendedTimeoutMillis(delayMs, containsControls = true) ?: delayMs)
         handle(PlayerRemoteInput.Idle)
     }
     // A media key, or someone's phone, started or stopped it: show where it is.
@@ -405,7 +407,7 @@ private fun BoxScope.Notice(text: String) =
         text,
         Modifier
             .align(Alignment.TopCenter)
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .announced()
             .padding(top = 110.dp)
             .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -418,13 +420,13 @@ private fun BoxScope.PlayerError(
     canRetry: Boolean,
     actions: TvPlayerActions,
 ) = Column(
-    Modifier.align(Alignment.Center).semantics { paneTitle = message },
+    Modifier.align(Alignment.Center),
     Arrangement.spacedBy(20.dp),
     Alignment.CenterHorizontally,
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(canRetry) { first.requestFocusWhenPlaced() }
-    Text(message, Modifier.widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
+    Text(message, Modifier.announced().widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (canRetry) TvButton("Retry", actions.onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
         TvButton("Close", actions.onExit, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Large)

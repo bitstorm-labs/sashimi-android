@@ -37,6 +37,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 
 /**
@@ -96,6 +97,7 @@ internal fun TvLetters(
             ) {
                 Text(
                     letter.toString(),
+                    Modifier.notSpoken(),
                     color = if (highlighted) Color.White else SashimiTextSecondary,
                     fontSize = 11.5.sp,
                     lineHeight = 13.sp,

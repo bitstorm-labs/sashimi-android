@@ -22,8 +22,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.paneTitle
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,16 +48,14 @@ fun TvDialog(
         Column(
             Modifier
                 .ignoreHeldOk()
-                // The focus starts on a button, which doesn't say what it is for.
-                .semantics { paneTitle = "$title. $text" }
                 .width(420.dp)
                 .background(TvPanelColor, shape)
                 .border(0.5.dp, Color.White.copy(alpha = 0.09f), shape)
                 .padding(20.dp),
             Arrangement.spacedBy(10.dp),
         ) {
-            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(text, color = SashimiTextSecondary, fontSize = 14.sp, lineHeight = 19.sp)
+            Text(title, Modifier.announced(), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text(text, Modifier.announced(), color = SashimiTextSecondary, fontSize = 14.sp, lineHeight = 19.sp)
             Row(
                 Modifier
                     .focusProperties {

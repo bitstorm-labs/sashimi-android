@@ -46,7 +46,6 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -246,8 +245,8 @@ private fun Filters(
             scope.title,
             isSelected = scope == SeerrRequestScope.EVERYONE,
             onClick = { actions.onScope(other) },
-            Modifier.semantics { contentDescription = "Requests from: ${scope.title}" },
             icon = if (scope == SeerrRequestScope.EVERYONE) Icons.Filled.Group else Icons.Filled.Person,
+            description = "Requests from: ${scope.title}",
         )
     }
 }
@@ -315,7 +314,7 @@ private fun RequestPanel(
     onDismiss: () -> Unit,
     onOpen: () -> Unit,
     onAction: (SeerrRequestAction) -> Unit,
-) = TvSidePanel(row.title, onDismiss) {
+) = TvSidePanel(onDismiss) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     Row(Modifier.padding(top = TvMargins.Vertical, bottom = 20.dp), Arrangement.spacedBy(13.dp)) {

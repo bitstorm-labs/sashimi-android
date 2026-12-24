@@ -88,6 +88,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
@@ -283,7 +284,7 @@ internal fun TvSearchField(text: String) =
             .semantics(mergeDescendants = true) {
                 contentDescription = if (text.isEmpty()) "Search" else "Search for $text"
                 // Each letter lands here while the focus stays on the keyboard.
-                liveRegion = LiveRegionMode.Polite
+                if (text.isNotEmpty()) liveRegion = LiveRegionMode.Polite
             },
         Arrangement.spacedBy(9.dp),
         Alignment.CenterVertically,
@@ -294,7 +295,7 @@ internal fun TvSearchField(text: String) =
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (isEmpty) "Search" else text.uppercase(),
-                Modifier.weight(1f, fill = false),
+                Modifier.weight(1f, fill = false).notSpoken(),
                 color = color,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,

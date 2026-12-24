@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +37,8 @@ import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.detail.MediaBadge
 import dev.bitstorm.sashimi.ui.detail.StatusBadge
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
@@ -72,7 +73,7 @@ internal fun TvDetailHeader(
     if (overview.isNotEmpty() && item.type != ItemType.SEASON) {
         Text(
             overview,
-            Modifier.padding(top = 10.dp),
+            Modifier.announced().padding(top = 10.dp),
             color = Color.White.copy(alpha = 0.88f),
             fontSize = 14.sp,
             lineHeight = 18.sp,
@@ -104,6 +105,8 @@ private fun TitleWords(
     }
     Text(
         tvTitle(item, isYouTube),
+        // The focus starts on Play, and never gets to these words.
+        Modifier.announced(),
         fontSize = 20.sp,
         lineHeight = 23.sp,
         fontWeight = FontWeight.Bold,
@@ -224,6 +227,7 @@ private fun SeasonWords(
 ) {
     Text(
         season.seriesName ?: season.name,
+        Modifier.announced(),
         fontSize = 23.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Bold,
@@ -252,7 +256,7 @@ private fun FactRow(
 
 /** Between two facts. */
 @Composable
-private fun Dot() = Fact("•", modifier = Modifier.semantics { hideFromAccessibility() })
+private fun Dot() = Fact("•", modifier = Modifier.notSpoken())
 
 @Composable
 private fun Fact(

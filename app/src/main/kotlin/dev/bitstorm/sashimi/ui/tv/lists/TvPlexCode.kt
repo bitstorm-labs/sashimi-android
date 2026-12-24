@@ -25,9 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -43,6 +41,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,14 +110,14 @@ internal fun TvPlexCodePanel(
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     waiting: String = "Waiting… this screen continues on its own.",
-) = TvSidePanel("Sign in with Plex", onCancel) {
+) = TvSidePanel(onCancel) {
     val button = remember { FocusRequester() }
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         // One height whatever it says, so the buttons stay put.
         Column(
-            Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.height(220.dp),
+            Modifier.semantics(mergeDescendants = true) {}.announced().height(220.dp),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
