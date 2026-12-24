@@ -45,6 +45,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -101,6 +102,12 @@ class PlayerViewModelTest {
     /** The film's audio, as the server lists it. */
     private var sound = """"MediaStreams":[]"""
 
+    /** The film itself; without one its stream fails. */
+    private var film: ByteArray? = null
+
+    /** Whether the server converts it. */
+    private var converts = false
+
     @Before
     fun setUp() {
         runCatching {
@@ -115,9 +122,12 @@ class PlayerViewModelTest {
                             negotiations += request.body.readUtf8()
                             json(
                                 """{"PlaySessionId":"ps${negotiations.size}","MediaSources":[{"Id":"e1","Container":"mp4",""" +
-                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$sound}]}""",
+                                    """"SupportsDirectPlay":true,"SupportsDirectStream":true,"SupportsTranscoding":true,$sound""" +
+                                    (if (converts) ""","TranscodingUrl":"/Videos/e1/converted.mkv"""" else "") + "}]}",
                             )
                         }
+                        "/Subtitles/" in path -> MockResponse().setBody("WEBVTT\n\n00:00.000 --> 00:02.000\n$path\n")
+                        path.startsWith("/Videos/e1/") && film != null -> MockResponse().setBody(Buffer().write(film!!))
                         path.startsWith("/Videos/e1/") -> {
                             streamRequests += path
                             stream.await(20, TimeUnit.SECONDS)
@@ -281,6 +291,92 @@ class PlayerViewModelTest {
         vm.onForegrounded()
         vm.player.play()
         assertTrue(vm.player.playWhenReady)
+    }
+
+    // MARK: - The track that plays, not only the one that is ticked
+
+    /** Two English soundtracks and three English subtitles (3 plain, 4 SDH, 5 forced); with [files], 6 plain and 7 SDH beside it. */
+    private fun twoEnglish(files: Boolean = false) {
+        film = javaClass.getResourceAsStream("/two-english.mkv")!!.readBytes()
+
+        fun stream(
+            type: String,
+            codec: String,
+            index: Int,
+            isExternal: Boolean = false,
+        ) = """{"Type":"$type","Index":$index,"Language":"eng","Codec":"$codec","IsExternal":$isExternal}"""
+        val inFile = (1..2).map { stream("Audio", "aac", it) } + (3..5).map { stream("Subtitle", "subrip", it) }
+        val beside = if (files) (6..7).map { stream("Subtitle", "subrip", it, isExternal = true) } else emptyList()
+        sound = """"MediaStreams":[${(beside + inFile).joinToString()}]"""
+    }
+
+    /** The player's own id of the subtitle it shows, without what it puts before those of merged files. */
+    private fun PlayerViewModel.shownSubtitle(): String? =
+        player.currentTracks.groups
+            .firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+            ?.getTrackFormat(0)
+            ?.id
+            ?.substringAfter(':')
+
+    private fun picking(vararg subtitles: Pair<Int, String>) {
+        val vm = viewModel()
+        until("the tracks are known") {
+            vm.player.currentTracks.groups
+                .isNotEmpty() &&
+                !vm.state.value.isLoading
+        }
+        // It lasts two seconds, and would be over.
+        vm.player.pause()
+        for ((index, id) in subtitles) {
+            vm.selectSubtitle(index)
+            until("subtitle $index plays") { vm.shownSubtitle() == id }
+        }
+        vm.selectSubtitle(PlayerUiState.OFF_SUBTITLE)
+        until("none plays") { vm.shownSubtitle() == null }
+        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertNull("and none after that", vm.shownSubtitle())
+        assertEquals("nothing had to be asked for again: ${vm.state.value.notice}", 1, negotiations.size)
+    }
+
+    // Inside the file the player numbers from 1, the server from 0.
+
+    @Test
+    fun `of subtitles in one language inside the file, the picked one plays`() {
+        twoEnglish()
+        picking(4 to "5", 3 to "4", 5 to "6")
+    }
+
+    @Test
+    fun `and with files beside it, those and the ones inside it`() {
+        twoEnglish(files = true)
+        picking(7 to "sub-7", 4 to "5", 6 to "sub-6", 5 to "6", 3 to "4")
+    }
+
+    @Test
+    fun `a converted film plays the picked one too, inside the file or beside it`() {
+        twoEnglish(files = true)
+        converts = true
+        picking(7 to "sub-7", 4 to "sub-4", 6 to "sub-6", 3 to "sub-3", 5 to "sub-5")
+    }
+
+    @Test
+    fun `of soundtracks in one language, the picked one plays`() {
+        twoEnglish(files = true)
+        val vm = viewModel()
+        until("the tracks are known") {
+            vm.player.currentTracks.groups
+                .isNotEmpty() &&
+                !vm.state.value.isLoading
+        }
+        for (track in vm.state.value.audioTracks
+            .reversed()) {
+            vm.selectAudioTrack(track)
+            // Nothing here can decode sound, so what the player is told to play.
+            val picked =
+                vm.player.trackSelectionParameters.overrides.keys
+                    .single { it.type == C.TRACK_TYPE_AUDIO }
+            assertEquals("0:${track.index + 1}", picked.getFormat(0).id)
+        }
     }
 
     @Test
