@@ -416,6 +416,7 @@ private fun TvNavHost(
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
+            onOpenSeerrTarget = { navController.navigate(it.route()) },
         )
     }
     composable<LibraryBrowseRoute> { entry ->
@@ -466,7 +467,7 @@ private fun TvNavHost(
     }
     composable<RequestsRoute> {
         TvRequestsScreen(
-            onOpen = { navController.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath)) },
+            onOpen = { navController.navigate(it.route()) },
             onSignIn = { navController.navigate(RequestsSettingsRoute) },
         )
     }
@@ -554,3 +555,5 @@ private fun rememberSectionsWith(
     }
     return items.toMutableList().apply { add(lastPlace[0].coerceAtMost(size), section) }
 }
+
+private fun SeerrTarget.route() = SeerrTitleRoute(kind.wire, tmdbId, title, posterPath)

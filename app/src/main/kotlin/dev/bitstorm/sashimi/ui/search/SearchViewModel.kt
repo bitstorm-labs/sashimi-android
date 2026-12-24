@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -53,6 +54,19 @@ class SearchViewModel(
 
     private var searchJob: Job? = null
     private var historyJob: Job? = null
+
+    init {
+        // A title requested from here says so once its page closes.
+        viewModelScope.launch {
+            seerr.requestsRevision.drop(1).collect {
+                val now = _state.value
+                // A search on its way asks Seerr itself.
+                if (now.searchText.isEmpty() || now.isPending || now.error != null) return@collect
+                searchJob?.cancel()
+                searchJob = viewModelScope.launch { seerr.search(now.searchText, now.results) }
+            }
+        }
+    }
 
     fun onSearchTextChange(text: String) {
         _state.update { it.copy(searchText = text) }
@@ -124,6 +138,8 @@ class SearchViewModel(
                 seerr.clear()
                 return
             }
+            // What Seerr had for the last query doesn't belong under this one's results.
+            if (seerr.answer.value?.query != query.trim()) seerr.clear()
             _state.update { it.copy(results = results, isSearching = false, error = null, answeredQuery = query) }
             // After the library answers, so nothing appears in both rows.
             seerr.search(query, results)
