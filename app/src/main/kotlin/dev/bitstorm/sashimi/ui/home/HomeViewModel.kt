@@ -105,6 +105,8 @@ class HomeViewModel(
     sessionChanges: Flow<SessionIdentity>,
     private val isOnline: StateFlow<Boolean> = ServiceLocator.networkMonitor.isOnline,
     private val sharedLists: () -> SharedListsService = { ServiceLocator.sharedLists },
+    /** Says it on whichever page is open, or once the film has ended. */
+    private val elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     // Loading from the start: the first load is launched after the first
     // frame, and a not-loading empty state drew "Start watching something to
@@ -423,12 +425,11 @@ class HomeViewModel(
                 // The next person neither hears of it nor can undo it.
                 client.checkSession()
                 if (result is ContinueWatchingHides.Result.Failed) pendingRemovals.update { it - item.id }
-                _removals.tryEmit(
-                    when (result) {
-                        is ContinueWatchingHides.Result.Removed -> RemovalNotice.Removed(result.receipt)
-                        is ContinueWatchingHides.Result.Failed -> RemovalNotice.Failed
-                    },
-                )
+                when (result) {
+                    is ContinueWatchingHides.Result.Removed -> _removals.tryEmit(RemovalNotice.Removed(result.receipt))
+                    is ContinueWatchingHides.Result.Failed ->
+                        sayFailed(RemovalNotice.Failed, "Couldn't remove “${item.rowTitle}” from Continue Watching. Try again.")
+                }
                 load()
             } finally {
                 pendingRemovals.update { it - item.id }
@@ -443,10 +444,22 @@ class HomeViewModel(
         appScope.launch(Dispatchers.Main + client.forThisSession()) {
             val restored = runCatchingCancellable { hides.undo(client, receipt) }
             client.checkSession()
-            if (restored.isFailure) _removals.tryEmit(RemovalNotice.UndoFailed)
+            if (restored.isFailure) {
+                sayFailed(RemovalNotice.UndoFailed, "Couldn't put “${receipt.item.rowTitle}” back in Continue Watching. Try again.")
+            }
             load()
         }
     }
+
+    /** On Home, or, when the viewer has left it, [late], which names the title. */
+    private fun sayFailed(
+        notice: RemovalNotice,
+        late: String,
+    ) {
+        if (_removals.subscriptionCount.value > 0) _removals.tryEmit(notice) else elsewhere(late)
+    }
+
+    private val BaseItemDto.rowTitle: String get() = seriesName ?: name
 
     private suspend fun loadContinueWatchingLibraryNames(
         items: List<BaseItemDto>,

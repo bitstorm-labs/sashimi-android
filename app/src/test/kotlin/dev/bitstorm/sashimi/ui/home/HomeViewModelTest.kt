@@ -41,6 +41,8 @@ class HomeViewModelTest {
 
     private val hides = ContinueWatchingHides(InMemoryHiddenSeriesStore())
 
+    private val saidElsewhere = mutableListOf<String>()
+
     /** Whose rows are in use, and everyone's as stored. */
     private var account = "alice"
     private val savedRows = mutableMapOf<String, List<HomeRowConfig>>()
@@ -79,6 +81,7 @@ class HomeViewModelTest {
             sessionChanges = sessionChanges,
             isOnline = online,
             sharedLists = { SharedListsService(server.client) },
+            elsewhere = saidElsewhere::add,
         )
 
     private fun views(vararg libs: Pair<String, String>) =
@@ -373,6 +376,44 @@ class HomeViewModelTest {
 
             assertEquals(listOf("m1", "m2"), vm.continueWatching())
             assertEquals(listOf<RemovalNotice>(RemovalNotice.Failed), notices)
+            assertEquals("once is enough", emptyList<String>(), saidElsewhere)
+        }
+
+    @Test
+    fun `a removal refused once a film has started is said elsewhere, by name`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1", "m2"))
+            val vm = loaded()
+            val onHome = backgroundScope.launch { vm.removals.collect {} }
+            runCurrent()
+            val held = server.hold()
+            vm.removeFromContinueWatching(
+                vm.state.value.continueWatching
+                    .first(),
+            )
+            runCurrent()
+            onHome.cancel()
+            runCurrent()
+            server.resume()
+            held.release()
+            advanceUntilIdle()
+
+            assertEquals(listOf("Couldn't remove “m1” from Continue Watching. Try again."), saidElsewhere)
+        }
+
+    @Test
+    fun `an Undo refused once a film has started is said elsewhere, by name`() =
+        rule.test {
+            home(continueWatching = arrayOf("m1"))
+            val vm = loaded()
+            val item =
+                vm.state.value.continueWatching
+                    .single()
+            // Unrouted, so the server answers 404 to the position change.
+            vm.undoRemoval(ContinueWatchingHides.Receipt(item, 500, null, ContinueWatchingHides.scopeKey(server.client)))
+            advanceUntilIdle()
+
+            assertEquals(listOf("Couldn't put “m1” back in Continue Watching. Try again."), saidElsewhere)
         }
 
     private fun HomeViewModel.lists() = listRows.value.keys
