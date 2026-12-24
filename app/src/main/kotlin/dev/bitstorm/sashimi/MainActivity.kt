@@ -3,8 +3,10 @@ package dev.bitstorm.sashimi
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -31,7 +33,10 @@ class MainActivity : ComponentActivity() {
         }
         // Built again inside the small window, and nothing else will say so for a while.
         _isInPip.value = isInPictureInPictureMode
-        enableEdgeToEdge()
+        // Sashimi is dark whatever the phone's theme is; left to itself, this goes by the phone's.
+        // The second colour is what Android puts behind the back, home and recents buttons of a dark app.
+        val dark = SystemBarStyle.auto(Color.TRANSPARENT, Color.argb(0x80, 0x1b, 0x1b, 0x1b)) { true }
+        enableEdgeToEdge(statusBarStyle = dark, navigationBarStyle = dark)
         // Stash any launch deep link; AppShell resolves it once authenticated.
         // Only on a fresh launch: a recreation (rotation, density, theme,
         // language) or a relaunch from Recents carries the same old intent, and
