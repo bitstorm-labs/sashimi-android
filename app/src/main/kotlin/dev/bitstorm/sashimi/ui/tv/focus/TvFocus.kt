@@ -30,6 +30,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -117,9 +118,15 @@ internal fun Modifier.notSpoken(): Modifier = semantics { hideFromAccessibility(
 
 /**
  * Read out by TalkBack as it appears and when it changes, though the focus is elsewhere. Not a
- * paneTitle: TalkBack then says that alone, and not which button the focus is on.
+ * paneTitle: TalkBack then says that alone, and not which button the focus is on. Of several that
+ * appear together it says only one, so [words] is for all there is to say, in the place of its own text.
  */
-internal fun Modifier.announced(): Modifier = semantics { liveRegion = LiveRegionMode.Polite }
+internal fun Modifier.announced(vararg words: String?): Modifier =
+    semantics {
+        liveRegion = LiveRegionMode.Polite
+        val sentences = words.filterNot { it.isNullOrBlank() }
+        if (sentences.isNotEmpty()) contentDescription = sentences.joinToString(" ") { if (it!!.last() in ".?!…") it else "$it." }
+    }
 
 /**
  * For anything a held OK opens, such as an item menu. The key is still down when

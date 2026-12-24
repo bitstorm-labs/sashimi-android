@@ -288,11 +288,8 @@ private fun Details(
         label = "upNextDetails",
     ) { ep ->
         Column {
-            // A screen reader starts on Play, which doesn't say what.
-            val announced = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             Text(
                 "UP NEXT",
-                announced,
                 color = SashimiAccent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -307,7 +304,11 @@ private fun Details(
                     }
                     append(ep.name)
                 },
-                announced,
+                // A screen reader starts on Play, which doesn't say what.
+                Modifier.semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    contentDescription = listOfNotNull("Up next", episodeNumber(ep), ep.name).joinToString(". ")
+                },
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,

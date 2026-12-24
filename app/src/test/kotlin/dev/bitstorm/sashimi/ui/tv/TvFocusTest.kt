@@ -240,7 +240,7 @@ class TvFocusTest {
     fun `TalkBack reads out what a dialog asks, though the focus is on Cancel`() {
         tv.show { TvDialog("Stop this stream?", "Low Water stops on their device.", "Cancel", onDismiss = {}, "Stop stream") }
         assertEquals("Cancel", tv.focusedText())
-        assertEquals(listOf("Stop this stream?", "Low Water stops on their device."), tv.announced())
+        assertEquals(listOf("Stop this stream? Low Water stops on their device."), tv.announced())
     }
 
     @Test

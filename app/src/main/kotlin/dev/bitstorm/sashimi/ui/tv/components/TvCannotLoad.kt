@@ -43,8 +43,8 @@ internal fun TvCannotLoad(
         Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
         Alignment.CenterHorizontally,
     ) {
-        Text(title, Modifier.announced(), fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(text, Modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp, textAlign = TextAlign.Center)
+        Text(title, Modifier.announced(title, text), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Text(text, color = SashimiTextSecondary, fontSize = 16.sp, textAlign = TextAlign.Center)
         val first = remember { FocusRequester() }
         TvFirstFocus(first)
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp)) {

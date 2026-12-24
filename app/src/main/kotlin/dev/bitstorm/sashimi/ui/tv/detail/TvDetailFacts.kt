@@ -61,19 +61,19 @@ internal fun TvDetailHeader(
     settings: TvDetailSettings,
     modifier: Modifier = Modifier,
 ) = Column(modifier.width(HeaderWidth)) {
+    val overview = Formatting.stripUrls(item.overview.orEmpty())
     when (item.type) {
         ItemType.SEASON -> SeasonWords(state, item)
         else -> {
-            TitleWords(item, isYouTube)
+            TitleWords(item, isYouTube, overview)
             Facts(state, item, settings)
             CertificateAndGenres(item)
         }
     }
-    val overview = Formatting.stripUrls(item.overview.orEmpty())
     if (overview.isNotEmpty() && item.type != ItemType.SEASON) {
         Text(
             overview,
-            Modifier.announced().padding(top = 10.dp),
+            Modifier.padding(top = 10.dp),
             color = Color.White.copy(alpha = 0.88f),
             fontSize = 14.sp,
             lineHeight = 18.sp,
@@ -87,7 +87,9 @@ internal fun TvDetailHeader(
 private fun TitleWords(
     item: BaseItemDto,
     isYouTube: Boolean,
+    overview: String,
 ) {
+    val title = tvTitle(item, isYouTube)
     val images = LocalImageUrls.current
     val logoWidth = rememberImageWidth(300.dp)
     // Channels have no logos.
@@ -104,9 +106,9 @@ private fun TitleWords(
         }
     }
     Text(
-        tvTitle(item, isYouTube),
+        title,
         // The focus starts on Play, and never gets to these words.
-        Modifier.announced(),
+        Modifier.announced(title, overview),
         fontSize = 20.sp,
         lineHeight = 23.sp,
         fontWeight = FontWeight.Bold,
@@ -227,7 +229,7 @@ private fun SeasonWords(
 ) {
     Text(
         season.seriesName ?: season.name,
-        Modifier.announced(),
+        Modifier.announced(season.seriesName, season.name),
         fontSize = 23.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Bold,

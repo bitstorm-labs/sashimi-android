@@ -71,6 +71,8 @@ class TvPlexCodeTest {
         giveCode("QK7M")
         tv.text("plex.tv/link").assertExists()
         tv.text("Q K 7 M").assertExists()
+        val spoken = "On your phone or computer, go to plex.tv/link and enter Q K 7 M. Waiting… this screen continues on its own."
+        assertEquals(listOf(spoken), tv.announced())
         assertEquals("Cancel", tv.focusedText())
         tv.screenshot("plex-code")
         assertNull("nothing else may open", shadowOf(tv.compose.activity).nextStartedActivity)
@@ -85,6 +87,7 @@ class TvPlexCodeTest {
         giveCode("QK7M")
         end(ConnectPlexOutcome.Expired)
         tv.text("The Plex code expired. Try again.").assertExists()
+        assertEquals(listOf("The Plex code expired. Try again."), tv.announced())
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(2, attempts.size)

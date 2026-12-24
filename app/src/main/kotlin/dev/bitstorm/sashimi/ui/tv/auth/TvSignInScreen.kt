@@ -26,8 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,6 +48,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 
 private val FormWidth = 410.dp
 
@@ -137,8 +136,13 @@ private fun SignInPage(
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
-    Text(subtitle, Modifier.announced().padding(top = 6.dp), color = SubtitleColor, fontSize = 17.sp)
-    if (message != null) Text(message, Modifier.announced().padding(top = 8.dp), color = SashimiCaution, fontSize = 14.sp)
+    Text(
+        subtitle,
+        Modifier.announced(subtitle, message).padding(top = 6.dp),
+        color = SubtitleColor,
+        fontSize = 17.sp,
+    )
+    if (message != null) Text(message, Modifier.padding(top = 8.dp), color = SashimiCaution, fontSize = 14.sp)
     content()
 }
 
@@ -232,7 +236,7 @@ private fun QuickConnectStep(
         }
     // A fixed height, so the buttons stay put while the words above them change.
     Column(
-        Modifier.semantics(mergeDescendants = true) {}.announced().height(190.dp),
+        Modifier.announced(spokenStatus(phase)).height(190.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -264,21 +268,33 @@ private fun QuickConnectStep(
     }
 }
 
+/** All that the step shows, for TalkBack. The code digit by digit, not as a number in the hundreds of thousands. */
+private fun spokenStatus(phase: QuickConnectSignInPhase): String =
+    when (phase) {
+        is QuickConnectSignInPhase.Waiting -> "Your code is ${phase.code.toList().joinToString(" ")}. $CODE_HELP"
+        QuickConnectSignInPhase.Expired -> "Code expired"
+        is QuickConnectSignInPhase.Failed -> phase.message
+        QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
+        QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
+    }
+
+private const val CODE_HELP =
+    "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
+        "In the Sashimi phone app: Settings › Sign In a TV."
+
 @Composable
 private fun WaitingForApproval(code: String) {
     Text(
         QuickConnectSignIn.spaced(code),
-        // Read out digit by digit, not as a number in the hundreds of thousands.
-        Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
+        Modifier.notSpoken(),
         fontSize = 75.sp,
         lineHeight = 85.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 7.sp,
     )
     Text(
-        "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
-            "In the Sashimi phone app: Settings › Sign In a TV.",
-        Modifier.padding(top = 11.dp, bottom = 18.dp),
+        CODE_HELP,
+        Modifier.notSpoken().padding(top = 11.dp, bottom = 18.dp),
         color = SashimiTextSecondary,
         fontSize = 16.sp,
         lineHeight = 23.sp,
@@ -291,14 +307,14 @@ private fun WaitingForApproval(code: String) {
 private fun Progress(text: String) =
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), color = ProgressColor, strokeWidth = 2.5.dp)
-        Text(text, color = SashimiTextSecondary, fontSize = 15.sp)
+        Text(text, Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 15.sp)
     }
 
 @Composable
 private fun Ended(
     text: String,
     color: Color,
-) = Text(text, Modifier.width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
+) = Text(text, Modifier.notSpoken().width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
 
 @Composable
 private fun ErrorLine(text: String?) {

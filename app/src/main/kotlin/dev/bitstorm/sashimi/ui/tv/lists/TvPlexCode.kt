@@ -25,8 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -42,6 +40,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -115,20 +114,32 @@ internal fun TvPlexCodePanel(
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        val status = if (code == null) "Getting a code…" else waiting
+        // Letter by letter, not as a word.
+        val spelled = code?.toList()?.joinToString(" ")
+        val spoken = error ?: spelled?.let { "On your phone or computer, go to plex.tv/link and enter $it. $status" } ?: status
         // One height whatever it says, so the buttons stay put.
         Column(
-            Modifier.semantics(mergeDescendants = true) {}.announced().height(220.dp),
+            Modifier.announced(spoken).height(220.dp),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
             if (error != null) {
-                Text(error, color = SashimiTextSecondary, fontSize = 17.sp, lineHeight = 23.sp, textAlign = TextAlign.Center)
+                Text(
+                    error,
+                    Modifier.notSpoken(),
+                    color = SashimiTextSecondary,
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp,
+                    textAlign = TextAlign.Center,
+                )
             } else {
-                code?.let { Code(it) }
+                spelled?.let { Code(it) }
                 Row(Modifier.padding(top = 14.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.5.dp)
                     Text(
-                        if (code == null) "Getting a code…" else waiting,
+                        status,
+                        Modifier.notSpoken(),
                         color = SashimiTextSecondary,
                         fontSize = 13.sp,
                     )
@@ -156,15 +167,25 @@ internal fun TvPlexCodePanel(
 }
 
 @Composable
-private fun Code(code: String) {
-    Text("On your phone or computer, go to", color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    Text("plex.tv/link", Modifier.padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
-    Text("and enter", Modifier.padding(top = 7.dp), color = SashimiTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    val spelled = code.toList().joinToString(" ")
+private fun Code(spelled: String) {
+    Text(
+        "On your phone or computer, go to",
+        Modifier.notSpoken(),
+        color = SashimiTextSecondary,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+    )
+    Text("plex.tv/link", Modifier.notSpoken().padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+    Text(
+        "and enter",
+        Modifier.notSpoken().padding(top = 7.dp),
+        color = SashimiTextSecondary,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Medium,
+    )
     Text(
         spelled,
-        // Read out letter by letter, not as a word.
-        Modifier.semantics { contentDescription = spelled },
+        Modifier.notSpoken(),
         fontSize = 60.sp,
         lineHeight = 72.sp,
         fontWeight = FontWeight.Bold,
