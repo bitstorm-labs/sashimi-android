@@ -124,8 +124,8 @@ class TvSignInTest {
 
     @Test
     fun `a code counts while its page is open, also with the app in the background`() {
-        show(connected, QuickConnectSignInPhase.Waiting(CODE))
         shownCode.onIssued(SERVER)
+        show(connected, QuickConnectSignInPhase.Waiting(CODE))
         phase = QuickConnectSignInPhase.Requesting
         tv.compose.waitForIdle()
         now += 40_000
