@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.model.PublicSystemInfo
 import dev.bitstorm.sashimi.core.model.UserDto
 import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -55,6 +56,11 @@ private class FakeTokenStore : TokenStore {
     /** Thrown by a write when set: the real store's keys can be lost under it. */
     var writeFailure: Exception? = null
 
+    /** Called after each pair that is saved. */
+    var onSaved: () -> Unit = {}
+
+    override fun saveAll(values: Map<String, String>) = super.saveAll(values).also { onSaved() }
+
     /** The store can't be opened now. */
     var isClosed = false
 
@@ -103,6 +109,15 @@ private class FakeGateway : JellyfinAuthGateway {
 
     /** Called once the client points at a server. */
     var onConfigure: () -> Unit = {}
+
+    /** The account may only be used from the install's own device id. */
+    var isLimited = false
+
+    /** When set, the answer to a sign-in as the install waits on it. */
+    var installGate: CompletableDeferred<Unit>? = null
+
+    /** Tokens the server says it doesn't know any more. */
+    val refused = mutableSetOf<String>()
 
     var authCalls = 0
 
@@ -155,6 +170,11 @@ private class FakeGateway : JellyfinAuthGateway {
         endGate?.await()
     }
 
+    override suspend fun isRefused(
+        serverUrl: String,
+        credential: Credential,
+    ) = credential.token in refused
+
     override suspend fun authenticate(
         username: String,
         password: String,
@@ -169,8 +189,12 @@ private class FakeGateway : JellyfinAuthGateway {
                 accessToken = authToken,
                 serverId = "srv-1",
             )
+        val isRefused = isLimited && signInIds.last() != installId
+        val isInstall = signInIds.last() == installId
         gate?.await()
+        if (isInstall) installGate?.await()
         failure?.let { throw it }
+        if (isRefused) throw JellyfinError.SignInRefused
         return answer
     }
 
@@ -438,6 +462,128 @@ class SessionManagerTest {
                 sm.logout()
                 assertEquals("the last one ends it", 1, gateway.ended.size)
             }
+        }
+
+    @Test
+    fun `a second sign-in doesn't wait for the first one's old session to end`() =
+        runTest {
+            val (sm, gateway, _) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
+            val held = CompletableDeferred<Unit>()
+            gateway.endGate = held
+            gateway.authUserId = "user-b"
+            sm.login("https://b.example.com", "bob", "pw")
+            gateway.authUserId = "user-c"
+            gateway.authToken = "token-c"
+            val second = launch { sm.login("https://c.example.com", "cy", "pw") }
+            runCurrent()
+            val isDone = second.isCompleted
+            held.complete(Unit)
+            assertTrue(isDone)
+            assertEquals("https://c.example.com", gateway.currentServerUrl)
+            assertEquals(Credential("token-abc", "device-0"), sm.credentialFor("b"))
+        }
+
+    @Test
+    fun `an account limited to known devices signs in as the install, a wrong password is tried once`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            gateway.isLimited = true
+            sm.login("https://media.example.com", "alice", "pw")
+            assertEquals(listOf("device-0", "install"), gateway.signInIds)
+            assertEquals(Credential("token-abc", "install"), sm.credentialFor("id-0"))
+
+            gateway.authFailure = JellyfinError.InvalidCredentials
+            gateway.authCalls = 0
+            assertEquals(JellyfinError.InvalidCredentials, runCatching { sm.login("https://b.example.com", "bob", "no") }.exceptionOrNull())
+            assertEquals(1, gateway.authCalls)
+
+            gateway.authFailure = JellyfinError.SignInRefused
+            gateway.authCalls = 0
+            runCatching { sm.login("https://b.example.com", "bob", "pw") }
+            assertEquals("refused for another reason", 2, gateway.authCalls)
+        }
+
+    @Test
+    fun `backing out before a limited account's second try leaves it at the first`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            gateway.isLimited = true
+            val answer = CompletableDeferred<Unit>()
+            gateway.authGate = answer
+            val attempt = launch { sm.login("https://media.example.com", "alice", "pw") }
+            runCurrent()
+            attempt.cancel()
+            answer.complete(Unit)
+            attempt.join()
+            assertEquals(1, gateway.authCalls)
+        }
+
+    /** With the install's id for both, the server ends the first session as it makes the second. */
+    @Test
+    fun `an entry goes on with the session that took its own's place, also when nobody wanted it`() =
+        runTest {
+            for (isCancelled in listOf(false, true)) {
+                val (sm, gateway, _) = manager()
+                gateway.isLimited = true
+                sm.login("https://media.example.com", "alice", "pw")
+                gateway.authToken = "token-new"
+                val secondTry = CompletableDeferred<Unit>()
+                gateway.installGate = secondTry
+                val again = launch { runCatching { sm.login("https://media.example.com", "alice", "pw") } }
+                runCurrent()
+                if (isCancelled) again.cancel()
+                secondTry.complete(Unit)
+                again.join()
+                assertEquals("$isCancelled", Credential("token-new", "install"), sm.credentialFor("id-0"))
+                assertEquals("$isCancelled", Credential("token-new", "install"), gateway.currentCredential)
+                assertEquals("$isCancelled", emptyList<String>(), gateway.ended)
+                assertTrue(sm.isAuthenticated.value)
+            }
+        }
+
+    @Test
+    fun `adding the server you are signed in to lets you back in when its session is over`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            gateway.refused += "token-abc"
+            gateway.authToken = "token-new"
+            sm.login("https://media.example.com", "alice", "pw")
+            assertEquals(Credential("token-new", "device-1"), sm.credentialFor("id-0"))
+            assertEquals(Credential("token-new", "device-1"), gateway.currentCredential)
+            assertEquals(1, sm.servers.value.size)
+        }
+
+    @Test
+    fun `a list that can't be saved leaves the new entry its session`() =
+        runTest {
+            val store =
+                object : FakeServerStore() {
+                    override fun saveServers(servers: List<ServerConfig>) = throw IllegalStateException("disk full")
+                }
+            val (sm, gateway, _) = manager(serverStore = store)
+            sm.login("https://media.example.com", "alice", "pw")
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("token-abc", gateway.currentToken)
+            assertEquals(emptyList<String>(), gateway.ended)
+        }
+
+    @Test
+    fun `a sign-in and the start don't get in each other's way`() =
+        runTest {
+            // The start comes while the sign-in has saved its token, and its server not yet.
+            val (sm, _, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            stores.second.onSaved = {
+                stores.second.onSaved = {}
+                scope.launch { sm.restoreSession() }
+            }
+            sm.login("https://new.example.com", "carol", "pw")
+            runCurrent()
+            assertEquals("nothing read later is lost", listOf("a", "b", "id-0"), stores.first.servers.map { it.id })
+            assertEquals(Credential("token-abc", "device-0"), sm.credentialFor("id-0"))
+            assertEquals("tok-a", sm.credentialFor("a")?.token)
+            assertEquals("id-0", sm.activeServerId.value)
         }
 
     @Test

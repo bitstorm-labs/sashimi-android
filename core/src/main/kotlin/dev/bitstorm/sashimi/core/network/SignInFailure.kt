@@ -32,7 +32,7 @@ const val SIGN_IN_TIMEOUT_SECONDS = 12L
  * Pure: no Android dependencies, so a TV client can reuse it.
  */
 fun signInFailureMessage(error: Throwable): String? {
-    if (error is JellyfinError.InvalidCredentials) return SignInMessages.WRONG_CREDENTIALS
+    if (error is JellyfinError.InvalidCredentials || error is JellyfinError.SignInRefused) return SignInMessages.WRONG_CREDENTIALS
     if (error is JellyfinError.HttpError && error.statusCode == 401) return SignInMessages.WRONG_CREDENTIALS
 
     for (e in causeChain(error)) {

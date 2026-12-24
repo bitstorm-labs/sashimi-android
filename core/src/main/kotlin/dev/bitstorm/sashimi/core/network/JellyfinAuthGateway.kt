@@ -45,6 +45,13 @@ interface JellyfinAuthGateway {
         credential: Credential,
     )
 
+    /** Whether [serverUrl] says that [credential] is no session of its any more. False when it can't be asked. */
+    suspend fun isRefused(
+        serverUrl: String,
+        credential: Credential,
+    ): Boolean
+
+    /** Throws [JellyfinError.SignInRefused] when that may be because of the device id. */
     suspend fun authenticate(
         username: String,
         password: String,

@@ -21,6 +21,7 @@ import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,8 +56,19 @@ private class PretendJellyfin : Interceptor {
     /** "host token" of every session ended by hand. */
     val ended: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
+    /** When set, the only device the account may be used from. */
+    @Volatile var allowedDevice: String? = null
+
+    /** As servers before 10.9: no session is ended, and the same user and device get the same token. */
+    @Volatile var isOld = false
+
+    /** Sign-ins with a wrong password, which the server counts towards locking the account. */
+    val wrongPasswords = AtomicInteger()
+
     /** Hosts that can't be reached. */
     @Volatile var unreachable = emptySet<String>()
+
+    fun forgetEverybody() = sessions.clear()
 
     val live: Set<String> get() = sessions.keys.toSet()
 
@@ -64,11 +76,20 @@ private class PretendJellyfin : Interceptor {
 
     private fun signIn(request: Request): Pair<Int, String> {
         val deviceId = request.said("DeviceId")!!
+        val body = Buffer().also { request.body?.writeTo(it) }.readUtf8()
+        if ("wrong" in body) {
+            wrongPasswords.incrementAndGet()
+            return 401 to "Error processing request."
+        }
+        if (allowedDevice.let { it != null && it != deviceId }) return 403 to "Error processing request."
+        if (isOld) sessions.entries.firstOrNull { it.value.deviceId == deviceId }?.let { return answer(it.key) }
         sessions.entries.removeIf { it.value.user == USER && it.value.deviceId == deviceId }
         val token = "token-${count.incrementAndGet()}"
         sessions[token] = Session(USER, deviceId)
-        return 200 to """{"User":{"Id":"$USER","Name":"Alice"},"AccessToken":"$token"}"""
+        return answer(token)
     }
+
+    private fun answer(token: String): Pair<Int, String> = 200 to """{"User":{"Id":"$USER","Name":"Alice"},"AccessToken":"$token"}"""
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
@@ -232,6 +253,43 @@ class TwoAddressesTest {
             assertEquals(setOf("token-2", "token-3"), jellyfin.live)
             assertSignedIn(HOME)
             assertSignedIn(AWAY)
+        }
+
+    @Test
+    fun `an account limited to known devices signs in again and again, on any server version`() =
+        runBlocking {
+            jellyfin.allowedDevice = "install"
+            for (isOld in listOf(false, true)) {
+                jellyfin.isOld = isOld
+                session.servers.value.forEach { session.removeServer(it.id) }
+                settle()
+                withPassword(HOME)
+                assertSignedIn(HOME)
+                // Already signed in, and once more after the session was lost.
+                runCatching { withPassword(HOME) }
+                settle()
+                assertSignedIn(HOME)
+                session.logout(LogoutReason.SESSION_EXPIRED)
+                withPassword(HOME)
+                settle()
+                assertSignedIn(HOME)
+            }
+            jellyfin.wrongPasswords.set(0)
+            assertTrue(runCatching { session.login(AWAY, "alice", "wrong") }.isFailure)
+            assertEquals("never sent twice", 1, jellyfin.wrongPasswords.get())
+        }
+
+    @Test
+    fun `adding the server you are signed in to asks it whether you still are`() =
+        runBlocking {
+            withPassword(HOME)
+            assertTrue(runCatching { withPassword(HOME) }.exceptionOrNull() is SessionError.DuplicateServer)
+            settle()
+            assertSignedIn(HOME)
+            jellyfin.forgetEverybody()
+            withPassword(HOME)
+            settle()
+            assertSignedIn(HOME)
         }
 
     @Test
