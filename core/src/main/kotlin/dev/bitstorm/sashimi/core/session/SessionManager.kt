@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -55,6 +56,7 @@ class SessionManager(
      * [onAccount] has named the next one.
      */
     private val onAccountGone: (gone: JellyfinAccount, signedOut: Boolean) -> Unit = { _, _ -> },
+    nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -235,23 +237,11 @@ class SessionManager(
         deviceId: String,
     ) = signIn(serverUrl, deviceId) { it.authenticateWithQuickConnect(secret) }
 
-    /** The server whose last code was looked at and not approved. In memory only. */
-    @Volatile private var unapprovedAt: String? = null
+    /** The Quick Connect code on the sign-in screens. */
+    val lastCode = ShownCode(nowMillis)
 
-    /**
-     * For a code the person asks for. An account limited to devices its server knows can't
-     * approve one asked for with a new id, and only the device approving it is told so. So
-     * after a code that wasn't approved, the next one is asked for as this install.
-     */
-    fun deviceIdForCode(serverUrl: String): String = if (unapprovedAt == serverUrl) gateway.installId else newDeviceId()
-
-    /** What the server said about a code: see [deviceIdForCode]. */
-    fun onCodeChecked(
-        serverUrl: String,
-        isApproved: Boolean,
-    ) {
-        unapprovedAt = serverUrl.takeUnless { isApproved }
-    }
+    /** For a code the person asks for: after one that was passed over, as this install, which some accounts need. */
+    fun deviceIdForCode(serverUrl: String): String = if (lastCode.wasPassedOver(serverUrl)) gateway.installId else newDeviceId()
 
     /**
      * Everything up to a saved session runs on a client of its own, so the shared
@@ -260,10 +250,7 @@ class SessionManager(
     private suspend fun signIn(
         serverUrl: String,
         newDeviceId: String,
-        /**
-         * For an account that may only be used from devices its server knows: tried once when
-         * [newDeviceId] is refused. Not after a wrong password, which the server counts.
-         */
+        /** Some accounts can only sign in with this one. Tried once, when [newDeviceId] may be the reason for a refusal. */
         knownDeviceId: String? = null,
         authenticate: suspend (JellyfinAuthGateway) -> AuthenticationResult,
     ) {
@@ -281,7 +268,8 @@ class SessionManager(
                     caller.ensureActive()
                     deviceId = knownDeviceId
                     candidate = gateway.forSignIn(serverUrl, deviceId)
-                    authenticate(candidate)
+                    // Whatever became of this one, the first answer is what the person has to know.
+                    runCatching { authenticate(candidate) }.getOrElse { throw refusal }
                 }
             }
         // Before a failure is looked at: whoever cancelled must not be shown it later.
@@ -320,7 +308,7 @@ class SessionManager(
         credential: Credential,
         user: UserDto,
     ) {
-        unapprovedAt = null
+        lastCode.clear()
         activate(entry.server, credential)
         serverStore.setActiveServerId(entry.server.id)
         if (entry.isNew) {

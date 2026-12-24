@@ -17,9 +17,8 @@ sealed class JellyfinError(
     object InvalidCredentials : JellyfinError("Incorrect username or password.")
 
     /**
-     * A 403 to a name and password: the account is limited to certain devices, or is
-     * disabled, locked out, or not allowed in now. The server doesn't say which. A wrong
-     * password on a working account is a 401.
+     * The server took the name and password and lets nobody in all the same. It doesn't
+     * say why; the device id can be the reason.
      */
     object SignInRefused : JellyfinError("Incorrect username or password.")
 

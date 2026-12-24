@@ -64,7 +64,7 @@ private class PretendJellyfin : Interceptor {
 
     @Volatile private var codeFrom: String? = null
 
-    /** Sign-ins with a wrong password, which the server counts towards locking the account. */
+    /** Sign-ins with a wrong password. */
     val wrongPasswords = AtomicInteger()
 
     /** Hosts that can't be reached. */
@@ -196,7 +196,8 @@ class TwoAddressesTest {
             }
         }
 
-    private val session = SessionManager(client, servers, tokenStore, scope, EmptyCoroutineContext)
+    private var now = 0L
+    private val session = SessionManager(client, servers, tokenStore, scope, EmptyCoroutineContext, nowMillis = { now })
 
     @After
     fun tearDown() = scope.cancel()
@@ -269,7 +270,7 @@ class TwoAddressesTest {
         }
 
     @Test
-    fun `an account limited to known devices signs in again and again, on any server version`() =
+    fun `an account that needs the install's id signs in again and again, on any server version`() =
         runBlocking {
             jellyfin.allowedDevice = "install"
             for (isOld in listOf(false, true)) {
@@ -293,11 +294,14 @@ class TwoAddressesTest {
         }
 
     @Test
-    fun `an account limited to known devices signs in with its second code`() =
+    fun `an account that needs the install's id signs in with its second code`() =
         runBlocking {
             jellyfin.allowedDevice = "install"
             val service = JellyfinQuickConnectSignInService(client, session)
             assertFalse(service.isApproved(HOME, service.initiate(HOME)))
+            service.onCodeShown(true)
+            now += 30_000
+            service.onCodeShown(false)
             withQuickConnect(HOME)
             assertSignedIn(HOME)
         }

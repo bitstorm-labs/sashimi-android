@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.lifecycle.Lifecycle
 import dev.bitstorm.sashimi.core.network.SignInMessages
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
@@ -39,6 +40,7 @@ class TvSignInTest {
     private var state by mutableStateOf(AuthUiState())
     private var phase: QuickConnectSignInPhase by mutableStateOf(QuickConnectSignInPhase.Idle)
     private val done = mutableListOf<String>()
+    private val codeShown = mutableListOf<Boolean>()
 
     private val actions =
         TvSignInActions(
@@ -46,6 +48,7 @@ class TvSignInTest {
             onCancelAttempt = { done += "cancel attempt" },
             onSignIn = { done += "sign in" },
             onStartQuickConnect = { done += "start code" },
+            onCodeShown = { codeShown += it },
             onCancelQuickConnect = { done += "password instead" },
             onUseDifferentServer = { done += "different server" },
             onBackToAddress = { done += "address" },
@@ -112,6 +115,22 @@ class TvSignInTest {
         tv.press(KEYCODE_DPAD_LEFT)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("password instead"), done)
+    }
+
+    @Test
+    fun `a code is on screen until it gives way to something else, or the app does`() {
+        show(connected, QuickConnectSignInPhase.Requesting)
+        assertEquals(emptyList<Boolean>(), codeShown)
+        phase = QuickConnectSignInPhase.Waiting(CODE)
+        tv.compose.waitForIdle()
+        assertEquals(listOf(true), codeShown)
+        val app = tv.compose.activityRule.scenario
+        app.moveToState(Lifecycle.State.CREATED)
+        assertEquals("Home was pressed", listOf(true, false), codeShown)
+        app.moveToState(Lifecycle.State.RESUMED)
+        phase = QuickConnectSignInPhase.Expired
+        tv.compose.waitForIdle()
+        assertEquals(listOf(true, false, true, false), codeShown)
     }
 
     @Test

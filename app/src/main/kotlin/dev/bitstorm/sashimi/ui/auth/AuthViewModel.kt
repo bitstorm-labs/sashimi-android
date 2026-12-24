@@ -148,6 +148,10 @@ class AuthViewModel(
         quickConnect?.start(url)
     }
 
+    fun onQuickConnectCodeShown(isShown: Boolean) {
+        quickConnect?.onCodeShown(isShown)
+    }
+
     /** Back to the username and password. */
     fun cancelQuickConnect() {
         quickConnect?.cancel()

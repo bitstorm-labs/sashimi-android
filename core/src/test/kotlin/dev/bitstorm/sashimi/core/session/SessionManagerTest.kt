@@ -24,6 +24,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -110,8 +111,11 @@ private class FakeGateway : JellyfinAuthGateway {
     /** Called once the client points at a server. */
     var onConfigure: () -> Unit = {}
 
-    /** The account may only be used from the install's own device id. */
+    /** The account needs the install's own device id. */
     var isLimited = false
+
+    /** Thrown to a sign-in with that one. */
+    var installFailure: Exception? = null
 
     /** When set, the answer to a sign-in as the install waits on it. */
     var installGate: CompletableDeferred<Unit>? = null
@@ -195,6 +199,7 @@ private class FakeGateway : JellyfinAuthGateway {
         if (isInstall) installGate?.await()
         failure?.let { throw it }
         if (isRefused) throw JellyfinError.SignInRefused
+        if (isInstall) installFailure?.let { throw it }
         return answer
     }
 
@@ -485,7 +490,7 @@ class SessionManagerTest {
         }
 
     @Test
-    fun `an account limited to known devices signs in as the install, a wrong password is tried once`() =
+    fun `an account that needs the install's id signs in with it, a wrong password is tried once`() =
         runTest {
             val (sm, gateway, _) = manager()
             gateway.isLimited = true
@@ -505,7 +510,39 @@ class SessionManagerTest {
         }
 
     @Test
-    fun `backing out before a limited account's second try leaves it at the first`() =
+    fun `when the second try is lost, the first answer is what the person is told`() =
+        runTest {
+            val (sm, gateway, _) = manager()
+            gateway.isLimited = true
+            gateway.installFailure = JellyfinError.NetworkError(IOException())
+            assertEquals(
+                JellyfinError.SignInRefused,
+                runCatching { sm.login("https://media.example.com", "alice", "pw") }.exceptionOrNull(),
+            )
+            assertEquals(2, gateway.authCalls)
+        }
+
+    /** The refusal waits for the main thread, and the new session is saved in the meantime. */
+    @Test
+    fun `a refusal of the old token just before the new one is saved leaves the new one alone`() =
+        runTest {
+            val (sm, gateway, stores) = manager(main = StandardTestDispatcher(testScheduler))
+            gateway.isLimited = true
+            sm.login("https://media.example.com", "alice", "pw")
+            val old = sm.credentialFor("id-0")!!
+            gateway.refused += old.token
+            gateway.sessionExpiredHandler!!.invoke("https://media.example.com", old.token)
+            gateway.authToken = "newer"
+            sm.login("https://media.example.com", "alice", "pw")
+            runCurrent()
+
+            assertTrue(sm.isAuthenticated.value)
+            assertEquals("newer", stores.second.tokens["accessToken.id-0"])
+            assertEquals("newer", gateway.currentToken)
+        }
+
+    @Test
+    fun `backing out before the second try leaves it at the first`() =
         runTest {
             val (sm, gateway, _) = manager()
             gateway.isLimited = true

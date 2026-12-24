@@ -67,6 +67,9 @@ interface QuickConnectSignInService {
         pending: PendingQuickConnect,
     ): Boolean
 
+    /** The code comes on screen, or leaves it. */
+    fun onCodeShown(isShown: Boolean) = Unit
+
     /** Trades an approved request for a session, saved as a password sign-in saves it. */
     suspend fun signIn(
         serverUrl: String,
@@ -90,6 +93,7 @@ class JellyfinQuickConnectSignInService(
         try {
             val deviceId = session.deviceIdForCode(serverUrl)
             PendingQuickConnect(deviceId, client.forSignIn(serverUrl, deviceId).initiateQuickConnect())
+                .also { session.lastCode.onIssued(serverUrl) }
         } catch (e: JellyfinError) {
             // 401: turned off. 404: a server from before Quick Connect.
             throw if (e is JellyfinError.InvalidCredentials || e.isNotFound()) QuickConnectError.Disabled else e
@@ -104,14 +108,17 @@ class JellyfinQuickConnectSignInService(
                 .forSignIn(serverUrl, pending.deviceId)
                 .quickConnectState(pending.request.secret)
                 .authenticated
-                .also { session.onCodeChecked(serverUrl, isApproved = it) }
+                .also { isApproved -> if (isApproved) session.lastCode.clear() }
         } catch (e: JellyfinError) {
+            if (e.isNotFound()) session.lastCode.onExpired()
             throw when {
                 e.isNotFound() -> QuickConnectError.Expired
                 e is JellyfinError.InvalidCredentials -> QuickConnectError.Disabled
                 else -> e
             }
         }
+
+    override fun onCodeShown(isShown: Boolean) = session.lastCode.onShown(isShown)
 
     override suspend fun signIn(
         serverUrl: String,
@@ -184,6 +191,8 @@ class QuickConnectSignIn(
     fun requestNewCode() {
         serverUrl?.let { start(it) }
     }
+
+    fun onCodeShown(isShown: Boolean) = service.onCodeShown(isShown)
 
     /** Stops polling and returns to the sign-in form. */
     fun cancel() {

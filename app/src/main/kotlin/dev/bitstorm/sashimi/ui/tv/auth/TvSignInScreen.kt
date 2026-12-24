@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
+import dev.bitstorm.sashimi.ui.auth.WhileCodeIsShown
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -60,6 +61,7 @@ class TvSignInActions(
     val onCancelAttempt: () -> Unit = {},
     val onSignIn: () -> Unit = {},
     val onStartQuickConnect: () -> Unit = {},
+    val onCodeShown: (Boolean) -> Unit = {},
     val onCancelQuickConnect: () -> Unit = {},
     val onUseDifferentServer: () -> Unit = {},
     val onBackToAddress: () -> Unit = {},
@@ -90,6 +92,7 @@ fun TvSignInScreen(
                 onCancelAttempt = viewModel::cancelAttempt,
                 onSignIn = { viewModel.signIn(onComplete) },
                 onStartQuickConnect = viewModel::startQuickConnect,
+                onCodeShown = viewModel::onQuickConnectCodeShown,
                 onCancelQuickConnect = viewModel::cancelQuickConnect,
                 onUseDifferentServer = viewModel::useDifferentServer,
                 onBackToAddress = viewModel::backToAddress,
@@ -233,7 +236,10 @@ private fun QuickConnectStep(
         verticalArrangement = Arrangement.Center,
     ) {
         when (phase) {
-            is QuickConnectSignInPhase.Waiting -> WaitingForApproval(phase.code)
+            is QuickConnectSignInPhase.Waiting -> {
+                WhileCodeIsShown(phase.code, actions.onCodeShown)
+                WaitingForApproval(phase.code)
+            }
             QuickConnectSignInPhase.Expired -> Ended("Code expired", SashimiCaution)
             is QuickConnectSignInPhase.Failed -> Ended(phase.message, MaterialTheme.colorScheme.error)
             QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress("Signing in…")
