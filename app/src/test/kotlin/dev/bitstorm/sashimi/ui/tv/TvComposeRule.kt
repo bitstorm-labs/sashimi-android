@@ -17,6 +17,8 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.NativeKeyEvent
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,6 +43,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.focus.setTvContent
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -58,7 +62,65 @@ class TvComposeRule : TestRule {
     override fun apply(
         base: Statement,
         description: Description,
-    ): Statement = compose.apply(base, description)
+    ): Statement =
+        compose.apply(
+            object : Statement() {
+                override fun evaluate() {
+                    base.evaluate()
+                    if (isShown) everyControlIsSpoken()
+                }
+            },
+            description,
+        )
+
+    private var isShown = false
+
+    /** On whatever a test leaves on screen: what can be pressed says what it is through TalkBack, and says it once. */
+    private fun everyControlIsSpoken() {
+        val controls = SemanticsMatcher("can be used") { SemanticsActions.OnClick in it.config || SemanticsProperties.Focused in it.config }
+        for (control in compose.onAllNodes(controls, useUnmergedTree = true).fetchSemanticsNodes()) {
+            val words = spoken(control)
+            assertTrue("TalkBack has nothing to say on ${control.config}", words.any { it.isNotBlank() })
+            val name = control.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: continue
+            val again = words.drop(1).filter { it in name }
+            // A field says its text beside its name.
+            if (SemanticsActions.SetText !in control.config) assertEquals("said again after \"$name\"", emptyList<String>(), again)
+        }
+    }
+
+    /**
+     * What TalkBack reads out on [node], from the unmerged tree: its own words, then those in it, in the order
+     * they are composed rather than drawn, as heard from TalkBack 15 on an emulator.
+     */
+    private fun spoken(node: SemanticsNode): List<String> {
+        val own =
+            node.config.getOrNull(SemanticsProperties.ContentDescription)
+                ?: node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }
+        val inside =
+            node.children.filter { SemanticsProperties.HideFromAccessibility !in it.config && !it.config.isMergingSemanticsOfDescendants }
+        return own.orEmpty() + inside.flatMap(::spoken)
+    }
+
+    /** What TalkBack reads out where the focus is, without the kind of control and its state. */
+    fun focusedSpeech(): List<String> =
+        spoken(
+            compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true), useUnmergedTree = true).fetchSemanticsNode(),
+        )
+
+    /** How TalkBack describes the state of what has the focus. */
+    fun focusedState(): String? =
+        compose
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.StateDescription)
+
+    /** What TalkBack reads out by itself as it appears or changes, wherever the focus is. */
+    fun announced(): List<String> =
+        compose
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap(::spoken)
 
     /**
      * Shows [content] in the TV theme, out of touch mode. Asked of the view
@@ -87,6 +149,7 @@ class TvComposeRule : TestRule {
                 }
             }
         }
+        isShown = true
         compose.runOnUiThread { compose.activity.setTvContent({ isKeyboardShown() }, screen) }
         compose.waitForIdle()
     }

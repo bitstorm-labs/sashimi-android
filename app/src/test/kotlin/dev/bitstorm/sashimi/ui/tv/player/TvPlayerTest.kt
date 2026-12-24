@@ -26,6 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.platform.AccessibilityManager
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -33,6 +38,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -57,6 +63,7 @@ import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.Formatting
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -848,6 +855,73 @@ class TvPlayerTest {
         tv.compose.waitForIdle()
         pass(1_000)
         tv.screenshot("player-skip")
+    }
+
+    @Test
+    fun `TalkBack says what plays and where it is, as of the last key`() {
+        show()
+        assertEquals(listOf("Marrow Bay Radio. S2:E4 · Dead Air After Midnight"), tv.focusedSpeech())
+        assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
+        positionMs += 5_000
+        pass(1_000)
+        assertEquals("no counting over the film", "Playing, 20 minutes 52 seconds", tv.focusedState())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Paused, 20 minutes 57 seconds", tv.focusedState())
+    }
+
+    @Test
+    fun `TalkBack says where a scrub has got to, and when OK skips the intro`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        val scrubbed = tv.focusedState()
+        tv.press(KEYCODE_DPAD_CENTER)
+        val target = done.single().removePrefix("seek ").toLong()
+        assertEquals(Formatting.spoken(target / 1_000), scrubbed)
+
+        tv.press(KEYCODE_BACK)
+        state = state.copy(skipSegment = intro)
+        tv.compose.waitForIdle()
+        assertEquals("Skip Intro", tv.focusedState())
+    }
+
+    @Test
+    fun `a screen reader's click pauses`() {
+        show()
+        val film = SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)
+        tv.compose.onNode(film).performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf("toggle"), done)
+    }
+
+    @Test
+    fun `TalkBack reads out why it can't play, and what the player says in passing`() {
+        show()
+        state = state.copy(notice = "Lowering quality for your connection")
+        tv.compose.waitForIdle()
+        assertEquals(listOf("Lowering quality for your connection"), tv.announced())
+        state = state.copy(notice = null, error = "This video can't be played.")
+        tv.compose.waitForIdle()
+        assertEquals(listOf("This video can't be played."), tv.announced())
+    }
+
+    @Test
+    fun `the controls stay longer for who asked Android for more time`() {
+        val patient =
+            object : AccessibilityManager {
+                override fun calculateRecommendedTimeoutMillis(
+                    originalTimeoutMillis: Long,
+                    containsIcons: Boolean,
+                    containsText: Boolean,
+                    containsControls: Boolean,
+                ) = if (containsControls) 30_000L else originalTimeoutMillis
+            }
+        tv.show { CompositionLocalProvider(LocalAccessibilityManager provides patient) { Player() } }
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass(29_000)
+        assertTrue(controlsShow())
+        pass(2_000)
+        assertFalse(controlsShow())
     }
 }
 

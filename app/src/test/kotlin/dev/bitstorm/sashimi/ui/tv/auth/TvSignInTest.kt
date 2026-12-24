@@ -231,4 +231,17 @@ class TvSignInTest {
         phase = QuickConnectSignInPhase.Idle
         tv.screenshot("signin-password")
     }
+
+    @Test
+    fun `TalkBack reads out where to sign in, the code and what went wrong`() {
+        show(connected, QuickConnectSignInPhase.Waiting(CODE), MESSAGE)
+        assertEquals(listOf("Sign in to jellyfin.test", MESSAGE, "4 8 2 9 1 5"), tv.announced().take(3))
+        phase = QuickConnectSignInPhase.Expired
+        tv.compose.waitForIdle()
+        assertEquals("Code expired", tv.announced().last())
+        phase = QuickConnectSignInPhase.Idle
+        state = connected.copy(errorMessage = "Wrong username or password.")
+        tv.compose.waitForIdle()
+        assertEquals("Wrong username or password.", tv.announced().last())
+    }
 }

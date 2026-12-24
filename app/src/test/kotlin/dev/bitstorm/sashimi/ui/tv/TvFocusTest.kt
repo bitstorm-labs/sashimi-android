@@ -23,13 +23,17 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
+import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
+import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import org.junit.Assert.assertEquals
@@ -207,5 +211,41 @@ class TvFocusTest {
         // A fresh press does choose.
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("Play"), chosen.toList())
+    }
+
+    @Test
+    fun `TalkBack reads a card's name before what is on it`() {
+        val card = FocusRequester()
+        tv.show {
+            TvCard(
+                onClick = {},
+                artSize = DpSize(110.dp, 165.dp),
+                modifier = Modifier.focusRequester(card),
+                art = { Text("4K") },
+                overlay = { Text("3 new") },
+                caption = {
+                    Text("Night Desk")
+                    Text("2024")
+                },
+            )
+            TvFirstFocus(card)
+        }
+        assertEquals(listOf("Night Desk", "2024", "4K", "3 new"), tv.focusedSpeech())
+        val name = tv.compose.onNodeWithText("Night Desk", useUnmergedTree = true).fetchSemanticsNode()
+        val art = tv.compose.onNodeWithText("3 new", useUnmergedTree = true).fetchSemanticsNode()
+        assertTrue("the name is still under the picture", name.boundsInRoot.top - art.boundsInRoot.top >= 160 * 2)
+    }
+
+    @Test
+    fun `TalkBack reads out what a dialog asks, though the focus is on Cancel`() {
+        tv.show { TvDialog("Stop this stream?", "Low Water stops on their device.", "Cancel", onDismiss = {}, "Stop stream") }
+        assertEquals("Cancel", tv.focusedText())
+        assertEquals(listOf("Stop this stream?", "Low Water stops on their device."), tv.announced())
+    }
+
+    @Test
+    fun `TalkBack reads out what a menu is about`() {
+        tv.show { TvMenu("Night Desk", listOf(TvMenuRow("Play") {}), onDismiss = {}) }
+        assertEquals(listOf("Night Desk"), tv.announced())
     }
 }
