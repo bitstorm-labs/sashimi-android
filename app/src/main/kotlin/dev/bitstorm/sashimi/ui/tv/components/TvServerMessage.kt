@@ -56,7 +56,16 @@ internal fun WithServerMessages(
         ) {
             Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, Modifier.size(22.dp), tint = HeaderColor)
             Column {
-                message.header?.let { Text(it, color = HeaderColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                message.header?.let {
+                    Text(
+                        it,
+                        color = HeaderColor,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 Text(
                     message.text,
                     color = SashimiTextPrimary,

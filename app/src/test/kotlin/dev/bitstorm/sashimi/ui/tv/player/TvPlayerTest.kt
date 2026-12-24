@@ -157,7 +157,8 @@ class TvPlayerTest {
     private fun say(
         text: String,
         ms: Long,
-    ) = tv.compose.runOnIdle { messages.show(RemoteCommand.DisplayMessage("Sashimi", text, ms)) }
+        header: String = "Sashimi",
+    ) = tv.compose.runOnIdle { messages.show(RemoteCommand.DisplayMessage(header, text, ms)) }
 
     private fun messageAges(ms: Long) {
         tv.compose.runOnIdle {
@@ -193,7 +194,7 @@ class TvPlayerTest {
     fun `a new message takes the place of the last, and a long one leaves the film in view`() {
         show()
         say("Dinner in ten minutes", 10_000)
-        say(List(200) { "word" }.joinToString(" "), 10_000)
+        say(List(200) { "word" }.joinToString(" "), 10_000, header = List(200) { "title" }.joinToString(" "))
         pass(500)
         tv.text("Dinner in ten minutes").assertDoesNotExist()
         val message = tv.compose.onNodeWithText("word word", substring = true).fetchSemanticsNode()

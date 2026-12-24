@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,7 +51,14 @@ fun RemoteMessageBanner(
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {
         message.header?.let {
-            Text(it, color = SashimiAccent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                it,
+                color = SashimiAccent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Text(message.text, color = SashimiTextPrimary, fontSize = 15.sp)
     }
