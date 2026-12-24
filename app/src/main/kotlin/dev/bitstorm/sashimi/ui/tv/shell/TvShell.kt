@@ -382,6 +382,7 @@ private fun TvNavHost(
             onPlay = { id, fromBeginning ->
                 navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
+            onOpenSeerrTarget = { navController.navigate(it.route()) },
         )
     }
     composable<DetailRoute> { entry ->

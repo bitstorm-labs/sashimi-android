@@ -21,8 +21,10 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
@@ -137,10 +139,22 @@ class TvHomeTest {
                             onRemove = if (row.isContinueWatching) ({ remove(card) }) else null,
                         ) { chosen += it.name }
                     },
+                    onOpenRequest = {
+                        opened += it.title
+                        nav.navigate(SeerrTitleRoute(it.kind.wire, it.tmdbId, it.title, it.posterPath))
+                    },
                 )
             }
             composable<DetailRoute> { TvComingSoon("Title page") }
+            composable<SeerrTitleRoute> { TvComingSoon("Request page") }
         }
+
+    private fun requests(vararg requests: TvHomeRequest) =
+        TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
+
+    private val winter = homeRequest(1, "Winter Atlas", SeerrRequestState.Pending, "Nell")
+    private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", "Approved Tue · 46% downloaded")
+    private val regatta = homeRequest(3, "The Paper Regatta", SeerrRequestState.Ready, "Wick", "Arrived yesterday")
 
     private fun remove(card: TvCardItem) {
         rows =
@@ -420,6 +434,60 @@ class TvHomeTest {
     }
 
     @Test
+    fun `requests that come and go leave the viewer on the card they were on`() {
+        val movies = row("Movies", "A", "B", "C")
+        val shows = row("Shows", "D", "E")
+        for (place in 0..3) {
+            rows = listOf(watching, movies, shows)
+            if (place == 0) show()
+            idle()
+            if (place == 0) {
+                tv.press(KEYCODE_DPAD_DOWN)
+                tv.press(KEYCODE_DPAD_RIGHT)
+            }
+            assertFocused("B")
+            rows = listOf(watching, movies, shows).toMutableList().apply { add(place, requests(winter, kettle)) }
+            idle()
+            assertFocused("B")
+            assertTrue("came at $place", tv.focusIsOnScreen())
+            rows = listOf(watching, movies, shows)
+            idle()
+            assertFocused("B")
+            assertTrue("went from $place", tv.focusIsOnScreen())
+        }
+    }
+
+    @Test
+    fun `a request opens its page, and Back returns to the same poster`() {
+        rows = listOf(watching, requests(winter, kettle, regatta), row("Movies", "A"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Kettle & Crow")
+        for (word in listOf("Coming", "Approved Tue", "Augie")) assertFocused(word)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("Kettle & Crow"), opened)
+        assertEquals("Request page: coming soon", focused())
+        // It has arrived meanwhile, and something newer was requested.
+        val arrived = homeRequest(2, "Kettle & Crow", SeerrRequestState.Ready, "Augie", "Arrived today")
+        rows = listOf(watching, requests(homeRequest(4, "Newer", SeerrRequestState.Pending), winter, arrived, regatta), row("Movies", "A"))
+        tv.press(KEYCODE_BACK)
+        assertFocused("Kettle & Crow")
+        assertFocused("Ready")
+    }
+
+    @Test
+    fun `when the requests go while one has focus, the next row has it`() {
+        rows = listOf(watching, requests(winter), row("Movies", "A"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Winter Atlas")
+        rows = listOf(watching, row("Movies", "A"))
+        idle()
+        assertFocused("A")
+    }
+
+    @Test
     fun screenshots() {
         val overview =
             "When the late show loses its signal for eleven minutes, June plays back the tape " +
@@ -443,5 +511,13 @@ class TvHomeTest {
         tv.hold(KEYCODE_DPAD_CENTER)
         tv.release(KEYCODE_DPAD_CENTER)
         tv.screenshot("home-item-menu")
+        tv.press(KEYCODE_BACK)
+        rows = listOf(requests(winter, kettle, regatta)) + rows.drop(1)
+        idle()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.screenshot("home-requests-first")
+        rows = listOf(watching) + rows
+        idle()
+        tv.screenshot("home-requests")
     }
 }

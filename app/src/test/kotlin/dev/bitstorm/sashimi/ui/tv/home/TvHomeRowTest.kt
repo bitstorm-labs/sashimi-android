@@ -4,6 +4,10 @@ import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
+import dev.bitstorm.sashimi.core.seerr.SeerrRequest
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
 import org.junit.Assert.assertEquals
@@ -36,6 +40,26 @@ class TvHomeRowTest {
     fun `a loading row holds its place, an empty one goes`() {
         assertNull(rows(listOf(movies)).single().cards)
         assertTrue(rows(listOf(movies, HomeRowConfig.continueWatching()), mapOf("m" to RecentlyAddedData())).isEmpty())
+    }
+
+    @Test
+    fun `requests have a row where the viewer put it, while there are any`() {
+        val configs = listOf(movies, HomeRowConfig.requests(), HomeRowConfig.continueWatching())
+        val added = mapOf("m" to RecentlyAddedData(listOf(item)))
+
+        fun titles(requests: TvHomeRequests?) =
+            tvHomeRows(configs, HomeUiState(continueWatching = listOf(item)), added, emptyMap(), requests).map { it.title }
+        val without = listOf("Recently Added Movies", "Continue Watching")
+        assertEquals(without, titles(null))
+        assertEquals(without, titles(TvHomeRequests("Your Requests", emptyList())))
+        val some = TvHomeRequests("Your Requests", listOf(homeRequest(1, "Dune", SeerrRequestState.Pending)))
+        assertEquals(listOf("Recently Added Movies", "Your Requests", "Continue Watching"), titles(some))
+    }
+
+    @Test
+    fun `a request says when, and leaves how far it is to the bar`() {
+        val request = homeRequest(1, "Dune", SeerrRequestState.Coming(0.62), subtitle = "Approved Tue · 62% downloaded")
+        assertEquals("Approved Tue", request.day)
     }
 
     @Test
@@ -74,3 +98,11 @@ class TvHomeRowTest {
         assertNull(heroEpisodeLine(item, isYouTube = false))
     }
 }
+
+internal fun homeRequest(
+    id: Int,
+    title: String,
+    state: SeerrRequestState,
+    requester: String? = null,
+    subtitle: String = "Requested today",
+) = TvHomeRequest(SeerrRequestRow(id, SeerrRequest(id = id, status = 1), SeerrMediaKind.MOVIE, id, title, null, state, subtitle), requester)

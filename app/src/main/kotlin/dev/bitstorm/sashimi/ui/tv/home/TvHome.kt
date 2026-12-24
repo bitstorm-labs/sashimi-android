@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -95,6 +96,7 @@ internal fun TvHome(
     onPlay: (TvCardItem) -> Unit,
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
+    onOpenRequest: (SeerrTarget) -> Unit = {},
 ) {
     if (rows.none { it.isUsable }) {
         if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || rows.isNotEmpty())
@@ -165,6 +167,7 @@ internal fun TvHome(
                             isLoading = isLoading,
                             onRetry = onRetry,
                             onOpen = onOpen,
+                            onOpenRequest = onOpenRequest,
                             onPlay = onPlay,
                             onMenu = { card, near -> openMenu = OpenMenu(row, card, near) },
                             heldId =
@@ -196,6 +199,7 @@ private fun HomeRow(
     isLoading: Boolean,
     onRetry: () -> Unit,
     onOpen: (TvCardItem) -> Unit,
+    onOpenRequest: (SeerrTarget) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onMenu: (TvCardItem, Rect) -> Unit,
     /** The card whose menu is open: it stays highlighted while the menu has focus. */
@@ -215,6 +219,13 @@ private fun HomeRow(
         RowNotice(row.notice, isLoading, onRetry, focusRequester)
         return@Column
     }
+    val focus = focusRequester ?: remember { FocusRequester() }
+    if (row.requests.isNotEmpty()) {
+        TvRow(row.requests, key = { it.id }, focusRequester = focus, contentPadding = PagePadding) { request, modifier ->
+            TvRequestCard(request, onClick = { onOpenRequest(request.row.target) }, modifier)
+        }
+        return@Column
+    }
     val cards = row.cards
     if (cards == null) {
         Placeholders(row.isCircular)
@@ -223,7 +234,7 @@ private fun HomeRow(
     TvRow(
         items = cards,
         key = { it.item.id },
-        focusRequester = focusRequester ?: remember { FocusRequester() },
+        focusRequester = focus,
         contentPadding = PagePadding,
     ) { card, modifier ->
         // Read only when the menu opens, so moving through a row doesn't recompose for it.
