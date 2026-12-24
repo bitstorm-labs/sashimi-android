@@ -49,7 +49,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.shadows.ShadowToast
+import java.time.Duration
 
 /** The side menu and its sections with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -412,5 +414,21 @@ class TvSectionsTest {
         tv.press(KEYCODE_BACK)
         assertEquals(false, isPlaying)
         assertEquals("Added to Road Trip", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun `what was said early in a film isn't said after it`() {
+        show()
+        link = "sashimi://play/0123456789abcdef0123456789abcdef"
+        tv.compose.waitForIdle()
+        assertEquals(true, isPlaying)
+        val said = ShadowToast.shownToastCount()
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Long ago") }
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(6))
+        tv.compose.runOnIdle { TvToast.show(tv.compose.activity, "Just now") }
+        tv.press(KEYCODE_BACK)
+        assertEquals(false, isPlaying)
+        assertEquals("Just now", ShadowToast.getTextOfLatestToast())
+        assertEquals("and nothing else", said + 1, ShadowToast.shownToastCount())
     }
 }

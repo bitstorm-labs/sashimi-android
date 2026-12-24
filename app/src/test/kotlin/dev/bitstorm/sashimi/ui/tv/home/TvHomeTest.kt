@@ -60,6 +60,7 @@ class TvHomeTest {
     val tv = TvComposeRule()
 
     private var rows by mutableStateOf<List<TvHomeRow>>(emptyList())
+    private var account by mutableStateOf("alice")
     private var error by mutableStateOf<String?>(null)
     private var isLoading by mutableStateOf(false)
     private var hero by mutableStateOf<List<HeroTitle>>(emptyList())
@@ -128,6 +129,7 @@ class TvHomeTest {
         NavHost(nav, HomeRoute) {
             composable<HomeRoute> {
                 TvHome(
+                    account = account,
                     rows = rows,
                     hero = hero,
                     isLoading = isLoading,
@@ -531,6 +533,55 @@ class TvHomeTest {
         rows = listOf(row("Movies", "A"), row("Shows", "D", "E"))
         idle()
         assertFocused("D")
+    }
+
+    @Test
+    fun `an empty first library isn't a move`() {
+        rows = listOf(row("Movies").copy(cards = null), row("Shows", "D"))
+        show()
+        rows = listOf(row("Shows", "D"))
+        idle()
+        assertFocused("D")
+        rows = listOf(requests(winter), row("Shows", "D"))
+        idle()
+        assertFocused("Winter Atlas")
+    }
+
+    @Test
+    fun `a new library doesn't push the first card down while it loads`() {
+        val old = listOf(watching, row("Movies", "A"))
+        rows = old
+        show()
+        val first = top("Continue Watching")
+        rows = listOf(row("New").copy(cards = null)) + old
+        idle()
+        assertFocused("Marrow Bay Radio")
+        assertEquals(first, top("Continue Watching"))
+        rows = listOf(row("New", "N")) + old
+        idle()
+        assertFocused("N")
+        assertEquals(first, top("New"))
+
+        rows = listOf(row("Newer").copy(cards = null)) + rows
+        idle()
+        // The viewer goes on meanwhile.
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("N")
+        assertEquals("the row stays where it is", first, top("New"))
+    }
+
+    @Test
+    fun `Home opens at the top for the next person`() {
+        rows = listOf(watching, row("Movies", "A", "B"), row("Shows", "D"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Title page: coming soon", focused())
+        account = "bob"
+        tv.press(KEYCODE_BACK)
+        assertFocused("Marrow Bay Radio")
+        assertTrue(tv.focusIsOnScreen())
     }
 
     @Test

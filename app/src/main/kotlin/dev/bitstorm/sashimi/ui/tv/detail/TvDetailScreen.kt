@@ -48,6 +48,7 @@ import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
 import dev.bitstorm.sashimi.themesong.ThemeSongVisitEffect
 import dev.bitstorm.sashimi.ui.components.isYouTube
 import dev.bitstorm.sashimi.ui.detail.DetailViewModel
+import dev.bitstorm.sashimi.ui.detail.isOnActiveServer
 import dev.bitstorm.sashimi.ui.detail.isPosterFallback
 import dev.bitstorm.sashimi.ui.detail.personRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
@@ -125,7 +126,7 @@ fun TvDetailScreen(
         fromBeginning: Boolean,
     ) = onPlay(PlayerRoute(itemId = itemId, startFromBeginning = fromBeginning, serverId = serverId))
 
-    val missingSeasons = rememberMissingSeasons(item, serverId)
+    val missingSeasons = rememberMissingSeasons(item, isOnActiveServer(serverId, activeServerId))
     // The card menu speaks to the active server, so another server's cards have none.
     val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = { vm.reload() })
     val actions =

@@ -110,10 +110,14 @@ data class SeerrSeasonPlan(
                 ?.seasons
                 .orEmpty()
                 .forEach { statuses.putIfAbsent(it.seasonNumber, it.status) }
+            // As Seerr itself decides. A completed request says nothing any more: the season's own
+            // status does, and it may have been deleted since. A 4K request is for the other copy.
+            val over = setOf(SeerrRequestStatus.DECLINED, SeerrRequestStatus.FAILED, SeerrRequestStatus.COMPLETED)
             val active =
-                details.mediaInfo?.requests.orEmpty().filter {
-                    it.requestStatus != SeerrRequestStatus.DECLINED && it.requestStatus != SeerrRequestStatus.FAILED
-                }
+                details.mediaInfo
+                    ?.requests
+                    .orEmpty()
+                    .filter { it.is4k != true && it.requestStatus !in over }
             val requested = active.flatMap { it.seasons.orEmpty() }.map { it.seasonNumber }.toSet()
             val seasons =
                 details.seasons

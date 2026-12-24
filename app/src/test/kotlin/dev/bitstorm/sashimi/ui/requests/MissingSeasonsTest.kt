@@ -12,6 +12,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.session.JellyfinAccount
+import dev.bitstorm.sashimi.ui.detail.isOnActiveServer
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -79,12 +80,17 @@ class MissingSeasonsTest {
 
     private var show by mutableStateOf(show(1))
     private var serverId by mutableStateOf<String?>(null)
+    private val activeServerId = "active"
     private var offered: Int? = null
 
     private fun show(tmdbId: Int) =
         BaseItemDto(id = "show$tmdbId", name = "Show", type = ItemType.SERIES, providerIds = mapOf("Tmdb" to "$tmdbId"))
 
-    private fun open() = compose.setContent { offered = rememberMissingSeasons(show, serverId, session)?.tmdbId }
+    private fun open() =
+        compose.setContent {
+            offered =
+                rememberMissingSeasons(show, isOnActiveServer(serverId, activeServerId), session)?.tmdbId
+        }
 
     @Test
     fun `it is offered once it is known, and not for the show before`() {
@@ -99,6 +105,11 @@ class MissingSeasonsTest {
         assertNull("still being looked up", offered)
         answered.countDown()
         compose.waitUntil(5_000) { offered == 2 }
+
+        // Opened from an actor's page, which names the server.
+        serverId = activeServerId
+        compose.waitForIdle()
+        assertEquals(2, offered)
 
         // Another server's show: Seerr doesn't fill that one.
         serverId = "other"

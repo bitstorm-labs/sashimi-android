@@ -45,6 +45,14 @@ fun TvHomeScreen(
     val titles by hero.titles.collectAsStateWithLifecycle()
     val requested by requests.model.rows.collectAsStateWithLifecycle()
     val requestsAccount by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
+    val servers by ServiceLocator.session.servers.collectAsStateWithLifecycle()
+    val activeServerId by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
+    val account =
+        servers
+            .firstOrNull { it.id == activeServerId }
+            ?.account
+            ?.key
+            .orEmpty()
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { if (state.continueWatching.isEmpty()) home.loadContent() }
@@ -90,6 +98,7 @@ fun TvHomeScreen(
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
     Box(Modifier.fillMaxSize()) {
         TvHome(
+            account = account,
             rows = shownRows,
             hero = titles,
             isLoading = state.isLoading,
