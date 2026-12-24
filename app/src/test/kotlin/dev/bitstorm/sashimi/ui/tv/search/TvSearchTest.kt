@@ -54,6 +54,7 @@ class TvSearchTest {
     private var state by mutableStateOf(SearchUiState())
     private var recent by mutableStateOf(listOf("lantern", "marrow bay"))
     private var retries = 0
+    private var hasSearchedElsewhere by mutableStateOf(true)
     private var elsewhere by mutableStateOf<TvResultRow?>(null)
 
     private fun title(
@@ -104,6 +105,7 @@ class TvSearchTest {
                                 menuRows = { listOf(TvMenuRow("Mark as Watched") {}) },
                             ),
                             elsewhere,
+                            hasSearchedElsewhere,
                         )
                     }
                     composable<DetailRoute> { TvComingSoon("Title page") }
@@ -352,7 +354,12 @@ class TvSearchTest {
         show()
         tv.press(KEYCODE_DPAD_RIGHT, times = 5)
         tv.press(KEYCODE_DPAD_CENTER)
+        hasSearchedElsewhere = false
         answer(results = emptyList())
+        tv.text("Nothing in your library for “F”").assertExists()
+        tv.compose.onAllNodesWithText("No results found", substring = true).assertCountEquals(0)
+        hasSearchedElsewhere = true
+        tv.compose.waitForIdle()
         tv.text("No results found for “F”").assertExists()
         answerElsewhere(missing("Morrow Street"))
         assertEquals("F", tv.focusedText())

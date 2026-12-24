@@ -17,20 +17,23 @@ data class TvHomeRow(
     val isCircular: Boolean = false,
     /** Why there is nothing in it, with Try Again: only Continue Watching says so. */
     val notice: String? = null,
+    /** What was requested, in place of [cards]. */
+    val requests: List<TvHomeRequest> = emptyList(),
 ) {
     /** Has something to focus. */
-    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty()
+    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty() || requests.isNotEmpty()
 }
 
 /**
  * The viewer's rows in their own order, as the phone shows them. A loaded row
- * with nothing in it is left out. Requests and Wrapped get their TV rows later (#164).
+ * with nothing in it is left out. Wrapped gets its TV row later (#164).
  */
 fun tvHomeRows(
     rows: List<HomeRowConfig>,
     state: HomeUiState,
     recentlyAdded: Map<String, RecentlyAddedData>,
     lists: Map<String, ListRowData>,
+    requests: TvHomeRequests? = null,
 ): List<TvHomeRow> =
     rows
         .filter { it.isEnabled }
@@ -49,7 +52,13 @@ fun tvHomeRows(
                 }
                 HomeRowConfig.Kind.LIBRARY -> libraryRow(row, recentlyAdded[row.libraryId])
                 HomeRowConfig.Kind.LIST -> listRow(row, lists[row.listId])
-                HomeRowConfig.Kind.REQUESTS,
+                // Comes when there is something to show: no placeholder for what many don't have. Not before the
+                // server has answered: Requests can be up while it is down, and the page has to say so.
+                HomeRowConfig.Kind.REQUESTS ->
+                    requests
+                        ?.takeIf {
+                            state.libraries.isNotEmpty()
+                        }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
                 HomeRowConfig.Kind.LISTS,
                 HomeRowConfig.Kind.DASHBOARD,
                 HomeRowConfig.Kind.WATCHLIST,
@@ -57,7 +66,7 @@ fun tvHomeRows(
                 HomeRowConfig.Kind.DOWNLOADS,
                 -> null
             }
-        }.filterNot { it.cards?.isEmpty() == true && it.notice == null }
+        }.filter { it.isUsable || it.cards == null }
 
 private fun libraryRow(
     row: HomeRowConfig,

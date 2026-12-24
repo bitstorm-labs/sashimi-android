@@ -234,19 +234,20 @@ private fun Progress(
     TvProgressBar(item.progressPercent.toFloat(), Modifier.fillMaxWidth())
 }
 
-/** How far a title has been watched. */
+/** How far a title has been watched, or with another [fill] downloaded. */
 @Composable
 fun TvProgressBar(
     fraction: Float,
     modifier: Modifier = Modifier,
+    fill: Brush = WatchedFill,
 ) = Box(modifier.height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.28f))) {
     Box(
         Modifier
             .fillMaxHeight()
             .fillMaxWidth(fraction.coerceIn(0f, 1f))
-            .background(Brush.horizontalGradient(listOf(SashimiAccent, ProgressEnd)), RoundedCornerShape(50)),
+            .background(fill, RoundedCornerShape(50)),
     )
 }
 
 private val RemainingColor = Color(0xFFE4E4E4)
-private val ProgressEnd = Color(0xFFB07BE8)
+private val WatchedFill = Brush.horizontalGradient(listOf(SashimiAccent, Color(0xFFB07BE8)))

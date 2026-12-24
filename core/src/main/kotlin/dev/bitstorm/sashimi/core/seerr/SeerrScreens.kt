@@ -27,6 +27,9 @@ class SeerrHomeRequests(
     private val _rows = MutableStateFlow<List<SeerrRequestRow>>(emptyList())
     val rows: StateFlow<List<SeerrRequestRow>> = _rows.asStateFlow()
 
+    /** The session [rows] were read in. */
+    @Volatile private var readBy: SeerrClient? = null
+
     var errorMessage: String? = null
         private set
 
@@ -40,9 +43,12 @@ class SeerrHomeRequests(
     /** Who asked, under the title; only on everyone's row ("Your Requests" would always be the person). */
     fun requester(row: SeerrRequestRow): String? = if (showsEveryone) row.requesterName else null
 
-    /** Only while something waits or arrived in the last week. */
+    /** Only while something waits or arrived in the last week, and only for whoever they were read for. */
     fun homeRows(now: Instant = Instant.now()): List<SeerrRequestRow> =
-        _rows.value.filter { SeerrRequestState.showsOnHome(it.request, now) }
+        _rows.value
+            .takeIf { readBy?.let(session::isUsing) == true }
+            .orEmpty()
+            .filter { SeerrRequestState.showsOnHome(it.request, now) }
 
     suspend fun load() {
         val client = session.client
@@ -51,6 +57,7 @@ class SeerrHomeRequests(
             _rows.value = emptyList()
             return
         }
+        if (readBy !== client) _rows.value = emptyList()
         try {
             val requests =
                 if (showsEveryone) {
@@ -64,6 +71,7 @@ class SeerrHomeRequests(
             // Newest first, so the first request per title is the one shown:
             // several people asking for one title is still one poster.
             val seen = mutableSetOf<String>()
+            readBy = client
             _rows.value = requests.mapNotNull { SeerrRequestRow.of(it, titles, now) }.filter { seen.add("${it.kind.wire}-${it.tmdbId}") }
             errorMessage = null
         } catch (e: CancellationException) {
@@ -506,12 +514,24 @@ class SeerrSearch(
 
     private val _answer = MutableStateFlow<Answer?>(null)
 
+    /** The session [answer] was read in. */
+    private var answeredTo: SeerrClient? = null
+
     /**
      * Null before any search (and after [clear]). Lets a page tell "no
      * results" and "Seerr did not answer" apart from "still searching": the
      * items alone are an empty list in all three.
      */
     val answer: StateFlow<Answer?> = _answer.asStateFlow()
+
+    /**
+     * Whether "no results" may be said about [query]: not while Seerr is being
+     * asked, nor when it did not answer. True without an account, when it isn't asked.
+     */
+    fun hasSearched(
+        query: String,
+        answer: Answer?,
+    ): Boolean = !session.isActive || (answer?.query == query.trim() && !answer.failed)
 
     val isVisible: Boolean get() = session.isActive && _items.value.isNotEmpty()
 
@@ -545,14 +565,20 @@ class SeerrSearch(
                     SeerrSearchMerge.requestable(page.results, library)
                 }
             _items.value = results.map { SeerrSearchItem(it, SeerrBadge.of(it.mediaInfo, userId)) }
+            answeredTo = client
             _answer.value = Answer(trimmed, failed = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return clear()
-            _items.value = emptyList()
-            _answer.value = Answer(trimmed, failed = true)
+            // Asked again for the same words, what it found before is better than nothing.
+            val hadAnswer = answeredTo === client && _answer.value == Answer(trimmed, failed = false)
+            if (!hadAnswer) {
+                _items.value = emptyList()
+                _answer.value = Answer(trimmed, failed = true)
+            }
             session.handle(e)
+            if (!session.isActive) clear()
         }
     }
 

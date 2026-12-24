@@ -116,7 +116,6 @@ import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.person.CastOrdering
 import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
-import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -130,6 +129,7 @@ import dev.bitstorm.sashimi.ui.components.isYouTube
 import dev.bitstorm.sashimi.ui.lists.sayOn
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
+import dev.bitstorm.sashimi.ui.requests.rememberMissingSeasons
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -255,13 +255,7 @@ fun DetailScreen(
         scope.launch { vm.firstLocalTrailerId()?.let { onPlayTrailer(it) } }
     }
 
-    // "Request Missing Seasons" (Apple SeerrMissingSeasonsOffer): asks Seerr once
-    // per show on the active server, and only with a Seerr account.
-    val seerrUser by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
-    val missingSeasons by androidx.compose.runtime.produceState<SeerrTarget?>(null, item?.id, seerrUser.user?.id, serverId) {
-        val show = item
-        value = if (show != null && serverId == null) SeerrTitle.missingSeasonsTarget(show, ServiceLocator.seerr) else null
-    }
+    val missingSeasons = rememberMissingSeasons(item, serverId)
 
     CompositionLocalProvider(
         LocalMissingSeasons provides missingSeasons?.let { target -> { onOpenSeerrTarget(target) } },

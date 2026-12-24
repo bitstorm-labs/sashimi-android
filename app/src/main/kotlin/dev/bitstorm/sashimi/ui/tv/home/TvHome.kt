@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -41,6 +42,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -83,6 +88,12 @@ private class OpenMenu(
     val near: Rect,
 )
 
+/** The row the viewer was in, as of the last time Home was drawn. */
+private class RowInUse(
+    var key: String = "",
+    var index: Int = 0,
+)
+
 /** Home's layout and focus, over plain state. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -95,6 +106,7 @@ internal fun TvHome(
     onPlay: (TvCardItem) -> Unit,
     onRetry: () -> Unit,
     menuRows: (TvHomeRow, TvCardItem) -> List<TvMenuRow>,
+    onOpenRequest: (SeerrTarget) -> Unit = {},
 ) {
     if (rows.none { it.isUsable }) {
         if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || rows.isNotEmpty())
@@ -103,12 +115,18 @@ internal fun TvHome(
     val listState = rememberLazyListState()
     var lastKey by rememberSaveable { mutableStateOf("") }
     var lastIndex by rememberSaveable { mutableIntStateOf(0) }
+    // Until the viewer does something, Home stays as it opens: at the top, on the first row.
+    var hasMoved by rememberSaveable { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
     var openMenu by remember { mutableStateOf<OpenMenu?>(null) }
     val target = remember { FocusRequester() }
 
     val usable = rows.filter { it.isUsable }
-    val targetKey = (usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]).key
+    val targetKey =
+        when {
+            !hasMoved -> usable.first()
+            else -> usable.firstOrNull { it.key == lastKey } ?: usable[lastIndex.coerceAtMost(usable.lastIndex)]
+        }.key
     // The first time, wait for the rows above to finish loading: one that arrives
     // later would push the focused row down the page. Coming back, wait for the row that was in use.
     val ready =
@@ -119,9 +137,15 @@ internal fun TvHome(
         }
     TvFirstFocus(target, ready)
 
-    // The row in use went away (its last card was removed): the one that took its place gets focus.
-    val lostItsRow = remember(usable.map { it.key }) { hasFocus && usable.none { it.key == lastKey } }
-    LaunchedEffect(targetKey) { if (lostItsRow) target.requestFocusWhenPlaced() }
+    // Where the row in use is now, also after others came or went: when it goes, the next one takes its place.
+    val indexInUse = usable.indexOfFirst { it.key == lastKey }
+    SideEffect { if (indexInUse >= 0) lastIndex = indexInUse }
+
+    // The row in use went away (its last card was removed), or one came above it before the viewer
+    // did anything: the row that is in use now gets focus. Noted while composing, as a row that goes
+    // takes the focus with it.
+    val focusIsElsewhere = remember(targetKey, usable.map { it.key }) { hasFocus && targetKey != lastKey }
+    LaunchedEffect(targetKey) { if (focusIsElsewhere) target.requestFocusWhenPlaced() }
 
     // Try Again worked: the cards that took its place get focus. Only in the row that had it:
     // moving on to another row changes this too, and asking again there would lose its card.
@@ -131,9 +155,29 @@ internal fun TvHome(
     SideEffect { noticeRow[0] = targetKey.takeIf { hasNotice } }
     LaunchedEffect(targetKey, hasNotice) { if (recovered) target.requestFocusWhenPlaced() }
 
-    val rowInUse = rows.indexOfFirst { it.key == targetKey }
+    // While the rows load, the only one with something in it can be far down. The page doesn't go there.
+    val rowInUse = if (hasMoved) rows.indexOfFirst { it.key == targetKey } else 0
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
-    LaunchedEffect(rowInUse) {
+    // A row that comes or goes above the one in use doesn't move it on screen. Only where it becomes
+    // the first does the page go back to the top.
+    val drawn = remember { RowInUse() }
+    val keptAt =
+        remember(targetKey, rowInUse) {
+            Snapshot.withoutReadObservation {
+                listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { it.key == targetKey }
+                    ?.offset
+                    ?.takeIf { drawn.key == targetKey && rowInUse > 0 && !listState.isScrollInProgress }
+            }
+        }
+    SideEffect {
+        if (keptAt != null && drawn.index != rowInUse) listState.requestScrollToItem(rowInUse + 1, -keptAt)
+        // Before the viewer moves the page is at the top, wherever that row is.
+        drawn.key = if (hasMoved) targetKey else ""
+        drawn.index = rowInUse
+    }
+    LaunchedEffect(targetKey, rowInUse) {
+        if (keptAt != null) return@LaunchedEffect
         if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
     }
 
@@ -145,7 +189,10 @@ internal fun TvHome(
             LazyColumn(
                 Modifier
                     .fillMaxSize()
-                    .onFocusChanged { hasFocus = it.hasFocus }
+                    .onPreviewKeyEvent {
+                        if (it.type == KeyEventType.KeyDown) hasMoved = true
+                        false
+                    }.onFocusChanged { hasFocus = it.hasFocus }
                     // Back in from the side menu: the row in use, not whichever is nearest the corner.
                     .focusProperties { onEnter = { target.requestFocus() } }
                     .focusGroup(),
@@ -159,12 +206,14 @@ internal fun TvHome(
                             row = row,
                             focusRequester = if (row.key == targetKey) target else null,
                             onFocus = {
+                                // Without a key here: from the side menu while rows still load, or by a screen reader.
+                                if (!ready || row.key != targetKey) hasMoved = true
                                 lastKey = row.key
-                                lastIndex = usable.indexOfFirst { it.key == row.key }.coerceAtLeast(0)
                             },
                             isLoading = isLoading,
                             onRetry = onRetry,
                             onOpen = onOpen,
+                            onOpenRequest = onOpenRequest,
                             onPlay = onPlay,
                             onMenu = { card, near -> openMenu = OpenMenu(row, card, near) },
                             heldId =
@@ -196,6 +245,7 @@ private fun HomeRow(
     isLoading: Boolean,
     onRetry: () -> Unit,
     onOpen: (TvCardItem) -> Unit,
+    onOpenRequest: (SeerrTarget) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onMenu: (TvCardItem, Rect) -> Unit,
     /** The card whose menu is open: it stays highlighted while the menu has focus. */
@@ -215,6 +265,13 @@ private fun HomeRow(
         RowNotice(row.notice, isLoading, onRetry, focusRequester)
         return@Column
     }
+    val focus = focusRequester ?: remember { FocusRequester() }
+    if (row.requests.isNotEmpty()) {
+        TvRow(row.requests, key = { it.id }, focusRequester = focus, contentPadding = PagePadding) { request, modifier ->
+            TvRequestCard(request, onClick = { onOpenRequest(request.row.target) }, modifier)
+        }
+        return@Column
+    }
     val cards = row.cards
     if (cards == null) {
         Placeholders(row.isCircular)
@@ -223,7 +280,7 @@ private fun HomeRow(
     TvRow(
         items = cards,
         key = { it.item.id },
-        focusRequester = focusRequester ?: remember { FocusRequester() },
+        focusRequester = focus,
         contentPadding = PagePadding,
     ) { card, modifier ->
         // Read only when the menu opens, so moving through a row doesn't recompose for it.

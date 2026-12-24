@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.seerr
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.int
@@ -807,6 +808,22 @@ class SeerrRequestManagementTest {
         }
 
     @Test
+    fun `a season that is requested already or hasn't aired isn't offered`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on(
+                "GET",
+                "/api/v1/tv/77",
+                body =
+                    """{"id":77,"name":"Love Is Blind","seasons":[{"seasonNumber":1,"episodeCount":10,"airDate":"2020-02-13"},
+                    {"seasonNumber":2,"episodeCount":10,"airDate":"2022-02-13"},{"seasonNumber":3,"episodeCount":0,"airDate":null}],
+                    "mediaInfo":{"status":4,"seasons":[{"seasonNumber":1,"status":5}],
+                    "requests":[{"id":9,"status":1,"seasons":[{"id":1,"seasonNumber":2,"status":1}]}]}}""",
+            )
+            assertNull(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session))
+        }
+
+    @Test
     fun `missing seasons needs an account and a tmdb id`() =
         runTest {
             assertNull(SeerrTitle.missingSeasonsTarget(libraryShow("77"), SeerrFixtures.session(stub)))
@@ -860,6 +877,29 @@ class SeerrRequestManagementTest {
             assertEquals("the newest request per title", listOf(9, 7), model.rows.value.map { it.id })
             assertEquals("Recent Requests", model.title)
             assertEquals("who asked, under the title", "Kurt", model.requester(model.rows.value.first()))
+        }
+
+    @Test
+    fun `what one person requested is gone from Home as soon as somebody else signs in`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on("GET", "/api/v1/request", body = requestsJson)
+            val model = SeerrHomeRequests(session)
+            model.load()
+            assertEquals(2, model.homeRows().size)
+
+            session.useAccount(JellyfinAccount("https://jellyfin.test", "bob"))
+            assertTrue("before anything is read again", model.homeRows().isEmpty())
+
+            session.setServerAddress(SeerrFixtures.SERVER)
+            stub.reset()
+            val signIn = SeerrFixtures.user(id = 8, name = "bob")
+            stub.on("POST", "/api/v1/auth/local", body = signIn, headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            session.signInLocal("bob@example.com", "pw")
+            assertTrue(session.isActive)
+            stub.on("GET", "/api/v1/request", status = 500)
+            model.load()
+            assertTrue("their own couldn't be read", model.rows.value.isEmpty())
         }
 
     @Test
