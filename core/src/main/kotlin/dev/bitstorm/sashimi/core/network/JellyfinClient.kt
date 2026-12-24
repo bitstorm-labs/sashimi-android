@@ -49,6 +49,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import okhttp3.Dispatcher
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
@@ -111,7 +112,8 @@ class JellyfinClient(
             .create(JellyfinApi::class.java)
 
     // A page that is waiting: nothing but the time to connect is shorter. A server that has the
-    // connection may be waking its disks.
+    // connection may be waking its disks. It has a line of its own: OkHttp sends five requests to a
+    // server at a time, and behind background work, which tries for longer, a page waited for up to a minute.
     private val pageApi: JellyfinApi =
         Retrofit
             .Builder()
@@ -119,6 +121,7 @@ class JellyfinClient(
             .client(
                 httpClient
                     .newBuilder()
+                    .dispatcher(httpClient.dispatcher.withOwnLine())
                     .connectTimeout(PAGE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                     .eventListener(ConnectAttempt.Listener)
                     .build(),
@@ -1671,6 +1674,15 @@ class JellyfinClient(
                 .readTimeout(30, TimeUnit.SECONDS)
                 .callTimeout(120, TimeUnit.SECONDS)
                 .build()
+    }
+}
+
+/** The same threads and limits, and a queue of its own. */
+private fun Dispatcher.withOwnLine(): Dispatcher {
+    val shared = this
+    return Dispatcher(executorService).apply {
+        maxRequests = shared.maxRequests
+        maxRequestsPerHost = shared.maxRequestsPerHost
     }
 }
 
