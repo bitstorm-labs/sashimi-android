@@ -1,0 +1,5 @@
+• Search looks on all your saved servers and shows where each title is.
+• The subtitles you pick are the ones that play, also when a film has two in the same language.
+• The app remembers the audio and subtitles you picked for a title and its next episodes.
+• If a title, a library or a list can't be shown, the page says why and has a Try Again button.
+• Home tells you sooner when your server can't be reached.
