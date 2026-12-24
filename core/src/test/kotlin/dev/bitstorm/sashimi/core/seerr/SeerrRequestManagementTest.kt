@@ -807,6 +807,22 @@ class SeerrRequestManagementTest {
         }
 
     @Test
+    fun `a season that is requested already or hasn't aired isn't offered`() =
+        runTest {
+            val session = SeerrFixtures.signedIn(stub)
+            stub.on(
+                "GET",
+                "/api/v1/tv/77",
+                body =
+                    """{"id":77,"name":"Love Is Blind","seasons":[{"seasonNumber":1,"episodeCount":10,"airDate":"2020-02-13"},
+                    {"seasonNumber":2,"episodeCount":10,"airDate":"2022-02-13"},{"seasonNumber":3,"episodeCount":0,"airDate":null}],
+                    "mediaInfo":{"status":4,"seasons":[{"seasonNumber":1,"status":5}],
+                    "requests":[{"id":9,"status":1,"seasons":[{"id":1,"seasonNumber":2,"status":1}]}]}}""",
+            )
+            assertNull(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session))
+        }
+
+    @Test
     fun `missing seasons needs an account and a tmdb id`() =
         runTest {
             assertNull(SeerrTitle.missingSeasonsTarget(libraryShow("77"), SeerrFixtures.session(stub)))

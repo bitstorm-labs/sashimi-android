@@ -93,6 +93,7 @@ class MissingSeasonsTest {
         compose.waitUntil(5_000) { offered == 1 }
 
         show = show(2)
+        compose.waitForIdle()
         compose.waitUntil(5_000) { "2" in asked }
         compose.waitForIdle()
         assertNull("still being looked up", offered)
