@@ -863,6 +863,7 @@ class TvPlayerTest {
         assertEquals(listOf("Marrow Bay Radio. S2:E4 · Dead Air After Midnight"), tv.focusedSpeech())
         assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
         positionMs += 5_000
+        state = state.copy(notice = "Lowering quality for your connection")
         pass(1_000)
         assertEquals("no counting over the film", "Playing, 20 minutes 52 seconds", tv.focusedState())
         tv.press(KEYCODE_DPAD_CENTER)
@@ -937,7 +938,10 @@ class TvPlayerTest {
         val next = BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE)
         state = state.copy(skipSegment = null, upNext = UpNextUi(UpNext.start(next, autoPlay = false)))
         pass(1_000)
-        assertTrue(tv.showsPointerOn(tv.text("Cancel")))
+        val cancel = tv.text("Cancel")
+        assertTrue(tv.showsPointerOn(cancel))
+        val button = cancel.fetchSemanticsNode()
+        assertEquals("grown as if focused, and not only tinted", button.size.width * 1.05f, button.boundsInRoot.width, 1f)
     }
 }
 
