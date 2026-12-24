@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.lists.SharedListsService
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -121,6 +122,7 @@ class HomeViewModelTest {
         rule.test {
             server.fail(viewsPath, 503)
             val vm = loaded()
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
             assertNotNull(vm.state.value.error)
             assertFalse(vm.state.value.isLoading)
 
@@ -131,6 +133,25 @@ class HomeViewModelTest {
             assertNull(vm.state.value.error)
             assertEquals(emptyList<String>(), vm.continueWatching())
             assertEquals(listOf("movies"), vm.libraries())
+        }
+
+    @Test
+    fun `a server that answers with an error is not said to be out of reach`() =
+        rule.test {
+            server.fail(viewsPath, 500)
+            val vm = loaded()
+            assertEquals(ServerFailure.ERROR, vm.state.value.failure)
+            assertEquals("Couldn't load your library. Your server had a problem. Try again later.", vm.state.value.error)
+        }
+
+    /** As some proxies answer for a server that is down. */
+    @Test
+    fun `a 404 for the libraries is a server out of reach, not a library that is gone`() =
+        rule.test {
+            server.fail(viewsPath, 404)
+            val vm = loaded()
+            assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
+            assertEquals("Couldn't reach your server. Check that it's running, then try again.", vm.state.value.error)
         }
 
     @Test

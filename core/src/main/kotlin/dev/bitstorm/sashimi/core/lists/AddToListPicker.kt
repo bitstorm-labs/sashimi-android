@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.lists
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrTitleDetails
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.async
@@ -49,6 +50,8 @@ data class AddToListUiState(
     val showsLists: Boolean = true,
     /** A failure that leaves nothing to pick from. */
     val error: String? = null,
+    /** What it was, when trying again may help. */
+    val failure: ServerFailure? = null,
     val busy: Boolean = false,
 )
 
@@ -87,7 +90,7 @@ class AddToListPicker(
                 val mine =
                     runCatchingCancellable { lists.allLists().filter { it.isMine } }.getOrElse { e ->
                         read.cancel()
-                        emit(AddToListUiState(isLoading = false, error = errorMessage(e)))
+                        emit(AddToListUiState(isLoading = false, error = errorMessage(e), failure = ServerFailure.ofServer(e)))
                         return@coroutineScope
                     }
                 val storedId = stored.await()

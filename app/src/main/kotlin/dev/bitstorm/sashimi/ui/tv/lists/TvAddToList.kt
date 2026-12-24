@@ -34,8 +34,10 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +50,7 @@ import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.SharedList
 import dev.bitstorm.sashimi.core.lists.Watchlist
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.lists.AddToListViewModel
 import dev.bitstorm.sashimi.ui.lists.pickerMeta
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -56,6 +59,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
+import dev.bitstorm.sashimi.ui.tv.components.TvTryAgain
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
@@ -87,6 +91,7 @@ internal fun TvAddToListPanel(
         title = target.title,
         state = state,
         onDismiss = onDone,
+        onRetry = vm::retry,
         onAddToWatchlist = { vm.addToWatchlist(done) },
         onAdd = { vm.add(it, done) },
         onCreate = { name, isPublic -> vm.createAndAdd(name, isPublic, done) },
@@ -99,6 +104,7 @@ internal fun TvAddToList(
     title: String,
     state: AddToListUiState,
     onDismiss: () -> Unit,
+    onRetry: () -> Unit,
     onAddToWatchlist: () -> Unit,
     onAdd: (SharedList) -> Unit,
     onCreate: (name: String, isPublic: Boolean) -> Unit,
@@ -135,7 +141,8 @@ internal fun TvAddToList(
         // The row in use can go: the Watchlist's does when the server turns out to have none, and all of
         // them do for a moment when the panel is opened again.
         var inUse by remember { mutableStateOf<String?>(null) }
-        LaunchedEffect(rows.map { it.key }) {
+        val failure = state.failure
+        LaunchedEffect(rows.map { it.key }, failure == null) {
             if (rows.isEmpty()) {
                 waiting.requestFocusWhenPlaced()
             } else if (rows.none { it.key == inUse }) {
@@ -174,6 +181,20 @@ internal fun TvAddToList(
             }
             val error = state.error
             when {
+                failure != null -> {
+                    val isUnreachable = failure == ServerFailure.UNREACHABLE
+                    val why = if (isUnreachable) "Can't reach your server." else "Couldn't load your lists. ${failure.hint}"
+                    Text(
+                        why,
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        color = SashimiTextSecondary,
+                        fontSize = 13.sp,
+                    )
+                    Row(Modifier.padding(top = 13.dp), Arrangement.spacedBy(14.dp)) {
+                        TvTryAgain(state.isLoading, onRetry, Modifier.focusRequester(waiting), TvButtonStyle.Submit)
+                        TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
+                    }
+                }
                 error != null -> Text(error, Modifier.padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
                 state.isLoading ->
                     Box(Modifier.fillMaxWidth().height(80.dp), Alignment.Center) {
@@ -181,7 +202,9 @@ internal fun TvAddToList(
                     }
             }
             if (state.busy) Text("Saving…", Modifier.padding(start = 13.dp, top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
-            if (rows.isEmpty()) TvButton("Cancel", onDismiss, Modifier.focusRequester(waiting), style = TvButtonStyle.Submit)
+            if (rows.isEmpty() && failure == null) {
+                TvButton("Cancel", onDismiss, Modifier.focusRequester(waiting), style = TvButtonStyle.Submit)
+            }
         }
     }
 }

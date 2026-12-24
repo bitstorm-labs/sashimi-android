@@ -47,6 +47,7 @@ import dev.bitstorm.sashimi.ui.lists.listByline
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
@@ -95,6 +96,7 @@ fun TvListDetailScreen(
                 onRemove = vm::remove,
                 onDelete = vm::delete,
                 onBack = onBack,
+                onRetry = vm::retry,
                 itemRows = { itemMenu(it, null) },
             ),
     )
@@ -113,6 +115,7 @@ internal class TvListActions(
     val onRemove: (ListItem) -> Unit = {},
     val onDelete: () -> Unit = {},
     val onBack: () -> Unit = {},
+    val onRetry: () -> Unit = {},
     val itemRows: (BaseItemDto) -> List<TvMenuRow> = { emptyList() },
 )
 
@@ -128,14 +131,12 @@ internal fun TvListDetail(
     val list = state.list
     if (list == null) {
         val middle = Modifier.align(Alignment.Center)
-        if (state.isLoading) {
-            CircularProgressIndicator(middle, color = SashimiAccent)
-        } else {
-            CannotShow(
-                if (state.gone) "This list is no longer available." else state.error ?: "Couldn't load this list.",
-                actions.onBack,
-                middle,
-            )
+        val failure = state.failure
+        when {
+            // Deleted, or no longer public: which of the two, the server doesn't say.
+            state.gone -> CannotShow("This list is no longer available.", actions.onBack, middle)
+            failure == null -> CircularProgressIndicator(middle, color = SashimiAccent)
+            else -> TvCannotLoad(failure, "this list", state.isLoading, actions.onRetry, actions.onBack)
         }
         return@Box
     }

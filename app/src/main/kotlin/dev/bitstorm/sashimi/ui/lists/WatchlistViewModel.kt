@@ -68,7 +68,7 @@ class WatchlistViewModel(
         onPlay: (String) -> Unit,
     ) {
         viewModelScope.launch {
-            spotlight.playTarget(item)?.let(onPlay) ?: _messages.tryEmit("Nothing to play yet.")
+            spotlight.playTarget(item, _messages::tryEmit)?.let(onPlay)
         }
     }
 

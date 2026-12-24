@@ -35,7 +35,11 @@ fun rememberTvItemMenu(
         tvItemMenuRows(item, isAdmin, onRemove) { action ->
             // A change runs in the app's scope: choosing closes the menu, and it must still finish.
             if (action == ItemContextAction.PLAY) {
-                open { ItemContextActions.playTarget(ServiceLocator.client, item)?.let { { onPlay(it.itemId, it.fromBeginning) } } }
+                open {
+                    ItemContextActions
+                        .playTarget(ServiceLocator.client, item) { TvToast.show(context, it, isFailure = true) }
+                        ?.let { { onPlay(it.itemId, it.fromBeginning) } }
+                }
             } else {
                 val person = TvToast.person
                 ServiceLocator.appScope.launch(Dispatchers.Main) {

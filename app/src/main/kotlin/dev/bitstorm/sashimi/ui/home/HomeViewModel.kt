@@ -13,6 +13,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.mapBounded
@@ -50,6 +51,8 @@ data class HomeUiState(
      * with no error, no retry and no clue what to do.
      */
     val error: String? = null,
+    /** What the libraries failed on. Without them there is nothing to show; anything less is said in its own row. */
+    val failure: ServerFailure? = null,
     val continueWatching: List<BaseItemDto> = emptyList(),
     val continueWatchingLibraryNames: Map<String, String> = emptyMap(),
     val libraries: List<dev.bitstorm.sashimi.core.model.JellyfinLibrary> = emptyList(),
@@ -265,9 +268,14 @@ class HomeViewModel(
             if (librariesResult.isFailure) {
                 continueWatchingDeferred.cancel()
                 if (!isCurrent()) return@runCatchingCancellable
-                _state.update {
-                    it.copy(isLoading = false, error = "Couldn't reach your server. Check that it's running, then try again.")
-                }
+                val failure = ServerFailure.ofServer(librariesResult.exceptionOrNull())
+                val error =
+                    if (failure == ServerFailure.UNREACHABLE) {
+                        "Couldn't reach your server. Check that it's running, then try again."
+                    } else {
+                        failure.after("Couldn't load your library.")
+                    }
+                _state.update { it.copy(isLoading = false, error = error, failure = failure) }
                 return@runCatchingCancellable
             }
 
@@ -284,7 +292,13 @@ class HomeViewModel(
             // "nothing to continue". A row already on screen is kept.
             val cwError = if (cw == null) "Couldn't load Continue Watching." else null
             _state.update {
-                it.copy(isLoading = false, error = cwError, continueWatching = cw ?: it.continueWatching, libraries = mediaLibraries)
+                it.copy(
+                    isLoading = false,
+                    error = cwError,
+                    failure = null,
+                    continueWatching = cw ?: it.continueWatching,
+                    libraries = mediaLibraries,
+                )
             }
             if (rows != RowRefresh.NONE) {
                 // Cancel, don't just forget. RecentlyAddedLoader issues a
@@ -302,7 +316,7 @@ class HomeViewModel(
         }.onFailure {
             if (!isCurrent()) return@onFailure
             _state.update {
-                it.copy(isLoading = false, error = "Something went wrong loading your library.")
+                it.copy(isLoading = false, error = "Something went wrong loading your library.", failure = ServerFailure.ERROR)
             }
         }
     }

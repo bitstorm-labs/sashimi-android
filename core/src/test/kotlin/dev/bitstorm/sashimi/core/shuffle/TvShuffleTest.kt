@@ -3,10 +3,13 @@ package dev.bitstorm.sashimi.core.shuffle
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
 
 private fun item(
     id: String,
@@ -48,6 +51,32 @@ private class FakeSource : TvShuffleSource {
 }
 
 class TvShuffleTest {
+    @Test
+    fun `a server out of reach is asked once for a show's next episode`() =
+        runTest {
+            var asked = 0
+            val down =
+                object : TvShuffleSource {
+                    override suspend fun randomItem(
+                        parentId: String,
+                        includeTypes: List<ItemType>,
+                    ) = null
+
+                    override suspend fun nextUpEpisode(seriesId: String): BaseItemDto? {
+                        asked++
+                        throw JellyfinError.NetworkError(IOException())
+                    }
+
+                    override suspend fun episodes(seriesId: String): List<BaseItemDto> {
+                        asked++
+                        throw JellyfinError.NetworkError(IOException())
+                    }
+                }
+            val failure = runCatching { TvShuffle.nextEpisode("s1", down) }.exceptionOrNull()
+            assertTrue(failure is JellyfinError.NetworkError)
+            assertEquals(1, asked)
+        }
+
     private suspend fun pick(
         mode: TvShuffleMode,
         source: FakeSource,

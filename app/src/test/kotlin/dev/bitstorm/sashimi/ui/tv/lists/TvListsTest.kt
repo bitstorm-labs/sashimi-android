@@ -30,6 +30,7 @@ import dev.bitstorm.sashimi.core.lists.WatchlistView
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.lists.ListDetailUiState
 import dev.bitstorm.sashimi.ui.lists.ListsUiState
 import dev.bitstorm.sashimi.ui.lists.WatchlistSlot
@@ -279,6 +280,7 @@ class TvListsTest {
                             onRemove = { done += "remove ${it.item.name}" },
                             onDelete = { done += "delete" },
                             onBack = { done += "back" },
+                            onRetry = { done += "retry" },
                             itemRows = { listOf(TvMenuRow("Play") { done += "menu play ${it.name}" }) },
                         ),
                 )
@@ -482,7 +484,55 @@ class TvListsTest {
         assertEquals(listOf("back"), done)
     }
 
+    @Test
+    fun `a list that can't be reached offers Try Again and Back`() {
+        showList(ListDetailUiState(isLoading = false, failure = ServerFailure.UNREACHABLE))
+        tv.text("Can't reach your server").assertExists()
+        assertFocused("Try Again")
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = state.copy(isLoading = true)
+        tv.compose.waitForIdle()
+        assertFocused("Trying…")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("retry", "back"), done)
+
+        state = ListDetailUiState(isLoading = false, failure = ServerFailure.ERROR)
+        tv.compose.waitForIdle()
+        tv.text("Couldn't load this list").assertExists()
+    }
+
     // Add to List
+
+    @Test
+    fun `Add to List that can't reach the server offers Try Again, which keeps the focus while it tries`() {
+        showPicker(AddToListUiState())
+        assertFocused("Cancel")
+        picker = AddToListUiState(isLoading = false, error = "down", failure = ServerFailure.UNREACHABLE)
+        tv.compose.waitForIdle()
+        tv.text("Can't reach your server.").assertExists()
+        assertFocused("Try Again")
+        tv.screenshot("offline-add-to-list")
+        tv.press(KEYCODE_DPAD_CENTER)
+        picker = AddToListUiState(failure = ServerFailure.UNREACHABLE)
+        tv.compose.waitForIdle()
+        assertFocused("Trying…")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("one try at a time", listOf("retry"), done)
+
+        picker = AddToListUiState(isLoading = false, watchlist = WatchlistRow(alreadyOn = false, count = 3))
+        tv.compose.waitForIdle()
+        assertFocused("Watchlist")
+
+        picker = AddToListUiState(isLoading = false, error = "down", failure = ServerFailure.ERROR)
+        tv.compose.waitForIdle()
+        tv.text("Can't reach your server.").assertDoesNotExist()
+        assertFocused("Try Again")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("closed", done.last())
+    }
 
     private var picker by mutableStateOf(AddToListUiState())
 
@@ -493,6 +543,7 @@ class TvListsTest {
                 title = "Half Acre",
                 state = picker,
                 onDismiss = { done += "closed" },
+                onRetry = { done += "retry" },
                 onAddToWatchlist = { done += "watchlist" },
                 onAdd = { done += "add to ${it.name}" },
                 onCreate = { name, isPublic -> done += "create $name $isPublic" },

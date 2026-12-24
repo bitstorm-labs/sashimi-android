@@ -15,7 +15,7 @@ import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
-import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
 import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
@@ -46,8 +46,16 @@ data class LibraryBrowseUiState(
      * Set when the server did not answer the item pages. Without it a failed
      * load ended as a finished load with no items: the library looked empty.
      */
-    val error: String? = null,
+    val failure: ServerFailure? = null,
 ) {
+    val error: String?
+        get() =
+            when (failure) {
+                null -> null
+                ServerFailure.UNREACHABLE -> "Couldn't reach your server."
+                else -> "Couldn't load this library."
+            }
+
     /**
      * Paging failed after some pages had loaded. The grid still shows what
      * arrived, so without a notice the library was silently cut short.
@@ -152,13 +160,16 @@ class LibraryBrowseViewModel(
 
     /**
      * The Shuffle button's item (navigates to detail): a random movie, or for a
-     * TV library whatever the TV Shuffle setting picks.
+     * TV library whatever the TV Shuffle setting picks. Null when there is none;
+     * [say] then gets the reason.
      */
-    suspend fun shuffleItem(): BaseItemDto? {
+    suspend fun shuffleItem(say: (String) -> Unit): BaseItemDto? {
         val types = if (collectionType == "tvshows") listOf(ItemType.EPISODE) else listOf(ItemType.MOVIE)
         return runCatchingCancellable {
             TvShuffle.pick(libraryId, types, tvShuffleMode(), JellyfinTvShuffleSource(client))
-        }.getOrNull()
+        }.onSuccess { if (it == null) say("There's nothing to shuffle here.") }
+            .onFailure { say(ServerFailure.of(it).after("Couldn't start Shuffle.")) }
+            .getOrNull()
     }
 
     /**
@@ -175,7 +186,7 @@ class LibraryBrowseViewModel(
             val answer = runCatchingCancellable { client.getItem(item.id) }
             // A reload since then owns the list; its pages already carry the change.
             if (generation != loadGeneration) return@launch
-            if ((answer.exceptionOrNull() as? JellyfinError.HttpError)?.statusCode == HTTP_NOT_FOUND) {
+            if (answer.isFailure && ServerFailure.of(answer.exceptionOrNull()) == ServerFailure.GONE) {
                 remove(item.id)
                 return@launch
             }
@@ -213,7 +224,7 @@ class LibraryBrowseViewModel(
         }
         val generation = loadGeneration
         loadJob?.cancel()
-        _state.update { it.copy(isLoading = true, error = null) }
+        _state.update { it.copy(isLoading = true, failure = null) }
         loadJob = viewModelScope.launch { loadItems(generation, from = page) }
     }
 
@@ -224,9 +235,12 @@ class LibraryBrowseViewModel(
      * server count gives the index and the pager is asked to reach it, which
      * it does in its next request. Null when the library changed meanwhile,
      * the server could not be asked, or loading stopped short; the grid then
-     * stays where it is.
+     * stays where it is, and [say] gets the reason if it was the server.
      */
-    suspend fun indexForLetter(letter: Char): Int? {
+    suspend fun indexForLetter(
+        letter: Char,
+        say: (String) -> Unit,
+    ): Int? {
         val s = _state.value
         val generation = loadGeneration
         AlphabetIndex
@@ -238,12 +252,16 @@ class LibraryBrowseViewModel(
             )?.let { return it }
         val index =
             runCatchingCancellable { AlphabetIndex.resolve(client, letter, queryFor(s), s.totalCount) }
+                .onFailure { if (generation == loadGeneration) say(ServerFailure.of(it).after(CANT_JUMP)) }
                 .getOrNull() ?: return null
         if (generation != loadGeneration) return null
         reach = maxOf(reach, index)
         val settled =
             _state.first { generation != loadGeneration || it.items.size > index || !it.isLoading }
-        return index.takeIf { generation == loadGeneration && settled.items.size > index }
+        if (generation != loadGeneration) return null
+        if (settled.items.size > index) return index
+        settled.failure?.let { say(it.after(CANT_JUMP)) }
+        return null
     }
 
     private fun remove(itemId: String) {
@@ -274,7 +292,7 @@ class LibraryBrowseViewModel(
         val generation = loadGeneration
         loadJob?.cancel()
         reach = 0
-        _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0, error = null) }
+        _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0, failure = null) }
         loadJob = viewModelScope.launch { loadItems(generation) }
     }
 
@@ -293,8 +311,7 @@ class LibraryBrowseViewModel(
                 }
             }
         if (generation == loadGeneration) {
-            val error = if (result.isFailure) "Couldn't reach your server." else null
-            _state.update { it.copy(isLoading = false, error = error) }
+            _state.update { it.copy(isLoading = false, failure = result.exceptionOrNull()?.let(ServerFailure::of)) }
         }
     }
 
@@ -325,6 +342,6 @@ class LibraryBrowseViewModel(
 
     companion object {
         private const val PAGE_SIZE = 100
-        private const val HTTP_NOT_FOUND = 404
+        private const val CANT_JUMP = "Couldn't jump to that letter."
     }
 }

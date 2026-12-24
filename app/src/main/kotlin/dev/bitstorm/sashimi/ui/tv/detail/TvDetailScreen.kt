@@ -101,7 +101,8 @@ fun TvDetailScreen(
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
     LaunchedEffect(state.error) {
         state.error?.let {
-            TvToast.show(context, it, isFailure = true)
+            // Without a title, the page itself says why.
+            if (state.item != null) TvToast.show(context, it, isFailure = true)
             vm.consumeError()
         }
     }
@@ -147,6 +148,7 @@ fun TvDetailScreen(
             onOpen = { onOpen(DetailRoute(it, route.libraryName, serverId)) },
             onOpenPerson = { person -> item?.let { onOpenPerson(personRoute(person, it, serverId ?: activeServerId)) } },
             onRetry = vm::retryContent,
+            onBack = onBack,
             onDelete = vm::deleteItem,
             moreRows = { title, prompts ->
                 tvMoreRows(title, isAdmin && pinned == null, missingSeasons?.let { { onOpenSeerrTarget(it) } }) { entry ->

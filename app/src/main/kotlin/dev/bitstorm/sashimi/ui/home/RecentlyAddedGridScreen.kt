@@ -64,7 +64,7 @@ fun RecentlyAddedGridScreen(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Couldn't reach your server.", color = SashimiTextTertiary, textAlign = TextAlign.Center)
+                    Text("Couldn't load these titles.", color = SashimiTextTertiary, textAlign = TextAlign.Center)
                     TextButton(onClick = { attempt += 1 }) { Text("Try Again", color = SashimiAccent) }
                 }
             else ->

@@ -27,6 +27,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
@@ -66,7 +67,7 @@ class TvHomeTest {
 
     private var rows by mutableStateOf<List<TvHomeRow>>(emptyList())
     private var account by mutableStateOf("alice")
-    private var error by mutableStateOf<String?>(null)
+    private var failure by mutableStateOf<ServerFailure?>(null)
     private var isLoading by mutableStateOf(false)
     private var hero by mutableStateOf<List<HeroTitle>>(emptyList())
     private val opened = mutableListOf<String>()
@@ -139,7 +140,7 @@ class TvHomeTest {
                     rows = rows,
                     hero = hero,
                     isLoading = isLoading,
-                    error = error,
+                    failure = failure,
                     onOpen = {
                         opened += it.item.name
                         nav.navigate(DetailRoute(it.item.id))
@@ -451,7 +452,7 @@ class TvHomeTest {
 
     @Test
     fun `an unreachable server says so, with Try Again in focus`() {
-        error = "down"
+        failure = ServerFailure.UNREACHABLE
         show()
         assertEquals("Try Again", focused())
         tv.press(KEYCODE_DPAD_CENTER)
@@ -780,9 +781,18 @@ class TvHomeTest {
     @Test
     fun `requests don't hide that the server can't be reached`() {
         rows = homeRows(HomeUiState(error = "down"))
-        error = "down"
+        failure = ServerFailure.UNREACHABLE
         show()
         tv.text("Can't reach your server").assertExists()
+        assertEquals("Try Again", focused())
+    }
+
+    @Test
+    fun `a server that answers with an error is not said to be out of reach`() {
+        failure = ServerFailure.ERROR
+        show()
+        tv.text("Can't reach your server").assertDoesNotExist()
+        tv.text("Couldn't load your library").assertExists()
         assertEquals("Try Again", focused())
     }
 

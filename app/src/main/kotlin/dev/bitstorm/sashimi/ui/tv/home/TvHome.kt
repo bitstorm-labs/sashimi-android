@@ -53,23 +53,24 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvContinueWatchingCard
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
+import dev.bitstorm.sashimi.ui.tv.components.TvTryAgain
 import dev.bitstorm.sashimi.ui.tv.components.playKey
 import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
-import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
@@ -111,7 +112,7 @@ internal fun TvHome(
     rows: List<TvHomeRow>,
     hero: List<HeroTitle>,
     isLoading: Boolean,
-    error: String?,
+    failure: ServerFailure?,
     onOpen: (TvCardItem) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onRetry: () -> Unit,
@@ -120,7 +121,7 @@ internal fun TvHome(
     onOpenWrapped: (year: Int) -> Unit = {},
     onHideWrapped: () -> Unit = {},
 ) = key(account) {
-    Rows(rows, hero, isLoading, error, onOpen, onPlay, onRetry, menuRows, onOpenRequest, onOpenWrapped, onHideWrapped)
+    Rows(rows, hero, isLoading, failure, onOpen, onPlay, onRetry, menuRows, onOpenRequest, onOpenWrapped, onHideWrapped)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -129,7 +130,7 @@ private fun Rows(
     allRows: List<TvHomeRow>,
     hero: List<HeroTitle>,
     isLoading: Boolean,
-    error: String?,
+    failure: ServerFailure?,
     onOpen: (TvCardItem) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onRetry: () -> Unit,
@@ -139,7 +140,12 @@ private fun Rows(
     onHideWrapped: () -> Unit,
 ) {
     if (allRows.none { it.isUsable }) {
-        if (error != null) Unreachable(isLoading, onRetry) else EmptyHome(isLoading || allRows.isNotEmpty())
+        if (failure != null) {
+            // In place of the phone's offline library, which a TV has no downloads for.
+            TvCannotLoad(failure, "your library", isLoading, onRetry, onBack = null)
+        } else {
+            EmptyHome(isLoading || allRows.isNotEmpty())
+        }
         return
     }
     val listState = rememberLazyListState()
@@ -373,12 +379,8 @@ private fun RowNotice(
     focusRequester: FocusRequester?,
 ) = Column(Modifier.padding(PagePadding).height(166.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
     Text(text, color = SashimiTextSecondary, fontSize = 16.sp)
-    TvButton(
-        if (isLoading) "Trying…" else "Try Again",
-        onClick = { if (!isLoading) onRetry() },
-        if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier,
-        style = TvButtonStyle.Large,
-    )
+    val focus = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
+    TvTryAgain(isLoading, onRetry, focus, TvButtonStyle.Large)
 }
 
 @Composable
@@ -402,30 +404,3 @@ private fun EmptyHome(isLoading: Boolean) =
             Text("Start watching something to see it here.", color = SashimiTextSecondary, fontSize = 16.sp)
         }
     }
-
-/** In place of the phone's offline library, which a TV has no downloads for. */
-@Composable
-private fun Unreachable(
-    isLoading: Boolean,
-    onRetry: () -> Unit,
-) = Column(
-    Modifier.fillMaxSize(),
-    Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
-    Alignment.CenterHorizontally,
-) {
-    val retry = remember { FocusRequester() }
-    TvFirstFocus(retry)
-    Text("Can't reach your server", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-    Text(
-        "Check that it's running and that this TV is on the right network.",
-        color = SashimiTextSecondary,
-        fontSize = 16.sp,
-        textAlign = TextAlign.Center,
-    )
-    TvButton(
-        if (isLoading) "Trying…" else "Try Again",
-        onClick = { if (!isLoading) onRetry() },
-        Modifier.focusRequester(retry),
-        style = TvButtonStyle.Large,
-    )
-}

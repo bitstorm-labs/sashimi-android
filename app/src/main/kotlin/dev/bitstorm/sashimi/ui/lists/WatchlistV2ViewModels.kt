@@ -60,7 +60,7 @@ internal fun lateMessage(
     if (e is ListMadeWithoutTitleException) {
         why
     } else {
-        "$what ${why.removePrefix("Couldn't reach your server. ")}"
+        "$what ${why.removePrefix("$UNREACHABLE ").removePrefix("$SERVER_PROBLEM ")}"
     }
 
 /** [lateMessage] about the Watchlist. */
