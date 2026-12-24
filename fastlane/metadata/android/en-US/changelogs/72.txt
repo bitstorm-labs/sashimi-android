@@ -1,0 +1,5 @@
+• Search no longer shows titles from your last search under the next one.
+• A title you request from Search says "Pending" there.
+• Switching accounts: what was loading for one person no longer shows up for the next.
+• Signing in again to the same account no longer signs you out by mistake.
+• Messages about your Watchlist and lists name the title, and wait while you watch something.
