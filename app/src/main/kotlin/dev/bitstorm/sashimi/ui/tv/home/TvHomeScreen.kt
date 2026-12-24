@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
-import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -21,6 +20,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
 import dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import kotlinx.coroutines.delay
@@ -78,7 +78,7 @@ fun TvHomeScreen(
                     RemovalNotice.Failed -> "Couldn't remove it from Continue Watching. Try again."
                     RemovalNotice.UndoFailed -> return@collect
                 }
-            Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+            TvToast.show(context, text)
         }
     }
 

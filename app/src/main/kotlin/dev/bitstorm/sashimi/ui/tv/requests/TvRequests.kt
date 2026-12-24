@@ -67,6 +67,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
@@ -97,7 +98,7 @@ fun TvRequestsScreen(
     LaunchedEffect(list.errorMessage, list.rows.isEmpty()) {
         val error = list.errorMessage
         if (error != null && list.rows.isNotEmpty()) {
-            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+            TvToast.show(context, error, Toast.LENGTH_LONG)
             vm.clearListError()
         }
     }

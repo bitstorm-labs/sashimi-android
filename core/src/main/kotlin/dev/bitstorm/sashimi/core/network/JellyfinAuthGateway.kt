@@ -13,11 +13,11 @@ interface JellyfinAuthGateway {
     val currentServerUrl: String?
 
     /**
-     * Invoked with the client's current server URL when a non-auth request
-     * receives a 401/403. SessionManager sets this and gates the actual logout
-     * on the URL matching the ACTIVE server (the 401-only-on-active lesson).
+     * Invoked with the server a non-auth request went to and the token it was
+     * sent with, when that receives a 401. SessionManager sets this and gates the
+     * actual logout on both being the ACTIVE server's (the 401-only-on-active lesson).
      */
-    var sessionExpiredHandler: ((serverUrl: String) -> Unit)?
+    var sessionExpiredHandler: ((serverUrl: String, refusedToken: String?) -> Unit)?
 
     fun configure(
         serverUrl: String,

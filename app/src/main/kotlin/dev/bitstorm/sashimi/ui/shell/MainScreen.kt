@@ -156,10 +156,14 @@ fun MainScreen(
                 AuthScreen(viewModel = vm, banner = banner, onComplete = { session.consumeLogoutReason() })
             } else {
                 // Above the shell, so a server message also shows over the player.
+                val account by session.activeServerId.collectAsStateWithLifecycle()
+                var isFullScreen by remember { mutableStateOf(false) }
                 Box(Modifier.fillMaxSize()) {
-                    AppShell(session = session, widthSizeClass = widthSizeClass)
+                    AppShell(session = session, widthSizeClass = widthSizeClass, onFullScreen = { isFullScreen = it })
                     RemoteMessageBanner(ServiceLocator.remoteMessages, Modifier.align(Alignment.TopCenter))
                     dev.bitstorm.sashimi.ui.lists.WatchlistLinkPrompts(
+                        isFullScreen,
+                        account,
                         Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
                     )
                 }
@@ -187,6 +191,7 @@ fun MainScreen(
 private fun AppShell(
     session: SessionManager,
     widthSizeClass: WindowWidthSizeClass,
+    onFullScreen: (Boolean) -> Unit,
 ) {
     val navController = rememberNavController()
     var showAddServer by remember { mutableStateOf(false) }
@@ -233,6 +238,7 @@ private fun AppShell(
     // bar / nav rail while one is on top.
     val isFullScreenRoute =
         currentDestination?.hierarchy?.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) } == true
+    LaunchedEffect(isFullScreenRoute) { onFullScreen(isFullScreenRoute) }
 
     val navigateToTab: (Destination) -> Unit = { dest ->
         // This is a flat NavHost: the tab roots and the pushed destinations

@@ -22,6 +22,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -219,7 +221,7 @@ class ListsViewModelsTest {
             val titles = watchlistViewModel()
             advanceUntilIdle()
             val notices = mutableListOf<String>()
-            backgroundScope.launch { linker.notices.collect(notices::add) }
+            backgroundScope.launch { linker.notices().collect(notices::add) }
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
             val held = server.hold()
             page.toggleSubscribe()
@@ -256,6 +258,7 @@ class ListsViewModelsTest {
 
             assertNull(vm.state.value.list)
             assertEquals(emptySet<String>(), vm.state.value.newIds)
+            assertEquals(0, server.asked("POST $prefs"))
         }
 
     private fun ListDetailViewModel.card(id: String) =
@@ -578,7 +581,7 @@ class ListsViewModelsTest {
             val vm = watchlistViewModel()
             advanceUntilIdle()
             val notices = mutableListOf<String>()
-            backgroundScope.launch { linker.notices.collect(notices::add) }
+            backgroundScope.launch { linker.notices().collect(notices::add) }
             // Tried again after a while, by which time nobody is on the page.
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 503)
             vm.remove(
@@ -591,7 +594,39 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertTrue("tried again", server.asked("DELETE /SashimiLists/Watchlist/Items/b") > 1)
-            assertEquals(1, notices.size)
+            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Try again."), notices)
+        }
+
+    @Test
+    fun `a Watchlist change the server doesn't allow isn't blamed on somebody else's list`() =
+        rule.test {
+            entries("a", "b")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices().collect(notices::add) }
+            val messages = mutableListOf<String>()
+            val page = backgroundScope.launch { vm.messages.collect(messages::add) }
+            runCurrent()
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 403)
+
+            fun remove() =
+                vm.remove(
+                    vm.state.value.view!!
+                        .entries
+                        .first { it.id == "b" },
+                )
+            remove()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("Your server doesn't allow it."), messages)
+
+            page.cancel()
+            runCurrent()
+            remove()
+            advanceUntilIdle()
+            runCurrent()
+            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Your server doesn't allow it."), notices)
         }
 
     @Test
@@ -605,7 +640,7 @@ class ListsViewModelsTest {
                 val vm = watchlistViewModel()
                 advanceUntilIdle()
                 val notices = mutableListOf<String>()
-                val listening = backgroundScope.launch { linker.notices.collect(notices::add) }
+                val listening = backgroundScope.launch { linker.notices().collect(notices::add) }
                 server.fail(removal, 503)
                 server.answer = { if (isLost && it.method == "DELETE") throw IOException("no connection") else null }
                 // Held first: a call that fails while it is being made is reported from another thread.
@@ -630,6 +665,33 @@ class ListsViewModelsTest {
         }
 
     @Test
+    fun `a failure isn't told to whoever signs in just as it arrives`() =
+        rule.test {
+            entries("a", "b")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val notices = mutableListOf<String>()
+            backgroundScope.launch { linker.notices().collect(notices::add) }
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
+            // As the title goes back on the page they left, before anything is said.
+            backgroundScope.launch {
+                vm.state.drop(1).first { it.view?.entries?.size == 2 }
+                server.client.configure("http://stub.local", "their token", "u9")
+            }
+            runCurrent()
+            vm.remove(
+                vm.state.value.view!!
+                    .entries[1],
+            )
+            leaving(vm)
+            advanceUntilIdle()
+            runCurrent()
+
+            assertEquals(1, server.asked("DELETE /SashimiLists/Watchlist/Items/b"))
+            assertEquals(emptyList<String>(), notices)
+        }
+
+    @Test
     fun `leaving at once still adds a title, from the search and from its own page`() =
         rule.test {
             val add = "POST /SashimiLists/Watchlist/Items"
@@ -639,7 +701,7 @@ class ListsViewModelsTest {
             val search = WatchlistAddViewModel(watchlist, linker)
             advanceUntilIdle()
             val notices = mutableListOf<String>()
-            backgroundScope.launch { linker.notices.collect(notices::add) }
+            backgroundScope.launch { linker.notices().collect(notices::add) }
             server.fail(add, 500)
             val held = server.hold()
             page.toggleWatchlist()
@@ -655,7 +717,7 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertEquals(2, server.asked(add))
-            assertEquals(2, notices.size)
+            assertEquals(List(2) { "Couldn't add “Alien” to your Watchlist. Try again." }, notices)
         }
 
     @Test
@@ -904,7 +966,7 @@ class ListsViewModelsTest {
             val vm = watchlistViewModel()
             advanceUntilIdle()
             val notices = mutableListOf<String>()
-            backgroundScope.launch { linker.notices.collect(notices::add) }
+            backgroundScope.launch { linker.notices().collect(notices::add) }
             server.json("POST /SashimiLists/Watchlist/DismissCard", "")
             server.fail("DELETE /SashimiLists/Watchlist/Plex", 503)
             vm.dismissCard()
@@ -915,7 +977,7 @@ class ListsViewModelsTest {
 
             assertEquals(1, server.asked("POST /SashimiLists/Watchlist/DismissCard"))
             assertTrue(server.asked("DELETE /SashimiLists/Watchlist/Plex") > 1)
-            assertEquals(1, notices.size)
+            assertEquals(listOf("Couldn't disconnect Plex from your Watchlist. Try again."), notices)
         }
 
     @Test

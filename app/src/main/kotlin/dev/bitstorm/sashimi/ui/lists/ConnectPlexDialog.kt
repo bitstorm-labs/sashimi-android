@@ -121,6 +121,6 @@ internal fun connectPlexMessage(outcome: ConnectPlexOutcome): String =
         ConnectPlexOutcome.Expired -> "The Plex code expired. Try again."
         ConnectPlexOutcome.Rejected -> "Plex didn't accept that sign-in. Try again."
         ConnectPlexOutcome.PlexUnreachable -> "Couldn't reach Plex. Try again."
-        is ConnectPlexOutcome.Failed -> listErrorMessage(outcome.error)
+        is ConnectPlexOutcome.Failed -> watchlistErrorMessage(outcome.error)
         ConnectPlexOutcome.Linked, ConnectPlexOutcome.Conflict, ConnectPlexOutcome.Abandoned -> ""
     }

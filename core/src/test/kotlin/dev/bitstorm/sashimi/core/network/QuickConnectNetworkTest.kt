@@ -47,7 +47,7 @@ class QuickConnectNetworkTest {
             httpClient = OkHttpClient.Builder().addInterceptor(stub).build(),
         ).also {
             it.configure(serverUrl = "http://stub.local", accessToken = "phone-token", userId = "user-a")
-            it.sessionExpiredHandler = { url -> expiredFor = url }
+            it.sessionExpiredHandler = { url, _ -> expiredFor = url }
         }
 
     @Test

@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.ui.components
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -128,7 +127,14 @@ fun ContextMenuBox(
                                     ItemContextActions.playTarget(client, item)?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
-                            else -> scope.launch { runServerAction(action, item, onAction, appContext) }
+                            else ->
+                                scope.launch {
+                                    runServerAction(
+                                        action,
+                                        item,
+                                        onAction,
+                                    ) { Toast.makeText(appContext, it, Toast.LENGTH_SHORT).show() }
+                                }
                         }
                     },
                 )
@@ -157,11 +163,11 @@ internal suspend fun runServerAction(
     action: ItemContextAction,
     item: BaseItemDto,
     onAction: () -> Unit,
-    context: Context,
+    say: (String) -> Unit,
 ) {
     val failure = ItemContextActions.perform(ServiceLocator.client, action, item)
     if (failure != null) {
-        withContext(Dispatchers.Main) { Toast.makeText(context, failure, Toast.LENGTH_SHORT).show() }
+        withContext(Dispatchers.Main) { say(failure) }
     } else if (action == ItemContextAction.REFRESH_METADATA) {
         delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
     }

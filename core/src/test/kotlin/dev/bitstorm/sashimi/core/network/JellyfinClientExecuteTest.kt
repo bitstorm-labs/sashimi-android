@@ -64,7 +64,7 @@ class JellyfinClientExecuteTest {
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(script).build())
             .also {
                 it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1")
-                it.sessionExpiredHandler = { url -> expiredFor = url }
+                it.sessionExpiredHandler = { url, _ -> expiredFor = url }
             }
 
     @Test
@@ -107,6 +107,75 @@ class JellyfinClientExecuteTest {
                         assertEquals(what, JellyfinError.HttpError(503), failure)
                     }
                 }
+            }
+        }
+
+    @Test
+    fun `a read is tried again for the person who asked, also after they signed in again`() =
+        runTest {
+            for (firstAnswer in listOf(503, 0)) {
+                lateinit var client: JellyfinClient
+                val script =
+                    Scripted(mutableListOf(firstAnswer, 200), onSent = {
+                        if (it == 1) client.configure("http://stub.local", "new token", "u1")
+                    })
+                client = client(script)
+                assertEquals("x", client.getItem("x").id)
+                assertEquals(listOf("token", "new token"), script.tokens)
+            }
+        }
+
+    @Test
+    fun `a read is never tried again for somebody else, on another server or after signing out`() =
+        runTest {
+            val changes =
+                mapOf<String, (JellyfinClient) -> Unit>(
+                    "another user" to { it.configure("http://stub.local", "their token", "u2") },
+                    "another server" to { it.configure("http://other.local", "token", "u1") },
+                    "signed out" to { it.clearCredentials() },
+                )
+            for ((name, change) in changes) {
+                for (firstAnswer in listOf(503, 0)) {
+                    lateinit var client: JellyfinClient
+                    val script = Scripted(mutableListOf(firstAnswer, 200), onSent = { if (it == 1) change(client) })
+                    client = client(script)
+                    val failure = failureOf { client.getItem("x") }
+                    val what = "$name after $firstAnswer"
+                    assertEquals(what, listOf("token"), script.tokens)
+                    assertEquals(what, listOf("stub.local"), script.sentTo)
+                    if (firstAnswer == 0) {
+                        assertTrue(what, failure is JellyfinError.NetworkError)
+                    } else {
+                        assertEquals(what, JellyfinError.HttpError(503), failure)
+                    }
+                }
+            }
+        }
+
+    /** Read once for each time the request is put together. */
+    private class Query(
+        private val onRead: (times: Int) -> Unit,
+    ) : AbstractList<Pair<String, String>>() {
+        private var times = 0
+        override val size = 1
+
+        override fun get(index: Int): Pair<String, String> {
+            onRead(++times)
+            return "a" to "b"
+        }
+    }
+
+    @Test
+    fun `a read isn't tried again as somebody who signs in while it is being put together`() =
+        runTest {
+            for (firstAnswer in listOf(503, 0)) {
+                val script = Scripted(mutableListOf(firstAnswer, 200))
+                val client = client(script)
+                val query = Query { if (it == 2) client.configure("http://stub.local", "their token", "u2") }
+                val failure = failureOf { client.listsExchange("GET", "/SashimiLists/Watchlist", query) }
+                assertEquals("after $firstAnswer", JellyfinError.SessionExpired, failure)
+                assertEquals("after $firstAnswer", listOf("token"), script.tokens)
+                assertNull(expiredFor)
             }
         }
 
@@ -174,6 +243,38 @@ class JellyfinClientExecuteTest {
                 assertEquals("http://stub.local", expiredFor)
             }
             assertEquals(1, script.methods.size)
+        }
+
+    @Test
+    fun `a read refused because the same person has signed in again is made with their new token`() =
+        runTest {
+            lateinit var client: JellyfinClient
+            val script =
+                Scripted(mutableListOf(401, 200), onSent = {
+                    if (it == 1) client.configure("http://stub.local", "new token", "u1")
+                })
+            client = client(script)
+            assertEquals("x", client.getItem("x").id)
+            assertEquals(listOf("token", "new token"), script.tokens)
+            assertNull(expiredFor)
+        }
+
+    @Test
+    fun `a refused read isn't made for somebody else, nor a refused change again`() =
+        runTest {
+            val asks =
+                mapOf<String, suspend (JellyfinClient) -> Unit>("u2" to { it.getItem("x") }, "u1" to { it.removeFavorite("a") })
+            for ((nextUser, ask) in asks) {
+                lateinit var client: JellyfinClient
+                val script =
+                    Scripted(mutableListOf(401, 200), onSent = {
+                        if (it == 1) client.configure("http://stub.local", "new token", nextUser)
+                    })
+                client = client(script)
+                assertEquals(nextUser, JellyfinError.SessionExpired, failureOf { ask(client) })
+                assertEquals(nextUser, listOf("token"), script.tokens)
+                assertNull(expiredFor)
+            }
         }
 
     @Test

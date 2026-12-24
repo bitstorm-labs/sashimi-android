@@ -15,6 +15,7 @@ import org.junit.Test
 class SessionExpiryTest {
     private var status = 403
     private var expiredFor = mutableListOf<String>()
+    private val refused = mutableListOf<String?>()
 
     /** Runs while a request is out, before its answer. */
     private var whileOut: () -> Unit = {}
@@ -40,7 +41,10 @@ class SessionExpiryTest {
                     ).build(),
         ).also {
             it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
-            it.sessionExpiredHandler = { url -> expiredFor += url }
+            it.sessionExpiredHandler = { url, token ->
+                expiredFor += url
+                refused += token
+            }
         }
 
     @Test
@@ -80,5 +84,6 @@ class SessionExpiryTest {
             whileOut = {}
             runCatching { client.markPlayed("item") }
             assertEquals("its own 401 still counts", listOf("http://stub.local"), expiredFor)
+            assertEquals("and says which token it was", listOf("token-new"), refused)
         }
 }

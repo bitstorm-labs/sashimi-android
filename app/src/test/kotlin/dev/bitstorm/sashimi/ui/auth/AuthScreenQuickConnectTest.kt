@@ -37,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.coroutines.EmptyCoroutineContext
 
 /** Quick Connect on the phone's sign-in screen, over the real view model. */
 @RunWith(RobolectricTestRunner::class)
@@ -63,7 +64,7 @@ class AuthScreenQuickConnectTest {
         server.json("/QuickConnect/Enabled", "$quickConnect")
         server.json("/QuickConnect/Initiate", """{"Secret":"s","Code":"482915"}""")
         server.json("/QuickConnect/Connect", """{"Secret":"s","Code":"482915"}""")
-        val session = SessionManager(server.client, NoServers, NoTokens, CoroutineScope(Dispatchers.Unconfined))
+        val session = SessionManager(server.client, NoServers, NoTokens, CoroutineScope(Dispatchers.Unconfined), EmptyCoroutineContext)
         val vm = AuthViewModel(server.client, session, quickConnectService = JellyfinQuickConnectSignInService(server.client, session))
         compose.setContent {
             SashimiTheme { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { AuthScreen(vm) } }

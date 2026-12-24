@@ -3,12 +3,16 @@ package dev.bitstorm.sashimi.core.lists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 
 /** A question the app asks about the Watchlist's Plex link. Carries only what it shows. */
@@ -44,12 +48,32 @@ class WatchlistPlexLinker(
     private val _prompt = MutableStateFlow<LinkPrompt?>(null)
     val prompt: StateFlow<LinkPrompt?> = _prompt.asStateFlow()
 
-    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val notices: SharedFlow<String> = _notices.asSharedFlow()
+    private class Notice(
+        val message: String,
+        val person: String,
+    )
 
-    /** Says [message] on whichever page is open: the one it is about has been left. */
-    fun notice(message: String) {
-        _notices.tryEmit(message)
+    // Room for those that wait while something is playing.
+    private val said = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
+
+    /**
+     * What to say on whichever page is open. While [isBusy], something is playing,
+     * they wait. One meant for somebody who has since gone is dropped.
+     */
+    fun notices(isBusy: Flow<Boolean> = flowOf(false)): Flow<String> =
+        said.transform { notice ->
+            isBusy.first { !it }
+            if (notice.person == service.sessionKey()) emit(notice.message)
+        }
+
+    /** Says [message] on whichever page is open: the one it is about has been left. It names what it is about. */
+    fun notice(message: String) = say(message, service.sessionKey())
+
+    private fun say(
+        message: String,
+        person: String,
+    ) {
+        said.tryEmit(Notice(message, person))
     }
 
     private val _changes = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
@@ -141,7 +165,7 @@ class WatchlistPlexLinker(
             try {
                 when (val result = service.linkPlex(token, replace = replace)) {
                     is PlexLinkResult.Linked -> {
-                        if (replace || wasUnlinked) _notices.tryEmit(LINKED_NOTICE)
+                        if (replace || wasUnlinked) say(LINKED_NOTICE, person)
                         // Even a quiet relink of the same account can clear "Plex stopped syncing".
                         _changes.tryEmit(Unit)
                     }

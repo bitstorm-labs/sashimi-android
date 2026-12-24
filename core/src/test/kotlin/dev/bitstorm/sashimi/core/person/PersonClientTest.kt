@@ -98,7 +98,7 @@ class PersonClientTest {
             val shared = JellyfinClient("dev", httpClient = http { 401 to "" })
             shared.configure("https://active.example", "active-token", "active-user")
             var expiredFor: String? = null
-            shared.sessionExpiredHandler = { expiredFor = it }
+            shared.sessionExpiredHandler = { url, _ -> expiredFor = url }
 
             val other = shared.forServer("https://other.example", "other-token", "other-user")
             try {

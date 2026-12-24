@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.ui.tv.lists
 
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,6 +65,7 @@ import dev.bitstorm.sashimi.ui.tv.components.PosterSize
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterTitle
+import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.detail.CouldNotLoad
 import dev.bitstorm.sashimi.ui.tv.detail.MORE_KEY
@@ -132,7 +132,7 @@ internal const val STAYED_MILLIS = 250L
 @Composable
 internal fun TvToasts(messages: Flow<String>) {
     val context = LocalContext.current
-    LaunchedEffect(messages) { messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() } }
+    LaunchedEffect(messages) { messages.collect { TvToast.show(context, it) } }
 }
 
 /** The title in the spotlight, and what has been found out about the ones looked at. */
