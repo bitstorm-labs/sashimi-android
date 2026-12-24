@@ -104,7 +104,7 @@ class LibraryBrowseViewModelTest {
         rule.test {
             answersPage = { false }
             val vm = loaded()
-            assertNotNull("the failure is shown", vm.state.value.error)
+            assertEquals("Couldn't load this library. Your server had a problem. Try again later.", vm.state.value.error)
             assertEquals(emptyList<Any>(), vm.state.value.items)
             assertFalse(vm.state.value.isLoading)
 

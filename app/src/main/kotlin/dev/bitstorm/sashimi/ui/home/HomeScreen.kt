@@ -52,7 +52,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -67,12 +66,12 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.ServerAddress
 import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
-import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -246,20 +245,7 @@ fun HomeScreen(
                 val homeError = state.error
                 if (homeError != null && !state.isLoading) {
                     item {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().height(300.dp).padding(horizontal = 32.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                homeError,
-                                color = SashimiTextTertiary,
-                                textAlign = TextAlign.Center,
-                            )
-                            TextButton(onClick = { vm.loadContent() }) {
-                                Text("Try Again", color = SashimiAccent)
-                            }
-                        }
+                        CannotLoad(homeError, { vm.loadContent() }, Modifier.fillMaxWidth().height(300.dp))
                     }
                 } else if (state.continueWatching.isEmpty() && state.libraries.isEmpty() && !state.isLoading) {
                     item {

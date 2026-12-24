@@ -113,6 +113,7 @@ import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.person.CastOrdering
 import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
@@ -120,6 +121,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
 import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.SpotlightBottomFade
@@ -142,6 +144,7 @@ import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.blurUnless
+import dev.bitstorm.sashimi.ui.util.failed
 import dev.bitstorm.sashimi.ui.util.posterScrim
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
@@ -201,7 +204,8 @@ fun DetailScreen(
     }
     androidx.compose.runtime.LaunchedEffect(state.error) {
         state.error?.let {
-            snackbar.showSnackbar(it)
+            // Without a title, the page itself says why.
+            if (state.item != null) snackbar.showSnackbar(it)
             vm.consumeError()
         }
     }
@@ -296,9 +300,7 @@ fun DetailScreen(
                         item == null && state.isLoading ->
                             Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                         item == null ->
-                            Box(Modifier.fillMaxSize(), Alignment.Center) {
-                                Text("Could not load item.", color = SashimiTextSecondary)
-                            }
+                            CannotLoad(failed(state.failure ?: ServerFailure.ERROR, "Couldn't load this title."), vm::reload)
                         item.type == ItemType.SEASON ->
                             SeasonContent(state, item, isCompact, vm, onOpenDetail, libraryName, onPlayMain, heroOwner, compactScroll)
                         isCompact ->
@@ -917,7 +919,7 @@ private fun SeasonsSection(
         if (state.isLoadingEpisodes) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
         } else if (contentError != null && state.episodes.isEmpty()) {
-            ContentError(contentError, vm::retryContent)
+            CannotLoad(contentError, vm::retryContent, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else if (state.episodes.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -942,18 +944,6 @@ private fun SeasonsSection(
                 }
             }
         }
-    }
-}
-
-/** The seasons or episodes did not load: say so where they would be, with a retry. */
-@Composable
-private fun ContentError(
-    message: String,
-    onRetry: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(message, color = SashimiTextSecondary)
-        TextButton(onClick = onRetry) { Text("Try Again", color = SashimiAccent) }
     }
 }
 
@@ -1282,7 +1272,7 @@ private fun SeasonBody(
         if (state.isLoadingEpisodes && episodes.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
         } else if (contentError != null && episodes.isEmpty()) {
-            ContentError(contentError, onRetry)
+            CannotLoad(contentError, onRetry, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 episodes.forEach { episode ->

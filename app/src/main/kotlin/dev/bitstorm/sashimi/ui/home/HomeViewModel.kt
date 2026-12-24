@@ -19,6 +19,7 @@ import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -289,12 +290,7 @@ class HomeViewModel(
                 continueWatchingDeferred.cancel()
                 if (!isCurrent()) return@runCatchingCancellable
                 val failure = ServerFailure.ofServer(librariesResult.exceptionOrNull())
-                val error =
-                    if (failure == ServerFailure.UNREACHABLE) {
-                        "Couldn't reach your server. Check that it's running, then try again."
-                    } else {
-                        failure.after("Couldn't load your library.")
-                    }
+                val error = failed(failure, "Couldn't load your library.")
                 _state.update { it.copy(isLoading = false, error = error, failure = failure) }
                 return@runCatchingCancellable
             }

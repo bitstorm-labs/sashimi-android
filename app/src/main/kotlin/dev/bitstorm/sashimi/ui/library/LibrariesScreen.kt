@@ -18,21 +18,19 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
-import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
 /** Libraries tab: the list of media libraries. Port of PhoneLibrariesTab. */
 @Composable
@@ -68,13 +66,7 @@ fun LibrariesScreen(
             when {
                 error != null ->
                     item(key = "error") {
-                        Column(
-                            Modifier.fillMaxWidth().padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(error, color = SashimiTextTertiary, textAlign = TextAlign.Center)
-                            TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
-                        }
+                        CannotLoad(error, vm::load, Modifier.fillMaxWidth().padding(vertical = 32.dp))
                     }
                 state.isLoading && state.libraries.isEmpty() ->
                     item(key = "loading") {
