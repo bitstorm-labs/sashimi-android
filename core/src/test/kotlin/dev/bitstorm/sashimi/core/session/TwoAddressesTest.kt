@@ -62,6 +62,8 @@ private class PretendJellyfin : Interceptor {
     /** As servers before 10.9: no session is ended, and the same user and device get the same token. */
     @Volatile var isOld = false
 
+    @Volatile private var codeFrom: String? = null
+
     /** Sign-ins with a wrong password, which the server counts towards locking the account. */
     val wrongPasswords = AtomicInteger()
 
@@ -98,8 +100,15 @@ private class PretendJellyfin : Interceptor {
         val (status, body) =
             when (request.url.encodedPath) {
                 "/Users/AuthenticateByName", "/Users/AuthenticateWithQuickConnect" -> signIn(request)
-                "/QuickConnect/Initiate" -> 200 to """{"Secret":"secret","Code":"482917"}"""
-                "/QuickConnect/Connect" -> 200 to """{"Secret":"secret","Code":"482917","Authenticated":true}"""
+                "/QuickConnect/Initiate" -> {
+                    codeFrom = request.said("DeviceId")
+                    200 to """{"Secret":"secret","Code":"482917"}"""
+                }
+                "/QuickConnect/Connect" -> {
+                    // An account that may not use the device can't approve its code. Nobody tells the device.
+                    val isApproved = allowedDevice.let { it == null || it == codeFrom }
+                    200 to """{"Secret":"secret","Code":"482917","Authenticated":$isApproved}"""
+                }
                 "/System/Info/Public" -> 200 to """{"ServerName":"Maple"}"""
                 "/Sessions/Logout" -> {
                     ended += "${request.url.host} $token"
@@ -277,6 +286,16 @@ class TwoAddressesTest {
             jellyfin.wrongPasswords.set(0)
             assertTrue(runCatching { session.login(AWAY, "alice", "wrong") }.isFailure)
             assertEquals("never sent twice", 1, jellyfin.wrongPasswords.get())
+        }
+
+    @Test
+    fun `an account limited to known devices signs in with its second code`() =
+        runBlocking {
+            jellyfin.allowedDevice = "install"
+            val service = JellyfinQuickConnectSignInService(client, session)
+            assertFalse(service.isApproved(HOME, service.initiate(HOME)))
+            withQuickConnect(HOME)
+            assertSignedIn(HOME)
         }
 
     @Test

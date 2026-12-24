@@ -83,13 +83,12 @@ interface QuickConnectSignInService {
 class JellyfinQuickConnectSignInService(
     private val client: JellyfinClient,
     private val session: SessionManager,
-    private val newDeviceId: () -> String = JellyfinClient::newDeviceId,
 ) : QuickConnectSignInService {
     override suspend fun isEnabled(serverUrl: String): Boolean = client.forProbe(serverUrl).isQuickConnectEnabled()
 
     override suspend fun initiate(serverUrl: String): PendingQuickConnect =
         try {
-            val deviceId = newDeviceId()
+            val deviceId = session.deviceIdForCode(serverUrl)
             PendingQuickConnect(deviceId, client.forSignIn(serverUrl, deviceId).initiateQuickConnect())
         } catch (e: JellyfinError) {
             // 401: turned off. 404: a server from before Quick Connect.
@@ -101,7 +100,11 @@ class JellyfinQuickConnectSignInService(
         pending: PendingQuickConnect,
     ): Boolean =
         try {
-            client.forSignIn(serverUrl, pending.deviceId).quickConnectState(pending.request.secret).authenticated
+            client
+                .forSignIn(serverUrl, pending.deviceId)
+                .quickConnectState(pending.request.secret)
+                .authenticated
+                .also { session.onCodeChecked(serverUrl, isApproved = it) }
         } catch (e: JellyfinError) {
             throw when {
                 e.isNotFound() -> QuickConnectError.Expired

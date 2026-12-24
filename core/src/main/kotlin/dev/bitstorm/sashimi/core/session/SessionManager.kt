@@ -235,6 +235,24 @@ class SessionManager(
         deviceId: String,
     ) = signIn(serverUrl, deviceId) { it.authenticateWithQuickConnect(secret) }
 
+    /** The server whose last code was looked at and not approved. In memory only. */
+    @Volatile private var unapprovedAt: String? = null
+
+    /**
+     * For a code the person asks for. An account limited to devices its server knows can't
+     * approve one asked for with a new id, and only the device approving it is told so. So
+     * after a code that wasn't approved, the next one is asked for as this install.
+     */
+    fun deviceIdForCode(serverUrl: String): String = if (unapprovedAt == serverUrl) gateway.installId else newDeviceId()
+
+    /** What the server said about a code: see [deviceIdForCode]. */
+    fun onCodeChecked(
+        serverUrl: String,
+        isApproved: Boolean,
+    ) {
+        unapprovedAt = serverUrl.takeUnless { isApproved }
+    }
+
     /**
      * Everything up to a saved session runs on a client of its own, so the shared
      * one keeps serving the live session until this one is ready to replace it (#318).
@@ -305,6 +323,7 @@ class SessionManager(
         credential: Credential,
         user: UserDto,
     ) {
+        unapprovedAt = null
         activate(entry.server, credential)
         serverStore.setActiveServerId(entry.server.id)
         if (entry.isNew) {
