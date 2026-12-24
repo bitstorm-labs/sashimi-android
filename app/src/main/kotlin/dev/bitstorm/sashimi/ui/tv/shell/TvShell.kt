@@ -495,8 +495,9 @@ private fun TvNavHost(
             onOpenLibraryItem = { navController.navigate(DetailRoute(it)) },
         )
     }
-    composable<SettingsRoute> { TvSettingsScreen(session, onAddServer) }
-    composable<RequestsSettingsRoute> { TvSettingsScreen(session, onAddServer, start = TvSettingsSection.REQUESTS) }
+    val openWrapped = { navController.navigate(WrappedRoute()) }
+    composable<SettingsRoute> { TvSettingsScreen(session, onAddServer, openWrapped) }
+    composable<RequestsSettingsRoute> { TvSettingsScreen(session, onAddServer, openWrapped, start = TvSettingsSection.REQUESTS) }
 }
 
 /**
