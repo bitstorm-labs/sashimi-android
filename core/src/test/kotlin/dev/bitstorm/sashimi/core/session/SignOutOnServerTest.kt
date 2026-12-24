@@ -158,7 +158,13 @@ class SignOutOnServerTest {
             assertTrue(session.isAuthenticated.value)
             assertEquals("birch", session.activeServerId.value)
             assertEquals("token-birch", tokens["accessToken.birch"])
-            assertTrue(client.currentAuthorization.orEmpty().contains("token-birch"))
+            assertTrue(
+                client
+                    .connection()
+                    ?.authorization
+                    .orEmpty()
+                    .contains("token-birch"),
+            )
         }
 
     @Test
@@ -186,7 +192,13 @@ class SignOutOnServerTest {
             assertTrue(session.isAuthenticated.value)
             assertEquals("maple", session.activeServerId.value)
             assertEquals(HOME, client.currentServerUrl)
-            assertTrue(client.currentAuthorization.orEmpty().contains("token-maple"))
+            assertTrue(
+                client
+                    .connection()
+                    ?.authorization
+                    .orEmpty()
+                    .contains("token-maple"),
+            )
         }
 
     @Test

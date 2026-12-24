@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
 
 /**
@@ -33,6 +34,9 @@ class PlaybackEngine(
     /** The link playback runs over now. The default trusts the probe, as before adaptive Auto. */
     private val linkKind: () -> LinkKind = { LinkKind.WIRED },
 ) {
+    /** What each encode still running was started with, by play session: another entry may be signed in by its end. */
+    private val encodes = ConcurrentHashMap<String, JellyfinClient>()
+
     /**
      * Negotiate playback for [itemId].
      *
@@ -60,11 +64,14 @@ class PlaybackEngine(
         mediaSourceId: String = itemId,
         preferredAudioLanguage: String? = null,
     ): PlaybackSource {
+        // The stream is asked for, addressed and later ended as one entry.
+        val asking = client.pinned()
         val streamingBitrate = maxBitrate ?: autoCeiling()
         var audioIndex = audioStreamIndex
 
         suspend fun post(width: Int?) =
             post(
+                asking,
                 itemId,
                 mediaSourceId,
                 streamingBitrate,
@@ -111,10 +118,11 @@ class PlaybackEngine(
             } else {
                 first
             }
-        return buildSource(itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
+        return buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
     }
 
     private suspend fun post(
+        asking: JellyfinClient,
         itemId: String,
         mediaSourceId: String,
         bitrate: Int,
@@ -126,7 +134,7 @@ class PlaybackEngine(
         subtitleStreamIndex: Int,
     ): Pair<dev.bitstorm.sashimi.core.model.PlaybackInfoResponse, MediaSourceInfo> {
         val response =
-            client.postPlaybackInfo(
+            asking.postPlaybackInfo(
                 itemId = itemId,
                 deviceProfile = profileBuilder.build(bitrate, maxWidth),
                 maxStreamingBitrate = bitrate,
@@ -155,8 +163,9 @@ class PlaybackEngine(
         trailerId: String,
         caps: HeroTrailerCaps,
     ): HeroTrailerStream? {
+        val asking = client.pinned()
         val response =
-            client.postPlaybackInfo(
+            asking.postPlaybackInfo(
                 itemId = trailerId,
                 deviceProfile = profileBuilder.build(caps.maxBitrate, caps.maxWidth),
                 maxStreamingBitrate = caps.maxBitrate,
@@ -169,7 +178,8 @@ class PlaybackEngine(
                 ?.firstOrNull()
                 ?.transcodingUrl
                 ?.takeIf { it.isNotEmpty() } ?: return null
-        val url = client.buildURL(path) ?: return null
+        val url = asking.buildURL(path) ?: return null
+        response.playSessionId?.let { encodes[it] = asking }
         return HeroTrailerStream(url, response.playSessionId)
     }
 
@@ -265,6 +275,7 @@ class PlaybackEngine(
     }
 
     private fun buildSource(
+        asking: JellyfinClient,
         itemId: String,
         source: MediaSourceInfo,
         playSessionId: String?,
@@ -274,17 +285,18 @@ class PlaybackEngine(
         val (url, method) =
             when (val choice = SourceSelector.choose(source)) {
                 is SourceChoice.Transcode ->
-                    (client.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.TRANSCODE
+                    (asking.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.TRANSCODE
                 is SourceChoice.DirectStream ->
-                    (client.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.DIRECT_STREAM
+                    (asking.buildURL(choice.path) ?: throw PlaybackError.NoStreamUrl) to PlayMethod.DIRECT_STREAM
                 SourceChoice.DirectPlay ->
                     (
-                        client.getPlaybackURL(itemId, source.id, source.container)
+                        asking.getPlaybackURL(itemId, source.id, source.container)
                             ?: throw PlaybackError.NoStreamUrl
                     ) to PlayMethod.DIRECT_PLAY
             }
 
         val isTranscoding = method == PlayMethod.TRANSCODE
+        if (isTranscoding && playSessionId != null) encodes[playSessionId] = asking
         // A transcode bakes StartTimeTicks into its TranscodingUrl, so the stream
         // itself starts at the resume point → player starts at 0. Direct play /
         // stream serve from the top, so the player seeks.
@@ -337,8 +349,10 @@ class PlaybackEngine(
         mediaSourceId: String?,
     ): ByteArray? = client.fetchSubtitleVtt(itemId, subtitleStreamIndex, mediaSourceId)
 
+    /** Ends an encode on the server it was started on, as whoever started it. */
     suspend fun stopTranscode(playSessionId: String) {
-        runCatchingCancellable { client.stopActiveEncoding(playSessionId) }
+        val startedBy = encodes.remove(playSessionId) ?: client
+        runCatchingCancellable { startedBy.stopActiveEncoding(playSessionId) }
     }
 
     private fun audioTracks(source: MediaSourceInfo): List<AudioTrack> =

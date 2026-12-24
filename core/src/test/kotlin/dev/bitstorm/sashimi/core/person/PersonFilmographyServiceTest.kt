@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.person
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CompletableDeferred
@@ -68,9 +69,9 @@ class PersonFilmographyServiceTest {
         built: MutableList<Pair<String, String>> = mutableListOf(),
     ) = PersonFilmographyService(
         servers = { servers },
-        tokenFor = { tokens[it.id] },
-        clientFor = { s, token ->
-            built += s.id to token
+        credentialFor = { server -> tokens[server.id]?.let { Credential(it, "id") } },
+        clientFor = { s, credential ->
+            built += s.id to credential.token
             clients.getValue(s.id)
         },
     )

@@ -129,7 +129,13 @@ class JellyfinQuickConnectSignInServiceTest {
             )
             assertTrue(stub.requests.none { it.header("Authorization").orEmpty().contains("Token=") })
             assertEquals(HOME, client.currentServerUrl)
-            assertTrue(client.currentAuthorization.orEmpty().contains("home-token"))
+            assertTrue(
+                client
+                    .connection()
+                    ?.authorization
+                    .orEmpty()
+                    .contains("home-token"),
+            )
         }
 
     @Test
@@ -166,7 +172,13 @@ class JellyfinQuickConnectSignInServiceTest {
             assertTrue(session.isAuthenticated.value)
             assertEquals("a", session.activeServerId.value)
             assertEquals(HOME, client.currentServerUrl)
-            assertTrue(client.currentAuthorization.orEmpty().contains("home-token"))
+            assertTrue(
+                client
+                    .connection()
+                    ?.authorization
+                    .orEmpty()
+                    .contains("home-token"),
+            )
         }
 
     @Test

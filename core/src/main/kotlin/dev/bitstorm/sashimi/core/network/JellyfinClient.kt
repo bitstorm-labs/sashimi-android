@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.network
 
+import androidx.annotation.VisibleForTesting
 import dev.bitstorm.sashimi.core.admin.ActivityLogEntryDto
 import dev.bitstorm.sashimi.core.admin.ActivityLogResult
 import dev.bitstorm.sashimi.core.admin.CurrentUserDto
@@ -72,6 +73,7 @@ import kotlin.math.pow
  * and hands it to the SessionManager.
  */
 class JellyfinClient(
+    /** This install's own id: for asking a server that isn't signed in to, and for entries with none of their own. */
     private val deviceId: String,
     private val clientName: String = "Sashimi",
     private val deviceName: String = "Sashimi Android",
@@ -123,11 +125,25 @@ class JellyfinClient(
             ).build()
             .create(JellyfinApi::class.java)
 
-    @Volatile private var serverUrl: HttpUrl? = null
+    /**
+     * Where requests go and as whom. One value, replaced whole: every request takes
+     * all it says from one reading, so nothing of two entries is ever in the same one.
+     */
+    private data class Account(
+        val server: HttpUrl?,
+        val token: String?,
+        val userId: String?,
+        val deviceId: String,
+    ) {
+        fun isSamePersonAs(other: Account) = server == other.server && userId == other.userId
 
-    @Volatile private var accessToken: String? = null
+        /** Never the token: this may end up in a log. */
+        override fun toString() = "Account(server=$server, userId=$userId, deviceId=$deviceId)"
+    }
 
-    @Volatile private var userId: String? = null
+    private val nobody = Account(server = null, token = null, userId = null, deviceId = deviceId)
+
+    @Volatile private var account = nobody
 
     /**
      * Invoked with the server a non-auth request went to and the token it was sent
@@ -140,69 +156,67 @@ class JellyfinClient(
 
     private val maxRetries = 3
 
-    override val currentServerUrl: String?
-        get() = serverUrl?.toString()?.trimEnd('/')
-
-    val currentUserId: String?
-        get() = userId
-
-    /**
-     * The `Authorization` header value for requests made outside this client
-     * (the downloads engine's own OkHttp calls, Coil's trickplay loads); null
-     * when there is no token. Send it under [AUTHORIZATION_HEADER].
-     *
-     * This is the one form every endpoint accepts. The legacy `X-Emby-Token`
-     * header is refused with 401 by a server whose legacy authorization is
-     * off, on every endpoint that needs auth (`/Items/{id}/Download`,
-     * `/Videos/{id}/Trickplay/...`).
-     */
-    val currentAuthorization: String?
-        get() = accessToken?.let { authorizationHeader() }
-
-    /** Stable per-install device id — used to build download stream URLs. */
-    val currentDeviceId: String
+    override val installId: String
         get() = deviceId
 
+    override val currentServerUrl: String?
+        get() = account.server?.toString()?.trimEnd('/')
+
+    val currentUserId: String?
+        get() = account.userId
+
+    /** For requests made outside this client; null when there is no server or no token. */
+    fun connection(): Connection? {
+        val now = account
+        if (now.server == null || now.token == null) return null
+        return Connection(now.server, authorizationHeader(now), now.deviceId)
+    }
+
     val isConfigured: Boolean
-        get() = serverUrl != null && accessToken != null && userId != null
+        get() = account.let { it.server != null && it.token != null && it.userId != null }
 
     override fun clearCredentials() {
-        serverUrl = null
-        accessToken = null
-        userId = null
+        account = nobody
     }
 
     override fun configure(
         serverUrl: String,
-        accessToken: String?,
+        credential: Credential?,
         userId: String?,
     ) {
-        // Who comes first: from here on, work for the last account knows it is over.
-        this.userId = userId
-        this.serverUrl = serverUrl.toHttpUrlOrNull()
-        this.accessToken = accessToken
+        account = Account(serverUrl.toHttpUrlOrNull(), credential?.token, userId, credential?.deviceId ?: installId)
+    }
+
+    /** Signed in with the install's own id. The app always says which id a token goes with. */
+    @VisibleForTesting
+    fun configure(
+        serverUrl: String,
+        accessToken: String? = null,
+        userId: String? = null,
+    ) {
+        configure(serverUrl, accessToken?.let { Credential(it, installId) }, userId)
     }
 
     /** MediaBrowser authorization header (X-Emby-Authorization scheme). */
-    private fun authorizationHeader(token: String? = accessToken): String {
+    private fun authorizationHeader(from: Account): String {
         val parts =
             mutableListOf(
                 "MediaBrowser Client=\"$clientName\"",
                 "Device=\"$deviceName\"",
-                "DeviceId=\"$deviceId\"",
+                "DeviceId=\"${from.deviceId}\"",
                 "Version=\"$clientVersion\"",
             )
-        token?.let { parts.add("Token=\"$it\"") }
+        from.token?.let { parts.add("Token=\"$it\"") }
         return parts.joinToString(", ")
     }
 
-    private fun requireUserId(): String = userId ?: throw JellyfinError.NotConfigured
+    private fun requireUserId(): String = account.userId ?: throw JellyfinError.NotConfigured
 
-    private fun buildUrl(
+    private fun Account.buildUrl(
         path: String,
         query: List<Pair<String, String>> = emptyList(),
     ): String {
-        val base = serverUrl ?: throw JellyfinError.NotConfigured
+        val base = server ?: throw JellyfinError.NotConfigured
         val builder = base.newBuilder()
         path
             .trim('/')
@@ -235,12 +249,11 @@ class JellyfinClient(
 
     private class Session(
         val client: JellyfinClient,
-        val server: HttpUrl?,
-        val user: String?,
+        val account: Account,
     ) : AbstractCoroutineContextElement(Session) {
         companion object Key : CoroutineContext.Key<Session>
 
-        val isOver get() = client.serverUrl != server || client.userId != user
+        val isOver get() = !client.account.isSamePersonAs(account)
     }
 
     /** Nobody is left to tell, so it stops the work as a cancellation does. */
@@ -252,11 +265,11 @@ class JellyfinClient(
      * somebody else is, or nobody, the next one ends the work, quietly. The same
      * person signing in again is nobody else: it goes on, with their new token.
      */
-    fun forThisSession(): CoroutineContext = Session(this, serverUrl, userId)
+    fun forThisSession(): CoroutineContext = Session(this, account)
 
     /** [forThisSession] for part of a coroutine. One that has a session already stays with it. */
     suspend fun <T> inThisSession(work: suspend () -> T): T {
-        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, serverUrl, userId)
+        val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, account)
         if (session.isOver) throw SessionOver()
         return withContext(session) { work() }
     }
@@ -269,12 +282,6 @@ class JellyfinClient(
     suspend fun checkSession() {
         if (currentCoroutineContext()[Session]?.takeIf { it.client === this }?.isOver == true) throw SessionOver()
     }
-
-    /** Where a request went, and as whom. */
-    private data class SentAs(
-        val url: String,
-        val token: String?,
-    )
 
     /**
      * Sends a request with the retry + session-expiry semantics ported from
@@ -302,22 +309,23 @@ class JellyfinClient(
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
         retryCount: Int = 0,
-        firstTry: SentAs? = null,
-        askedIn: Session = Session(this, serverUrl, userId),
+        /** For a request that may only go out again exactly as it first did. */
+        firstTry: Account? = null,
+        askedAs: Account = account,
     ): Response<okhttp3.ResponseBody> {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
         if (session?.isOver == true) throw SessionOver()
-        val url = firstTry?.url ?: buildUrl(path, query)
-        val token = if (firstTry != null) firstTry.token else accessToken
-        // Again: it may have ended between the two.
+        val sentAs = firstTry ?: account
+        val url = sentAs.buildUrl(path, query)
+        val auth = authorizationHeader(sentAs)
+        // Again: it may have ended meanwhile.
         if (session?.isOver == true) throw SessionOver()
-        if (askedIn.isOver) throw JellyfinError.SessionExpired
-        val auth = authorizationHeader(token)
+        if (!sentAs.isSamePersonAs(askedAs) || !account.isSamePersonAs(askedAs)) throw JellyfinError.SessionExpired
         val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
-        val sentAs = SentAs(url, token).takeIf { method == "DELETE" }
+        val again = sentAs.takeIf { method == "DELETE" }
 
-        fun isStillSignedIn() =
-            !askedIn.isOver && (sentAs == null || (serverUrl != null && sentAs == SentAs(buildUrl(path, query), accessToken)))
+        fun isStillSignedIn() = account.let { if (method == "DELETE") it == sentAs else it.isSamePersonAs(askedAs) }
+
         val service = if (isSignInStep) signInApi else api
 
         val response: Response<okhttp3.ResponseBody> =
@@ -341,7 +349,7 @@ class JellyfinClient(
                     delay(backoffMillis(retryCount))
                     if (session?.isOver == true) throw SessionOver()
                     if (isStillSignedIn()) {
-                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
+                        return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs)
                     }
                 }
                 throw JellyfinError.NetworkError(e)
@@ -370,11 +378,11 @@ class JellyfinClient(
             if (isAuthRequest) throw JellyfinError.InvalidCredentials
             // An answer about a token replaced while the request was out says nothing
             // about the session there is now.
-            if (token == accessToken) {
-                askedIn.server?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/'), token) }
+            if (sentAs.token == account.token) {
+                sentAs.server?.let { sessionExpiredHandler?.invoke(it.toString().trimEnd('/'), sentAs.token) }
             } else if (method == "GET" && mayRetry && retryCount < maxRetries && isStillSignedIn()) {
                 // The same person has signed in again meanwhile: it is read with their new token.
-                return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
+                return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs)
             }
             throw JellyfinError.SessionExpired
         }
@@ -385,7 +393,7 @@ class JellyfinClient(
             // The failure isn't the next one's to hear about either.
             if (session?.isOver == true) throw SessionOver()
             if (!isStillSignedIn()) throw JellyfinError.HttpError(code)
-            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, sentAs, askedIn)
+            return send(method, path, query, jsonBody, isAuthRequest, isSignInStep, retryCount + 1, again, askedAs)
         }
 
         return response
@@ -432,8 +440,7 @@ class JellyfinClient(
     }
 
     private fun adoptSession(result: AuthenticationResult): AuthenticationResult {
-        accessToken = result.accessToken
-        userId = result.user.id
+        account = account.copy(token = result.accessToken, userId = result.user.id)
         return result
     }
 
@@ -886,9 +893,19 @@ class JellyfinClient(
      */
     fun forServer(
         serverUrl: String,
-        accessToken: String,
+        credential: Credential,
         userId: String,
-    ): JellyfinClient = sibling().also { it.configure(serverUrl = serverUrl, accessToken = accessToken, userId = userId) }
+    ): JellyfinClient = sibling().also { it.configure(serverUrl, credential, userId) }
+
+    /**
+     * This client as it is now, staying that way when this one is moved to another
+     * entry: for steps that belong together, like a stream and the end of its encode.
+     */
+    internal fun pinned(): JellyfinClient =
+        sibling().also {
+            it.account = account
+            it.sessionExpiredHandler = sessionExpiredHandler
+        }
 
     /**
      * A credential-less client for probing a server the user is about to add.
@@ -896,17 +913,25 @@ class JellyfinClient(
      * which left the live session's progress reports, socket and Home refreshes
      * talking to the probe URL with no token (#318).
      */
-    fun forProbe(serverUrl: String): JellyfinClient = sibling().also { it.configure(serverUrl = serverUrl) }
+    fun forProbe(serverUrl: String): JellyfinClient = signedOutAt(serverUrl, installId)
 
-    override fun forSignIn(serverUrl: String): JellyfinAuthGateway = forProbe(serverUrl)
+    override fun forSignIn(
+        serverUrl: String,
+        deviceId: String,
+    ): JellyfinAuthGateway = signedOutAt(serverUrl, deviceId)
+
+    private fun signedOutAt(
+        serverUrl: String,
+        deviceId: String,
+    ) = sibling().also { it.account = nobody.copy(server = serverUrl.toHttpUrlOrNull(), deviceId = deviceId) }
 
     /** On a client with no [sessionExpiredHandler], so a refusal says nothing about the live session. */
     override suspend fun endSession(
         serverUrl: String,
-        accessToken: String,
+        credential: Credential,
     ) {
         val leaving = sibling(signInTimeoutMillis = SIGN_OUT_TIMEOUT_MS)
-        leaving.configure(serverUrl = serverUrl, accessToken = accessToken)
+        leaving.configure(serverUrl, credential, userId = null)
         leaving.execute("POST", "/Sessions/Logout", isSignInStep = true)
     }
 
@@ -1125,7 +1150,8 @@ class JellyfinClient(
      */
     suspend fun measureBandwidth(): Int? =
         withContext(Dispatchers.IO) {
-            val url = buildUrl("/Playback/BitrateTest", listOf("Size" to BandwidthProbeMath.MAX_BYTES.toString()))
+            val from = account
+            val url = from.buildUrl("/Playback/BitrateTest", listOf("Size" to BandwidthProbeMath.MAX_BYTES.toString()))
             val probeClient =
                 httpClient
                     .newBuilder()
@@ -1136,7 +1162,7 @@ class JellyfinClient(
                 Request
                     .Builder()
                     .url(url)
-                    .header(AUTHORIZATION_HEADER, authorizationHeader())
+                    .header(AUTHORIZATION_HEADER, authorizationHeader(from))
                     .build()
             val call = probeClient.newCall(request)
             runCatchingCancellable {
@@ -1188,8 +1214,9 @@ class JellyfinClient(
     ): ByteArray? =
         withContext(Dispatchers.IO) {
             // Authorized by header only: no reason to put the token in a URL as well.
-            if (accessToken == null) return@withContext null
-            val url = subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId, withToken = false) ?: return@withContext null
+            val from = account
+            val url =
+                subtitleStreamUrl(from, itemId, subtitleStreamIndex, mediaSourceId, withToken = false) ?: return@withContext null
             val slowClient =
                 httpClient
                     .newBuilder()
@@ -1204,7 +1231,7 @@ class JellyfinClient(
                         Request
                             .Builder()
                             .url(url)
-                            .header(AUTHORIZATION_HEADER, authorizationHeader())
+                            .header(AUTHORIZATION_HEADER, authorizationHeader(from))
                             .build(),
                     ).execute()
                     .use { r ->
@@ -1222,7 +1249,7 @@ class JellyfinClient(
         execute(
             method = "DELETE",
             path = "/Videos/ActiveEncodings",
-            query = listOf("deviceId" to deviceId, "playSessionId" to playSessionId),
+            query = listOf("deviceId" to account.deviceId, "playSessionId" to playSessionId),
         )
     }
 
@@ -1316,10 +1343,11 @@ class JellyfinClient(
      * by header: Jellyfin refuses `/socket?api_key=` with 403.
      */
     fun remoteTarget(): RemoteTarget? {
-        if (!isConfigured) return null
+        val now = account
+        if (now.server == null || now.token == null || now.userId == null) return null
         return RemoteTarget(
-            socketUrl = buildUrl("/socket", listOf("deviceId" to deviceId)),
-            authorization = authorizationHeader(),
+            socketUrl = now.buildUrl("/socket", listOf("deviceId" to now.deviceId)),
+            authorization = authorizationHeader(now),
         )
     }
 
@@ -1336,16 +1364,17 @@ class JellyfinClient(
         itemId: String,
         subtitleStreamIndex: Int,
         mediaSourceId: String? = null,
-    ): String? = subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId, withToken = true)
+    ): String? = subtitleStreamUrl(account, itemId, subtitleStreamIndex, mediaSourceId, withToken = true)
 
     private fun subtitleStreamUrl(
+        from: Account,
         itemId: String,
         subtitleStreamIndex: Int,
         mediaSourceId: String?,
         withToken: Boolean,
     ): String? {
-        val base = serverUrl ?: return null
-        val token = accessToken ?: return null
+        val base = from.server ?: return null
+        val token = from.token ?: return null
         val builder =
             base
                 .newBuilder()
@@ -1390,8 +1419,9 @@ class JellyfinClient(
      * ExoPlayer fetches this itself and cannot carry the auth header.
      */
     fun themeAudioStreamUrl(themeItemId: String): String? {
-        val base = serverUrl?.toString() ?: return null
-        val token = accessToken ?: return null
+        val from = account
+        val base = from.server?.toString() ?: return null
+        val token = from.token ?: return null
         return ThemeMediaUrlBuilder.audioStreamUrl(base, themeItemId, token)
     }
 
@@ -1502,7 +1532,7 @@ class JellyfinClient(
     // MARK: - URL builders
 
     fun buildURL(path: String): String? {
-        val base = serverUrl?.toString()?.trimEnd('/') ?: return null
+        val base = currentServerUrl ?: return null
         val fullPath = if (path.startsWith("/")) path else "/$path"
         return base + fullPath
     }
@@ -1517,16 +1547,7 @@ class JellyfinClient(
         imageType: String = "Primary",
         maxWidth: Int = 400,
         tag: String? = null,
-    ): String? {
-        val base = serverUrl ?: return null
-        return base
-            .newBuilder()
-            .addPathSegments("Items/$itemId/Images/$imageType")
-            .addQueryParameter("maxWidth", "$maxWidth")
-            .apply { if (!tag.isNullOrEmpty()) addQueryParameter("tag", tag) }
-            .build()
-            .toString()
-    }
+    ): String? = account.server?.imageURL(itemId, imageType, maxWidth, tag)
 
     fun imageURL(
         ref: ImageRef,
@@ -1537,38 +1558,7 @@ class JellyfinClient(
         personId: String,
         maxWidth: Int = 150,
         tag: String? = null,
-    ): String? {
-        val base = serverUrl ?: return null
-        return base
-            .newBuilder()
-            .addPathSegments("Items/$personId/Images/Primary")
-            .addQueryParameter("maxWidth", "$maxWidth")
-            .apply { if (!tag.isNullOrEmpty()) addQueryParameter("tag", tag) }
-            .build()
-            .toString()
-    }
-
-    /**
-     * One trickplay tile sheet (a JPEG grid of scrub thumbnails). Unlike the
-     * artwork endpoints this one requires auth, and the token is deliberately
-     * NOT in the URL: callers attach [currentAuthorization] as the
-     * `Authorization` header (Coil supports request headers), keeping it out of
-     * image-cache keys.
-     */
-    fun trickplayTileURL(
-        itemId: String,
-        width: Int,
-        sheetIndex: Int,
-        mediaSourceId: String?,
-    ): String? {
-        val base = serverUrl ?: return null
-        return base
-            .newBuilder()
-            .addPathSegments("Videos/$itemId/Trickplay/$width/$sheetIndex.jpg")
-            .apply { mediaSourceId?.let { addQueryParameter("MediaSourceId", it) } }
-            .build()
-            .toString()
-    }
+    ): String? = account.server?.imageURL(personId, "Primary", maxWidth, tag)
 
     /**
      * Static (direct-play) stream URL. The api_key stays in the URL on purpose:
@@ -1580,8 +1570,9 @@ class JellyfinClient(
         mediaSourceId: String,
         container: String? = null,
     ): String? {
-        val base = serverUrl ?: return null
-        val token = accessToken ?: return null
+        val from = account
+        val base = from.server ?: return null
+        val token = from.token ?: return null
         // MediaSourceInfo.Container is ffprobe's format name, a comma list for
         // the ISO family ("mov,mp4,m4a,3gp,3g2,mj2"). Spliced in whole it made
         // "stream.mov,mp4,m4a,..." and a Container= the server cannot parse.
@@ -1597,13 +1588,13 @@ class JellyfinClient(
             .addQueryParameter("MediaSourceId", mediaSourceId)
             .addQueryParameter("Container", ext)
             .addQueryParameter("api_key", token)
-            .addQueryParameter("DeviceId", deviceId)
+            .addQueryParameter("DeviceId", from.deviceId)
             .build()
             .toString()
     }
 
     companion object {
-        /** The header [currentAuthorization] is sent under. */
+        /** The header [Connection.authorization] is sent under. */
         const val AUTHORIZATION_HEADER = "Authorization"
 
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()

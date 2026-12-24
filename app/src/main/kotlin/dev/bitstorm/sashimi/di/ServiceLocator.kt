@@ -292,9 +292,9 @@ object ServiceLocator {
                 shared = client,
                 activeServerId = { session.activeServerId.value },
                 servers = { session.servers.value },
-                tokenFor = session::tokenFor,
-            ) { server, token ->
-                client.forServer(serverUrl = server.url, accessToken = token, userId = server.userId)
+                credentialFor = session::credentialFor,
+            ) { server, credential ->
+                client.forServer(server.url, credential, server.userId)
             }
         appScope.launch {
             sessionSnapshots.collectLatest { (auth) ->

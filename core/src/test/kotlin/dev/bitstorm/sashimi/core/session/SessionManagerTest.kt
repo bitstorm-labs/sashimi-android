@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.session
 import dev.bitstorm.sashimi.core.model.AuthenticationResult
 import dev.bitstorm.sashimi.core.model.PublicSystemInfo
 import dev.bitstorm.sashimi.core.model.UserDto
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -26,7 +27,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** In-memory [ServerStore]. */
-private class FakeServerStore : ServerStore {
+private open class FakeServerStore : ServerStore {
     var servers: MutableList<ServerConfig> = mutableListOf()
     var activeId: String? = null
 
@@ -48,24 +49,30 @@ private class FakeTokenStore : TokenStore {
     val tokens = mutableMapOf<String, String>()
     var saveSucceeds = true
 
+    /** Thrown by a write when set: the real store's keys can be lost under it. */
+    var writeFailure: Exception? = null
+
     override fun get(key: String): String? = tokens[key]
 
     override fun save(
         value: String,
         key: String,
     ): Boolean {
+        writeFailure?.let { throw it }
         if (!saveSucceeds) return false
         tokens[key] = value
         return true
     }
 
     override fun delete(key: String) {
+        writeFailure?.let { throw it }
         tokens.remove(key)
     }
 }
 
 /** Fake gateway: records configure() calls and returns a scripted auth result. */
 private class FakeGateway : JellyfinAuthGateway {
+    override val installId = "install"
     override var currentServerUrl: String? = null
     override var sessionExpiredHandler: ((serverUrl: String, refusedToken: String?) -> Unit)? = null
 
@@ -73,7 +80,8 @@ private class FakeGateway : JellyfinAuthGateway {
     var authUserName = "Alice"
     var authToken = "token-abc"
     var clearCredentialsCalls = 0
-    var currentToken: String? = null
+    val currentToken: String? get() = currentCredential?.token
+    var currentCredential: Credential? = null
 
     /** When set, the answer to a sign-in waits on it. */
     var authGate: CompletableDeferred<Unit>? = null
@@ -88,28 +96,31 @@ private class FakeGateway : JellyfinAuthGateway {
 
     override fun configure(
         serverUrl: String,
-        accessToken: String?,
+        credential: Credential?,
         userId: String?,
     ) {
         currentServerUrl = serverUrl
-        currentToken = accessToken
+        currentCredential = credential
     }
 
     override fun clearCredentials() {
         clearCredentialsCalls++
         currentServerUrl = null
-        currentToken = null
+        currentCredential = null
     }
 
     /** The answers are this fake's own; what matters is that [configure] is never part of it. */
-    override fun forSignIn(serverUrl: String): JellyfinAuthGateway {
+    override fun forSignIn(
+        serverUrl: String,
+        deviceId: String,
+    ): JellyfinAuthGateway {
         signInUrls += serverUrl
         return this
     }
 
     override suspend fun endSession(
         serverUrl: String,
-        accessToken: String,
+        credential: Credential,
     ) = Unit
 
     override suspend fun authenticate(
@@ -468,6 +479,76 @@ class SessionManagerTest {
             assertFalse(sm.isAuthenticated.value)
             assertEquals(0, sm.servers.value.size)
             assertNull(gateway.currentToken)
+        }
+
+    @Test
+    fun `a token store that throws fails the sign-in too, and removing a server still removes it`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            sm.restoreSession()
+            stores.second.writeFailure = SecurityException("no key")
+
+            val ex = runCatching { sm.login("https://new.example.com", "carol", "pw") }.exceptionOrNull()
+            assertTrue("$ex", ex is SessionError.CredentialStorageFailed)
+            assertEquals("tok-a", gateway.currentToken)
+
+            sm.removeServer("a")
+            assertEquals(listOf("b"), sm.servers.value.map { it.id })
+            assertEquals("tok-b", gateway.currentToken)
+        }
+
+    @Test
+    fun `each entry is used with the device id its token was given to, an older one with the install's`() =
+        runTest {
+            val (sm, gateway, stores) = twoServers(mapOf("a" to "tok-a", "b" to "tok-b"))
+            stores.second.tokens["deviceId.b"] = "id-b"
+            sm.restoreSession()
+            assertEquals(Credential("tok-a", "install"), gateway.currentCredential)
+            assertEquals(Credential("tok-b", "id-b"), sm.credentialFor("b"))
+
+            sm.switchServer("b")
+            assertEquals(Credential("tok-b", "id-b"), gateway.currentCredential)
+        }
+
+    @Test
+    fun `signing in saves the device id with the token, and an expired session drops both`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://media.example.com", "alice", "pw")
+            assertEquals(mapOf("accessToken.id-0" to "token-abc", "deviceId.id-0" to "install"), stores.second.tokens)
+
+            gateway.sessionExpiredHandler!!.invoke("https://media.example.com", "token-abc")
+            assertFalse(sm.isAuthenticated.value)
+            assertEquals(emptyMap<String, String>(), stores.second.tokens)
+        }
+
+    @Test
+    fun `a removed server's token and device id are gone before the server is`() =
+        runTest {
+            val tokenStore = FakeTokenStore()
+            val leftWhenSaved = mutableListOf<Pair<List<String>, Set<String>>>()
+            val serverStore =
+                object : FakeServerStore() {
+                    override fun saveServers(servers: List<ServerConfig>) {
+                        leftWhenSaved += servers.map { it.id } to tokenStore.tokens.keys.toSet()
+                        super.saveServers(servers)
+                    }
+                }
+            val (sm, _, _) = manager(serverStore = serverStore, tokenStore = tokenStore)
+            sm.login("https://one.example.com", "alice", "pw")
+            sm.login("https://two.example.com", "alice", "pw")
+            leftWhenSaved.clear()
+
+            sm.removeServer("id-0")
+            sm.removeServer("id-1")
+
+            assertEquals(
+                listOf(
+                    listOf("id-1") to setOf("accessToken.id-1", "deviceId.id-1"),
+                    emptyList<String>() to emptySet(),
+                ),
+                leftWhenSaved,
+            )
         }
 
     @Test

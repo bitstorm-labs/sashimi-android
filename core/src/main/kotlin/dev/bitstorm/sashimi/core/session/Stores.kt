@@ -31,6 +31,15 @@ interface TokenStore {
     ): Boolean
 
     fun delete(key: String)
+
+    /** [save] for values that belong together. The app's own store saves all of them, or none and returns false. */
+    fun saveAll(values: Map<String, String>): Boolean = values.all { (key, value) -> save(value, key) }
+
+    /** [delete] for values that belong together. They are gone for good once it returns true. */
+    fun deleteAll(keys: Set<String>): Boolean {
+        keys.forEach(::delete)
+        return true
+    }
 }
 
 /**

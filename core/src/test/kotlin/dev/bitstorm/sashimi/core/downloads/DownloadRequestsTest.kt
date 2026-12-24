@@ -46,7 +46,7 @@ class DownloadRequestsTest {
 
     @Test
     fun `artwork, subtitle and other side fetches use the same header`() {
-        val authorization = client().currentAuthorization!!
+        val authorization = client().connection()!!.authorization
         val request = DownloadRequests.get("https://jelly.example.com/Items/abc/Images/Primary?maxWidth=400", authorization)
         assertEquals(authorization, request.header("Authorization"))
         assertNull(request.header("X-Emby-Token"))
@@ -54,14 +54,14 @@ class DownloadRequestsTest {
 
     @Test
     fun `a resume adds a Range from the bytes already on disk, a fresh fetch has none`() {
-        val authorization = client().currentAuthorization!!
+        val authorization = client().connection()!!.authorization
         assertNull(DownloadRequests.get("https://jelly.example.com/x", authorization).header("Range"))
         assertEquals("bytes=1024-", DownloadRequests.get("https://jelly.example.com/x", authorization, resumeFrom = 1024).header("Range"))
     }
 
     @Test
     fun `without a token there is no authorization and no request`() {
-        assertNull(client(token = null).currentAuthorization)
+        assertNull(client(token = null).connection()?.authorization)
         assertNull(DownloadUrlBuilder.requestFor(client(token = null), "abc", DownloadQuality.HIGH))
     }
 

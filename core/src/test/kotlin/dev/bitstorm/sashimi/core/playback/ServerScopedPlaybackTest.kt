@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
+import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import kotlinx.coroutines.runBlocking
@@ -43,7 +45,7 @@ class ServerScopedPlaybackTest {
     private fun clients(respond: (Request) -> Pair<Int, String>): Pair<JellyfinClient, JellyfinClient> {
         val shared = JellyfinClient("dev", httpClient = http(respond))
         shared.configure("https://active.example", "active-token", "active-user")
-        val other = shared.forServer("https://other.example", "other-token", "other-user")
+        val other = shared.forServer("https://other.example", Credential("other-token", "other-id"), "other-user")
         return shared to other
     }
 
@@ -72,7 +74,7 @@ class ServerScopedPlaybackTest {
 
             // The shared client is untouched.
             assertEquals("https://active.example", shared.currentServerUrl)
-            assertTrue(shared.currentAuthorization!!.contains("Token=\"active-token\""))
+            assertTrue(shared.connection()!!.authorization.contains("Token=\"active-token\""))
         }
 
     @Test
@@ -82,6 +84,31 @@ class ServerScopedPlaybackTest {
             PlaybackEngine(shared, profiles).withClient(other).stopTranscode("ps-1")
             assertEquals("other.example", requests.single().url.host)
             assertEquals("/Videos/ActiveEncodings", requests.single().url.encodedPath)
+        }
+
+    @Test
+    fun `a transcode is torn down where it was started, whoever is signed in by then`() =
+        runBlocking {
+            val (shared, _) = clients { 200 to transcodeOf(it.url.pathSegments[1]) }
+            shared.configure("https://active.example", Credential("active-token", "active-id"), "active-user")
+            val engine = PlaybackEngine(shared, profiles)
+            val film = engine.negotiate(itemId = "item-1", maxBitrate = 4_000_000)
+            val trailer = engine.heroTrailerStream("trailer-1", HeroTrailerCaps(maxWidth = 1280, maxBitrate = 4_000_000))!!
+            shared.configure("https://other.example", Credential("other-token", "other-id"), "other-user")
+            synchronized(requests) { requests.clear() }
+
+            engine.stopTranscode(film.playSessionId!!)
+            engine.stopTranscode(trailer.playSessionId!!)
+
+            assertEquals(2, requests.size)
+            requests.forEach {
+                assertEquals("/Videos/ActiveEncodings", it.url.encodedPath)
+                assertEquals("active.example", it.url.host)
+                assertEquals("active-id", it.url.queryParameter("deviceId"))
+                assertTrue(it.header("Authorization")!!.contains("Token=\"active-token\""))
+                assertTrue(it.header("Authorization")!!.contains("DeviceId=\"active-id\""))
+            }
+            assertEquals(listOf("ps-item-1", "ps-trailer-1"), requests.map { it.url.queryParameter("playSessionId") })
         }
 
     @Test
@@ -142,5 +169,8 @@ class ServerScopedPlaybackTest {
     private companion object {
         const val DIRECT_PLAY =
             """{"MediaSources":[{"Id":"src","Container":"mp4","SupportsDirectPlay":true}],"PlaySessionId":"ps-1"}"""
+
+        fun transcodeOf(item: String) =
+            """{"MediaSources":[{"Id":"src","Container":"mkv","TranscodingUrl":"/videos/$item/master.m3u8"}],"PlaySessionId":"ps-$item"}"""
     }
 }

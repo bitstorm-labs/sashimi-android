@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.person
 
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.session.ServerClientRegistry
@@ -100,7 +101,7 @@ class PersonClientTest {
             var expiredFor: String? = null
             shared.sessionExpiredHandler = { url, _ -> expiredFor = url }
 
-            val other = shared.forServer("https://other.example", "other-token", "other-user")
+            val other = shared.forServer("https://other.example", Credential("other-token", "other-id"), "other-user")
             try {
                 other.getPersonMedia("p", 10)
                 fail("expected SessionExpired")
@@ -109,24 +110,25 @@ class PersonClientTest {
             }
 
             assertEquals("https://active.example", shared.currentServerUrl)
-            assertTrue(shared.currentAuthorization!!.contains("Token=\"active-token\""))
+            assertTrue(shared.connection()!!.authorization.contains("Token=\"active-token\""))
             assertEquals("https://other.example", other.currentServerUrl)
             assertEquals("other.example", requests.single().host)
             assertNull(expiredFor)
         }
 
     @Test
-    fun `the registry keeps one client per server and rebuilds on a new token`() {
+    fun `the registry keeps one client per server and rebuilds on a new token or device id`() {
         val a = ServerConfig("a", "A", "https://a.example", "u", "ua")
         val b = ServerConfig("b", "B", "https://b.example", "u", "ub")
         var builds = 0
         val registry = ServerClientRegistry { _, _ -> Any().also { builds++ } }
 
-        val first = registry.clientFor(a, "t1")
-        assertSame(first, registry.clientFor(a, "t1"))
-        assertNotSame(first, registry.clientFor(b, "t1"))
-        assertNotSame(first, registry.clientFor(a, "t2"))
-        assertEquals(3, builds)
+        val first = registry.clientFor(a, Credential("t1", "id"))
+        assertSame(first, registry.clientFor(a, Credential("t1", "id")))
+        assertNotSame(first, registry.clientFor(b, Credential("t1", "id")))
+        assertNotSame(first, registry.clientFor(a, Credential("t1", "new id")))
+        assertNotSame(first, registry.clientFor(a, Credential("t2", "id")))
+        assertEquals(4, builds)
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.network.Credential
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -25,8 +26,8 @@ class ServerScopedClientsTest {
             shared = shared,
             activeServerId = { active },
             servers = { servers },
-            tokenFor = { tokens[it] },
-        ) { server, token -> FakeClient(server.url, token) }
+            credentialFor = { id -> tokens[id]?.let { Credential(it, "id-$id") } },
+        ) { server, credential -> FakeClient(server.url, credential.token) }
 
     @Test
     fun `the active server and a null id use the shared client`() {

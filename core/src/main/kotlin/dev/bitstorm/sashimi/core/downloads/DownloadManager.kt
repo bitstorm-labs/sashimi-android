@@ -791,15 +791,20 @@ class DownloadManager(
         client: JellyfinClient,
     ) {
         val itemId = key.itemId
-        val token = client.currentAuthorization ?: return
+        val connection = client.connection() ?: return
         val row = repository.get(key)
-        fetchImage(client.imageURL(itemId, "Primary", 400), token, fileManager.imageFile(key, DownloadFileManager.POSTER_NAME))
-        fetchImage(client.imageURL(itemId, "Backdrop", 1280), token, fileManager.imageFile(key, DownloadFileManager.BACKDROP_NAME))
+        val authorization = connection.authorization
+        fetchImage(connection.imageURL(itemId, "Primary", 400), authorization, fileManager.imageFile(key, DownloadFileManager.POSTER_NAME))
+        fetchImage(
+            connection.imageURL(itemId, "Backdrop", 1280),
+            authorization,
+            fileManager.imageFile(key, DownloadFileManager.BACKDROP_NAME),
+        )
         if (row?.downloadItemType == dev.bitstorm.sashimi.core.model.ItemType.EPISODE) {
             row.seriesId?.let { seriesId ->
                 fetchImage(
-                    client.imageURL(seriesId, "Primary", 400),
-                    token,
+                    connection.imageURL(seriesId, "Primary", 400),
+                    authorization,
                     fileManager.imageFile(key, DownloadFileManager.SERIES_POSTER_NAME),
                 )
             }
@@ -818,8 +823,7 @@ class DownloadManager(
         client: JellyfinClient,
     ): List<DownloadedSubtitle> {
         val itemId = key.itemId
-        val server = client.currentServerUrl ?: return emptyList()
-        val token = client.currentAuthorization ?: return emptyList()
+        val connection = client.connection() ?: return emptyList()
         val info = runCatchingCancellable { client.getPlaybackInfo(itemId) }.getOrNull() ?: return emptyList()
         val source = info.mediaSources?.firstOrNull() ?: return emptyList()
 
@@ -828,10 +832,10 @@ class DownloadManager(
             val index = stream.index ?: continue
             if (!isTextSubtitle(stream.codec)) continue
             val language = stream.language ?: stream.displayTitle ?: "und"
-            val url = DownloadUrlBuilder.subtitleUrl(server, itemId, index) ?: continue
+            val url = DownloadUrlBuilder.subtitleUrl(connection.serverUrl, itemId, index) ?: continue
             val fileName = DownloadLayout.subtitleFileName(index, language)
             val target = fileManager.subtitleFile(key, fileName)
-            val ok = fetchImage(url, token, target)
+            val ok = fetchImage(url, connection.authorization, target)
             if (ok && target.length() > 0) {
                 results.add(
                     DownloadedSubtitle(
@@ -850,12 +854,11 @@ class DownloadManager(
     private fun isTextSubtitle(codec: String?): Boolean = SubtitleCodecs.isText(codec)
 
     private fun fetchImage(
-        url: String?,
+        url: String,
         authorization: String,
         target: File,
-    ): Boolean {
-        url ?: return false
-        return runCatchingCancellable {
+    ): Boolean =
+        runCatchingCancellable {
             val request = DownloadRequests.get(url, authorization)
             http.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
@@ -867,7 +870,6 @@ class DownloadManager(
                 }
             }
         }.getOrDefault(false)
-    }
 
     private suspend fun fail(
         key: DownloadKey,
