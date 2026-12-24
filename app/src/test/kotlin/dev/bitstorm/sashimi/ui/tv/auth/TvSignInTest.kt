@@ -235,12 +235,14 @@ class TvSignInTest {
     @Test
     fun `TalkBack reads out where to sign in, the code and what went wrong`() {
         show(connected, QuickConnectSignInPhase.Waiting(CODE), MESSAGE)
-        val (page, code) = tv.announced()
-        assertEquals("Sign in to jellyfin.test. $MESSAGE", page)
+        assertEquals(listOf("Sign in to jellyfin.test. $MESSAGE"), tv.announced())
+        // On the button, where the focus moving there can't cut it off.
+        val code = tv.focusedState().orEmpty()
         assertTrue(code, code.startsWith("Your code is 4 8 2 9 1 5. On your phone or computer, open Jellyfin"))
         phase = QuickConnectSignInPhase.Expired
         tv.compose.waitForIdle()
-        assertEquals("Code expired.", tv.announced().last())
+        assertEquals("Get New Code", tv.focusedText())
+        assertEquals("Code expired", tv.focusedState())
         phase = QuickConnectSignInPhase.Idle
         state = connected.copy(errorMessage = "Wrong username or password.")
         tv.compose.waitForIdle()

@@ -25,6 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,8 +42,6 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
-import dev.bitstorm.sashimi.ui.tv.focus.announced
-import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -117,17 +118,18 @@ internal fun TvPlexCodePanel(
         val status = if (code == null) "Getting a code…" else waiting
         // Letter by letter, not as a word.
         val spelled = code?.toList()?.joinToString(" ")
+        // On the button with the focus: TalkBack drops anything else announced as the focus moves there.
         val spoken = error ?: spelled?.let { "On your phone or computer, go to plex.tv/link and enter $it. $status" } ?: status
+        val focused = Modifier.focusRequester(button).semantics { stateDescription = spoken }
         // One height whatever it says, so the buttons stay put.
         Column(
-            Modifier.announced(spoken).height(220.dp),
+            Modifier.height(220.dp),
             Arrangement.Center,
             Alignment.CenterHorizontally,
         ) {
             if (error != null) {
                 Text(
                     error,
-                    Modifier.notSpoken(),
                     color = SashimiTextSecondary,
                     fontSize = 17.sp,
                     lineHeight = 23.sp,
@@ -139,7 +141,6 @@ internal fun TvPlexCodePanel(
                     CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.5.dp)
                     Text(
                         status,
-                        Modifier.notSpoken(),
                         color = SashimiTextSecondary,
                         fontSize = 13.sp,
                     )
@@ -151,14 +152,14 @@ internal fun TvPlexCodePanel(
                 TvButton(
                     "Try Again",
                     onRetry,
-                    Modifier.focusRequester(button),
+                    focused,
                     style = TvButtonStyle.Large,
                 )
             }
             TvButton(
                 "Cancel",
                 onCancel,
-                if (error == null) Modifier.focusRequester(button) else Modifier,
+                if (error == null) focused else Modifier,
                 icon = Icons.Filled.Close,
                 style = TvButtonStyle.Large,
             )
@@ -170,22 +171,22 @@ internal fun TvPlexCodePanel(
 private fun Code(spelled: String) {
     Text(
         "On your phone or computer, go to",
-        Modifier.notSpoken(),
         color = SashimiTextSecondary,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
     )
-    Text("plex.tv/link", Modifier.notSpoken().padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+    Text("plex.tv/link", Modifier.padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
     Text(
         "and enter",
-        Modifier.notSpoken().padding(top = 7.dp),
+        Modifier.padding(top = 7.dp),
         color = SashimiTextSecondary,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
     )
     Text(
         spelled,
-        Modifier.notSpoken(),
+        // Not as a word.
+        Modifier.semantics { contentDescription = spelled },
         fontSize = 60.sp,
         lineHeight = 72.sp,
         fontWeight = FontWeight.Bold,

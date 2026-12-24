@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -48,7 +51,6 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
-import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 
 private val FormWidth = 410.dp
 
@@ -236,7 +238,7 @@ private fun QuickConnectStep(
         }
     // A fixed height, so the buttons stay put while the words above them change.
     Column(
-        Modifier.announced(spokenStatus(phase)).height(190.dp),
+        Modifier.height(190.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -254,14 +256,16 @@ private fun QuickConnectStep(
     val first = remember { FocusRequester() }
     // The retry button comes and goes: take focus with it, so there is always one to press.
     LaunchedEffect(retry != null) { first.requestFocus() }
+    // TalkBack drops anything else announced as the focus moves to the button.
+    val focused = Modifier.focusRequester(first).semantics { stateDescription = spokenStatus(phase) }
     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (retry != null) {
-            TvButton(retry, actions.onStartQuickConnect, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+            TvButton(retry, actions.onStartQuickConnect, focused, style = TvButtonStyle.Large)
         }
         TvButton(
             "Use Username and Password",
             onClick = actions.onCancelQuickConnect,
-            modifier = if (retry == null) Modifier.focusRequester(first) else Modifier,
+            modifier = if (retry == null) focused else Modifier,
             style = TvButtonStyle.Large,
         )
         TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
@@ -286,7 +290,7 @@ private const val CODE_HELP =
 private fun WaitingForApproval(code: String) {
     Text(
         QuickConnectSignIn.spaced(code),
-        Modifier.notSpoken(),
+        Modifier.semantics { contentDescription = code.toList().joinToString(" ") },
         fontSize = 75.sp,
         lineHeight = 85.sp,
         fontWeight = FontWeight.Bold,
@@ -294,7 +298,7 @@ private fun WaitingForApproval(code: String) {
     )
     Text(
         CODE_HELP,
-        Modifier.notSpoken().padding(top = 11.dp, bottom = 18.dp),
+        Modifier.padding(top = 11.dp, bottom = 18.dp),
         color = SashimiTextSecondary,
         fontSize = 16.sp,
         lineHeight = 23.sp,
@@ -307,14 +311,14 @@ private fun WaitingForApproval(code: String) {
 private fun Progress(text: String) =
     Row(horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
         CircularProgressIndicator(Modifier.size(20.dp), color = ProgressColor, strokeWidth = 2.5.dp)
-        Text(text, Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 15.sp)
+        Text(text, color = SashimiTextSecondary, fontSize = 15.sp)
     }
 
 @Composable
 private fun Ended(
     text: String,
     color: Color,
-) = Text(text, Modifier.notSpoken().width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
+) = Text(text, Modifier.width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
 
 @Composable
 private fun ErrorLine(text: String?) {
