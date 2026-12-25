@@ -52,6 +52,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -373,7 +374,9 @@ class PlayerViewModelTest {
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
     }
 
-    private fun askedFor(channel: String) = paths.any { it == "/VirtualChannels/$channel/NowPlaying" }
+    private fun timesAsked(channel: String) = paths.count { it == "/VirtualChannels/$channel/NowPlaying" }
+
+    private fun askedFor(channel: String) = timesAsked(channel) > 0
 
     @Test
     fun `a channel the server has trouble with is passed, a server that is away isn't asked for every one`() {
@@ -436,7 +439,8 @@ class PlayerViewModelTest {
         until("on the way again") { vm.channelName == "Channel a" }
         vm.selectQuality(QualityOption.AUTO)
         tuning.countDown()
-        until("nothing else on, it is for this one") { negotiations.size == 3 && !vm.state.value.isLoading }
+        // Tuned in to again. A failing stream is opened again as well, but without asking what is on.
+        until("nothing else on, it is for this one") { timesAsked("b") == 2 && negotiations.size > 2 }
         assertEquals("Channel b", vm.channelName)
     }
 
@@ -463,10 +467,13 @@ class PlayerViewModelTest {
         vm.tuneTo(VirtualChannel("a", "Channel a"))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertEquals("already there", 1, negotiations.size)
+        vm.selectQuality(QualityOption.P720)
+        assertNotNull("no change of channel to wait for", vm.state.value.switchingTo)
+        until("the pick is there") { negotiations.size == 2 && !vm.state.value.isLoading }
         vm.tuneTo(VirtualChannel("b", "Channel b"))
         until("it says so") { vm.state.value.notice == "Channel b is off the air right now." }
         assertEquals("Channel a", vm.channelName)
-        assertEquals(1, negotiations.size)
+        assertEquals(2, negotiations.size)
         vm.tuneTo(VirtualChannel("c", "Channel c"))
         until("it is on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
     }
