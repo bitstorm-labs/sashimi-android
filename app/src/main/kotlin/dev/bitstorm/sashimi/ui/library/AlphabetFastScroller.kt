@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -34,6 +33,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -55,6 +57,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val STRIP_WIDTH = 14.dp
@@ -150,13 +153,7 @@ fun AlphabetFastScroller(
                         .width(TOUCH_WIDTH)
                         .onSizeChanged { stripHeight = it.height.toFloat().coerceAtLeast(1f) }
                         .clearAndSetSemantics { contentDescription = "Alphabet index" }
-                        .scrollable(
-                            gridState,
-                            Orientation.Horizontal,
-                            enabled = isSideways,
-                            reverseDirection =
-                                ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Horizontal, false),
-                        ).pointerInput(isSideways) {
+                        .pointerInput(isSideways) {
                             fun select(y: Float) {
                                 touchY = y
                                 // The same layout the letters are drawn from.
@@ -168,29 +165,31 @@ fun AlphabetFastScroller(
                                 }
                             }
                             awaitEachGesture {
-                                val down = awaitFirstDown()
-                                val start =
-                                    if (isSideways) {
-                                        awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
-                                            ?: return@awaitEachGesture
-                                    } else {
-                                        down.also { it.consume() }
-                                    }
+                                val start = if (isSideways) awaitDragUpOrDown() else awaitFirstDown().also { it.consume() }
+                                if (start == null) return@awaitEachGesture
+                                val pass = if (isSideways) PointerEventPass.Initial else PointerEventPass.Main
                                 dragging = true
                                 touchedLetter = null
                                 select(start.position.y)
                                 try {
-                                    while (currentEvent.changes.any { it.pressed }) {
-                                        awaitPointerEvent().changes.forEach { change ->
+                                    do {
+                                        val event = awaitPointerEvent(pass)
+                                        event.changes.forEach { change ->
                                             if (change.pressed) select(change.position.y)
                                             change.consume()
                                         }
-                                    }
+                                    } while (event.changes.any { it.pressed })
                                 } finally {
                                     dragging = false
                                 }
                             }
-                        },
+                        }.scrollable(
+                            gridState,
+                            Orientation.Horizontal,
+                            enabled = isSideways,
+                            reverseDirection =
+                                ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Horizontal, false),
+                        ),
             ) {
                 val highlighted = if (dragging) touchedLetter else currentLetter()
                 Box(
@@ -203,6 +202,22 @@ fun AlphabetFastScroller(
                     StripLetters(layout, highlighted)
                 }
             }
+        }
+    }
+}
+
+/**
+ * Waits for a finger to drag up or down, and is null when it lifts or goes to the side first. It looks at each touch before
+ * the scrolling does: that takes one at once, and for good, while the grid is still moving.
+ */
+private suspend fun AwaitPointerEventScope.awaitDragUpOrDown(): PointerInputChange? {
+    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    while (true) {
+        val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+        if (change == null || !change.pressed) return null
+        val moved = change.position - down.position
+        if (maxOf(abs(moved.x), abs(moved.y)) > viewConfiguration.touchSlop) {
+            return change.takeIf { abs(moved.y) > abs(moved.x) }?.also { it.consume() }
         }
     }
 }

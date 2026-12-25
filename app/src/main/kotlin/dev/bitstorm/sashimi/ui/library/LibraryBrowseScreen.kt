@@ -2,6 +2,8 @@ package dev.bitstorm.sashimi.ui.library
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -233,7 +235,11 @@ fun LibraryBrowseScreen(
                                         jump?.cancel()
                                         jump =
                                             scope.launch {
-                                                vm.indexForLetter(letter, say)?.let { gridState.scrollToLoaded(it + before) }
+                                                vm.indexForLetter(letter, say)?.let {
+                                                    // A touch that stopped a fling may still hold the grid.
+                                                    gridState.stopScroll(MutatePriority.UserInput)
+                                                    gridState.scrollToLoaded(it + before)
+                                                }
                                             }
                                     },
                                     modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),

@@ -319,6 +319,33 @@ class LibrarySidewaysTest {
                     assertTrue("a flick at the edge scrolls: from $before by $gone", gone in 2..20)
                 }
             }
+            // While the titles are still moving, which is when the letters appear.
+            compose.mainClock.autoAdvance = false
+            scroller().performTouchInput {
+                if (scroll ==
+                    LibraryScroll.SIDEWAYS
+                ) {
+                    swipeLeft(durationMillis = 60)
+                } else {
+                    swipeUp(durationMillis = 60)
+                }
+            }
+            compose.mainClock.advanceTimeBy(200)
+            val passing = firstShown(names)
+            compose.mainClock.advanceTimeBy(100)
+            assertTrue("$scroll: the titles are still moving", firstShown(names) != passing)
+            val touched = height * 5 / 24
+            strip.performTouchInput { down(center.copy(y = height / 24)) }
+            compose.mainClock.advanceTimeBy(50)
+            strip.performTouchInput { moveTo(center.copy(y = touched)) }
+            compose.mainClock.advanceTimeBy(50)
+            strip.performTouchInput { up() }
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            val picked = compose.onNodeWithText("${layout.letterAt(touched).lowercaseChar()}01").getUnclippedBoundsInRoot()
+            val at = if (scroll == LibraryScroll.SIDEWAYS) picked.left - edge.left else picked.top - edge.top
+            assertEquals("$scroll: a letter picked while the titles move", 16f, at.value, 1f)
+
             strip.performTouchInput { down(center.copy(y = height / 24)) }
             for (step in 2..18) {
                 val y = height * step / 24
