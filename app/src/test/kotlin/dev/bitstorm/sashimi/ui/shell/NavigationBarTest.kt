@@ -42,6 +42,6 @@ class NavigationBarTest {
         }
         assertEquals(false, isAwayOn(null))
         assertEquals("text that isn't saved", true, isAwayOn(EditMetadataRoute("f")))
-        assertEquals(true, isAwayOn(WrappedRoute))
+        assertEquals(true, isAwayOn(WrappedRoute()))
     }
 }
