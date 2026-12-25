@@ -68,6 +68,9 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+/** A channel the server can't say anything about. */
+private const val FAILS = "fails"
+
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
  * negotiation against a local server. No media is served: every stream
@@ -209,7 +212,8 @@ class PlayerViewModelTest {
         }
         if (!path.endsWith("/NowPlaying")) return MockResponse().setResponseCode(404)
         tuning.await(20, TimeUnit.SECONDS)
-        return airs[path.split("/")[2]]?.let(::json) ?: MockResponse().setResponseCode(204)
+        val answer = airs[path.split("/")[2]] ?: return MockResponse().setResponseCode(204)
+        return if (answer == FAILS) MockResponse().setResponseCode(500) else json(answer)
     }
 
     private fun airing(
@@ -282,6 +286,31 @@ class PlayerViewModelTest {
         assertFalse(vm.state.value.playbackEnded)
         assertTrue(startedAtSeconds(negotiations.last()) < 30)
         assertFalse(paths.any { "PlayedItems" in it })
+    }
+
+    @Test
+    fun `an answer lost between two programmes isn't the end of the channel`() {
+        airs["a"] = airing("e1", offsetSeconds = 1_799)
+        val vm = watching("a")
+        airs["a"] = FAILS
+        vm.onPlaybackEnded()
+        val asked = paths.count { it.endsWith("/NowPlaying") }
+        until("it was asked, and asked again") { paths.count { it.endsWith("/NowPlaying") } >= asked + 2 }
+        assertNull(vm.state.value.error)
+        airs["a"] = airing("e2", offsetSeconds = 0)
+        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+    }
+
+    @Test
+    fun `changing the channel as a programme ends, with nothing else on, still goes on with the next`() {
+        airs["a"] = airing("e1", offsetSeconds = 1_799)
+        airs["b"] = null
+        val vm = watching("a")
+        airs["a"] = airing("e2", offsetSeconds = 0)
+        vm.onPlaybackEnded()
+        vm.changeChannel(up = true)
+        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        assertEquals("Channel a", vm.channelName)
     }
 
     @Test

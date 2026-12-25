@@ -1155,6 +1155,7 @@ class PlayerViewModel(
         if (channelId != null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
             val wanted = aimedAt ?: tuned?.channel?.id ?: channelId
+            startWatchdog()
             renegotiate { watch { tuner.tune(wanted) } }
             return
         }
@@ -1528,7 +1529,7 @@ class PlayerViewModel(
         if (channelId != null) {
             val ended = tuned ?: return
             _state.update { it.copy(isLoading = true) }
-            renegotiate { watch { tuner.next(ended) } }
+            renegotiate { watch(goesOn = true) { tuner.next(ended) } }
             return
         }
         scope.launch {
@@ -1787,10 +1788,19 @@ class PlayerViewModel(
      * Watches what [find] comes up with, after the break if one is on. Run through [renegotiate],
      * so that going to another channel puts an end to it.
      */
-    private suspend fun watch(find: suspend () -> TunedChannel?) {
+    private suspend fun watch(
+        /** What was on has just ended by itself: one lost answer doesn't end an evening of it. */
+        goesOn: Boolean = false,
+        find: suspend () -> TunedChannel?,
+    ) {
         var search = find
+        var triesLeft = if (goesOn) NEXT_PROGRAMME_TRIES else 0
         while (true) {
             val answer = runCatchingCancellable { search() }
+            if (answer.isFailure && triesLeft-- > 0) {
+                delay(NEXT_PROGRAMME_RETRY_MS)
+                continue
+            }
             watchdogJob?.cancel()
             val found = answer.getOrNull()
             if (found == null) {
@@ -1809,6 +1819,7 @@ class PlayerViewModel(
                 return
             }
             showBreak(found)
+            triesLeft = NEXT_PROGRAMME_TRIES
             search = {
                 // Nobody there to start the next programme for.
                 outOfSight.first { !it }
@@ -1853,6 +1864,9 @@ class PlayerViewModel(
     fun changeChannel(up: Boolean) {
         val from = channelId ?: return
         stepsToGo += if (up) 1 else -1
+        initialLoad?.cancel()
+        val hadError = _state.value.error != null
+        if (hadError) _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
         renegotiate {
             val base = aimedAt ?: tuned?.channel?.id ?: from
             val answer = runCatchingCancellable { tuner.channelsFrom(base, stepsToGo) }
@@ -1875,7 +1889,9 @@ class PlayerViewModel(
             showNotice(if (hasFailed) "Couldn't change the channel. Try again." else "No other channel is on right now.")
             // An earlier press may already have taken the picture away.
             val before = tuned
-            if (before == null || currentSource == null) {
+            if (before != null && isHandlingEnd) {
+                watch(goesOn = true) { tuner.next(before) }
+            } else if (before == null || currentSource == null || hadError) {
                 watch { tuner.tune(before?.channel?.id ?: from) }
             } else {
                 _channel.value = ChannelUi(before.channel)
@@ -2023,6 +2039,8 @@ class PlayerViewModel(
 
         const val OFF_AIR_MESSAGE = "This channel is off the air right now."
         private const val CHANNEL_BAR_MS = 6_000L
+        private const val NEXT_PROGRAMME_TRIES = 5
+        private const val NEXT_PROGRAMME_RETRY_MS = 5_000L
         private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
         const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
