@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
@@ -359,6 +360,48 @@ class TvLibraryTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("watched Bb"), done)
         assertFocused("Bb")
+    }
+
+    @Test
+    fun `the menu of a title is on screen in every layout`() {
+        val looks = LibraryViewMode.entries.flatMap { mode -> LibraryPictureSize.entries.map { LibraryLook(mode, it) } }
+        for (look in looks) {
+            show(loaded.copy(look = look))
+            // Along the first line, up to the letters.
+            var title = tv.focusedWords()
+            while (title.none { it.startsWith("Letter") }) {
+                tv.hold(KEYCODE_DPAD_CENTER)
+                tv.release(KEYCODE_DPAD_CENTER)
+                assertTrue("$look, on $title: ${tv.focusedWords()}", tv.focusedText().startsWith("Mark as"))
+                assertTrue("$look, on $title", tv.focusIsOnScreen())
+                tv.press(KEYCODE_BACK)
+                tv.press(KEYCODE_DPAD_RIGHT)
+                title = tv.focusedWords()
+            }
+        }
+    }
+
+    @Test
+    fun `the longest choices leave room for the number of titles`() {
+        val longest = LibrarySort.entries.maxBy { it.label.length }
+        show(
+            loaded.copy(
+                totalCount = 12345,
+                sort = longest,
+                direction = SortDirection.DESCENDING,
+                filter = LibraryFilter.UNWATCHED,
+                genre = "Science Fiction",
+                look = LibraryLook(LibraryViewMode.THUMBNAILS),
+            ),
+        )
+        tv.screenshot("library-longest-choices")
+        val shuffle =
+            tv.compose
+                .onNodeWithContentDescription("Shuffle")
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val count = tv.text("12345 items").fetchSemanticsNode().boundsInRoot
+        assertTrue("$shuffle, $count", count.left > shuffle.right)
     }
 
     @Test

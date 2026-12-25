@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -204,31 +205,36 @@ internal fun TvLibrary(
             state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else -> Empty(state, actions, ::reloadFromPage, Modifier.align(Alignment.Center))
         }
-        TvLibraryPills(
-            state = state,
-            focus = pills,
-            open = openPill,
-            hasShuffle = actions.onShuffle != null,
-            onFocus = { if (lastPill != null) lastPill = it },
-            onUse = { lastPill = it },
-            onPress = { pill ->
-                when (pill) {
-                    TvLibraryPill.SORT, TvLibraryPill.FILTER, TvLibraryPill.VIEW -> openPill = pill
-                    TvLibraryPill.DIRECTION -> actions.onToggleDirection()
-                    TvLibraryPill.SHUFFLE -> actions.onShuffle?.invoke()
-                }
-            },
-            modifier = Modifier.padding(start = PageStart, top = 27.dp),
-        )
-        if (hasItems) {
-            val count = state.totalCount
-            Text(
-                "$count item${if (count == 1) "" else "s"}",
-                Modifier.padding(start = PageStart, top = 32.dp).width(GridWidth).align(Alignment.TopStart),
-                color = SashimiTextSecondary,
-                fontSize = 12.5.sp,
-                textAlign = TextAlign.End,
+        Row(Modifier.padding(start = PageStart, top = 27.dp).width(GridWidth), verticalAlignment = Alignment.CenterVertically) {
+            TvLibraryPills(
+                state = state,
+                focus = pills,
+                open = openPill,
+                hasShuffle = actions.onShuffle != null,
+                onFocus = { if (lastPill != null) lastPill = it },
+                onUse = { lastPill = it },
+                onPress = { pill ->
+                    when (pill) {
+                        TvLibraryPill.SORT, TvLibraryPill.FILTER, TvLibraryPill.VIEW -> openPill = pill
+                        TvLibraryPill.DIRECTION -> actions.onToggleDirection()
+                        TvLibraryPill.SHUFFLE -> actions.onShuffle?.invoke()
+                    }
+                },
+                modifier = Modifier,
             )
+            if (hasItems) {
+                val count = state.totalCount
+                // What the buttons leave: with long choices, not all of it.
+                Text(
+                    "$count item${if (count == 1) "" else "s"}",
+                    Modifier.weight(1f).padding(start = 12.dp),
+                    color = SashimiTextSecondary,
+                    fontSize = 12.5.sp,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (showsLetters && hasItems) {
             var jump by remember { mutableStateOf<Job?>(null) }
