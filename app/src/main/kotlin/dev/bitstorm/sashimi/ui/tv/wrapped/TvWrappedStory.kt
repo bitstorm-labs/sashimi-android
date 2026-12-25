@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.tv.wrapped
 import android.animation.ValueAnimator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -72,7 +74,7 @@ fun TvWrappedRoute(
 /**
  * The year in cards, over the whole screen. They turn by themselves, except with a screen reader,
  * and the last one stays. Left and Right move between them, OK goes on and closes after the last,
- * Play/Pause pauses. Back is the page's own. One press is one card: a held key doesn't run through them,
+ * Play/Pause pauses. A pointer clicks the right half to go on and the left half to go back. Back is the page's own. One press is one card: a held key doesn't run through them,
  * and the last card closes when OK is let go: closed any sooner, the page below would get the rest of the press.
  */
 @Composable
@@ -121,6 +123,7 @@ internal fun TvWrappedStory(
         return true
     }
 
+    val onClickAt by rememberUpdatedState { isLeft: Boolean -> if (isLeft) position = WrappedStory.previous(position) else next() }
     val focus = remember { FocusRequester() }
     TvFirstFocus(focus)
     val isStill = remember { !ValueAnimator.areAnimatorsEnabled() }
@@ -130,6 +133,7 @@ internal fun TvWrappedStory(
             Modifier
                 .fillMaxSize()
                 .background(colors.background)
+                .pointerInput(Unit) { detectTapGestures { onClickAt(it.x < size.width / 2) } }
                 .onKeyEvent(::onKey)
                 .focusRequester(focus)
                 .focusable()
