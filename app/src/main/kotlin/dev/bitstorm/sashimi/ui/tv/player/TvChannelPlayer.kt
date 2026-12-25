@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -184,14 +183,15 @@ internal fun TvChannelPlayer(
         )
         if (state.isLoading) Loading(state.switchingTo)
         AnimatedVisibility(
-            channel != null && bar == null && upNext == null && !state.isLoading && !hasError,
+            channel != null && bar == null && !showsOptions && upNext == null && !state.isLoading && !hasError,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
             channel?.let { Mark(it) }
         }
         AnimatedVisibility(
-            bar != null,
+            // The options would lie half over it.
+            bar != null && !showsOptions,
             Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -282,12 +282,13 @@ private fun Bar(
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        onAir?.nextTitle?.let { next ->
-            Words("NEXT", 10.sp, 0.7f, weight = FontWeight.ExtraBold)
-            onAir.nextStart?.let { Words(clockTime(it, use24Hour), 12.sp, 0.7f) }
-            Words(next, 13.sp, 0.85f, Modifier.weight(1f, fill = false), FontWeight.SemiBold)
+        Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            onAir?.nextTitle?.let { next ->
+                Words("NEXT", 10.sp, 0.7f, weight = FontWeight.ExtraBold)
+                onAir.nextStart?.let { Words(clockTime(it, use24Hour), 12.sp, 0.7f) }
+                Words(next, 13.sp, 0.85f, weight = FontWeight.SemiBold)
+            }
         }
-        Spacer(Modifier.weight(1f))
         Words("▲▼ channels     OK info     hold OK options", 11.sp, 0.6f)
     }
 }
