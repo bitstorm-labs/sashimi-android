@@ -9,12 +9,15 @@ import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.core.channels.GuideJump
@@ -27,6 +30,7 @@ import dev.bitstorm.sashimi.ui.channels.aGuide
 import dev.bitstorm.sashimi.ui.channels.guideChannel
 import dev.bitstorm.sashimi.ui.channels.week
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.LocalViewerIsElsewhere
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -49,33 +53,38 @@ class TvGuideTest {
     private var time by mutableStateOf(Evening)
     private var jump by mutableStateOf<GuideJump?>(null)
     private val turnedTo = mutableStateMapOf<String, Instant>()
+    private var isInMenu = false
     private val done = mutableListOf<String>()
 
     /** Beside a stand-in for the side menu, or over a channel. */
     private fun show(over: String? = null) =
         tv.show {
             Row {
-                if (over == null) Box(Modifier.width(84.dp)) { TvButton("Menu", {}) }
-                TvGuide(
-                    state = state,
-                    time = time,
-                    use24Hour = false,
-                    jump = jump,
-                    turnedTo = turnedTo,
-                    actions =
-                        TvGuideActions(
-                            onJump = {
-                                jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
-                                turnedTo.clear()
-                            },
-                            onTurn = { id, to -> turnedTo[id] = to },
-                            onWatch = { done += it.name },
-                            onRetry = { done += "retry" },
-                            loadItem = ::aFilm,
-                        ),
-                    startsAt = over,
-                    onClose = if (over == null) null else ({ done += "close" }),
-                )
+                if (over == null) {
+                    Box(Modifier.width(84.dp).onFocusChanged { isInMenu = it.hasFocus }) { TvButton("Menu", {}, Modifier.fillMaxHeight()) }
+                }
+                CompositionLocalProvider(LocalViewerIsElsewhere provides { isInMenu }) {
+                    TvGuide(
+                        state = state,
+                        time = time,
+                        use24Hour = false,
+                        jump = jump,
+                        turnedTo = turnedTo,
+                        actions =
+                            TvGuideActions(
+                                onJump = {
+                                    jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
+                                    turnedTo.clear()
+                                },
+                                onTurn = { id, to -> turnedTo[id] = to },
+                                onWatch = { done += it.name },
+                                onRetry = { done += "retry" },
+                                loadItem = ::aFilm,
+                            ),
+                        startsAt = over,
+                        onClose = if (over == null) null else ({ done += "close" }),
+                    )
+                }
             }
         }
 
