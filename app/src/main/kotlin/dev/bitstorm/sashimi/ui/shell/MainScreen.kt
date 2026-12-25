@@ -61,6 +61,7 @@ import dev.bitstorm.sashimi.ui.auth.AuthScreen
 import dev.bitstorm.sashimi.ui.auth.AuthSheet
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
+import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
@@ -80,6 +81,7 @@ import dev.bitstorm.sashimi.ui.lists.WatchlistScreen
 import dev.bitstorm.sashimi.ui.lists.WatchlistTitleScreen
 import dev.bitstorm.sashimi.ui.nav.AdminActivityRoute
 import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
+import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.DownloadsRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -302,6 +304,7 @@ private fun AppShell(
                             DetailAmbience.stopForPlayback()
                             navController.navigate(PlayerRoute.channel(it))
                         },
+                        onOpenGuide = { navController.navigate(ChannelGuideRoute) },
                     )
                 } else {
                     OfflineHomeScreen(
@@ -329,6 +332,17 @@ private fun AppShell(
                 LibrariesScreen(
                     onOpenLibrary = { id, name, ct -> navController.navigate(LibraryBrowseRoute(id, name, ct)) },
                     onOpenRequests = { navController.navigate(RequestsRoute) },
+                    onOpenGuide = { navController.navigate(ChannelGuideRoute) },
+                )
+            }
+            composable<ChannelGuideRoute> {
+                GuideScreen(
+                    onWatch = {
+                        DetailAmbience.stopForPlayback()
+                        navController.navigate(PlayerRoute.channel(it))
+                    },
+                    // The side menu's own page on wide layouts.
+                    onBack = if (isCompact) ({ navController.popBackStack() }) else null,
                 )
             }
             composable<RequestsRoute> {
@@ -609,6 +623,9 @@ private fun AppShell(
                                         SideMenuItem.Requests ->
                                             currentDestination?.hierarchy?.any { it.hasRoute(RequestsRoute::class) } ==
                                                 true
+                                        SideMenuItem.Channels ->
+                                            currentDestination?.hierarchy?.any { it.hasRoute(ChannelGuideRoute::class) } ==
+                                                true
                                         SideMenuItem.Dashboard ->
                                             currentDestination?.hierarchy?.any { it.hasRoute(ServerDashboardRoute::class) } ==
                                                 true
@@ -624,6 +641,11 @@ private fun AppShell(
                                         // Menu entries that are not tabs are roots too.
                                         SideMenuItem.Requests ->
                                             navController.navigate(RequestsRoute) {
+                                                popUpTo(navController.graph.findStartDestination().id) { saveState = false }
+                                                launchSingleTop = true
+                                            }
+                                        SideMenuItem.Channels ->
+                                            navController.navigate(ChannelGuideRoute) {
                                                 popUpTo(navController.graph.findStartDestination().id) { saveState = false }
                                                 launchSingleTop = true
                                             }

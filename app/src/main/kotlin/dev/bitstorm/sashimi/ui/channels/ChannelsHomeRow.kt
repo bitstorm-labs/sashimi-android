@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,9 +14,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -67,16 +70,14 @@ internal fun ChannelsHomeRow(
     cards: List<ChannelCard>,
     use24Hour: Boolean,
     onWatch: (channelId: String) -> Unit,
+    onOpenGuide: () -> Unit,
 ) {
     if (cards.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            CHANNELS_TITLE,
-            Modifier.padding(horizontal = 16.dp),
-            color = SashimiTextPrimary,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Text(CHANNELS_TITLE, color = SashimiTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onOpenGuide) { Text("Guide", color = SashimiLink) }
+        }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
             items(cards, key = { it.channel.id }) { ChannelHomeCard(it, use24Hour) { onWatch(it.channel.id) } }
         }

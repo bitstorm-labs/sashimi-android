@@ -78,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 
 private val UpKeys = setOf(Key.DirectionUp, Key.ChannelUp)
 private val DownKeys = setOf(Key.DirectionDown, Key.ChannelDown)
+private val GuideKeys = setOf(Key.DirectionLeft, Key.DirectionRight, Key.Guide)
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
 private val PauseKeys = setOf(Key.MediaPause, Key.MediaPlayPause)
 
@@ -104,9 +105,15 @@ internal fun TvChannelPlayer(
     actions: TvChannelActions,
     use24Hour: Boolean,
     options: List<TvMenuRow>,
+    /** The guide over the picture, which plays on. */
+    guide: (@Composable (onClose: () -> Unit) -> Unit)? = null,
     video: @Composable (barShows: Boolean) -> Unit = {},
 ) {
     var showsOptions by remember { mutableStateOf(false) }
+    var showsGuide by remember { mutableStateOf(false) }
+    // The press that opened the guide isn't for the guide.
+    var arrowIsOurs by remember { mutableStateOf(false) }
+    val isCovered = showsOptions || showsGuide
     // Pressed on another screen and still down, OK isn't for this one.
     var okIsOurs by remember { mutableStateOf(false) }
     val base = remember { FocusRequester() }
@@ -114,8 +121,13 @@ internal fun TvChannelPlayer(
     val bar = channel?.takeIf { it.showsBar && it.upNext == null && !hasError }
 
     // An error has buttons of its own.
-    LaunchedEffect(hasError) { if (hasError) showsOptions = false }
-    LaunchedEffect(hasError, showsOptions) { if (!hasError && !showsOptions) base.requestFocusWhenPlaced() }
+    LaunchedEffect(hasError) {
+        if (hasError) {
+            showsOptions = false
+            showsGuide = false
+        }
+    }
+    LaunchedEffect(hasError, isCovered) { if (!hasError && !isCovered) base.requestFocusWhenPlaced() }
     BackHandler { actions.onExit() }
 
     val toggleBar by rememberUpdatedState { if (bar == null) actions.onShowBar() else actions.onHideBar() }
@@ -127,6 +139,14 @@ internal fun TvChannelPlayer(
             in UpKeys, in DownKeys -> {
                 // Also from an error: a channel off the air isn't the end of the others.
                 if (isFirstDown) actions.onChannel(event.key in UpKeys)
+                true
+            }
+            in GuideKeys -> {
+                if (hasError || guide == null) return false
+                if (isFirstDown) {
+                    arrowIsOurs = true
+                    showsGuide = true
+                }
                 true
             }
             in OkKeys -> {
@@ -157,7 +177,21 @@ internal fun TvChannelPlayer(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Color.Black).onPreviewKeyEvent { !showsOptions && onKey(it) }) {
+    fun onKeyInGuide(event: KeyEvent): Boolean {
+        val isStillOurs = arrowIsOurs && event.key in GuideKeys
+        if (event.type == KeyEventType.KeyUp || !isStillOurs) arrowIsOurs = false
+        return isStillOurs
+    }
+
+    val keys =
+        Modifier.onPreviewKeyEvent {
+            when {
+                showsOptions -> false
+                showsGuide -> onKeyInGuide(it)
+                else -> onKey(it)
+            }
+        }
+    Box(Modifier.fillMaxSize().background(Color.Black).then(keys)) {
         video(bar != null)
         val upNext = channel?.upNext
         if (upNext != null &&
@@ -180,7 +214,8 @@ internal fun TvChannelPlayer(
                     onClick("Show what is on") { true.also { toggleBar() } }
                     onLongClick("Options") { true.also { openOptions() } }
                     customActions =
-                        listOf(
+                        listOfNotNull(
+                            guide?.let { CustomAccessibilityAction("Guide") { true.also { showsGuide = true } } },
                             CustomAccessibilityAction("Channel up") { true.also { actions.onChannel(true) } },
                             CustomAccessibilityAction("Channel down") { true.also { actions.onChannel(false) } },
                         )
@@ -189,7 +224,7 @@ internal fun TvChannelPlayer(
         )
         if (state.isLoading) Loading(state.switchingTo)
         AnimatedVisibility(
-            channel != null && bar == null && !showsOptions && upNext == null && !state.isLoading && !hasError,
+            channel != null && bar == null && !isCovered && upNext == null && !state.isLoading && !hasError,
             enter = fadeIn(),
             exit = fadeOut(),
         ) {
@@ -197,7 +232,7 @@ internal fun TvChannelPlayer(
         }
         AnimatedVisibility(
             // The options would lie half over it.
-            bar != null && !showsOptions,
+            bar != null && !isCovered,
             Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -205,6 +240,7 @@ internal fun TvChannelPlayer(
             // The last one, while it slides away.
             channel?.let { Bar(it, state.showPlayButton && !state.isLoading, behindLiveMs, use24Hour) }
         }
+        if (showsGuide && guide != null) guide { showsGuide = false }
         if (showsOptions) Options(options) { showsOptions = false }
         state.notice?.takeIf { !hasError }?.let { Notice(it) }
         state.error?.let {
@@ -295,7 +331,7 @@ private fun Bar(
                 Words(next, 13.sp, 0.85f, weight = FontWeight.SemiBold)
             }
         }
-        Words("▲▼ channels     OK info     hold OK options", 11.sp, 0.6f)
+        Words("▲▼ channels     ◀▶ guide     OK info     hold OK options", 11.sp, 0.6f)
     }
 }
 

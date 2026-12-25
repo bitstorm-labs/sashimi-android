@@ -45,9 +45,6 @@ data class HomeRowConfig(
     val isSideMenuDestination: Boolean
         get() = kind == Kind.LIBRARY || kind == Kind.REQUESTS || kind == Kind.CHANNELS || isMenuOnly
 
-    /** Whether the menu has anything to switch. The channels' own page is still to come. */
-    val hasMenuSwitch: Boolean get() = isSideMenuDestination && kind != Kind.CHANNELS
-
     /**
      * A side-menu entry Home draws no row for (Search, the Watchlist, Lists,
      * the admin Dashboard, Downloads): it is in this list only for its place in

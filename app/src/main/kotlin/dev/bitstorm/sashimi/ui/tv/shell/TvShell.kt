@@ -63,6 +63,7 @@ import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
 import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
+import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
@@ -87,6 +88,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.admin.TvDashboardScreen
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
+import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
@@ -505,6 +507,10 @@ private fun TvNavHost(
             onOpenLibraryItem = { navController.navigate(DetailRoute(it)) },
         )
     }
+    composable<ChannelGuideRoute> {
+        val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+        TvGuideScreen(use24Hour, onWatch = { navController.play(PlayerRoute.channel(it.id)) })
+    }
     composable<ServerDashboardRoute> {
         AdminPage { vm -> TvDashboardScreen(onClose = { navController.popBackStack(HomeRoute, inclusive = false) }, vm) }
     }
@@ -545,6 +551,7 @@ private val SideMenuItem.route: Any?
             SideMenuItem.Lists -> ListsRoute
             SideMenuItem.Requests -> RequestsRoute
             SideMenuItem.Dashboard -> ServerDashboardRoute
+            SideMenuItem.Channels -> ChannelGuideRoute
             SideMenuItem.Settings -> SettingsRoute
             SideMenuItem.Downloads -> null
         }
@@ -557,6 +564,7 @@ private val PlainSections =
         SideMenuItem.Lists,
         SideMenuItem.Requests,
         SideMenuItem.Dashboard,
+        SideMenuItem.Channels,
         SideMenuItem.Settings,
     )
 

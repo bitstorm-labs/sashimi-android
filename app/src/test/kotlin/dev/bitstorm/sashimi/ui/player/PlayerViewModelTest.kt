@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
@@ -51,6 +52,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -63,6 +65,7 @@ import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -88,13 +91,14 @@ class PlayerViewModelTest {
     private val store = ViewModelStore()
     private lateinit var db: DownloadDatabase
 
-    private val negotiations = Collections.synchronizedList(mutableListOf<String>())
-    private val streamRequests = Collections.synchronizedList(mutableListOf<String>())
+    // Read by the test while the server still adds to them.
+    private val negotiations = CopyOnWriteArrayList<String>()
+    private val streamRequests = CopyOnWriteArrayList<String>()
 
     /** Segment lookups wait here; open unless a test closes it. */
     @Volatile private var segments = CountDownLatch(0)
 
-    private val itemRequests = Collections.synchronizedList(mutableListOf<String>())
+    private val itemRequests = CopyOnWriteArrayList<String>()
 
     /** The item's own lookup waits here; open unless a test closes it. */
     @Volatile private var item = CountDownLatch(0)
@@ -201,7 +205,7 @@ class PlayerViewModelTest {
         db.close()
     }
 
-    private val paths = Collections.synchronizedList(mutableListOf<String>())
+    private val paths = CopyOnWriteArrayList<String>()
 
     /** What each channel airs, by its id. Null is off the air. */
     private val airs = Collections.synchronizedMap(mutableMapOf<String, String?>())
@@ -372,7 +376,9 @@ class PlayerViewModelTest {
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
     }
 
-    private fun askedFor(channel: String) = paths.any { it == "/VirtualChannels/$channel/NowPlaying" }
+    private fun timesAsked(channel: String) = paths.count { it == "/VirtualChannels/$channel/NowPlaying" }
+
+    private fun askedFor(channel: String) = timesAsked(channel) > 0
 
     @Test
     fun `a channel the server has trouble with is passed, a server that is away isn't asked for every one`() {
@@ -412,12 +418,19 @@ class PlayerViewModelTest {
         airs["a"] = airing("e1")
         airs["b"] = airing("e2")
         val vm = watching("a")
+
+        fun media() =
+            vm.player.currentMediaItem
+                ?.localConfiguration
+                ?.uri
+        val first = media()
         tuning = CountDownLatch(1)
         vm.changeChannel(up = true)
         until("on the way") { vm.channelName == "Channel b" }
         vm.selectQuality(QualityOption.P720)
         tuning.countDown()
-        until("there") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        // In the player: one still on its way would be opened again whatever was picked.
+        until("there") { media() != null && media() != first && !vm.state.value.isLoading }
         assertEquals("Channel b", vm.channelName)
         assertEquals("only the new one was opened", 2, negotiations.size)
         assertEquals(QualityOption.P720, vm.state.value.selectedQuality)
@@ -428,7 +441,8 @@ class PlayerViewModelTest {
         until("on the way again") { vm.channelName == "Channel a" }
         vm.selectQuality(QualityOption.AUTO)
         tuning.countDown()
-        until("nothing else on, it is for this one") { negotiations.size == 3 && !vm.state.value.isLoading }
+        // Tuned in to again. A failing stream is opened again as well, but without asking what is on.
+        until("nothing else on, it is for this one") { timesAsked("b") == 2 && negotiations.size > 2 }
         assertEquals("Channel b", vm.channelName)
     }
 
@@ -444,6 +458,26 @@ class PlayerViewModelTest {
         tuning.countDown()
         until("there") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
         assertEquals("Channel b", vm.channelName)
+    }
+
+    @Test
+    fun `a channel picked in the guide is on, and one off the air leaves what plays`() {
+        airs["a"] = airing("e1")
+        airs["b"] = null
+        airs["c"] = airing("e2")
+        val vm = watching("a")
+        vm.tuneTo(VirtualChannel("a", "Channel a"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("already there", 1, negotiations.size)
+        vm.selectQuality(QualityOption.P720)
+        assertNotNull("no change of channel to wait for", vm.state.value.switchingTo)
+        until("the pick is there") { negotiations.size == 2 && !vm.state.value.isLoading }
+        vm.tuneTo(VirtualChannel("b", "Channel b"))
+        until("it says so") { vm.state.value.notice == "Channel b is off the air right now." }
+        assertEquals("Channel a", vm.channelName)
+        assertEquals(2, negotiations.size)
+        vm.tuneTo(VirtualChannel("c", "Channel c"))
+        until("it is on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
     }
 
     @Test
