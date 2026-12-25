@@ -167,7 +167,7 @@ class TvChannelPlayerTest {
         tv.release(KEYCODE_DPAD_CENTER)
         tv.text("Quality").assertIsDisplayed()
         tv.screenshot("channel-options")
-        assertEquals("Off", tv.focusedText())
+        assertEquals("Subtitles: Off", tv.focusedText())
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("the channel isn't changed from in there", listOf("subtitle 4"), done)
