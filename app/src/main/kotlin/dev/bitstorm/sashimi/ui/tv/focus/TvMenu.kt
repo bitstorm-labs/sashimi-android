@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -161,6 +162,8 @@ private fun MenuRow(
             .semantics {
                 role = Role.Button
                 if (hasTicks) selected = row.isCurrent
+                // "Group by: None". Its name above it can't have the focus, and so is never read out.
+                if (row.groupTitle != null) contentDescription = "${row.groupTitle}: ${row.label}"
             }.then(if (row.address == null) Modifier.height(30.dp) else Modifier.heightIn(min = 44.dp).padding(vertical = 5.dp))
             .padding(horizontal = RowPadding),
         horizontalArrangement = Arrangement.spacedBy(IconGap),
@@ -176,6 +179,7 @@ private fun MenuRow(
         Column {
             Text(
                 row.label,
+                if (row.groupTitle == null) Modifier else Modifier.notSpoken(),
                 fontSize = 14.sp,
                 lineHeight = if (row.address == null) TextUnit.Unspecified else 17.sp,
                 fontWeight = FontWeight.Medium,

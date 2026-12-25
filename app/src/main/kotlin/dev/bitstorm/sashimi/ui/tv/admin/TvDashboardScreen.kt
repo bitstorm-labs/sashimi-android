@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -74,6 +75,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.rememberIsSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.tv.requests.Loading
 import java.time.Instant
@@ -342,17 +344,46 @@ private fun Panel(
     title: String,
     modifier: Modifier,
     rows: @Composable () -> Unit,
-) = Column(modifier.height(146.dp).background(SashimiCard, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 11.dp)) {
-    Text(
-        title,
-        Modifier.padding(bottom = 6.dp),
-        color = SashimiTextSecondary,
-        fontSize = 14.sp,
-        lineHeight = 18.sp,
-        fontWeight = FontWeight.SemiBold,
-    )
-    rows()
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val interaction = remember { TvInteractionSource() }
+    val readable =
+        if (rememberIsSpoken()) {
+            Modifier
+                .tvRowHighlight(interaction.isHighlighted(), shape = shape)
+                .focusable(interactionSource = interaction)
+                .semantics(mergeDescendants = true) {}
+        } else {
+            Modifier
+        }
+    Column(
+        modifier
+            .height(146.dp)
+            .background(SashimiCard, shape)
+            .then(readable)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+    ) {
+        Text(
+            title,
+            Modifier.padding(bottom = 6.dp),
+            color = SashimiTextSecondary,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        rows()
+    }
 }
+
+private val ShortAge = Regex("""(\d+) ([mhd])\b""")
+
+/** "16 m ago" for a screen reader, to which that is a length: "16 minutes ago". */
+internal fun ageSpoken(text: String): String =
+    ShortAge.replace(text) { match ->
+        val (count, letter) = match.destructured
+        val unit = mapOf("m" to "minute", "h" to "hour", "d" to "day").getValue(letter)
+        "$count $unit${if (count == "1") "" else "s"}"
+    }
 
 @Composable
 private fun PanelRow(
@@ -363,5 +394,7 @@ private fun PanelRow(
     if (dot != null) Box(Modifier.size(6.5.dp).background(dot, CircleShape))
     Text(text, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.width(4.dp))
-    Text(trailing, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+    val spoken = ageSpoken(trailing)
+    val words = if (spoken == trailing) Modifier else Modifier.semantics { contentDescription = spoken }
+    Text(trailing, words, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
 }

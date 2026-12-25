@@ -487,6 +487,21 @@ class TvLibraryTest {
     }
 
     @Test
+    fun `the View menu reads out what a set of its choices is about`() {
+        show()
+        openViewMenu()
+        val heard = mutableListOf(tv.focusedText())
+        repeat(8) {
+            tv.press(KEYCODE_DPAD_DOWN)
+            heard += tv.focusedText()
+        }
+        assertEquals(
+            listOf("Poster", "Thumbnails", "Info List", "List", "Size: Small", "Medium", "Large", "Group by: None", "Decade"),
+            heard,
+        )
+    }
+
+    @Test
     fun `a grouping is picked in the View menu`() {
         show(loaded.copy(look = LibraryLook(LibraryViewMode.LIST)))
         openViewMenu()

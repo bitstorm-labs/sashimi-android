@@ -1,0 +1,113 @@
+package dev.bitstorm.sashimi.ui.tv
+
+import android.app.Application
+import android.view.KeyEvent.KEYCODE_DPAD_CENTER
+import android.view.KeyEvent.KEYCODE_DPAD_DOWN
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+import java.time.Duration
+
+/** What reaches TalkBack about where the focus went. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h540dp-television-xhdpi")
+class TvSpokenFocusTest {
+    @get:Rule
+    val tv = TvComposeRule()
+
+    /** What each report of a moved focus was about. */
+    private val reported = mutableListOf<Int>()
+    private var page by mutableStateOf("Groups")
+
+    private fun show() {
+        tv.turnOnTalkBack()
+        tv.compose.runOnUiThread {
+            tv.compose.activity
+                .findViewById<ViewGroup>(android.R.id.content)
+                .accessibilityDelegate =
+                object : View.AccessibilityDelegate() {
+                    override fun onRequestSendAccessibilityEvent(
+                        host: ViewGroup,
+                        child: View,
+                        event: AccessibilityEvent,
+                    ): Boolean {
+                        if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && event.className == View::class.java.name) {
+                            // The half that says which of the things in the view it is.
+                            reported += (ReflectionHelpers.getField<Long>(event, "mSourceNodeId") shr Int.SIZE_BITS).toInt()
+                        }
+                        return true
+                    }
+                }
+        }
+        tv.show {
+            val first = remember { FocusRequester() }
+            TvFirstFocus(first)
+            TvNextFocus(page, first)
+            Column {
+                TvButton("Menu", {})
+                key(page) {
+                    TvButton("$page 1", { page = "Titles" }, Modifier.focusRequester(first))
+                    TvButton("$page 2", {})
+                }
+            }
+        }
+        pass()
+    }
+
+    private fun pass() =
+        repeat(4) {
+            tv.compose.mainClock.advanceTimeBy(200)
+            shadowOf(tv.compose.activity.mainLooper).idleFor(Duration.ofMillis(200))
+            tv.compose.waitForIdle()
+        }
+
+    private fun focused() =
+        tv.compose
+            .onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true))
+            .fetchSemanticsNode()
+            .id
+
+    @Test
+    fun `what appears with the focus on it is reported, and once`() {
+        show()
+        assertEquals("Groups 1", tv.focusedText())
+        assertEquals(listOf(focused()), reported)
+        reported.clear()
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass()
+        assertEquals("Titles 1", tv.focusedText())
+        assertEquals(listOf(focused()), reported)
+    }
+
+    @Test
+    fun `a move on the page is Compose's own to report`() {
+        show()
+        reported.clear()
+        tv.press(KEYCODE_DPAD_DOWN)
+        pass()
+        assertEquals("Groups 2", tv.focusedText())
+        assertEquals(listOf(focused()), reported)
+    }
+}

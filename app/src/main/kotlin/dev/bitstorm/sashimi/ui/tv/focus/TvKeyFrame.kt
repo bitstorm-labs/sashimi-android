@@ -4,8 +4,10 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -167,6 +169,16 @@ internal class TvKeyFrame(
         rootView.dispatchKeyEvent(event)
         // Used or not: passed on, it would come round again by way of the keyboard.
         return true
+    }
+
+    private val spokenFocus = TvSpokenFocus(this)
+
+    override fun onRequestSendAccessibilityEvent(
+        child: View,
+        event: AccessibilityEvent,
+    ): Boolean {
+        spokenFocus.onEvent(event)
+        return super.onRequestSendAccessibilityEvent(child, event)
     }
 
     /** One that doesn't say counts as shown for as long as a field is typed in. */

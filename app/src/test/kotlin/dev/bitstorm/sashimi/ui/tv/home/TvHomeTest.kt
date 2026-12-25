@@ -355,6 +355,7 @@ class TvHomeTest {
         show()
         tv.text("Couldn't load it.").assertExists()
         assertEquals("Try Again", focused())
+        assertEquals("TalkBack says why", "Couldn't load it.", tv.focusedState())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, retries)
         tv.press(KEYCODE_DPAD_DOWN)
