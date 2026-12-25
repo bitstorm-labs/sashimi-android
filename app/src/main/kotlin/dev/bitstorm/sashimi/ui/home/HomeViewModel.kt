@@ -12,15 +12,15 @@ import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
-import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
-import dev.bitstorm.sashimi.ui.library.shuffled
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
+import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.library.shuffled
 import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
