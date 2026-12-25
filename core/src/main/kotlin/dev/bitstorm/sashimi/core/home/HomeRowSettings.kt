@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.home
 
+import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,10 +35,18 @@ data class HomeRowConfig(
     val listId: String? = null,
     /** The list's row title as last loaded ("From Marge: Christmas Movies"). */
     val listTitle: String? = null,
+    /**
+     * Added by an update of the app, and not yet moved or switched by anyone here. The viewer may have
+     * done so on another device, so until then this device doesn't say where it goes or whether it shows.
+     */
+    val isUnplaced: Boolean = false,
 ) {
     /** Whether this row has a side-menu toggle at all ("—" otherwise). */
     val isSideMenuDestination: Boolean
-        get() = kind == Kind.LIBRARY || kind == Kind.REQUESTS || isMenuOnly
+        get() = kind == Kind.LIBRARY || kind == Kind.REQUESTS || kind == Kind.CHANNELS || isMenuOnly
+
+    /** Whether the menu has anything to switch. The channels' own page is still to come. */
+    val hasMenuSwitch: Boolean get() = isSideMenuDestination && kind != Kind.CHANNELS
 
     /**
      * A side-menu entry Home draws no row for (Search, the Watchlist, Lists,
@@ -58,7 +67,7 @@ data class HomeRowConfig(
      * DASHBOARD, WATCHLIST, SEARCH and DOWNLOADS are menu-only. Append new
      * kinds at the end.
      */
-    enum class Kind { CONTINUE_WATCHING, LIBRARY, LIST, REQUESTS, LISTS, DASHBOARD, WATCHLIST, SEARCH, DOWNLOADS }
+    enum class Kind { CONTINUE_WATCHING, LIBRARY, LIST, REQUESTS, LISTS, DASHBOARD, WATCHLIST, SEARCH, DOWNLOADS, CHANNELS }
 
     /** Stable identity used for reordering + dedupe (matches the Swift `id`). */
     val id: String
@@ -73,6 +82,7 @@ data class HomeRowConfig(
                 Kind.WATCHLIST -> WATCHLIST_ID
                 Kind.SEARCH -> SEARCH_ID
                 Kind.DOWNLOADS -> DOWNLOADS_ID
+                Kind.CHANNELS -> CHANNELS_ID
             }
 
     val displayName: String
@@ -87,6 +97,7 @@ data class HomeRowConfig(
                 Kind.WATCHLIST -> "Watchlist"
                 Kind.SEARCH -> "Search"
                 Kind.DOWNLOADS -> "Downloads"
+                Kind.CHANNELS -> CHANNELS_TITLE
             }
 
     companion object {
@@ -95,6 +106,9 @@ data class HomeRowConfig(
 
         /** The requests row's id: never changes once shipped (Apple raw value parity). */
         const val REQUESTS_ID = "requests"
+
+        /** As Apple saves it. */
+        const val CHANNELS_ID = "channels"
 
         /** Menu-only keys, as Apple saves them ("menu:<destination>"). */
         const val LISTS_ID = "menu:lists"
@@ -124,6 +138,8 @@ data class HomeRowConfig(
         fun search(): HomeRowConfig = HomeRowConfig(kind = Kind.SEARCH)
 
         fun downloads(): HomeRowConfig = HomeRowConfig(kind = Kind.DOWNLOADS)
+
+        fun channels(): HomeRowConfig = HomeRowConfig(kind = Kind.CHANNELS)
 
         fun library(
             id: String,
@@ -263,7 +279,7 @@ class HomeRowSettings(
         accountChanged()
         val list = _rows.value.toMutableList()
         if (fromIndex !in list.indices || toIndex !in list.indices) return
-        list.add(toIndex, list.removeAt(fromIndex))
+        list.add(toIndex, list.removeAt(fromIndex).copy(isUnplaced = false))
         commit(list)
     }
 
@@ -281,7 +297,7 @@ class HomeRowSettings(
     fun toggleRow(id: String) {
         accountChanged()
         val list =
-            _rows.value.map { if (it.id == id && !it.isMenuOnly) it.copy(isEnabled = !it.isEnabled) else it }
+            _rows.value.map { if (it.id == id && !it.isMenuOnly) it.copy(isEnabled = !it.isEnabled, isUnplaced = false) else it }
         commit(list)
     }
 
@@ -290,7 +306,7 @@ class HomeRowSettings(
         accountChanged()
         val list =
             _rows.value.map {
-                if (it.id == id && it.isSideMenuDestination) it.copy(showInSideMenu = !it.showInSideMenu) else it
+                if (it.id == id && it.isSideMenuDestination) it.copy(showInSideMenu = !it.showInSideMenu, isUnplaced = false) else it
             }
         commit(list)
     }
@@ -314,6 +330,7 @@ class HomeRowSettings(
                 HomeRowConfig.search(),
                 HomeRowConfig.watchlist(),
                 HomeRowConfig.continueWatching(),
+                HomeRowConfig.channels(),
                 HomeRowConfig.lists(),
                 HomeRowConfig.requests(),
                 HomeRowConfig.dashboard(),
@@ -332,9 +349,14 @@ class HomeRowSettings(
          * it, as the side menu has always drawn them, and everything else
          * keeps its relative order. Once Search is saved nothing moves again.
          * Downloads, when missing, goes last, where the menu has always drawn it.
+         * The channels go after Continue Watching, as on Apple.
          */
         fun normalized(rows: List<HomeRowConfig>): List<HomeRowConfig> {
             val result = rows.toMutableList()
+            if (result.none { it.kind == HomeRowConfig.Kind.CHANNELS }) {
+                val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
+                result.add(cw + 1, HomeRowConfig.channels().copy(isUnplaced = true))
+            }
             if (result.none { it.kind == HomeRowConfig.Kind.REQUESTS }) {
                 val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
                 result.add(if (cw >= 0) cw + 1 else 0, HomeRowConfig.requests())

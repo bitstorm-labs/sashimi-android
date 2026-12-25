@@ -24,6 +24,12 @@ import kotlinx.coroutines.launch
  */
 class PlaybackReports(
     scope: CoroutineScope,
+    /**
+     * Nothing about what plays is told to the server: a channel runs whether or not anyone
+     * watches, so its programmes must not become watched or in progress. Decided here, once, and
+     * not by whoever has something to report. [send] still works: a transcode has to be stopped.
+     */
+    private val isMuted: Boolean = false,
 ) {
     private val queue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
@@ -42,6 +48,7 @@ class PlaybackReports(
         reporter: ProgressReporter,
         startTicks: Long,
     ) {
+        if (isMuted) return
         retire(startTicks)
         current = reporter
         send { reporter.reportStart(startTicks) }

@@ -11,7 +11,7 @@ import kotlinx.serialization.json.booleanOrNull
  * The shared `homeRows` layout value and its mapping to Android's
  * [HomeRowConfig] list (settings-sync schema, "Layout value").
  *
- * Android has no hero and no SashimiTV row, and its menu-only entries
+ * Android has no hero, and its menu-only entries
  * (`menu:*`) are not part of this layout but of `sideMenu` ([SideMenuLayout]):
  * they keep their places here, and remote entries Android lacks are carried
  * through on write.
@@ -19,6 +19,7 @@ import kotlinx.serialization.json.booleanOrNull
 object HomeRowsLayout {
     const val CONTINUE_WATCHING = "continueWatching"
     const val REQUESTS = "requests"
+    const val CHANNELS = "fintv"
     const val LIBRARY_PREFIX = "library:"
     const val LIST_PREFIX = "list:"
 
@@ -33,6 +34,7 @@ object HomeRowsLayout {
         when (row.kind) {
             HomeRowConfig.Kind.CONTINUE_WATCHING -> CONTINUE_WATCHING
             HomeRowConfig.Kind.REQUESTS -> REQUESTS
+            HomeRowConfig.Kind.CHANNELS -> CHANNELS
             HomeRowConfig.Kind.LIBRARY -> row.libraryId?.takeIf { it.isNotEmpty() }?.let { LIBRARY_PREFIX + it }
             HomeRowConfig.Kind.LIST -> row.listId?.takeIf { it.isNotEmpty() }?.let { LIST_PREFIX + it }
             else -> null
@@ -76,7 +78,7 @@ object HomeRowsLayout {
     ): List<HomeRowConfig> {
         val remoteOn = LinkedHashMap<String, Boolean>()
         remote.forEach { if (it.id !in remoteOn) remoteOn[it.id] = it.on }
-        val flagged = local.map { row -> sharedId(row)?.let { remoteOn[it] }?.let { row.copy(isEnabled = it) } ?: row }
+        val flagged = local.map { row -> sharedId(row)?.let { remoteOn[it] }?.let { row.copy(isEnabled = it, isUnplaced = false) } ?: row }
         if (!takeOrder) return flagged
         val rows = flagged.filter { sharedId(it) != null }
         val byShared = rows.associateBy { sharedId(it) }
@@ -93,7 +95,7 @@ object HomeRowsLayout {
     fun write(
         local: List<HomeRowConfig>,
         remote: JsonElement?,
-    ): JsonArray = carryThrough(project(local).map { it.toJson() }, remote?.let { decode(it) })
+    ): JsonArray = carryThrough(project(local.filterNot { it.isUnplaced }).map { it.toJson() }, remote?.let { decode(it) })
 
     /** [own] entries, then each of [remoteEntries] whose id [own] lacks, after its remote predecessor. */
     internal fun carryThrough(
@@ -141,6 +143,7 @@ object HomeRowsLayout {
      * default. A hidden row, or rows out of the order Android adds them in
      * (Continue Watching, lists, Requests, libraries), counts. A reorder among
      * libraries alone cannot be told from the server's order and does not.
+     * Nor does the channels' place, which came with an update.
      */
     fun isCustomised(rows: List<HomeRowConfig>): Boolean {
         if (rows.any { sharedId(it) != null && !it.isEnabled }) return true

@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -120,8 +121,24 @@ internal fun TvHome(
     onOpenRequest: (SeerrTarget) -> Unit = {},
     onOpenWrapped: (year: Int) -> Unit = {},
     onHideWrapped: () -> Unit = {},
+    use24Hour: Boolean = false,
+    onOpenChannel: (ChannelCard) -> Unit = {},
 ) = key(account) {
-    Rows(rows, hero, isLoading, failure, onOpen, onPlay, onRetry, menuRows, onOpenRequest, onOpenWrapped, onHideWrapped)
+    Rows(
+        rows,
+        hero,
+        isLoading,
+        failure,
+        onOpen,
+        onPlay,
+        onRetry,
+        menuRows,
+        onOpenRequest,
+        onOpenWrapped,
+        onHideWrapped,
+        use24Hour,
+        onOpenChannel,
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -138,6 +155,8 @@ private fun Rows(
     onOpenRequest: (SeerrTarget) -> Unit,
     onOpenWrapped: (year: Int) -> Unit,
     onHideWrapped: () -> Unit,
+    use24Hour: Boolean,
+    onOpenChannel: (ChannelCard) -> Unit,
 ) {
     if (allRows.none { it.isUsable }) {
         if (failure != null) {
@@ -271,6 +290,8 @@ private fun Rows(
                             onOpenRequest = onOpenRequest,
                             onPlay = onPlay,
                             onOpenWrapped = onOpenWrapped,
+                            use24Hour = use24Hour,
+                            onOpenChannel = onOpenChannel,
                             onMenu = { card, near ->
                                 openMenu = OpenMenu(row.key, card.item.id, card.item.name, near) { rowsFor(row, card) }
                             },
@@ -306,6 +327,8 @@ private fun HomeRow(
     onOpen: (TvCardItem) -> Unit,
     onOpenRequest: (SeerrTarget) -> Unit,
     onOpenWrapped: (year: Int) -> Unit,
+    use24Hour: Boolean,
+    onOpenChannel: (ChannelCard) -> Unit,
     onPlay: (TvCardItem) -> Unit,
     onMenu: (TvCardItem, Rect) -> Unit,
     onWrappedMenu: (year: Int, Rect) -> Unit,
@@ -343,6 +366,12 @@ private fun HomeRow(
                 onLongClick = { onWrappedMenu(year, place[0]) },
                 isHeld = heldId == "$year",
             )
+        }
+        return@Column
+    }
+    if (row.channels.isNotEmpty()) {
+        TvRow(row.channels, key = { it.channel.id }, focusRequester = focus, contentPadding = PagePadding) { card, modifier ->
+            TvChannelCard(card, use24Hour, onClick = { onOpenChannel(card) }, modifier)
         }
         return@Column
     }

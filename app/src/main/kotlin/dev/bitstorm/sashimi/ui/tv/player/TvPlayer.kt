@@ -293,7 +293,11 @@ internal fun TvPlayer(
         }
         state.notice?.takeIf { isInCharge }?.let { Notice(it) }
         // OK can still be held from skipping the credits that ended the episode.
-        state.error?.let { Box(Modifier.fillMaxSize().ignoreHeldOk()) { PlayerError(it, state.errorRetryable, actions) } }
+        state.error?.let {
+            Box(
+                Modifier.fillMaxSize().ignoreHeldOk(),
+            ) { PlayerError(it, state.errorRetryable, actions.onRetry, actions.onExit) }
+        }
         if (state.upNext != null) Box(Modifier.fillMaxSize().ignoreHeldOk()) { upNext() }
     }
 }
@@ -402,7 +406,7 @@ private fun BoxScope.OpenMenu(
 }
 
 @Composable
-private fun BoxScope.Loading(what: String?) =
+internal fun BoxScope.Loading(what: String?) =
     Column(Modifier.align(Alignment.Center), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         CircularProgressIndicator(color = Color.White)
         if (what != null) Text(what, fontSize = 14.sp)
@@ -410,7 +414,7 @@ private fun BoxScope.Loading(what: String?) =
 
 /** "Lowering quality for your connection · 480p · 1 Mbps". */
 @Composable
-private fun BoxScope.Notice(text: String) =
+internal fun BoxScope.Notice(text: String) =
     Text(
         text,
         Modifier
@@ -423,10 +427,11 @@ private fun BoxScope.Notice(text: String) =
     )
 
 @Composable
-private fun BoxScope.PlayerError(
+internal fun BoxScope.PlayerError(
     message: String,
     canRetry: Boolean,
-    actions: TvPlayerActions,
+    onRetry: () -> Unit,
+    onExit: () -> Unit,
 ) = Column(
     Modifier.align(Alignment.Center),
     Arrangement.spacedBy(20.dp),
@@ -436,7 +441,7 @@ private fun BoxScope.PlayerError(
     LaunchedEffect(canRetry) { first.requestFocusWhenPlaced() }
     Text(message, Modifier.announced().widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (canRetry) TvButton("Retry", actions.onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
-        TvButton("Close", actions.onExit, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        if (canRetry) TvButton("Retry", onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        TvButton("Close", onExit, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Large)
     }
 }

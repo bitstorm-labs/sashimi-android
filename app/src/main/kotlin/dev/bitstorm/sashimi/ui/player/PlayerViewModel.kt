@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.OptIn
 import androidx.annotation.VisibleForTesting
 import androidx.core.net.toUri
@@ -22,6 +23,10 @@ import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.MediaSession
+import dev.bitstorm.sashimi.core.channels.ChannelTuner
+import dev.bitstorm.sashimi.core.channels.TunedChannel
+import dev.bitstorm.sashimi.core.channels.programmeDetail
+import dev.bitstorm.sashimi.core.channels.programmeTitle
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadLookup
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
@@ -95,10 +100,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
 data class PlayerUiState(
@@ -129,6 +136,8 @@ data class PlayerUiState(
     val notice: String? = null,
     /** The Up Next screen, while it is up. */
     val upNext: UpNextUi? = null,
+    /** A channel runs by itself: it can be paused, and not wound. */
+    val isChannel: Boolean = false,
 ) {
     companion object {
         const val OFF_SUBTITLE = -1
@@ -184,6 +193,8 @@ class PlayerViewModel(
     private val trackMemory: TrackMemory,
     /** A TV has none, so it must not suggest one. */
     private val offersDownloads: Boolean = true,
+    /** Set to watch a channel, whatever it has on: [itemId] is then empty. */
+    private val channelId: String? = null,
 ) : AndroidViewModel(app) {
     /** [viewModelScope], for playback: a film shouldn't stop because the server was away for a moment. */
     private val scope = viewModelScope + KeepsTrying
@@ -191,7 +202,7 @@ class PlayerViewModel(
     /** Artwork for the system media surfaces, from the item's own server. */
     private val images = ImageUrlBuilder { client }
 
-    private val _state = MutableStateFlow(PlayerUiState())
+    private val _state = MutableStateFlow(PlayerUiState(isChannel = channelId != null))
     val state: StateFlow<PlayerUiState> = _state.asStateFlow()
 
     /**
@@ -243,10 +254,14 @@ class PlayerViewModel(
             // transcode is clamped at the stream start.
             .Builder(
                 app,
-                object : ForwardingPlayer(player) {
-                    override fun seekBack() = skipBy(-SEEK_INCREMENT_MS)
+                if (channelId == null) {
+                    object : ForwardingPlayer(player) {
+                        override fun seekBack() = skipBy(-SEEK_INCREMENT_MS)
 
-                    override fun seekForward() = skipBy(SEEK_INCREMENT_MS)
+                        override fun seekForward() = skipBy(SEEK_INCREMENT_MS)
+                    }
+                } else {
+                    UnseekablePlayer(player)
                 },
             ).setId("sashimi-player-${sessionCounter.incrementAndGet()}")
             .build()
@@ -280,7 +295,7 @@ class PlayerViewModel(
      * the detached teardown scope so the stopped report sent from onCleared
      * still goes out after viewModelScope is cancelled.
      */
-    private val reports = PlaybackReports(teardownScope)
+    private val reports = PlaybackReports(teardownScope, isMuted = channelId != null)
     private var segmentTracker: SegmentSkipTracker? = null
 
     private var progressJob: Job? = null
@@ -296,8 +311,10 @@ class PlayerViewModel(
     /** Artwork per episode id, resolved alongside each lookup so Skip never shows a blank card. */
     private val upNextArtwork = mutableMapOf<String, Any?>()
 
+    private val outOfSight = MutableStateFlow(false)
+
     /** The app is out of sight, and not in picture-in-picture. */
-    private var isBackgrounded = false
+    private var isBackgrounded by outOfSight::value
 
     /** Runs out unless the activity being built again is back in time; see [onRebuilding]. */
     private var rebuild: Job? = null
@@ -410,9 +427,30 @@ class PlayerViewModel(
                 events: Player.Events,
             ) {
                 val showPlay = Util.shouldShowPlayButton(player)
-                if (showPlay != _state.value.showPlayButton) _state.update { it.copy(showPlayButton = showPlay) }
+                if (showPlay == _state.value.showPlayButton) return
+                _state.update { it.copy(showPlayButton = showPlay) }
+                // Paused, the channel goes on without the viewer: the bar says so.
+                if (tuned != null) showChannelBar()
             }
         }
+
+    // MARK: Channels (above init, which starts the first one)
+    private val tuner = ChannelTuner(client) { android.os.SystemClock.elapsedRealtime() }
+
+    /** What the channel has on. */
+    private var tuned: TunedChannel? = null
+
+    /** Where the viewer is going while [tuned] is still the channel before. */
+    private var aimedAt: String? = null
+
+    /** Presses of channel up (or down, below zero) that nothing has been done about yet. */
+    private var stepsToGo = 0
+    private var channelBar: Job? = null
+
+    private val _channel = MutableStateFlow<ChannelUi?>(null)
+
+    /** The channel being watched, for its bar, its mark and the break between two programmes. Null for anything else. */
+    val channel: StateFlow<ChannelUi?> = _channel.asStateFlow()
 
     init {
         // Keep-next syncs wait while any player is open (trailers included).
@@ -423,6 +461,12 @@ class PlayerViewModel(
     }
 
     private suspend fun loadInitial() {
+        if (channelId != null) {
+            if (settings.maxBitrate.value == 0) engine.prewarmBandwidth()
+            startWatchdog()
+            renegotiate { watch { tuner.tune(channelId) } }
+            return
+        }
         val playbackTargetId = trailerItemId ?: itemId
         // Prefer a completed local download whenever one exists — even online
         // (matches the Swift MobilePlayerView localFileURL gate). Trailers never
@@ -472,7 +516,7 @@ class PlayerViewModel(
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = if (offersDownloads) CONNECT_FAILED_OFFER_MESSAGE else CONNECT_FAILED_MESSAGE,
+                            error = if (offersDownloads && channelId == null) CONNECT_FAILED_OFFER_MESSAGE else CONNECT_FAILED_MESSAGE,
                             errorRetryable = true,
                         )
                     }
@@ -770,7 +814,7 @@ class PlayerViewModel(
             )
         }
         applyTrackSelections()
-        bringBackToContinueWatching(item)
+        if (channelId == null) bringBackToContinueWatching(item)
         loadSegments(item)
     }
 
@@ -781,7 +825,7 @@ class PlayerViewModel(
 
     /** A title is about to play: nothing is known of its tracks yet. */
     private fun startTracks(item: BaseItemDto) {
-        if (trailerItemId == null) {
+        if (remembersPicks) {
             // None left after a night's pause: the next episode goes on with those in hand.
             picks = trackMemory.recall(client.currentUserId, item).takeUnless { it.isEmpty } ?: picks
             // Again, so that they last from now on.
@@ -811,9 +855,12 @@ class PlayerViewModel(
         rememberPicks()
     }
 
+    /** On a channel, picks last until it is left: they are not about whatever happened to be on. */
+    private val remembersPicks: Boolean get() = trailerItemId == null && channelId == null
+
     private fun rememberPicks() {
         val item = currentItem ?: return
-        if (trailerItemId == null) trackMemory.remember(client.currentUserId, item, picks)
+        if (remembersPicks) trackMemory.remember(client.currentUserId, item, picks)
     }
 
     /**
@@ -1048,6 +1095,7 @@ class PlayerViewModel(
      * which silently clamped any backward scrub to the resume point.
      */
     fun seekToAbsolute(absoluteMs: Long) {
+        if (channelId != null) return
         val target = absoluteMs.coerceAtLeast(0)
         val item = currentItem
         if (item != null && ResumeTimeline.requiresRenegotiation(timelineOffsetMs, target)) {
@@ -1076,6 +1124,7 @@ class PlayerViewModel(
     // MARK: - Public actions (from the player chrome)
 
     fun setSpeed(speed: Float) {
+        if (channelId != null) return
         player.setPlaybackSpeed(speed)
         _state.update { it.copy(speed = speed) }
     }
@@ -1087,6 +1136,10 @@ class PlayerViewModel(
         val posTicks = absolutePositionMs * Ticks.PER_MS
         // A manual pick starts the ladder afresh from the new tier.
         recovery.reset()
+        if (isBetweenProgrammes) {
+            _state.update { it.copy(selectedQuality = quality) }
+            return
+        }
         _state.update { it.copy(switchingTo = "Switching to ${quality.menuLabel}…") }
         renegotiate {
             prepare(item, posTicks, quality, forceTranscode = quality.forcesTranscode)
@@ -1099,6 +1152,12 @@ class PlayerViewModel(
         recovery.reset()
         // It may still be waiting for a slow server, and would start a second stream beside this one.
         initialLoad?.cancel()
+        if (channelId != null) {
+            _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
+            val wanted = aimedAt ?: tuned?.channel?.id ?: channelId
+            renegotiate { watch { tuner.tune(wanted) } }
+            return
+        }
         val item = currentItem
         if (item == null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
@@ -1295,7 +1354,7 @@ class PlayerViewModel(
         _state.update { it.copy(selectedAudioIndex = track.index) }
         val source = currentSource
         val item = currentItem
-        if (source != null && item != null && source.isTranscoding) {
+        if (source != null && item != null && source.isTranscoding && !isBetweenProgrammes) {
             // A transcode bakes the audio track server-side → re-negotiate.
             val posTicks = absolutePositionMs * Ticks.PER_MS
             renegotiate {
@@ -1342,7 +1401,7 @@ class PlayerViewModel(
             SubtitleChange.RENEGOTIATE -> {
                 // Into or out of a burn-in, which only the server can do.
                 burnInSubtitle = to?.delivery == SubtitleDelivery.BURN_IN
-                if (item != null) {
+                if (item != null && !isBetweenProgrammes) {
                     val posTicks = absolutePositionMs * Ticks.PER_MS
                     if (burnInSubtitle) showNotice("Adding subtitles to the video…")
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
@@ -1437,7 +1496,7 @@ class PlayerViewModel(
         segmentsJob?.cancel()
         segmentTracker = null
         _state.update { it.copy(skipSegment = null) }
-        if (item.type != ItemType.EPISODE) return
+        if (item.type != ItemType.EPISODE || channelId != null) return
         segmentsJob =
             scope.launch {
                 val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
@@ -1466,6 +1525,12 @@ class PlayerViewModel(
         // A credit skip ends the item while the player is still running the
         // credits: hold it under the Up Next screen.
         player.pause()
+        if (channelId != null) {
+            val ended = tuned ?: return
+            _state.update { it.copy(isLoading = true) }
+            renegotiate { watch { tuner.next(ended) } }
+            return
+        }
         scope.launch {
             val item = currentItem
             // Absolute item runtime: for an offset transcode player.duration is
@@ -1706,11 +1771,163 @@ class PlayerViewModel(
         return episodes.getOrNull(position + 1)?.let(OfflineReconstruction::asBaseItemDto)
     }
 
+    // MARK: - Channels
+
+    /** How far the broadcast has gone on without a viewer who paused. */
+    val behindLiveMs: Long
+        get() {
+            val live = tuned?.takeIf { currentSource != null }?.livePositionMs(android.os.SystemClock.elapsedRealtime()) ?: return 0
+            return (live - absolutePositionMs).coerceAtLeast(0)
+        }
+
+    /** The programme has ended and the next isn't there yet: there is no stream to change. */
+    private val isBetweenProgrammes: Boolean get() = channelId != null && (isHandlingEnd || tuned?.now?.isBreak == true)
+
+    /**
+     * Watches what [find] comes up with, after the break if one is on. Run through [renegotiate],
+     * so that going to another channel puts an end to it.
+     */
+    private suspend fun watch(find: suspend () -> TunedChannel?) {
+        var search = find
+        while (true) {
+            val answer = runCatchingCancellable { search() }
+            watchdogJob?.cancel()
+            val found = answer.getOrNull()
+            if (found == null) {
+                val error =
+                    answer.exceptionOrNull()?.let { failed(ServerFailure.of(it), "Couldn't tune in to this channel.") }
+                        ?: OFF_AIR_MESSAGE
+                _channel.update { it?.copy(showsBar = false) }
+                _state.update { it.copy(isLoading = false, switchingTo = null, error = error, errorRetryable = true) }
+                return
+            }
+            tuned = found
+            aimedAt = null
+            isHandlingEnd = false
+            if (!found.now.isBreak) {
+                join(found)
+                return
+            }
+            showBreak(found)
+            search = {
+                // Nobody there to start the next programme for.
+                outOfSight.first { !it }
+                tuner.next(found)
+            }
+        }
+    }
+
+    /** Where the broadcast is, like everyone else who watches it. */
+    private suspend fun join(found: TunedChannel) {
+        currentItem = found.item
+        startTracks(found.item)
+        recovery.nextItem()
+        _channel.value = ChannelUi(found.channel, showsBar = true)
+        showChannelBar()
+        val quality = _state.value.selectedQuality
+        val live = found.livePositionMs(android.os.SystemClock.elapsedRealtime())
+        prepare(found.item, live * Ticks.PER_MS, quality, forceTranscode = quality.forcesTranscode)
+    }
+
+    private suspend fun showBreak(found: TunedChannel) {
+        channelBar?.cancel()
+        stopProgressLoop()
+        val prior = currentSource
+        currentSource = null
+        handoff.retire(prior?.takeIf { it.isTranscoding }?.playSessionId, positionMs = 0)
+        currentItem = found.item
+        _channel.value = ChannelUi(found.channel, upNext = found)
+        _state.update {
+            it.copy(
+                isLoading = false,
+                error = null,
+                errorRetryable = false,
+                switchingTo = null,
+                title = titleFor(found.item),
+                subtitle = subtitleFor(found.item),
+            )
+        }
+    }
+
+    /** To the next channel up or down the guide that has something on. The one that plays goes on until it is found. */
+    fun changeChannel(up: Boolean) {
+        val from = channelId ?: return
+        stepsToGo += if (up) 1 else -1
+        renegotiate {
+            val base = aimedAt ?: tuned?.channel?.id ?: from
+            val answer = runCatchingCancellable { tuner.channelsFrom(base, stepsToGo) }
+            stepsToGo = 0
+            var hasFailed = answer.isFailure
+            for (channel in answer.getOrDefault(emptyList())) {
+                aimedAt = channel.id
+                channelBar?.cancel()
+                // Answers the press at once; the picture takes a moment.
+                _channel.value = ChannelUi(channel, showsBar = true)
+                val tune = runCatchingCancellable { tuner.tune(channel.id) }
+                val found = tune.getOrNull()
+                if (found != null) {
+                    watch { found }
+                    return@renegotiate
+                }
+                hasFailed = hasFailed || tune.isFailure
+            }
+            aimedAt = null
+            showNotice(if (hasFailed) "Couldn't change the channel. Try again." else "No other channel is on right now.")
+            // An earlier press may already have taken the picture away.
+            val before = tuned
+            if (before == null || currentSource == null) {
+                watch { tuner.tune(before?.channel?.id ?: from) }
+            } else {
+                _channel.value = ChannelUi(before.channel)
+            }
+        }
+    }
+
+    /** Shows the bar for a while, or for as long as the picture stands still. */
+    fun showChannelBar() {
+        val shown = tuned?.takeUnless { it.now.isBreak } ?: return
+        _channel.update { it?.copy(showsBar = true) }
+        channelBar?.cancel()
+        channelBar =
+            scope.launch {
+                val known = _channel.value?.onAir?.takeIf { Instant.now() < it.end }
+                val onAir = known ?: tuner.onAir(shown)
+                _channel.update { it?.copy(onAir = onAir) }
+                _state.first { !it.isLoading && !it.showPlayButton }
+                delay(readingTime(CHANNEL_BAR_MS))
+                _channel.update { it?.copy(showsBar = false) }
+            }
+    }
+
+    fun hideChannelBar() {
+        channelBar?.cancel()
+        _channel.update { it?.copy(showsBar = false) }
+    }
+
+    /** Longer for who has asked Android for more time. */
+    private fun readingTime(ms: Long): Long {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return ms
+        val accessibility = getApplication<Application>().getSystemService(AccessibilityManager::class.java) ?: return ms
+        return accessibility.getRecommendedTimeoutMillis(ms.toInt(), AccessibilityManager.FLAG_CONTENT_TEXT).toLong()
+    }
+
     // MARK: - Titles
 
-    private fun titleFor(item: BaseItemDto): String = if (item.type == ItemType.EPISODE) item.seriesName ?: item.name else item.name
+    private fun titleFor(item: BaseItemDto): String =
+        when {
+            channelId != null -> item.programmeTitle
+            item.type == ItemType.EPISODE -> item.seriesName ?: item.name
+            else -> item.name
+        }
 
     private fun subtitleFor(item: BaseItemDto): String? =
+        if (channelId != null) {
+            item.programmeDetail
+        } else {
+            subtitleOf(item)
+        }
+
+    private fun subtitleOf(item: BaseItemDto): String? =
         when (item.type) {
             ItemType.EPISODE -> {
                 val s = item.parentIndexNumber
@@ -1774,6 +1991,7 @@ class PlayerViewModel(
         private val trailerItemId: String?,
         private val downloadServerId: String?,
         private val offersDownloads: Boolean = true,
+        private val channelId: String? = null,
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
@@ -1793,6 +2011,7 @@ class PlayerViewModel(
                 continueWatchingHides = ServiceLocator.continueWatchingHides,
                 trackMemory = ServiceLocator.trackMemory,
                 offersDownloads = offersDownloads,
+                channelId = channelId,
             ) as T
     }
 
@@ -1802,6 +2021,8 @@ class PlayerViewModel(
         private const val REBUILD_GRACE_MS = 3_000L
         const val SEEK_INCREMENT_MS = 10_000L
 
+        const val OFF_AIR_MESSAGE = "This channel is off the air right now."
+        private const val CHANNEL_BAR_MS = 6_000L
         private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
         const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."

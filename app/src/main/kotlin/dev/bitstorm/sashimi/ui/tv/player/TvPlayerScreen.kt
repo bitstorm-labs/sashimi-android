@@ -22,6 +22,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.ui.PlayerView
+import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
@@ -73,6 +74,7 @@ fun TvPlayerScreen(
                     route.trailerItemId,
                     route.downloadServerId,
                     offersDownloads = false,
+                    channelId = route.channelId,
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
@@ -105,7 +107,56 @@ fun TvPlayerScreen(
             onExit = onExit,
         )
     val images = remember(client) { ImageUrlBuilder { client } }
+    val video: @Composable (Boolean) -> Unit = { controlsShow ->
+        AndroidView(
+            factory = { context ->
+                PlayerView(context).apply {
+                    player = vm.player
+                    useController = false
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    // Focus belongs to the screen around it.
+                    isFocusable = false
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    tag = TvSubtitles(this)
+                }
+            },
+            update = {
+                it.resizeMode = ViewModeResize.resizeModeFor(viewMode, inPip = false)
+                // Only while it plays: a TV left paused should reach its screen saver.
+                it.keepScreenOn = keepsScreenOn(state)
+                (it.tag as TvSubtitles).areCovered = controlsShow
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
     CompositionLocalProvider(LocalImageUrls provides images) {
+        if (state.isChannel) {
+            val channel by vm.channel.collectAsStateWithLifecycle()
+            TvChannelPlayer(
+                state = state,
+                channel = channel,
+                behindLiveMs = { vm.behindLiveMs },
+                actions =
+                    TvChannelActions(
+                        onChannel = vm::changeChannel,
+                        onShowBar = vm::showChannelBar,
+                        onHideBar = vm::hideChannelBar,
+                        onPlay = { Util.handlePlayButtonAction(vm.player) },
+                        onRetry = vm::retryPlayback,
+                        onExit = onExit,
+                    ),
+                use24Hour = use24Hour,
+                options =
+                    channelOptions(
+                        subtitles = subtitleRows(state, vm::selectSubtitle),
+                        audio = audioRows(state, vm::selectAudioTrack),
+                        quality = qualityRows(state, vm::selectQuality),
+                        viewModes = viewModeRows(viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos),
+                    ),
+                video = video,
+            )
+            return@CompositionLocalProvider
+        }
         TvPlayer(
             state = state,
             item = item,
@@ -119,10 +170,7 @@ fun TvPlayerScreen(
                     PlayerMenu.SUBTITLES -> subtitleRows(state, vm::selectSubtitle)
                     PlayerMenu.QUALITY -> qualityRows(state, vm::selectQuality)
                     PlayerMenu.VIEW_MODE -> viewModeRows(viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos)
-                    PlayerMenu.AUDIO ->
-                        state.audioTracks.map { track ->
-                            TvMenuRow(track.displayName, isCurrent = track.index == state.selectedAudioIndex) { vm.selectAudioTrack(track) }
-                        }
+                    PlayerMenu.AUDIO -> audioRows(state, vm::selectAudioTrack)
                 }
             },
             scrubPicture = { positionMs ->
@@ -139,28 +187,7 @@ fun TvPlayerScreen(
                     UpNextScreen(it, vm::playUpNext, vm::skipUpNext, vm::cancelUpNext, vm::replayEnded, onExit, sideMargin = TvMargins.Side)
                 }
             },
-            video = { controlsShow ->
-                AndroidView(
-                    factory = { context ->
-                        PlayerView(context).apply {
-                            player = vm.player
-                            useController = false
-                            setShutterBackgroundColor(android.graphics.Color.BLACK)
-                            // Focus belongs to the screen around it.
-                            isFocusable = false
-                            descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-                            tag = TvSubtitles(this)
-                        }
-                    },
-                    update = {
-                        it.resizeMode = ViewModeResize.resizeModeFor(viewMode, inPip = false)
-                        // Only while it plays: a TV left paused should reach its screen saver.
-                        it.keepScreenOn = keepsScreenOn(state)
-                        (it.tag as TvSubtitles).areCovered = controlsShow
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-            },
+            video = video,
         )
     }
 }
@@ -185,6 +212,32 @@ internal fun subtitleRows(
         val index = if (track.isOff) PlayerUiState.OFF_SUBTITLE else track.index
         TvMenuRow(track.displayName, isCurrent = index == state.selectedSubtitleIndex) { onSubtitle(index) }
     }
+
+internal fun audioRows(
+    state: PlayerUiState,
+    onAudio: (AudioTrack) -> Unit,
+): List<TvMenuRow> =
+    state.audioTracks.map { track ->
+        TvMenuRow(track.displayName, isCurrent = track.index == state.selectedAudioIndex) { onAudio(track) }
+    }
+
+/** A channel's one menu, each part under its name. Focus starts on the subtitles, what it is mostly opened for. */
+internal fun channelOptions(
+    subtitles: List<TvMenuRow>,
+    audio: List<TvMenuRow>,
+    quality: List<TvMenuRow>,
+    viewModes: List<TvMenuRow>,
+): List<TvMenuRow> =
+    listOf(
+        PlayerMenu.SUBTITLES to subtitles,
+        // One soundtrack is no choice.
+        PlayerMenu.AUDIO to audio.takeIf { it.size > 1 }.orEmpty(),
+        PlayerMenu.QUALITY to quality,
+        PlayerMenu.VIEW_MODE to viewModes,
+    ).filter { (_, rows) -> rows.isNotEmpty() }
+        .flatMapIndexed { index, (menu, rows) ->
+            listOf(rows.first().copy(startsGroup = index > 0, groupTitle = menu.title)) + rows.drop(1)
+        }
 
 internal fun qualityRows(
     state: PlayerUiState,

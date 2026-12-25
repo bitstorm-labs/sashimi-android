@@ -130,7 +130,7 @@ object SideMenu {
                     if (placedKinds.add(row.kind) && row.showInSideMenu) shown += SideMenuItem.Search
                 HomeRowConfig.Kind.DOWNLOADS ->
                     if (placedKinds.add(row.kind) && row.showInSideMenu) shown += SideMenuItem.Downloads
-                HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST -> Unit
+                HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST, HomeRowConfig.Kind.CHANNELS -> Unit
             }
         }
         val added = libraries.filter { placedLibraries.add(it.id) }.map { it.asItem() }

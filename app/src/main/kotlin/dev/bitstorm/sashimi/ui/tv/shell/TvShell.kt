@@ -417,6 +417,7 @@ private fun TvNavHost(
             },
             onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
             onOpenWrapped = { navController.navigate(WrappedRoute(it)) },
+            onOpenChannel = { navController.play(PlayerRoute.channel(it)) },
         )
     }
     composable<WrappedRoute> { entry ->

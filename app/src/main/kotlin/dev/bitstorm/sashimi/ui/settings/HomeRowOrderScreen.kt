@@ -50,6 +50,7 @@ import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -89,12 +90,15 @@ fun HomeRowOrderScreen(
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
     // Requests is listed only while Seerr is connected or expired, the Dashboard
-    // only for administrators: the same rule as their side-menu entries.
+    // only for administrators: the same rule as their side-menu entries. The
+    // channels only where the server has some.
+    val hasChannels = rememberHasChannels()
     val rows =
         allRows.filter {
             when (it.kind) {
                 HomeRowConfig.Kind.REQUESTS -> seerr.showsRequestsEntry
                 HomeRowConfig.Kind.DASHBOARD -> isAdmin
+                HomeRowConfig.Kind.CHANNELS -> hasChannels
                 else -> true
             }
         }
@@ -178,7 +182,7 @@ fun HomeRowOrderScreen(
                             description = "Lists in the side menu",
                             onToggle = { ServiceLocator.appSettings.setShowLists(!showLists) },
                         )
-                    } else if (row.isSideMenuDestination) {
+                    } else if (row.hasMenuSwitch) {
                         ToggleCell(
                             on = row.showInSideMenu,
                             description = "${row.displayName} in the side menu",

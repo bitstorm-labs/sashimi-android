@@ -150,7 +150,7 @@ object SideMenuLayout {
 
     /**
      * The value this device writes: its own combined order, then every remote
-     * entry it does not have (tvOS's hero and SashimiTV, an unknown id) put
+     * entry it does not have (tvOS's hero, an unknown id) put
      * back after the predecessor it had remotely, untouched.
      */
     fun write(
@@ -158,7 +158,7 @@ object SideMenuLayout {
         showLists: Boolean,
         remote: JsonElement?,
     ): JsonArray {
-        val own = project(local, showLists).map { it.toJson() }
+        val own = project(local.filterNot { it.isUnplaced }, showLists).map { it.toJson() }
         return HomeRowsLayout.carryThrough(own, remote?.let { decode(it) })
     }
 

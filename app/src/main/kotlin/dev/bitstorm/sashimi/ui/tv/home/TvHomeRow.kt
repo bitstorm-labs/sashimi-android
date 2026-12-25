@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.home.HomeUiState
@@ -22,12 +23,16 @@ data class TvHomeRow(
     val requests: List<TvHomeRequest> = emptyList(),
     /** The years of Wrapped, in place of [cards]. */
     val wrappedYears: List<Int> = emptyList(),
+    /** The server's channels, in place of [cards]. */
+    val channels: List<ChannelCard> = emptyList(),
 ) {
     /** Has 16:9 cards instead of posters. */
-    val isWide: Boolean get() = isContinueWatching || wrappedYears.isNotEmpty()
+    val isWide: Boolean get() = isContinueWatching || wrappedYears.isNotEmpty() || channels.isNotEmpty()
 
     /** Has something to focus. */
-    val isUsable: Boolean get() = notice != null || !cards.isNullOrEmpty() || requests.isNotEmpty() || wrappedYears.isNotEmpty()
+    val isUsable: Boolean
+        get() =
+            notice != null || !cards.isNullOrEmpty() || requests.isNotEmpty() || wrappedYears.isNotEmpty() || channels.isNotEmpty()
 }
 
 /**
@@ -42,6 +47,7 @@ fun tvHomeRows(
     requests: TvHomeRequests? = null,
     /** Empty while it isn't shown: no add-on on the server, outside its weeks, or hidden. */
     wrappedYears: List<Int> = emptyList(),
+    channels: List<ChannelCard> = emptyList(),
 ): List<TvHomeRow> =
     wrappedRow(wrappedYears, state) +
         rows
@@ -68,6 +74,9 @@ fun tvHomeRows(
                             ?.takeIf {
                                 state.libraries.isNotEmpty()
                             }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
+                    HomeRowConfig.Kind.CHANNELS ->
+                        TvHomeRow(key = row.id, title = row.displayName, cards = emptyList(), channels = channels)
+                            .takeIf { state.libraries.isNotEmpty() }
                     HomeRowConfig.Kind.LISTS,
                     HomeRowConfig.Kind.DASHBOARD,
                     HomeRowConfig.Kind.WATCHLIST,
