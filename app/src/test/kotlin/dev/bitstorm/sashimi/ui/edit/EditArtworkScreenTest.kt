@@ -29,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h1400dp-xhdpi")
+@Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1400dp-xhdpi")
 class EditArtworkScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
