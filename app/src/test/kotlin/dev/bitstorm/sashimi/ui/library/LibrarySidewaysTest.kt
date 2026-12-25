@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -21,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.TextLayoutResult
@@ -303,11 +306,23 @@ class LibrarySidewaysTest {
                     .size.height
                     .toFloat()
             val layout = AlphabetStripLayout.of(height, AlphabetIndex.letters(SortDirection.ASCENDING), 14f)
-            var isDown = false
+            if (scroll == LibraryScroll.SIDEWAYS) {
+                // At the edge of the screen, where the letters lie over the covers.
+                for (part in listOf(0.1f, 0.5f, 0.9f)) {
+                    val before = firstShown(names)
+                    scroller().performTouchInput { click(Offset(width - 10f, height * part)) }
+                    compose.waitForIdle()
+                    assertEquals("a touch at the edge picks no letter", before, firstShown(names))
+                    scroller().performTouchInput { swipe(Offset(width - 10f, height * part), Offset(width - 200f, height * part), 400) }
+                    compose.waitForIdle()
+                    val gone = firstShown(names) - before
+                    assertTrue("a flick at the edge scrolls: from $before by $gone", gone in 2..20)
+                }
+            }
+            strip.performTouchInput { down(center.copy(y = height / 24)) }
             for (step in 2..18) {
                 val y = height * step / 24
-                strip.performTouchInput { if (isDown) moveTo(center.copy(y = y)) else down(center.copy(y = y)) }
-                isDown = true
+                strip.performTouchInput { moveTo(center.copy(y = y)) }
                 compose.waitForIdle()
                 val first = "${layout.letterAt(y).lowercaseChar()}01"
                 val card = compose.onNodeWithText(first).getUnclippedBoundsInRoot()
@@ -318,6 +333,11 @@ class LibrarySidewaysTest {
             scroller().performScrollToNode(hasText("a01"))
         }
     }
+
+    private fun firstShown(names: List<String>) =
+        names.indexOfFirst { name ->
+            compose.onAllNodesWithText(name).fetchSemanticsNodes().any { it.boundsInRoot.width > 0 && it.boundsInRoot.left >= 0 }
+        }
 
     @Test
     fun screenshots() {

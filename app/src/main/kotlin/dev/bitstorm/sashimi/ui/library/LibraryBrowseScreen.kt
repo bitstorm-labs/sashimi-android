@@ -237,6 +237,7 @@ fun LibraryBrowseScreen(
                                             }
                                     },
                                     modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
+                                    isSideways = state.look.isSideways,
                                 )
                             }
                         }

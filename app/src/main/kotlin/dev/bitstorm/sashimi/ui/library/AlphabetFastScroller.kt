@@ -5,8 +5,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -35,6 +39,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.PlatformTextStyle
@@ -70,6 +75,9 @@ private const val HIDE_AFTER_MS = 1_500L
  *
  * [currentLetter] is the letter at the top of the grid, highlighted while the
  * grid scrolls on its own.
+ *
+ * In a grid that scrolls sideways the strip lies over the covers, so only a
+ * drag up or down picks letters. A drag to the side still scrolls the grid, and a touch does nothing.
  */
 @Composable
 fun AlphabetFastScroller(
@@ -78,6 +86,7 @@ fun AlphabetFastScroller(
     currentLetter: () -> Char?,
     onLetter: (Char) -> Unit,
     modifier: Modifier = Modifier,
+    isSideways: Boolean = false,
 ) {
     val haptics = LocalHapticFeedback.current
     val latestOnLetter by rememberUpdatedState(onLetter)
@@ -132,8 +141,8 @@ fun AlphabetFastScroller(
                     }
                 }
             }
-            // The touch area is a little wider than the drawn strip, which sits
-            // inside the grid's 16dp edge padding so it never covers a poster's badges.
+            // The touch area is a little wider than the drawn strip, which sits inside the
+            // 16dp edge padding of a grid that scrolls down, so it covers no badges there.
             Box(
                 modifier =
                     Modifier
@@ -141,7 +150,13 @@ fun AlphabetFastScroller(
                         .width(TOUCH_WIDTH)
                         .onSizeChanged { stripHeight = it.height.toFloat().coerceAtLeast(1f) }
                         .clearAndSetSemantics { contentDescription = "Alphabet index" }
-                        .pointerInput(Unit) {
+                        .scrollable(
+                            gridState,
+                            Orientation.Horizontal,
+                            enabled = isSideways,
+                            reverseDirection =
+                                ScrollableDefaults.reverseDirection(LocalLayoutDirection.current, Orientation.Horizontal, false),
+                        ).pointerInput(isSideways) {
                             fun select(y: Float) {
                                 touchY = y
                                 // The same layout the letters are drawn from.
@@ -154,18 +169,23 @@ fun AlphabetFastScroller(
                             }
                             awaitEachGesture {
                                 val down = awaitFirstDown()
-                                down.consume()
+                                val start =
+                                    if (isSideways) {
+                                        awaitVerticalTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                                            ?: return@awaitEachGesture
+                                    } else {
+                                        down.also { it.consume() }
+                                    }
                                 dragging = true
                                 touchedLetter = null
-                                select(down.position.y)
+                                select(start.position.y)
                                 try {
-                                    do {
-                                        val event = awaitPointerEvent()
-                                        event.changes.forEach { change ->
+                                    while (currentEvent.changes.any { it.pressed }) {
+                                        awaitPointerEvent().changes.forEach { change ->
                                             if (change.pressed) select(change.position.y)
                                             change.consume()
                                         }
-                                    } while (event.changes.any { it.pressed })
+                                    }
                                 } finally {
                                     dragging = false
                                 }
