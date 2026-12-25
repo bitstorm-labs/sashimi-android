@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.channels
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -41,7 +42,12 @@ class GuideViewModel(
     /** Channels the viewer has turned to another moment than [jump]. */
     val turnedTo = mutableStateMapOf<String, Instant>()
 
+    /** How often the viewer went somewhere with the buttons above the guide. */
+    var jumps by mutableIntStateOf(0)
+        private set
+
     fun jumpTo(place: GuideJump) {
+        jumps++
         jump = place.takeIf { it.kind != GuideJump.Kind.NOW }
         turnedTo.clear()
     }

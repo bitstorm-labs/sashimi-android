@@ -6,18 +6,25 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.GuideState
@@ -45,6 +52,7 @@ class GuideTest {
 
     private var state by mutableStateOf(aGuide())
     private var jump by mutableStateOf<GuideJump?>(null)
+    private var jumps by mutableIntStateOf(0)
     private val done = mutableListOf<String>()
 
     private fun show() {
@@ -57,7 +65,11 @@ class GuideTest {
                         time = Evening,
                         use24Hour = false,
                         jump = jump,
-                        onJump = { jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW } },
+                        jumps = jumps,
+                        onJump = {
+                            jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
+                            jumps++
+                        },
                         onWatch = { done += it },
                         onRetry = { done += "retry" },
                         loadItem = ::aFilm,
@@ -103,6 +115,26 @@ class GuideTest {
         picture("phone-guide-friday")
         compose.onNodeWithText("Now").performClick()
         card("Now · 40 min left").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a row that was out of sight goes to that evening too, and Now undoes a scroll`() {
+        show()
+        val channels = compose.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange))
+        channels.performScrollToIndex(state.rows.lastIndex)
+        compose.onNodeWithText("Fri").performClick()
+        channels.performScrollToIndex(0)
+        val first = hasContentDescription("Late Films", substring = true)
+        compose.onNode(first and hasContentDescription("Fri 6:00 PM", substring = true)).assertIsDisplayed()
+
+        compose.onNodeWithText("Now").performClick()
+        compose
+            .onNode(
+                hasScrollToIndexAction() and hasAnyDescendant(first) and !hasAnyDescendant(hasText("LATE FILMS")),
+            ).performScrollToIndex(5)
+        compose.onNode(first and hasContentDescription("Now · 40 min left", substring = true)).assertDoesNotExist()
+        compose.onNodeWithText("Now").performClick()
+        compose.onNode(first and hasContentDescription("Now · 40 min left", substring = true)).assertIsDisplayed()
     }
 
     @Test

@@ -30,8 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -85,6 +85,7 @@ fun GuideScreen(
         time = remember(tick, state) { vm.guide.time() },
         use24Hour = use24Hour,
         jump = vm.jump,
+        jumps = vm.jumps,
         onJump = vm::jumpTo,
         onWatch = onWatch,
         onRetry = vm::load,
@@ -101,6 +102,8 @@ internal fun Guide(
     time: Instant,
     use24Hour: Boolean,
     jump: GuideJump?,
+    /** A row stays where the viewer scrolls it until this changes. */
+    jumps: Int,
     onJump: (GuideJump) -> Unit,
     onWatch: (channelId: String) -> Unit,
     onRetry: () -> Unit,
@@ -134,7 +137,7 @@ internal fun Guide(
         }
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
-                ChannelWeek(row, index, time, use24Hour, jump) { programme ->
+                ChannelWeek(row, index, time, use24Hour, jump, jumps) { programme ->
                     if (programme.isOnAt(time)) onWatch(row.id) else picked = PickedProgramme(row.channel, programme)
                 }
             }
@@ -150,6 +153,7 @@ private fun ChannelWeek(
     time: Instant,
     use24Hour: Boolean,
     jump: GuideJump?,
+    jumps: Int,
     onOpen: (Programme) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
@@ -173,13 +177,8 @@ private fun ChannelWeek(
         Text("Nothing planned", Modifier.padding(horizontal = 16.dp), color = SashimiTextSecondary, fontSize = 14.sp)
         return@Column
     }
-    val place = rememberLazyListState(page.firstIndex)
-    // The place it opened with is already right, also after coming back from the player.
-    var jumpedTo by remember { mutableStateOf(jump) }
-    LaunchedEffect(jump) {
-        if (jump != jumpedTo) place.scrollToItem(page.firstIndex)
-        jumpedTo = jump
-    }
+    // A row that was out of sight during a jump goes there too, and doesn't come back where it was left.
+    val place = key(jumps) { rememberLazyListState(page.firstIndex) }
     LazyRow(state = place, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(page.ahead, key = { it.start.toEpochMilli() }) { programme ->
             val isOn = programme.isOnAt(time)
