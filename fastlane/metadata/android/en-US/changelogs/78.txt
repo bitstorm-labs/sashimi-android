@@ -1,0 +1,4 @@
+• SashimiTV: watch your server's channels, with a guide and reminders. Needs the Channels plugin.
+• Shuffle on Home: a random title from the library you choose.
+• Admins can edit a title's details on phones and tablets.
+• Sort order, view and grouping are now kept for each server.
