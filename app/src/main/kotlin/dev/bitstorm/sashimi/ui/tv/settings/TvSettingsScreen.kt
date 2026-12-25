@@ -2,15 +2,20 @@ package dev.bitstorm.sashimi.ui.tv.settings
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -19,6 +24,8 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.plugins.ServerPluginsUi
+import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
 import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
@@ -49,10 +56,13 @@ internal fun TvSettingsScreen(
     LaunchedEffect(isSignedIn) {
         if (isSignedIn && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
+    var section by remember { mutableStateOf(start) }
+    val plugins = serverPluginsUi(session, isNeeded = section == TvSettingsSection.PLUGINS)
     TvSettings(
         rows = { section ->
             when (section) {
                 TvSettingsSection.SERVERS -> servers
+                TvSettingsSection.PLUGINS -> pluginRows(plugins)
                 TvSettingsSection.PLAYBACK -> playback
                 TvSettingsSection.GENERAL -> general
                 TvSettingsSection.REQUESTS -> requests
@@ -66,12 +76,33 @@ internal fun TvSettingsScreen(
         },
         onSignOut = { session.logout() },
         start = start,
-        intro = { if (it == TvSettingsSection.REQUESTS) requestsIntro(requestsAuth, requestsTitle, requestsRefused) else null },
-        onShow = { section ->
-            if (section == TvSettingsSection.REQUESTS) ServiceLocator.checkRequestsAddress()
+        intro = {
+            when (it) {
+                TvSettingsSection.REQUESTS -> requestsIntro(requestsAuth, requestsTitle, requestsRefused)
+                TvSettingsSection.PLUGINS -> pluginsIntro(plugins)
+                else -> null
+            }
+        },
+        onShow = { shown ->
+            section = shown
+            if (shown == TvSettingsSection.REQUESTS) ServiceLocator.checkRequestsAddress()
         },
         editor = { MenuEditor(it) },
     )
+}
+
+internal fun pluginsIntro(plugins: ServerPluginsUi?): String? = plugins?.let { listOfNotNull(it.intro, it.note).joinToString("\n") }
+
+/** The last row stays while the server is asked, so that focus has somewhere to be. */
+internal fun pluginRows(plugins: ServerPluginsUi?): List<TvSettingRow> {
+    val rows =
+        plugins
+            ?.report
+            ?.rows
+            .orEmpty()
+            .map { TvSettingRow.Plugin(it) }
+    val again = if (plugins?.state is ServerPluginsState.Failed) "Try Again" else "Refresh"
+    return rows + TvSettingRow.Action(again, Icons.Filled.Refresh) { plugins?.onRefresh?.invoke() }
 }
 
 /** Also when Wrapped is hidden on Home: this is the way back to it. */

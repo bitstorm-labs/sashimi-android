@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PlayArrow
@@ -48,7 +50,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -58,9 +62,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.plugins.ServerPluginRow
+import dev.bitstorm.sashimi.ui.plugins.PluginMarkIcon
+import dev.bitstorm.sashimi.ui.plugins.badgeColor
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvChoicePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
@@ -78,6 +86,7 @@ internal enum class TvSettingsSection(
     val icon: ImageVector,
 ) {
     SERVERS("Servers", Icons.Filled.Dns),
+    PLUGINS("Server Plugins", Icons.Filled.Extension),
     HOME("Home & Side Menu", Icons.Filled.Home),
     PLAYBACK("Playback", Icons.Filled.PlayArrow),
     GENERAL("General", Icons.Filled.Settings),
@@ -316,7 +325,9 @@ private fun Rows(
     ) {
         Title(title, Modifier.padding(bottom = 6.dp))
         if (intro != null) {
-            Text(intro, Modifier.padding(bottom = 8.dp), color = SashimiTextSecondary, fontSize = 13.5.sp, lineHeight = 18.sp)
+            // It can change after OK on a row, and then nothing else says so.
+            val spoken = if (hasFocus) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
+            Text(intro, spoken.padding(bottom = 8.dp), color = SashimiTextSecondary, fontSize = 13.5.sp, lineHeight = 18.sp)
         }
         rows.forEach { row ->
             key(row.label) {
@@ -344,7 +355,7 @@ internal fun SettingRow(
             is TvSettingRow.Switch -> ({ row.onChange(!row.isOn) })
             is TvSettingRow.Choice, is TvSettingRow.Panel -> onChoose
             is TvSettingRow.Action -> row.onClick
-            is TvSettingRow.Info -> ({})
+            is TvSettingRow.Info, is TvSettingRow.Plugin -> ({})
         }
     Row(
         modifier
@@ -356,7 +367,7 @@ internal fun SettingRow(
                         role = Role.Switch
                         toggleableState = ToggleableState(row.isOn)
                     }
-                    is TvSettingRow.Info -> Unit
+                    is TvSettingRow.Info, is TvSettingRow.Plugin -> Unit
                     else -> role = Role.Button
                 }
             }.fillMaxWidth()
@@ -367,22 +378,19 @@ internal fun SettingRow(
     ) {
         if (row is TvSettingRow.Action && row.icon != null) Icon(row.icon, contentDescription = null, Modifier.size(16.dp))
         Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
-            Text(
-                row.label,
-                fontSize = 13.5.sp,
-                lineHeight = 17.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (row is TvSettingRow.Plugin) PluginLine(row.row) else Label(row.label)
             val subtitle =
                 when (row) {
                     is TvSettingRow.Switch -> row.subtitle
                     is TvSettingRow.Choice -> row.subtitle
                     is TvSettingRow.Panel -> row.subtitle
+                    is TvSettingRow.Plugin -> row.row.detail
                     else -> null
                 }
             if (subtitle != null) Text(subtitle, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
+            (row as? TvSettingRow.Plugin)?.row?.providers?.let {
+                Text(it, color = SashimiTextTertiary, fontSize = 11.5.sp, lineHeight = 15.sp)
+            }
         }
         when (row) {
             is TvSettingRow.Switch -> SwitchMark(row.isOn)
@@ -392,10 +400,32 @@ internal fun SettingRow(
             }
             is TvSettingRow.Panel -> OpensMore(row.value)
             is TvSettingRow.Info -> Text(row.value, color = SashimiTextSecondary, fontSize = 12.5.sp, maxLines = 1)
-            is TvSettingRow.Action -> Unit
+            is TvSettingRow.Action, is TvSettingRow.Plugin -> Unit
         }
     }
 }
+
+@Composable
+private fun Label(text: String) =
+    Text(
+        text,
+        fontSize = 13.5.sp,
+        lineHeight = 17.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+
+/** "Sashimi Lists 0.4.0" and, at the end of the line, how it is. */
+@Composable
+private fun PluginLine(row: ServerPluginRow) =
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Label(row.plugin.title)
+        row.version?.let { Text(it, color = SashimiTextTertiary, fontSize = 12.sp, maxLines = 1) }
+        Spacer(Modifier.weight(1f))
+        PluginMarkIcon(row.mark, size = 13.dp)
+        Text(row.badge, color = badgeColor(row.mark), fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1)
+    }
 
 @Composable
 private fun OpensMore(value: String?) {

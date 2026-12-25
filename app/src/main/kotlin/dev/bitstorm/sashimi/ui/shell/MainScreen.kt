@@ -96,6 +96,7 @@ import dev.bitstorm.sashimi.ui.nav.RequestsSettingsRoute
 import dev.bitstorm.sashimi.ui.nav.SearchRoute
 import dev.bitstorm.sashimi.ui.nav.SeerrTitleRoute
 import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
+import dev.bitstorm.sashimi.ui.nav.ServerPluginsRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
@@ -103,6 +104,8 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.person.PersonScreen
 import dev.bitstorm.sashimi.ui.player.PlayerScreen
+import dev.bitstorm.sashimi.ui.plugins.ServerPluginsScreen
+import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.remote.RemoteMessageBanner
 import dev.bitstorm.sashimi.ui.requests.RequestsScreen
 import dev.bitstorm.sashimi.ui.requests.RequestsSettingsScreen
@@ -423,6 +426,7 @@ private fun AppShell(
                     onAddServer = { showAddServer = true },
                     onOpenRowOrder = { navController.navigate(HomeRowOrderRoute) },
                     onOpenServerDashboard = { navController.navigate(ServerDashboardRoute) },
+                    onOpenServerPlugins = { navController.navigate(ServerPluginsRoute) },
                     onOpenRequestsSettings = { navController.navigate(RequestsSettingsRoute) },
                     onOpenWrapped = { navController.navigate(WrappedRoute()) },
                     isCompact = isCompact,
@@ -443,6 +447,9 @@ private fun AppShell(
             }
             composable<AdminHealthRoute> {
                 AdminPage { AdminHealthScreen(onBack = { navController.popBackStack() }, vm = it) }
+            }
+            composable<ServerPluginsRoute> {
+                ServerPluginsScreen(serverPluginsUi(session), onBack = { navController.popBackStack() })
             }
             composable<HomeRowOrderRoute> {
                 dev.bitstorm.sashimi.ui.settings
