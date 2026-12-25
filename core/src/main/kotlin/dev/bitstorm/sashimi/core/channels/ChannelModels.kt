@@ -128,7 +128,7 @@ internal object UtcSerializer : KSerializer<Instant> {
 
     override fun deserialize(decoder: Decoder): Instant {
         val text = decoder.decodeString()
-        return runCatching { Instant.parse(text) }.getOrElse { LocalDateTime.parse(text).toInstant(ZoneOffset.UTC) }
+        return if (text.endsWith("Z")) Instant.parse(text) else LocalDateTime.parse(text).toInstant(ZoneOffset.UTC)
     }
 
     override fun serialize(

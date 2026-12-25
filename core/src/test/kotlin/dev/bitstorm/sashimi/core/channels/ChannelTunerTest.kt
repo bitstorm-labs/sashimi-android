@@ -35,7 +35,7 @@ class ChannelTunerTest {
         runTest {
             server.airs("one", OffAir)
             assertNull(tuner().tune("one"))
-            server.airs("one", 500 to "")
+            server.routes["GET /VirtualChannels/one/NowPlaying"] = 500 to ""
             assertTrue(runCatchingCancellable { tuner().tune("one") }.isFailure)
         }
 

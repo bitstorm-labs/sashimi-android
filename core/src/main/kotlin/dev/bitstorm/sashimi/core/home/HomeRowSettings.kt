@@ -353,10 +353,6 @@ class HomeRowSettings(
          */
         fun normalized(rows: List<HomeRowConfig>): List<HomeRowConfig> {
             val result = rows.toMutableList()
-            if (result.none { it.kind == HomeRowConfig.Kind.CHANNELS }) {
-                val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
-                result.add(cw + 1, HomeRowConfig.channels())
-            }
             if (result.none { it.kind == HomeRowConfig.Kind.REQUESTS }) {
                 val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
                 result.add(if (cw >= 0) cw + 1 else 0, HomeRowConfig.requests())
@@ -371,6 +367,10 @@ class HomeRowSettings(
                 result.add(result.indexOfFirst { it.kind == HomeRowConfig.Kind.SEARCH } + 1, HomeRowConfig.watchlist())
             }
             if (result.none { it.kind == HomeRowConfig.Kind.DOWNLOADS }) result.add(HomeRowConfig.downloads())
+            if (result.none { it.kind == HomeRowConfig.Kind.CHANNELS }) {
+                val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
+                result.add(cw + 1, HomeRowConfig.channels())
+            }
             return result
         }
     }

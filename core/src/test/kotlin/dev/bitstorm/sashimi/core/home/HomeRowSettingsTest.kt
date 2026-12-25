@@ -144,6 +144,7 @@ class HomeRowSettingsTest {
                 "menu:search",
                 "menu:watchlist",
                 HomeRowConfig.CONTINUE_WATCHING_ID,
+                "channels",
                 "L2",
                 "menu:lists",
                 "requests",
@@ -191,7 +192,7 @@ class HomeRowSettingsTest {
         val settings = HomeRowSettings(FakeHomeRowStore(saved = null))
         settings.updateLibraries(listOf(library("L1", "Movies"), library("L2", "Shows")))
 
-        settings.moveRow(fromIndex = 4, toIndex = 0)
+        settings.moveRow(fromIndex = 5, toIndex = 0)
         assertEquals(
             "L2",
             settings.rows.value
@@ -200,7 +201,7 @@ class HomeRowSettingsTest {
         )
 
         val before = settings.rows.value
-        settings.moveRow(fromIndex = 9, toIndex = 0)
+        settings.moveRow(fromIndex = 10, toIndex = 0)
         assertEquals(before, settings.rows.value)
     }
 }
@@ -238,9 +239,9 @@ class HomeRowSideMenuToggleTest {
                 "menu:watchlist",
                 "lib1",
                 "continue_watching",
-                "channels",
                 "list:a",
                 "list:b",
+                "channels",
                 "requests",
                 "lib2",
                 "menu:lists",
@@ -249,7 +250,7 @@ class HomeRowSideMenuToggleTest {
             ),
             settings.rows.value.map { it.id },
         )
-        assertEquals("From Marge: Xmas", settings.rows.value[5].displayName)
+        assertEquals("From Marge: Xmas", settings.rows.value[4].displayName)
         assertEquals(settings.rows.value, store.saved)
     }
 

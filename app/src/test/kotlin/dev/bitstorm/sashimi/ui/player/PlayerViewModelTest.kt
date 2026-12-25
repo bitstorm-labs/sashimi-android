@@ -352,8 +352,7 @@ class PlayerViewModelTest {
         airs["c"] = airing("e2")
         val vm = watching("a")
         vm.changeChannel(up = true)
-        until("the next one with something on") { vm.channelName == "Channel c" && !vm.state.value.isLoading }
-        assertEquals("S1 E2 · Episode 2", vm.state.value.subtitle)
+        until("the next one with something on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         vm.changeChannel(up = true)
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
     }
