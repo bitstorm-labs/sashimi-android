@@ -59,6 +59,14 @@ class JellyfinTvShuffleSource(
 
 /** Picks what a library's Shuffle button plays. */
 object TvShuffle {
+    /** One of a library's titles: a film, or for a TV library whatever [mode] says. Null when it has none. */
+    suspend fun fromLibrary(
+        libraryId: String,
+        collectionType: String?,
+        mode: TvShuffleMode,
+        source: TvShuffleSource,
+    ): BaseItemDto? = pick(libraryId, listOf(if (collectionType == "tvshows") ItemType.EPISODE else ItemType.MOVIE), mode, source)
+
     /**
      * [includeTypes] is what the library shuffles: `[EPISODE]` for a TV
      * library, the only case [mode] applies to. Movie libraries always pick at

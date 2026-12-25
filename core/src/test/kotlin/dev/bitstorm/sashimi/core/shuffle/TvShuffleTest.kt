@@ -52,6 +52,14 @@ private class FakeSource : TvShuffleSource {
 
 class TvShuffleTest {
     @Test
+    fun `a TV library gives episodes, any other its films`() =
+        runTest {
+            val source = FakeSource()
+            for (kind in listOf("tvshows", "movies", null)) TvShuffle.fromLibrary("lib", kind, TvShuffleMode.RANDOM_EPISODE, source)
+            assertEquals(listOf(ItemType.EPISODE, ItemType.MOVIE, ItemType.MOVIE), source.randomRequests.map { it.second.single() })
+        }
+
+    @Test
     fun `a server out of reach is asked once for a show's next episode`() =
         runTest {
             var asked = 0

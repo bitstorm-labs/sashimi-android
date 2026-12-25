@@ -5,12 +5,12 @@ import dev.bitstorm.sashimi.core.browse.LibraryLookPersistence
 class SavedLooks : LibraryLookPersistence {
     private val map = mutableMapOf<String, String>()
 
-    override fun load(libraryId: String): String? = map[libraryId]
+    override fun load(key: String): String? = map[key]
 
     override fun save(
-        libraryId: String,
+        key: String,
         value: String,
     ) {
-        map[libraryId] = value
+        map[key] = value
     }
 }

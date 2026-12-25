@@ -8,31 +8,36 @@ class LibraryLookStoreTest {
     private val store =
         LibraryLookStore(
             object : LibraryLookPersistence {
-                override fun load(libraryId: String): String? = saved[libraryId]
+                override fun load(key: String): String? = saved[key]
 
                 override fun save(
-                    libraryId: String,
+                    key: String,
                     value: String,
                 ) {
-                    saved[libraryId] = value
+                    saved[key] = value
                 }
             },
         )
 
+    private fun library(
+        id: String,
+        server: String = "one",
+    ) = LibraryKey(server, id)
+
     @Test
     fun `each library keeps its own layout, and a new one has medium posters`() {
         val rows = LibraryLook(LibraryViewMode.INFO_LIST, LibraryPictureSize.LARGE, LibraryGrouping.STUDIO)
-        store.save("shows", rows)
-        assertEquals(rows, store.load("shows"))
-        assertEquals(LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.MEDIUM), store.load("movies"))
+        store.save(library("shows"), rows)
+        assertEquals(rows, store.load(library("shows")))
+        assertEquals(LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.MEDIUM), store.load(library("movies")))
     }
 
     @Test
     fun `what is saved doesn't change with a label or a new case`() {
         val wires =
             LibraryViewMode.entries.map { mode ->
-                store.save("a", LibraryLook(mode, LibraryPictureSize.SMALL))
-                saved["a"]
+                store.save(library("a"), LibraryLook(mode, LibraryPictureSize.SMALL))
+                saved["one/a"]
             }
         assertEquals(listOf("poster:small:none", "thumbnails:small:none", "infoList:small:none", "list:small:none"), wires)
         assertEquals(listOf("none", "decade", "genre", "rating", "studio"), LibraryGrouping.entries.map { it.wire })
@@ -51,6 +56,15 @@ class LibraryLookStoreTest {
                 "poster:large:mood" to large,
                 "list:huge" to LibraryLook(LibraryViewMode.LIST),
             )
-        assertEquals(expected, expected.mapValues { (raw, _) -> store.load(raw.also { saved[raw] = raw }) })
+        assertEquals(expected, expected.mapValues { (raw, _) -> store.load(library(raw).also { saved[it.wire] = raw }) })
+    }
+
+    @Test
+    fun `two servers whose libraries have the same id are kept apart`() {
+        val choice = LibraryLook(LibraryViewMode.LIST, grouping = LibraryGrouping.GENRE)
+        store.save(library("movies", "one"), choice)
+        assertEquals(LibraryLook(), store.load(library("movies", "two")))
+        store.save(library("movies", "two"), LibraryLook())
+        assertEquals(choice, store.load(library("movies", "one")))
     }
 }

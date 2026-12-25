@@ -2,7 +2,9 @@ package dev.bitstorm.sashimi.ui.tv.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HeroTitles
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
@@ -17,11 +19,27 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** One title in the hero, with the library it came from. */
+/** One title in the hero, with the library it came from, or the channel that has it on. */
 data class HeroTitle(
     val item: BaseItemDto,
     val libraryName: String,
-)
+    val onAir: ChannelCard? = null,
+) {
+    /** A channel keeps its place when its programme changes. */
+    val id: String get() = onAir?.let { "channel:${it.channel.id}" } ?: item.id
+}
+
+/**
+ * What the server's channels have on, among the recent titles. One without a picture has nothing to
+ * show here, and with their row hidden from Home none of them comes back this way.
+ */
+internal fun List<HeroTitle>.withChannels(
+    cards: List<ChannelCard>,
+    rows: List<HomeRowConfig>,
+): List<HeroTitle> {
+    if (rows.none { it.kind == HomeRowConfig.Kind.CHANNELS && it.isEnabled }) return this
+    return HeroTitles.spread(this, cards.mapNotNull { card -> card.item?.takeIf { !card.isOffAir }?.let { HeroTitle(it, "", card) } })
+}
 
 /** The hero's rotation ([HeroTitles]) over the libraries Home shows. */
 class TvHeroViewModel(

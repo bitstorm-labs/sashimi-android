@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.home
 
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,12 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -48,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -61,9 +65,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.ChannelsHomeRow
@@ -74,6 +80,7 @@ import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.ServerAddress
 import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
+import dev.bitstorm.sashimi.ui.library.libraryIcon
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -191,7 +198,23 @@ fun HomeScreen(
                 androidx.compose.foundation.layout
                     .PaddingValues(vertical = 12.dp),
         ) {
-            item { HomeTopBar(session = session, onAddServer = onAddServer) }
+            item {
+                HomeTopBar(session = session, onAddServer = onAddServer) {
+                    val shuffleButton by ServiceLocator.appSettings.homeShuffleButton.collectAsStateWithLifecycle()
+                    val shuffleLibraries by ServiceLocator.appSettings.homeShuffleLibraries.collectAsStateWithLifecycle()
+                    if (shuffleButton.isShown(LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT)) {
+                        val serverId by session.activeServerId.collectAsStateWithLifecycle()
+                        HomeShuffleMenu(HomeShuffle.offered(state.libraries), HomeShuffle.chosen(shuffleLibraries, serverId)) { library ->
+                            val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            scope.launch {
+                                vm
+                                    .shuffleItem(library, ServiceLocator.appSettings.tvShuffleMode.value, say)
+                                    ?.let { onOpenDetail(it.id, library.name) }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Pinned above every configurable row, Continue Watching included.
             shownWrapped?.let { shown ->
@@ -274,6 +297,7 @@ fun HomeScreen(
 internal fun HomeTopBar(
     session: SessionManager,
     onAddServer: () -> Unit,
+    end: @Composable () -> Unit = {},
 ) {
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
@@ -347,7 +371,41 @@ internal fun HomeTopBar(
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.weight(1f))
+        end()
+    }
+}
+
+/** Opens a random title of a library: of the one chosen in Settings, or of one picked here. */
+@Composable
+internal fun HomeShuffleMenu(
+    libraries: List<JellyfinLibrary>,
+    chosen: String?,
+    onShuffle: (JellyfinLibrary) -> Unit,
+) {
+    if (libraries.isEmpty()) return
+    val direct = HomeShuffle.direct(libraries, chosen)
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ if (direct != null) onShuffle(direct) else isOpen = true }) {
+            Icon(
+                Icons.Filled.Shuffle,
+                contentDescription = if (direct != null) "Shuffle ${direct.name}" else "Shuffle",
+                tint = SashimiTextPrimary,
+            )
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            libraries.forEach { library ->
+                DropdownMenuItem(
+                    text = { Text(library.name) },
+                    leadingIcon = { Icon(libraryIcon(library.collectionType), contentDescription = null) },
+                    onClick = {
+                        isOpen = false
+                        onShuffle(library)
+                    },
+                )
+            }
+        }
     }
 }
 

@@ -121,7 +121,7 @@ class ServerPluginsScreenTest {
             listOf(Checking(), Checking(last = PluginsOfFableHouse.forAdmin), Failed, Ready(PluginsOfFableHouse.forAdmin))
                 .map { uiFor(it).summary }
         assertEquals(
-            listOf("Checking Attic…", "Checking Attic…", "Couldn't check Attic", "3 of 4 found on Fable House · 1 needs attention"),
+            listOf("Checking Attic…", "Checking Attic…", "Couldn't check Attic", "3 of 5 found on Fable House · 1 needs attention"),
             summaries,
         )
     }

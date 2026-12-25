@@ -1,14 +1,14 @@
 package dev.bitstorm.sashimi.core.settings
 
 import android.content.Context
-import dev.bitstorm.sashimi.core.browse.LibraryLookPersistence
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
-import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSuppression
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffleButton
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class AppSettings(
     context: Context,
+    /** The saved servers' ids, for what is kept per server. */
+    private val serverIds: () -> List<String> = { emptyList() },
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -129,6 +131,13 @@ class AppSettings(
     private val _tvShuffleMode = MutableStateFlow(TvShuffleMode.fromKey(prefs.getString(KEY_TV_SHUFFLE_MODE, null)))
     val tvShuffleMode: StateFlow<TvShuffleMode> = _tvShuffleMode.asStateFlow()
 
+    /** Home's Shuffle button, and the libraries it picks from without asking ([HomeShuffle]). For this device: its shape decides. */
+    private val _homeShuffleButton = MutableStateFlow(HomeShuffleButton.fromKey(prefs.getString(KEY_HOME_SHUFFLE_BUTTON, null)))
+    val homeShuffleButton: StateFlow<HomeShuffleButton> = _homeShuffleButton.asStateFlow()
+
+    private val _homeShuffleLibraries = MutableStateFlow(prefs.getStringSet(KEY_HOME_SHUFFLE_LIBRARIES, null).orEmpty().toSet())
+    val homeShuffleLibraries: StateFlow<Set<String>> = _homeShuffleLibraries.asStateFlow()
+
     /**
      * Video view mode (Normal / Zoom / Stretch): the saved default plus this
      * app session's player pick. Change the default only through this store,
@@ -150,34 +159,15 @@ class AppSettings(
      * Each library's last sort (sashimi-android#258). Its own prefs file: it is
      * device-only, never settings-synced, and grows with the libraries browsed.
      */
-    val librarySorts: LibrarySortStore =
-        context.applicationContext.getSharedPreferences(LIBRARY_SORT_PREFS, Context.MODE_PRIVATE).let { sortPrefs ->
-            LibrarySortStore(
-                object : LibrarySortPersistence {
-                    override fun load(libraryId: String): String? = sortPrefs.getString(libraryId, null)
-
-                    override fun save(
-                        libraryId: String,
-                        value: String,
-                    ) = sortPrefs.edit().putString(libraryId, value).apply()
-                },
-            )
-        }
+    val librarySorts = LibrarySortStore(choices(context, LIBRARY_SORT_PREFS))
 
     /** Each library's layout, in its own file for the same reasons. */
-    val libraryLooks: LibraryLookStore =
-        context.applicationContext.getSharedPreferences(LIBRARY_LOOK_PREFS, Context.MODE_PRIVATE).let { lookPrefs ->
-            LibraryLookStore(
-                object : LibraryLookPersistence {
-                    override fun load(libraryId: String): String? = lookPrefs.getString(libraryId, null)
+    val libraryLooks = LibraryLookStore(choices(context, LIBRARY_LOOK_PREFS))
 
-                    override fun save(
-                        libraryId: String,
-                        value: String,
-                    ) = lookPrefs.edit().putString(libraryId, value).apply()
-                },
-            )
-        }
+    private fun choices(
+        context: Context,
+        file: String,
+    ) = LibraryChoicePrefs(context.applicationContext.getSharedPreferences(file, Context.MODE_PRIVATE), serverIds)
 
     fun setShowQualityBadges(value: Boolean) = putBoolean(_showQualityBadges, KEY_QUALITY_BADGES, value)
 
@@ -228,6 +218,16 @@ class AppSettings(
         _tvShuffleMode.value = value
         prefs.edit().putString(KEY_TV_SHUFFLE_MODE, value.key).apply()
         changed(KEY_TV_SHUFFLE_MODE)
+    }
+
+    fun setHomeShuffleButton(value: HomeShuffleButton) {
+        _homeShuffleButton.value = value
+        prefs.edit().putString(KEY_HOME_SHUFFLE_BUTTON, value.key).apply()
+    }
+
+    fun setHomeShuffleLibraries(value: Set<String>) {
+        _homeShuffleLibraries.value = value
+        prefs.edit().putStringSet(KEY_HOME_SHUFFLE_LIBRARIES, value).apply()
     }
 
     private fun putBoolean(
@@ -281,6 +281,8 @@ class AppSettings(
         private const val KEY_HERO_TRAILERS = "playHeroTrailers"
         private const val KEY_USE_24_HOUR_TIME = "use24HourTime"
         private const val KEY_TV_SHUFFLE_MODE = "tvShuffleMode"
+        private const val KEY_HOME_SHUFFLE_BUTTON = "homeShuffleButton"
+        private const val KEY_HOME_SHUFFLE_LIBRARIES = "homeShuffleLibraries"
         private const val KEY_SHOW_LISTS = "showListsInSideMenu"
         private const val KEY_DEFAULT_VIEW_MODE = "defaultViewMode"
 
