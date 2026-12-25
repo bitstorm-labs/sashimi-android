@@ -231,6 +231,14 @@ class TvHomeTest {
         assertEquals("the page says what that means", listOf("Late Films", "Kids"), opened)
     }
 
+    @Test
+    fun `a channel with nothing coming and no description is back later`() {
+        rows = listOf(channels().copy(channels = listOf(ChannelCard(VirtualChannel("three", "Kids", 3, description = "")))))
+        show()
+        tv.text("Back later").assertExists()
+        assertEquals("Kids, off the air. Back later", tv.focusedText())
+    }
+
     private lateinit var nav: NavHostController
 
     /** What the story shows, for a test that needs the real one. */

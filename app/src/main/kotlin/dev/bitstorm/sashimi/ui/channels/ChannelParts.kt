@@ -100,7 +100,7 @@ internal fun ChannelCard.schedule(
     use24Hour: Boolean,
 ): String =
     if (isOffAir) {
-        next?.let { "Back at ${clockTime(it.start, use24Hour)}" } ?: channel.description ?: "Back later"
+        next?.let { "Back at ${clockTime(it.start, use24Hour)}" } ?: channel.description?.ifBlank { null } ?: "Back later"
     } else {
         listOfNotNull(current?.let { "${minutesLeft(it.end, now)} min left" }, next?.let { "Next: ${it.title}" }).joinToString(" · ")
     }
