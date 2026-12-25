@@ -61,6 +61,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.net.SocketTimeoutException
 import java.time.Duration
+import java.time.Instant
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -127,7 +128,9 @@ class PlayerViewModelTest {
             object : Dispatcher() {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val path = request.requestUrl!!.encodedPath
+                    paths += path
                     return when {
+                        path.startsWith("/VirtualChannels") -> broadcast(path)
                         path.startsWith("/Items/e") && path.endsWith("/PlaybackInfo") -> {
                             val id = path.split("/")[2]
                             val tracks = nextSound.takeIf { id == "e2" } ?: sound
@@ -184,11 +187,201 @@ class PlayerViewModelTest {
         segments.countDown()
         item.countDown()
         stream.countDown()
+        tuning.countDown()
         store.clear()
         server.shutdown()
         // Joined: a job still reading the closed database fails whichever test runs next.
         runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
         db.close()
+    }
+
+    private val paths = Collections.synchronizedList(mutableListOf<String>())
+
+    /** What each channel airs, by its id. Null is off the air. */
+    private val airs = Collections.synchronizedMap(mutableMapOf<String, String?>())
+
+    /** A channel's answer waits here; open unless a test closes it. */
+    @Volatile private var tuning = CountDownLatch(0)
+
+    private fun broadcast(path: String): MockResponse {
+        if (path == "/VirtualChannels") {
+            return json(airs.keys.mapIndexed { index, id -> """{"Id":"$id","Name":"Channel $id","Number":${index + 1}}""" }.toString())
+        }
+        if (!path.endsWith("/NowPlaying")) return MockResponse().setResponseCode(404)
+        tuning.await(20, TimeUnit.SECONDS)
+        return airs[path.split("/")[2]]?.let(::json) ?: MockResponse().setResponseCode(204)
+    }
+
+    private fun airing(
+        itemId: String,
+        offsetSeconds: Int = 600,
+        isBreak: Boolean = false,
+    ): String {
+        val start = Instant.now().minusSeconds(offsetSeconds.toLong())
+        return """{"ItemId":"$itemId","StartPositionSeconds":$offsetSeconds,"StartUtc":"$start","EndUtc":"${start.plusSeconds(1_800)}",""" +
+            """"IsBreak":$isBreak}"""
+    }
+
+    private fun watching(channel: String): PlayerViewModel {
+        val vm = viewModel(itemId = "", channelId = channel)
+        until("it is on") { !vm.state.value.isLoading }
+        return vm
+    }
+
+    private fun startedAtSeconds(negotiation: String) =
+        Regex(""""StartTimeTicks":(\d+)""").find(negotiation)!!.groupValues[1].toLong() / 10_000_000
+
+    private val PlayerViewModel.channelName get() = channel.value?.channel?.name
+
+    @Test
+    fun `a channel is joined where it is, and nothing of it reaches the server's history`() {
+        airs["a"] = airing("e1")
+        val vm = watching("a")
+        assertTrue("with everyone else: ${startedAtSeconds(negotiations.single())}", startedAtSeconds(negotiations.single()) in 600..640)
+        assertEquals("Show" to "S1 E1 · Episode 1", vm.state.value.title to vm.state.value.subtitle)
+        assertEquals("Channel a", vm.channelName)
+        assertTrue(
+            vm.channel.value!!
+                .showsBar,
+        )
+        until("it has played a while") { vm.state.value.skipSegment == null && streamRequests.isNotEmpty() }
+        repeat(1_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        store.clear()
+        val told = paths.filter { it.startsWith("/Sessions") || "PlayedItems" in it || "UserData" in it || "HideFromResume" in it }
+        assertEquals("twenty seconds of it, and leaving", emptyList<String>(), told)
+        assertFalse("nor are its intros looked up", paths.any { "MediaSegments" in it })
+    }
+
+    @Test
+    fun `a channel can't be wound, from the player or from outside it`() {
+        airs["a"] = airing("e1")
+        val vm = watching("a")
+        val before = vm.player.currentPosition
+        vm.skipBy(60_000)
+        vm.seekToAbsolute(0)
+        vm.setSpeed(2f)
+        assertEquals(before, vm.player.currentPosition)
+        assertEquals(1f, vm.state.value.speed)
+        val outside = UnseekablePlayer(vm.player)
+        assertFalse(outside.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
+        assertFalse(outside.availableCommands.contains(Player.COMMAND_SEEK_FORWARD))
+        assertTrue(outside.isCommandAvailable(Player.COMMAND_PLAY_PAUSE))
+        outside.seekTo(0)
+        outside.seekForward()
+        assertEquals(before, vm.player.currentPosition)
+    }
+
+    @Test
+    fun `what a channel ends goes on with what is on next, and not with the next episode`() {
+        airs["a"] = airing("e1", offsetSeconds = 1_799)
+        val vm = watching("a")
+        airs["a"] = airing("e2", offsetSeconds = 0)
+        vm.onPlaybackEnded()
+        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        assertNull(vm.state.value.upNext)
+        assertFalse(vm.state.value.playbackEnded)
+        assertTrue(startedAtSeconds(negotiations.last()) < 30)
+        assertFalse(paths.any { "PlayedItems" in it })
+    }
+
+    @Test
+    fun `a break says what comes, and it starts by itself`() {
+        airs["a"] = airing("e2", offsetSeconds = -20, isBreak = true).replace("-20,", "0,")
+        val vm = watching("a")
+        assertEquals(
+            "e2",
+            vm.channel.value
+                ?.upNext
+                ?.item
+                ?.id,
+        )
+        assertTrue("nothing is opened yet", negotiations.isEmpty())
+        vm.selectQuality(QualityOption.P720)
+        assertTrue("a pick waits for it too", negotiations.isEmpty())
+        airs["a"] = airing("e2", offsetSeconds = 0)
+        until("it is on") { negotiations.isNotEmpty() && !vm.state.value.isLoading }
+        assertNull(vm.channel.value?.upNext)
+        assertEquals(QualityOption.P720, vm.state.value.selectedQuality)
+    }
+
+    @Test
+    fun `nobody there, the next programme waits for them`() {
+        airs["a"] = airing("e2", offsetSeconds = 0, isBreak = true)
+        val vm = watching("a")
+        vm.onBackgrounded()
+        airs["a"] = airing("e2")
+        repeat(2_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertTrue("not a stream for an empty room", negotiations.isEmpty())
+        vm.onForegrounded()
+        until("back, it is on") { negotiations.isNotEmpty() }
+    }
+
+    @Test
+    fun `up and down change the channel, past one that is off the air`() {
+        airs["a"] = airing("e1")
+        airs["b"] = null
+        airs["c"] = airing("e2")
+        val vm = watching("a")
+        vm.changeChannel(up = true)
+        until("the next one with something on") { vm.channelName == "Channel c" && !vm.state.value.isLoading }
+        assertEquals("S1 E2 · Episode 2", vm.state.value.subtitle)
+        vm.changeChannel(up = true)
+        until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
+    }
+
+    @Test
+    fun `quick presses count from the last one, and only that is opened`() {
+        listOf("a", "b", "c", "d").forEach { airs[it] = airing(if (it == "d") "e2" else "e1") }
+        val vm = watching("a")
+        tuning = CountDownLatch(1)
+        repeat(3) {
+            vm.changeChannel(up = true)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        }
+        tuning.countDown()
+        until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        assertEquals("the first and the last", 2, negotiations.size)
+    }
+
+    @Test
+    fun `with nothing else on, the channel stays and says why`() {
+        airs["a"] = airing("e1")
+        airs["b"] = null
+        val vm = watching("a")
+        vm.changeChannel(up = false)
+        until("it says so") { vm.state.value.notice == "No other channel is on right now." }
+        assertEquals("Channel a", vm.channelName)
+        assertEquals(1, negotiations.size)
+        assertNull(vm.state.value.error)
+    }
+
+    @Test
+    fun `a channel off the air says so, and Retry asks again`() {
+        airs["a"] = null
+        val vm = viewModel(itemId = "", channelId = "a")
+        until("it says so") { vm.state.value.error != null }
+        assertEquals(PlayerViewModel.OFF_AIR_MESSAGE, vm.state.value.error)
+        assertTrue(vm.state.value.errorRetryable)
+        airs["a"] = airing("e1")
+        vm.retryPlayback()
+        until("it is on") { vm.state.value.error == null && !vm.state.value.isLoading }
+        assertEquals("Channel a", vm.channelName)
+    }
+
+    @Test
+    fun `who paused falls behind, and the bar stays until they go on`() {
+        airs["a"] = airing("e1")
+        val vm = watching("a")
+        vm.player.pause()
+        until("the bar is there") { vm.channel.value?.showsBar == true && vm.state.value.showPlayButton }
+        repeat(6_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertTrue("two minutes: ${vm.behindLiveMs}", vm.behindLiveMs in 115_000..130_000)
+        assertTrue(
+            vm.channel.value!!
+                .showsBar,
+        )
+        vm.player.play()
+        until("it goes") { vm.channel.value?.showsBar == false }
     }
 
     private fun json(body: String) = MockResponse().setBody(body).addHeader("Content-Type", "application/json")
@@ -197,6 +390,7 @@ class PlayerViewModelTest {
         offersDownloads: Boolean = true,
         http: OkHttpClient = OkHttpClient(),
         itemId: String = "e1",
+        channelId: String? = null,
     ): PlayerViewModel {
         val client = JellyfinClient("test", httpClient = http).apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
         val noDecoders =
@@ -238,6 +432,7 @@ class PlayerViewModelTest {
             continueWatchingHides = ContinueWatchingHides(InMemoryHiddenSeriesStore()),
             trackMemory = memory,
             offersDownloads = offersDownloads,
+            channelId = channelId,
         ).also { store.put("player", it) }
     }
 

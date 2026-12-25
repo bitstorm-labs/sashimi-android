@@ -20,6 +20,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import dev.bitstorm.sashimi.core.channels.ChannelCard
+import dev.bitstorm.sashimi.core.channels.Programme
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -54,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
 
 private const val MINUTE = 600_000_000L
 
@@ -163,6 +167,7 @@ class TvHomeTest {
                         nav.navigate(WrappedRoute(it))
                     },
                     onHideWrapped = { rows = rows.filter { it.wrappedYears.isEmpty() } },
+                    onOpenChannel = { opened += it.channel.name },
                 )
             }
             composable<DetailRoute> { TvComingSoon("Title page") }
@@ -172,6 +177,55 @@ class TvHomeTest {
                 if (year == null) TvComingSoon("Story") else TvWrappedStory(year, { _, _ -> null }, onClose = { nav.popBackStack() })
             }
         }
+    }
+
+    private fun programme(
+        name: String,
+        startsInMinutes: Long,
+        minutes: Long,
+    ): Programme {
+        val start = Instant.now().plusSeconds(startsInMinutes * 60)
+        return Programme(name, start, start.plusSeconds(minutes * 60), name = name, type = "Movie")
+    }
+
+    private fun channels(): TvHomeRow {
+        val films = VirtualChannel("one", "Late Films", 1, logo = "x")
+        val night = VirtualChannel("two", "Night Shows", 2)
+        val drama = episode("Night Desk", "The Quiet Floor", 0.0).item
+        val film =
+            movie("Winter Atlas").item.copy(
+                productionYear = 2019,
+                communityRating = 7.8,
+                officialRating = "PG-13",
+                runTimeTicks =
+                    112 * MINUTE,
+            )
+        return TvHomeRow(
+            key = "channels",
+            title = "SashimiTV",
+            cards = emptyList(),
+            channels =
+                listOf(
+                    ChannelCard(films, programme("Winter Atlas", -40, 60), programme("Low Tide", 20, 90), film),
+                    ChannelCard(night, programme("Night Desk", -10, 30), programme("Harbour Nine", 20, 30), drama),
+                    ChannelCard(VirtualChannel("three", "Kids", 3), next = programme("Kettle & Crow", 300, 30)),
+                ),
+        )
+    }
+
+    @Test
+    fun `channels say what is on, also to TalkBack, and one off the air keeps its place`() {
+        rows = listOf(watching, channels(), row("Recently Added Movies", "Winter Atlas", "The Paper Regatta"))
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        idle()
+        tv.screenshot("home-channels")
+        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Late Films, now Winter Atlas. 20 min left · Next: Low Tide"))
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Kids, off the air. Back at "))
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("the page says what that means", listOf("Late Films", "Kids"), opened)
     }
 
     private lateinit var nav: NavHostController

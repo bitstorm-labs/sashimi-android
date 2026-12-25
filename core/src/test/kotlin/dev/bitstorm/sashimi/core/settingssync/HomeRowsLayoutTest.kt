@@ -49,7 +49,7 @@ class HomeRowsLayoutTest {
                 Entry("continueWatching", false),
                 Entry("library:m", true),
                 Entry("requests", false),
-                Entry("fintv", true),
+                Entry("future:row", true),
             )
 
         val applied = HomeRowsLayout.apply(local, remote)
@@ -94,13 +94,13 @@ class HomeRowsLayoutTest {
     fun `writing carries unknown ids and their extra fields through after their remote predecessor`() {
         val remote =
             Json.parseToJsonElement(
-                """[{"id":"future:x","on":true,"extra":7},{"id":"continueWatching","on":true},{"id":"fintv","on":false},{"id":"list:gone","on":true}]""",
+                """[{"id":"future:x","on":true,"extra":7},{"id":"continueWatching","on":true},{"id":"future:row","on":false},{"id":"list:gone","on":true}]""",
             )
         val local = listOf(watchlist, cw, movies, menuLists)
 
         val written = HomeRowsLayout.write(local, remote)
 
-        assertEquals(listOf("future:x", "continueWatching", "fintv", "list:gone", "library:m"), layoutIds(written))
+        assertEquals(listOf("future:x", "continueWatching", "future:row", "list:gone", "library:m"), layoutIds(written))
         assertEquals(JsonPrimitive(7), written[0].jsonObject["extra"])
         assertEquals(JsonPrimitive(false), written[2].jsonObject["on"])
     }
@@ -155,5 +155,37 @@ class HomeRowsLayoutTest {
         assertTrue(HomeRowsLayout.isCustomised(listOf(cw, movies, requests)))
         assertTrue(HomeRowsLayout.isCustomised(listOf(movies, cw, requests)))
         assertTrue(HomeRowsLayout.isCustomised(listOf(cw, requests, movies.copy(isEnabled = false))))
+    }
+
+    @Test
+    fun `the channels are the row Apple calls fintv`() {
+        val placed = HomeRowConfig.channels().copy(isUnplaced = false)
+        assertEquals("fintv", HomeRowsLayout.sharedId(placed))
+        assertEquals(listOf("continueWatching", "fintv"), layoutIds(HomeRowsLayout.write(listOf(cw, placed), null)))
+        val applied =
+            HomeRowsLayout.apply(
+                listOf(cw, HomeRowConfig.channels()),
+                listOf(Entry("fintv", false), Entry("continueWatching", true)),
+            )
+        assertEquals(listOf("channels", "continue_watching"), ids(applied))
+        assertFalse(applied.first().isEnabled)
+        assertFalse("it has its place now", applied.first().isUnplaced)
+    }
+
+    @Test
+    fun `an update that brings the channels doesn't undo what another device says about them`() {
+        val remote =
+            Json.parseToJsonElement("""[{"id":"continueWatching","on":true},{"id":"library:m","on":true},{"id":"fintv","on":false}]""")
+        // The viewer moved a library here before this device had read that.
+        val written = HomeRowsLayout.write(listOf(movies, cw, HomeRowConfig.channels()), remote)
+
+        assertEquals(listOf("library:m", "fintv", "continueWatching"), layoutIds(written))
+        assertEquals(JsonPrimitive(false), written[1].jsonObject["on"])
+        assertEquals(
+            "nothing to say about them where nobody has said anything",
+            listOf("library:m", "continueWatching"),
+            layoutIds(HomeRowsLayout.write(listOf(movies, cw, HomeRowConfig.channels()), null)),
+        )
+        assertFalse(HomeRowsLayout.isCustomised(listOf(cw, HomeRowConfig.channels(), requests, movies)))
     }
 }

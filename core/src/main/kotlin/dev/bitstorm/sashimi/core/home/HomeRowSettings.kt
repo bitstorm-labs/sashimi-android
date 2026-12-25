@@ -36,8 +36,8 @@ data class HomeRowConfig(
     /** The list's row title as last loaded ("From Marge: Christmas Movies"). */
     val listTitle: String? = null,
     /**
-     * Added by an update of the app, and not yet moved or switched by anyone here. The viewer may have
-     * done so on another device, so until then this device doesn't say where it goes or whether it shows.
+     * Put there by the app, and not yet moved or switched by anyone here. The viewer may have done so on
+     * another device, so until then this one doesn't say where it goes or whether it shows.
      */
     val isUnplaced: Boolean = false,
 ) {
@@ -139,7 +139,7 @@ data class HomeRowConfig(
 
         fun downloads(): HomeRowConfig = HomeRowConfig(kind = Kind.DOWNLOADS)
 
-        fun channels(): HomeRowConfig = HomeRowConfig(kind = Kind.CHANNELS)
+        fun channels(): HomeRowConfig = HomeRowConfig(kind = Kind.CHANNELS, isUnplaced = true)
 
         fun library(
             id: String,
@@ -355,7 +355,7 @@ class HomeRowSettings(
             val result = rows.toMutableList()
             if (result.none { it.kind == HomeRowConfig.Kind.CHANNELS }) {
                 val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }
-                result.add(cw + 1, HomeRowConfig.channels().copy(isUnplaced = true))
+                result.add(cw + 1, HomeRowConfig.channels())
             }
             if (result.none { it.kind == HomeRowConfig.Kind.REQUESTS }) {
                 val cw = result.indexOfFirst { it.kind == HomeRowConfig.Kind.CONTINUE_WATCHING }

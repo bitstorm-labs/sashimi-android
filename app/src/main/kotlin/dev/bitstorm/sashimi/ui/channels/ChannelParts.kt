@@ -38,7 +38,6 @@ import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.channels.programmeDetail
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
-import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -116,8 +115,7 @@ internal fun ChannelLogo(
     modifier: Modifier = Modifier,
     inWhite: Boolean = false,
 ) {
-    // The active server's: a channel is only ever watched there.
-    val url = ServiceLocator.client.channelLogoUrl(channel, inWhite) ?: return
+    val url = LocalImageUrls.current.channelLogo(channel, inWhite) ?: return
     AsyncImage(url, contentDescription = null, modifier.size(size), contentScale = ContentScale.Fit)
 }
 
