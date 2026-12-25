@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.shell
 
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.channels.HomeChannels
@@ -33,7 +34,7 @@ class SideMenuViewModelTest {
     private val seerr = MutableStateFlow<SeerrAuthState>(SeerrAuthState.NotConfigured)
     private val admin = MutableStateFlow(false)
     private val showLists = MutableStateFlow(false)
-    private val channels = 
+    private val channels = HeldServer()
 
     /** The Home rows, as each change saved them. */
     private val saved = mutableListOf<List<HomeRowConfig>>()
