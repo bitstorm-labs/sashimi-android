@@ -160,9 +160,9 @@ internal fun TvLibrary(
                 onEnter = {
                     val pill = lastPill
                     when {
+                        failure != null -> failurePage.requestFocus()
                         pill != null -> pills.of(pill).requestFocus()
                         hasItems -> grid.requestFocus()
-                        failure != null -> failurePage.requestFocus()
                         else -> pills.of(TvLibraryPill.SORT).requestFocus()
                     }
                 }
