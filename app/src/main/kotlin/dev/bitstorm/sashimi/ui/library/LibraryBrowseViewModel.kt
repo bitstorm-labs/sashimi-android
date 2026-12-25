@@ -21,8 +21,6 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
-import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
-import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -188,12 +186,7 @@ class LibraryBrowseViewModel(
      */
     suspend fun shuffleItem(say: (String) -> Unit): BaseItemDto? {
         _state.value.group?.let { return it.items.random() }
-        val types = if (collectionType == "tvshows") listOf(ItemType.EPISODE) else listOf(ItemType.MOVIE)
-        return runCatchingCancellable {
-            TvShuffle.pick(libraryId, types, tvShuffleMode(), JellyfinTvShuffleSource(client))
-        }.onSuccess { if (it == null) say("There's nothing to shuffle here.") }
-            .onFailure { say(ServerFailure.of(it).after("Couldn't start Shuffle.")) }
-            .getOrNull()
+        return client.shuffled(libraryId, collectionType, tvShuffleMode(), say)
     }
 
     /**

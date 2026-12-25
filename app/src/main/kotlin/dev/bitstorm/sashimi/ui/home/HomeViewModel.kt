@@ -12,6 +12,8 @@ import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.ui.library.shuffled
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
@@ -155,6 +157,23 @@ class HomeViewModel(
     private var rowGeneration = 0
 
     val rows = homeRowSettings.rows
+
+    private var isShuffling = false
+
+    /** The Shuffle button's item, from [library]. Null when there is none ([say] then gets the reason) or one is on its way. */
+    suspend fun shuffleItem(
+        library: JellyfinLibrary,
+        mode: TvShuffleMode,
+        say: (String) -> Unit,
+    ): BaseItemDto? {
+        if (isShuffling) return null
+        isShuffling = true
+        try {
+            return client.shuffled(library.id, library.collectionType, mode, say)
+        } finally {
+            isShuffling = false
+        }
+    }
 
     /**
      * The rows the phone's Home lists. Without the libraries, a row that has nothing yet

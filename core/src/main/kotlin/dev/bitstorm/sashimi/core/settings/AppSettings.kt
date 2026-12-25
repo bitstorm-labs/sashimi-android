@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSuppression
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffleButton
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -129,6 +130,13 @@ class AppSettings(
     private val _tvShuffleMode = MutableStateFlow(TvShuffleMode.fromKey(prefs.getString(KEY_TV_SHUFFLE_MODE, null)))
     val tvShuffleMode: StateFlow<TvShuffleMode> = _tvShuffleMode.asStateFlow()
 
+    /** Home's Shuffle button, and the libraries it picks from without asking. For this device: its shape decides. */
+    private val _homeShuffleButton = MutableStateFlow(HomeShuffleButton.fromKey(prefs.getString(KEY_HOME_SHUFFLE_BUTTON, null)))
+    val homeShuffleButton: StateFlow<HomeShuffleButton> = _homeShuffleButton.asStateFlow()
+
+    private val _homeShuffleLibraries = MutableStateFlow(prefs.getStringSet(KEY_HOME_SHUFFLE_LIBRARIES, null).orEmpty().toSet())
+    val homeShuffleLibraries: StateFlow<Set<String>> = _homeShuffleLibraries.asStateFlow()
+
     /**
      * Video view mode (Normal / Zoom / Stretch): the saved default plus this
      * app session's player pick. Change the default only through this store,
@@ -230,6 +238,16 @@ class AppSettings(
         changed(KEY_TV_SHUFFLE_MODE)
     }
 
+    fun setHomeShuffleButton(value: HomeShuffleButton) {
+        _homeShuffleButton.value = value
+        prefs.edit().putString(KEY_HOME_SHUFFLE_BUTTON, value.key).apply()
+    }
+
+    fun setHomeShuffleLibraries(value: Set<String>) {
+        _homeShuffleLibraries.value = value
+        prefs.edit().putStringSet(KEY_HOME_SHUFFLE_LIBRARIES, value).apply()
+    }
+
     private fun putBoolean(
         flow: MutableStateFlow<Boolean>,
         key: String,
@@ -281,6 +299,8 @@ class AppSettings(
         private const val KEY_HERO_TRAILERS = "playHeroTrailers"
         private const val KEY_USE_24_HOUR_TIME = "use24HourTime"
         private const val KEY_TV_SHUFFLE_MODE = "tvShuffleMode"
+        private const val KEY_HOME_SHUFFLE_BUTTON = "homeShuffleButton"
+        private const val KEY_HOME_SHUFFLE_LIBRARIES = "homeShuffleLibraries"
         private const val KEY_SHOW_LISTS = "showListsInSideMenu"
         private const val KEY_DEFAULT_VIEW_MODE = "defaultViewMode"
 

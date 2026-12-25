@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.home
 
+import android.content.res.Configuration
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +26,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalConfiguration
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
+import dev.bitstorm.sashimi.ui.library.libraryIcon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -182,7 +189,22 @@ fun HomeScreen(
                 androidx.compose.foundation.layout
                     .PaddingValues(vertical = 12.dp),
         ) {
-            item { HomeTopBar(session = session, onAddServer = onAddServer) }
+            item {
+                HomeTopBar(session = session, onAddServer = onAddServer) {
+                    val shuffleButton by ServiceLocator.appSettings.homeShuffleButton.collectAsStateWithLifecycle()
+                    val shuffleLibraries by ServiceLocator.appSettings.homeShuffleLibraries.collectAsStateWithLifecycle()
+                    if (shuffleButton.isShown(LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT)) {
+                        HomeShuffleMenu(HomeShuffle.offered(state.libraries), shuffleLibraries) { library ->
+                            val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            scope.launch {
+                                vm
+                                    .shuffleItem(library, ServiceLocator.appSettings.tvShuffleMode.value, say)
+                                    ?.let { onOpenDetail(it.id, library.name) }
+                            }
+                        }
+                    }
+                }
+            }
 
             // Pinned above every configurable row, Continue Watching included.
             shownWrapped?.let { shown ->
@@ -264,6 +286,7 @@ fun HomeScreen(
 internal fun HomeTopBar(
     session: SessionManager,
     onAddServer: () -> Unit,
+    end: @Composable () -> Unit = {},
 ) {
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
@@ -337,7 +360,41 @@ internal fun HomeTopBar(
                 )
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.weight(1f))
+        end()
+    }
+}
+
+/** Opens a random title of a library: of the one chosen in Settings, or of one picked here. */
+@Composable
+internal fun HomeShuffleMenu(
+    libraries: List<JellyfinLibrary>,
+    chosen: Set<String>,
+    onShuffle: (JellyfinLibrary) -> Unit,
+) {
+    if (libraries.isEmpty()) return
+    val direct = HomeShuffle.direct(libraries, chosen)
+    var isOpen by remember { mutableStateOf(false) }
+    Box {
+        IconButton({ if (direct != null) onShuffle(direct) else isOpen = true }) {
+            Icon(
+                Icons.Filled.Shuffle,
+                contentDescription = if (direct != null) "Shuffle ${direct.name}" else "Shuffle",
+                tint = SashimiTextPrimary,
+            )
+        }
+        DropdownMenu(expanded = isOpen, onDismissRequest = { isOpen = false }) {
+            libraries.forEach { library ->
+                DropdownMenuItem(
+                    text = { Text(library.name) },
+                    leadingIcon = { Icon(libraryIcon(library.collectionType), contentDescription = null) },
+                    onClick = {
+                        isOpen = false
+                        onShuffle(library)
+                    },
+                )
+            }
+        }
     }
 }
 

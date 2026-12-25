@@ -9,7 +9,9 @@ import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.lists.SharedListsService
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -599,5 +601,55 @@ class HomeViewModelTest {
 
             assertEquals(emptyList<RemovalNotice>(), notices)
             assertEquals(listOf("m1"), vm.continueWatching())
+        }
+
+    private val films = JellyfinLibrary("films", "Films", "movies")
+
+    @Test
+    fun `Shuffle finds one title, however often it is pressed`() =
+        rule.test {
+            home("films")
+            val vm = loaded()
+            server.json(itemsPath, StubJellyfin.items(movie("m1")))
+            val late = server.hold()
+            val found = mutableListOf<String?>()
+            repeat(2) { launch { found += vm.shuffleItem(films, TvShuffleMode.DEFAULT) {}?.id } }
+            runCurrent()
+            assertEquals("the second press", listOf(null), found)
+            server.resume()
+            late.release()
+            advanceUntilIdle()
+            assertEquals(listOf(null, "m1"), found)
+            assertEquals("and again", "m1", vm.shuffleItem(films, TvShuffleMode.DEFAULT) {}?.id)
+        }
+
+    @Test
+    fun `Shuffle says why there is nothing, and works again after`() =
+        rule.test {
+            home("films")
+            val vm = loaded()
+            val said = mutableListOf<String>()
+            assertNull(vm.shuffleItem(films, TvShuffleMode.DEFAULT, said::add))
+            server.fail(itemsPath, 503)
+            assertNull(vm.shuffleItem(films, TvShuffleMode.DEFAULT, said::add))
+            assertEquals("There's nothing to shuffle here.", said.first())
+            assertTrue(said.last(), said.last().startsWith("Couldn't start Shuffle."))
+        }
+
+    @Test
+    fun `a title found for somebody else isn't opened`() =
+        rule.test {
+            home("films")
+            val vm = loaded()
+            server.json(itemsPath, StubJellyfin.items(movie("m1")))
+            val late = server.hold()
+            val found = mutableListOf<String?>()
+            launch { found += vm.shuffleItem(films, TvShuffleMode.DEFAULT) {}?.id }
+            runCurrent()
+            server.resume()
+            bobSignsIn()
+            late.release()
+            advanceUntilIdle()
+            assertEquals(emptyList<String>(), found)
         }
 }

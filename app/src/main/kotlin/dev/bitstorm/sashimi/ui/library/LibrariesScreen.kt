@@ -81,7 +81,7 @@ fun LibrariesScreen(
 private fun LibraryRow(
     library: JellyfinLibrary,
     onClick: () -> Unit,
-) = EntryRow(iconFor(library.collectionType), library.name, onClick)
+) = EntryRow(libraryIcon(library.collectionType), library.name, onClick)
 
 @Composable
 private fun EntryRow(
@@ -98,7 +98,7 @@ private fun EntryRow(
     }
 }
 
-private fun iconFor(collectionType: String?): ImageVector =
+internal fun libraryIcon(collectionType: String?): ImageVector =
     when (collectionType) {
         "movies" -> Icons.Filled.Movie
         "tvshows" -> Icons.Filled.Tv

@@ -57,6 +57,10 @@ import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.util.AppVersion
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffleButton
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -82,6 +86,8 @@ internal val ResumeThresholdOptions =
 
 // What a TV library's Shuffle plays. A series' own Shuffle is always random.
 internal val TvShuffleOptions = TvShuffleMode.entries.associateBy { it.label }
+
+internal val HomeShuffleOptions = HomeShuffleButton.entries.associateBy { it.label }
 
 // Normal / Zoom / Stretch, in the same order as the player and the other clients.
 internal val ViewModeOptions = VideoViewMode.entries.associateBy { it.label }
@@ -259,6 +265,7 @@ fun SettingsScreen(
 
             item { SectionHeader("HOME SCREEN") }
             item { NavRow("Home & Side Menu", onClick = onOpenRowOrder) }
+            item(key = "home-shuffle") { HomeShuffleSettings(settings) }
 
             item { SectionHeader("PLAYBACK") }
             item { PlaybackSettingsSection(settings) }
@@ -481,6 +488,36 @@ private fun PlaybackSettingsSection(settings: AppSettings) {
         DropdownRow("Preferred audio language", LanguageOptions, audioLang, settings::setPreferredAudioLanguage)
         DropdownRow("Preferred subtitle language", LanguageOptions, subLang, settings::setPreferredSubtitleLanguage)
     }
+}
+
+/** Home's Shuffle button: when it is there, and what it picks from. */
+@Composable
+private fun HomeShuffleSettings(settings: AppSettings) {
+    val button by settings.homeShuffleButton.collectAsStateWithLifecycle()
+    val chosen by settings.homeShuffleLibraries.collectAsStateWithLifecycle()
+    val rows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
+    val libraries = remember(rows) { shuffleLibraries(rows) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        DropdownRow("Shuffle button on Home", HomeShuffleOptions, button, settings::setHomeShuffleButton)
+        // With one library there is nothing to ask.
+        if (button != HomeShuffleButton.OFF && libraries.size > 1) {
+            DropdownRow(
+                "Shuffle from",
+                mapOf<String, String?>("Ask each time" to null) + libraries,
+                libraries.values.firstOrNull { it in chosen },
+            ) { settings.setHomeShuffleLibraries(HomeShuffle.choose(chosen, libraries.values, it)) }
+        }
+    }
+}
+
+/** By name, as [DropdownRow] lists them. Of two with one name, the second says so. */
+internal fun shuffleLibraries(rows: List<HomeRowConfig>): Map<String, String> {
+    val named = linkedMapOf<String, String>()
+    for (library in HomeShuffle.offered(rows.mapNotNull { row -> row.libraryId?.let { JellyfinLibrary(it, row.libraryName.orEmpty()) } })) {
+        val name = generateSequence(1) { it + 1 }.map { if (it == 1) library.name else "${library.name} ($it)" }.first { it !in named }
+        named[name] = library.id
+    }
+    return named
 }
 
 @Composable
