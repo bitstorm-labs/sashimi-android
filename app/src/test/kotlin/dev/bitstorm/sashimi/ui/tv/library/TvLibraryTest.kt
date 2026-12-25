@@ -410,6 +410,28 @@ class TvLibraryTest {
     }
 
     @Test
+    fun `a group that closes leaves a viewer in the side menu there`() {
+        val close =
+            listOf(
+                { tv.press(KEYCODE_BACK) },
+                // What it held went with a filter.
+                { state = state.copy(items = state.items.filterNot { it.productionYear == 2029 }, openGroup = null) },
+            )
+        for (act in close) {
+            show(decades)
+            tv.press(KEYCODE_DPAD_CENTER)
+            tv.press(KEYCODE_DPAD_LEFT)
+            assertEquals("Home", tv.focusedText())
+            act()
+            idle()
+            assertTrue(state.showsGroups)
+            assertEquals("Home", tv.focusedText())
+            tv.press(KEYCODE_DPAD_RIGHT)
+            assertFocused(state.groups.first().name)
+        }
+    }
+
+    @Test
     fun `the groups wait for the last title, and then take focus`() {
         show(decades.copy(items = decades.items.take(30), isLoading = true))
         tv.text("2020s").assertDoesNotExist()

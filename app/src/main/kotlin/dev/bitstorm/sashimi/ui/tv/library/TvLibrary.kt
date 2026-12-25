@@ -60,8 +60,8 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvGrid
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
-import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -127,11 +127,7 @@ internal fun TvLibrary(
 
     // In and out of a group, whose grid takes the place of the one that had focus.
     BackHandler(enabled = state.openGroup != null) { actions.onOpenGroup(null) }
-    var shownGroup by remember { mutableStateOf(state.openGroup) }
-    LaunchedEffect(state.openGroup) {
-        if (state.openGroup != shownGroup) grid.focusRequester.requestFocusWhenPlaced(unless = { pills.hasFocus && lastPill != null })
-        shownGroup = state.openGroup
-    }
+    TvNextFocus(state.openGroup, grid.focusRequester, unless = { pills.hasFocus && lastPill != null })
 
     // The only title went, deleted on its page: there is no neighbour to take the focus.
     var gridHasFocus by remember { mutableStateOf(false) }

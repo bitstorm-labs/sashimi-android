@@ -194,6 +194,52 @@ class LibraryBrowseViewModelTest {
         }
 
     @Test
+    fun `leaving a group that was searched goes back to the groups`() =
+        rule.test {
+            val vm = loaded()
+            val byRating = LibraryLook(grouping = LibraryGrouping.PARENTAL_RATING)
+            val leave =
+                mapOf<String, () -> Unit>(
+                    "Back" to { vm.openGroup(null) },
+                    "another grouping" to { vm.setLook(byRating.copy(grouping = LibraryGrouping.DECADE)) },
+                    "a filter that leaves nothing of it" to {
+                        ratedPg = emptySet()
+                        vm.setFilter(LibraryFilter.UNWATCHED)
+                    },
+                )
+            for ((how, act) in leave) {
+                vm.setLook(byRating)
+                vm.openGroup("PG")
+                vm.setSearchText("249")
+                act()
+                advanceUntilIdle()
+                assertTrue(how, vm.state.value.showsGroups)
+            }
+        }
+
+    @Test
+    fun `a group closes when its only title turns out to belong to another`() =
+        rule.test {
+            ratedPg = setOf("film 249")
+            val vm = loaded()
+            vm.setLook(LibraryLook(grouping = LibraryGrouping.PARENTAL_RATING))
+            vm.openGroup("PG")
+            // Its own page gives no rating.
+            vm.refreshAfterAction(
+                vm.state.value.displayedItems
+                    .single(),
+            )
+            advanceUntilIdle()
+            assertTrue(vm.state.value.showsGroups)
+            assertEquals(
+                setOf("G" to 249, "Not rated" to 1),
+                vm.state.value.groups
+                    .map { it.name to it.items.size }
+                    .toSet(),
+            )
+        }
+
+    @Test
     fun `a search goes over the titles, not the groups`() =
         rule.test {
             val vm = loaded()

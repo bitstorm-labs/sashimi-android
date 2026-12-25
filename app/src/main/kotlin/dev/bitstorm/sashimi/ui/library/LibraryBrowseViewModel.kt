@@ -172,12 +172,12 @@ class LibraryBrowseViewModel(
 
     /** The same titles laid out another way: nothing is asked for again. */
     fun setLook(look: LibraryLook) {
-        _state.update { it.copy(look = look, openGroup = it.openGroup.takeIf { _ -> look.grouping == it.look.grouping }) }
+        _state.update { (if (look.grouping == it.look.grouping) it else it.withoutGroup()).copy(look = look) }
         lookStore.save(libraryId, look)
     }
 
     /** Null goes back to all of them. */
-    fun openGroup(name: String?) = _state.update { it.copy(openGroup = name) }
+    fun openGroup(name: String?) = _state.update { if (name == null) it.withoutGroup() else it.copy(openGroup = name) }
 
     fun setSearchText(text: String) = _state.update { it.copy(searchText = text) }
 
@@ -221,7 +221,7 @@ class LibraryBrowseViewModel(
             // accumulated list after every page, and that list still holds
             // the card as it was fetched, so the next page undid the change.
             patched[patch.id] = patch
-            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }) }
+            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }).withoutLostGroup() }
         }
     }
 
@@ -292,8 +292,9 @@ class LibraryBrowseViewModel(
         // Remembered for the rest of this load, as [patched] is: the pager's own list still has it.
         if (!removed.add(itemId)) return
         _state.update { s ->
-            val left = s.copy(items = s.items.filterNot { it.id == itemId }, totalCount = (s.totalCount - 1).coerceAtLeast(0))
-            if (left.isLoading) left else left.withoutLostGroup()
+            s
+                .copy(items = s.items.filterNot { it.id == itemId }, totalCount = (s.totalCount - 1).coerceAtLeast(0))
+                .withoutLostGroup()
         }
     }
 
@@ -342,8 +343,14 @@ class LibraryBrowseViewModel(
         }
     }
 
-    /** A filter can leave nothing of the open group, and so can deleting its last title. */
-    private fun LibraryBrowseUiState.withoutLostGroup() = if (openGroup != null && group == null) copy(openGroup = null) else this
+    /** Back among the groups. What was searched for was meant for the group's own titles. */
+    private fun LibraryBrowseUiState.withoutGroup() = if (openGroup == null) this else copy(openGroup = null, searchText = "")
+
+    /**
+     * A filter can leave nothing of the open group, and so can its last title being deleted or given another
+     * genre. Until everything has loaded its titles may still be on their way.
+     */
+    private fun LibraryBrowseUiState.withoutLostGroup() = if (!isLoading && group == null) withoutGroup() else this
 
     private fun queryFor(s: LibraryBrowseUiState) =
         LibraryQuery(
