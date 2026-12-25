@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -585,6 +586,34 @@ class TvHomeTest {
                 .captureToImage()
                 .asAndroidBitmap()
         return screen.getPixel(screen.width - 1, 0) != android.graphics.Color.BLACK
+    }
+
+    @Test
+    fun `the hero makes way when a pointer's wheel moves the page, and is back at the top`() {
+        rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
+        show()
+
+        fun wheel(by: Float) {
+            tv.compose.onRoot().performMouseInput {
+                moveTo(center)
+                repeat(12) { scroll(by) }
+            }
+            idle()
+        }
+        assertTrue("at first", heroIsLit())
+        wheel(1f)
+        assertFocused("Marrow Bay Radio")
+        assertFalse("rows lie over it", heroIsLit())
+        wheel(-5f)
+        assertTrue("at the top again", heroIsLit())
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("A2")
+        assertFalse("a lower row is in use", heroIsLit())
+        wheel(-5f)
+        assertTrue("the wheel goes to the top without the focus", heroIsLit())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("A3")
+        assertFalse("the page is back at the row in use", heroIsLit())
     }
 
     @Test
