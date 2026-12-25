@@ -258,6 +258,8 @@ internal fun TvLibrary(
             failure != null ->
                 Box(
                     Modifier
+                        // Below the buttons: over them, Down would not find it.
+                        .padding(top = GridTop)
                         .fillMaxSize()
                         .focusRequester(failurePage)
                         .onFocusChanged { if (it.hasFocus) lastPill = null }
