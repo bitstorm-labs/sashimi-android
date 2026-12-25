@@ -446,6 +446,12 @@ class PlayerViewModel(
 
     /** Presses of channel up (or down, below zero) that nothing has been done about yet. */
     private var stepsToGo = 0
+
+    /** From the press until another channel is found, or none. Nothing else may take [prepareJob] from it. */
+    private var isChangingChannel = false
+
+    /** Something was picked meanwhile that the stream which still plays doesn't have. */
+    private var hasPickWaiting = false
     private var channelBar: Job? = null
 
     private val _channel = MutableStateFlow<ChannelUi?>(null)
@@ -1137,7 +1143,7 @@ class PlayerViewModel(
         val posTicks = absolutePositionMs * Ticks.PER_MS
         // A manual pick starts the ladder afresh from the new tier.
         recovery.reset()
-        if (isBetweenProgrammes) {
+        if (waitsForNextStream()) {
             _state.update { it.copy(selectedQuality = quality) }
             return
         }
@@ -1356,7 +1362,7 @@ class PlayerViewModel(
         _state.update { it.copy(selectedAudioIndex = track.index) }
         val source = currentSource
         val item = currentItem
-        if (source != null && item != null && source.isTranscoding && !isBetweenProgrammes) {
+        if (source != null && item != null && source.isTranscoding && !waitsForNextStream()) {
             // A transcode bakes the audio track server-side → re-negotiate.
             val posTicks = absolutePositionMs * Ticks.PER_MS
             renegotiate {
@@ -1403,7 +1409,7 @@ class PlayerViewModel(
             SubtitleChange.RENEGOTIATE -> {
                 // Into or out of a burn-in, which only the server can do.
                 burnInSubtitle = to?.delivery == SubtitleDelivery.BURN_IN
-                if (item != null && !isBetweenProgrammes) {
+                if (item != null && !waitsForNextStream()) {
                     val posTicks = absolutePositionMs * Ticks.PER_MS
                     if (burnInSubtitle) showNotice("Adding subtitles to the video…")
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
@@ -1530,6 +1536,8 @@ class PlayerViewModel(
         if (channelId != null) {
             val ended = tuned ?: return
             _state.update { it.copy(isLoading = true) }
+            // On the way to another channel, which only comes back here when nothing else is on.
+            if (isChangingChannel) return
             renegotiate { watch(goesOn = true) { tuner.next(ended) } }
             return
         }
@@ -1782,8 +1790,11 @@ class PlayerViewModel(
             return (live - absolutePositionMs).coerceAtLeast(0)
         }
 
-    /** The programme has ended and the next isn't there yet: there is no stream to change. */
-    private val isBetweenProgrammes: Boolean get() = channelId != null && (isHandlingEnd || tuned?.now?.isBreak == true)
+    /** Whether a pick has to wait: the programme has ended and the next isn't there yet, or the viewer is leaving this channel. */
+    private fun waitsForNextStream(): Boolean {
+        if (isChangingChannel) hasPickWaiting = true
+        return isChangingChannel || (channelId != null && (isHandlingEnd || tuned?.now?.isBreak == true))
+    }
 
     /**
      * Watches what [find] comes up with, after the break if one is on. Run through [renegotiate],
@@ -1803,6 +1814,8 @@ class PlayerViewModel(
                 continue
             }
             watchdogJob?.cancel()
+            isChangingChannel = false
+            hasPickWaiting = false
             val found = answer.getOrNull()
             if (found == null) {
                 val error =
@@ -1865,6 +1878,7 @@ class PlayerViewModel(
     fun changeChannel(up: Boolean) {
         val from = channelId ?: return
         stepsToGo += if (up) 1 else -1
+        isChangingChannel = true
         initialLoad?.cancel()
         val hadError = _state.value.error != null
         if (hadError) _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
@@ -1880,11 +1894,12 @@ class PlayerViewModel(
     fun tuneTo(channel: VirtualChannel) {
         if (channelId == null) return
         val hadError = _state.value.error != null
-        if (aimedAt == null && !hadError && tuned?.channel?.isSameAs(channel.id) == true) {
+        if (!isChangingChannel && !hadError && tuned?.channel?.isSameAs(channel.id) == true) {
             showChannelBar()
             return
         }
         stepsToGo = 0
+        isChangingChannel = true
         initialLoad?.cancel()
         if (hadError) _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
         renegotiate { goTo(listOf(channel), hasFailed = false, hadError, "${channel.name} is off the air right now.") }
@@ -1910,6 +1925,8 @@ class PlayerViewModel(
                 return
             }
             failed = failed || tune.isFailure
+            // The others would take as long to say nothing. A server that answers can have one bad channel.
+            if (tune.isFailure && ServerFailure.of(tune.exceptionOrNull()) == ServerFailure.UNREACHABLE) break
         }
         aimedAt = null
         showNotice(if (failed) "Couldn't change the channel. Try again." else nothingOn)
@@ -1917,9 +1934,10 @@ class PlayerViewModel(
         val before = tuned
         if (before != null && isHandlingEnd) {
             watch(goesOn = true) { tuner.next(before) }
-        } else if (before == null || currentSource == null || hadError) {
+        } else if (before == null || currentSource == null || hadError || player.playerError != null || hasPickWaiting) {
             watch { tuner.tune(before?.channel?.id ?: requireNotNull(channelId)) }
         } else {
+            isChangingChannel = false
             _channel.value = ChannelUi(before.channel)
         }
     }

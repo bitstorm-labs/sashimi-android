@@ -21,6 +21,8 @@ class TvPlayerRulesTest {
         assertTrue(keepsScreenOn(playing))
         assertTrue("switching quality", keepsScreenOn(playing.copy(isLoading = true, showPlayButton = true)))
         assertFalse(keepsScreenOn(playing.copy(showPlayButton = true)))
+        assertTrue("a channel's break", keepsScreenOn(playing.copy(showPlayButton = true), isInBreak = true))
+        assertFalse(keepsScreenOn(playing.copy(error = "gone"), isInBreak = true))
         assertFalse(keepsScreenOn(playing.copy(error = "gone", isLoading = true)))
     }
 
