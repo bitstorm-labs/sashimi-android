@@ -109,7 +109,7 @@ class ServerPluginsScreenTest {
     fun `without an answer there is no plugin to see, only Try Again`() {
         show()
         become(Failed)
-        compose.onNodeWithText("Couldn't reach Attic. What it has is unknown until it answers.").assertExists()
+        compose.onNodeWithText("Couldn't check Attic. What it has is unknown until it answers.").assertExists()
         compose.onNodeWithText("Sashimi Lists").assertDoesNotExist()
         compose.onNodeWithText("Try Again").performClick()
         assertEquals(1, refreshes)

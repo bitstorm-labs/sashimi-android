@@ -100,13 +100,15 @@ class ServerPlugins(
                             rowsForUser()
                         }
                     }
+                // With the server down, some proxies answer 404 themselves, which would read as "not there".
+                val isAnswered = isAdmin || info.await() != null
                 val name = info.await()?.serverName?.ifEmpty { null } ?: asker.serverName
                 val version = info.await()?.version?.ifEmpty { null }
                 client.checkSession()
                 _answer.value =
                     PluginsAnswer(
                         asker.copy(isAdmin = isAdmin),
-                        rows?.let {
+                        rows?.takeIf { isAnswered }?.let {
                             ServerPluginsState.Ready(
                                 ServerPluginsReport(isAdmin, name, version, it),
                             )

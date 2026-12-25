@@ -55,25 +55,18 @@ enum class PluginStatus(
     ;
 
     companion object {
-        /** In the order of Jellyfin's numbers. */
-        private val NAMES =
-            listOf(
-                "active" to ACTIVE,
-                "restart" to RESTART,
-                "deleted" to DELETED,
-                "disabled" to DISABLED,
-                "notsupported" to NOT_SUPPORTED,
-                "malfunctioned" to MALFUNCTIONED,
-                // Jellyfin's spelling.
-                "superceded" to SUPERSEDED,
-                "superseded" to SUPERSEDED,
-            )
-
-        fun of(text: String): PluginStatus {
-            val name = text.lowercase()
-            val byNumber = name.toIntOrNull()?.let { NAMES.getOrNull(it) }
-            return (byNumber ?: NAMES.firstOrNull { it.first == name })?.second ?: UNKNOWN
-        }
+        fun of(text: String): PluginStatus =
+            when (text.lowercase()) {
+                "active", "0" -> ACTIVE
+                "restart", "1" -> RESTART
+                "disabled", "-1" -> DISABLED
+                "notsupported", "-2" -> NOT_SUPPORTED
+                "malfunctioned", "-3" -> MALFUNCTIONED
+                // The first is Jellyfin's spelling.
+                "superceded", "superseded", "-4" -> SUPERSEDED
+                "deleted", "-5" -> DELETED
+                else -> UNKNOWN
+            }
     }
 }
 

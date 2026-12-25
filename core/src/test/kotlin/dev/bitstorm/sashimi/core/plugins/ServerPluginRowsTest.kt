@@ -31,19 +31,20 @@ class ServerPluginRowsTest {
 
     @Test
     fun `each status Jellyfin has is read by name or number`() {
-        val names = listOf("Active", "Restart", "Deleted", "Disabled", "NotSupported", "Malfunctioned", "Superceded")
+        val names = listOf("Active", "Restart", "Disabled", "NotSupported", "Malfunctioned", "Superceded", "Deleted")
+        val numbers = listOf(0, 1, -1, -2, -3, -4, -5)
         val expected =
             listOf(
                 PluginStatus.ACTIVE,
                 PluginStatus.RESTART,
-                PluginStatus.DELETED,
                 PluginStatus.DISABLED,
                 PluginStatus.NOT_SUPPORTED,
                 PluginStatus.MALFUNCTIONED,
                 PluginStatus.SUPERSEDED,
+                PluginStatus.DELETED,
             )
         val byName = names.joinToString(",", "[", "]") { """{"Name":"A","Status":"$it"}""" }
-        val byNumber = names.indices.joinToString(",", "[", "]") { """{"Name":"A","Status":$it}""" }
+        val byNumber = numbers.joinToString(",", "[", "]") { """{"Name":"A","Status":$it}""" }
         assertEquals(expected, Json.decodeFromString<List<InstalledPlugin>>(byName).map { it.status })
         assertEquals(expected, Json.decodeFromString<List<InstalledPlugin>>(byNumber).map { it.status })
     }

@@ -81,7 +81,7 @@ class TvPluginsSettingsTest {
         assertEquals(listOf("Checking Attic…"), tv.announced())
         become(Failed)
         assertFocused("Try Again")
-        assertEquals(listOf("Couldn't reach Attic. What it has is unknown until it answers."), tv.announced())
+        assertEquals(listOf("Couldn't check Attic. What it has is unknown until it answers."), tv.announced())
         tv.text("Sashimi Lists").assertDoesNotExist()
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, refreshes)

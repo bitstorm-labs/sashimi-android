@@ -39,7 +39,7 @@ internal data class ServerPluginsUi(
         get() =
             when (state) {
                 is ServerPluginsState.Checking -> "Checking $serverName…"
-                is ServerPluginsState.Failed -> "Couldn't reach $serverName. What it has is unknown until it answers."
+                is ServerPluginsState.Failed -> "Couldn't check $serverName. What it has is unknown until it answers."
                 is ServerPluginsState.Ready -> state.report.serverLine
             }
 

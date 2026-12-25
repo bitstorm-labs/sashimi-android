@@ -20,7 +20,8 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 
 class ServerPluginsTest {
-    private val statuses = ConcurrentHashMap<String, Int>()
+    /** The server is up, and doesn't say its name. */
+    private val statuses = ConcurrentHashMap(mapOf("/System/Info/Public" to 200))
     private val bodies = ConcurrentHashMap<String, String>()
     private val asked = Collections.synchronizedList(mutableListOf<String>())
 
@@ -120,6 +121,30 @@ class ServerPluginsTest {
             hasRoutes()
             plugins.show(alice)
             assertEquals("a failure is asked about again", "2 of 2 detected on Fable House", plugins.report(alice).summary)
+        }
+
+    @Test
+    fun `a proxy that says 404 for a server that is down says nothing about the plugins`() =
+        runTest {
+            hasRoutes(lists = 404, continueWatching = 404)
+            statuses["/System/Info/Public"] = 404
+            val plugins = plugins()
+            plugins.show(alice)
+            assertEquals(ServerPluginsState.Failed, plugins.settled(alice))
+            // Nor does a page of its own.
+            hasRoutes()
+            statuses["/System/Info/Public"] = 200
+            bodies["/System/Info/Public"] = "<html>Back soon</html>"
+            plugins.refresh(alice)
+            assertEquals(ServerPluginsState.Failed, plugins.settled(alice))
+        }
+
+    @Test
+    fun `an administrator's list needs nothing else to be answered`() =
+        runTest {
+            lists("Active")
+            statuses["/System/Info/Public"] = 404
+            assertEquals("1 of 4 found on Attic", plugins().apply { show(admin) }.report(admin).summary)
         }
 
     @Test
