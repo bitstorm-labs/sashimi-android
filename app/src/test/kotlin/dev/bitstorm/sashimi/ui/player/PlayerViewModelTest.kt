@@ -206,8 +206,15 @@ class PlayerViewModelTest {
     /** A channel's answer waits here; open unless a test closes it. */
     @Volatile private var tuning = CountDownLatch(0)
 
+    /** The list of channels waits here too, and can be missing. */
+    @Volatile private var listing = CountDownLatch(0)
+
+    @Volatile private var hasList = true
+
     private fun broadcast(path: String): MockResponse {
         if (path == "/VirtualChannels") {
+            listing.await(20, TimeUnit.SECONDS)
+            if (!hasList) return MockResponse().setResponseCode(404)
             return json(airs.keys.mapIndexed { index, id -> """{"Id":"$id","Name":"Channel $id","Number":${index + 1}}""" }.toString())
         }
         if (!path.endsWith("/NowPlaying")) return MockResponse().setResponseCode(404)
@@ -359,14 +366,29 @@ class PlayerViewModelTest {
     }
 
     @Test
+    fun `presses made while the list of channels still loads all count`() {
+        listOf("a", "b", "c", "d").forEach { airs[it] = airing(if (it == "d") "e2" else "e1") }
+        hasList = false
+        val vm = watching("a")
+        hasList = true
+        listing = CountDownLatch(1)
+        repeat(3) {
+            vm.changeChannel(up = true)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        }
+        listing.countDown()
+        until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+    }
+
+    @Test
     fun `quick presses count from the last one, and only that is opened`() {
         listOf("a", "b", "c", "d").forEach { airs[it] = airing(if (it == "d") "e2" else "e1") }
         val vm = watching("a")
         tuning = CountDownLatch(1)
-        // Two before anything has been done about the first, and one while its answer is on the way.
-        repeat(2) { vm.changeChannel(up = true) }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-        vm.changeChannel(up = true)
+        repeat(3) {
+            vm.changeChannel(up = true)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        }
         tuning.countDown()
         until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         assertEquals("the first and the last", 2, negotiations.size)
