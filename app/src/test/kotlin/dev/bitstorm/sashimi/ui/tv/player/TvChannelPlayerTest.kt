@@ -7,6 +7,8 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -98,6 +100,7 @@ class TvChannelPlayerTest {
                             channel = channel?.copy(showsBar = false)
                         },
                         onPlay = { done += "play" },
+                        onPause = { done += "pause" },
                         onRetry = { done += "retry" },
                         onExit = { done += "exit" },
                     ),
@@ -177,6 +180,11 @@ class TvChannelPlayerTest {
         assertEquals(listOf("play"), done)
         state = state.copy(showPlayButton = false)
         tv.text("4 min behind live").assertIsDisplayed()
+        tv.press(KEYCODE_MEDIA_PLAY)
+        tv.hold(KEYCODE_MEDIA_PLAY_PAUSE)
+        tv.release(KEYCODE_MEDIA_PLAY_PAUSE)
+        tv.press(KEYCODE_MEDIA_PAUSE)
+        assertEquals("also for a film without sound", listOf("play", "pause", "pause"), done)
     }
 
     @Test

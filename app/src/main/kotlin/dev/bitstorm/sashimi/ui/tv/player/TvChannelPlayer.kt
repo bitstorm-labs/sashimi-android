@@ -79,6 +79,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 private val UpKeys = setOf(Key.DirectionUp, Key.ChannelUp)
 private val DownKeys = setOf(Key.DirectionDown, Key.ChannelDown)
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
+private val PauseKeys = setOf(Key.MediaPause, Key.MediaPlayPause)
 
 /** What the remote can do on a channel. */
 class TvChannelActions(
@@ -86,6 +87,7 @@ class TvChannelActions(
     val onShowBar: () -> Unit = {},
     val onHideBar: () -> Unit = {},
     val onPlay: () -> Unit = {},
+    val onPause: () -> Unit = {},
     val onRetry: () -> Unit = {},
     val onExit: () -> Unit = {},
 )
@@ -137,15 +139,19 @@ internal fun TvChannelPlayer(
                 }
                 true
             }
-            in PlayKeys -> {
-                // Android gives Play to the last app that made a sound, which on a first start isn't this one.
-                val startsIt = isFirstDown && state.showPlayButton && !state.isLoading
-                if (hasError && isFirstDown && state.errorRetryable) {
-                    actions.onRetry()
-                } else if (startsIt) {
-                    actions.onPlay()
+            in PlayKeys, in PauseKeys -> {
+                // Not left to Android, which gives them to the last app that made a sound: a film can be silent,
+                // and here no other key pauses.
+                if (isFirstDown && event.key in PlayKeys && hasError) {
+                    if (state.errorRetryable) actions.onRetry()
+                } else if (isFirstDown && !state.isLoading) {
+                    if (state.showPlayButton) {
+                        if (event.key in PlayKeys) actions.onPlay()
+                    } else if (event.key in PauseKeys) {
+                        actions.onPause()
+                    }
                 }
-                hasError || startsIt
+                true
             }
             else -> false
         }

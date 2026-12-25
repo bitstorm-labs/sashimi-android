@@ -142,6 +142,7 @@ fun TvPlayerScreen(
                         onShowBar = vm::showChannelBar,
                         onHideBar = vm::hideChannelBar,
                         onPlay = { Util.handlePlayButtonAction(vm.player) },
+                        onPause = { Util.handlePauseButtonAction(vm.player) },
                         onRetry = vm::retryPlayback,
                         onExit = onExit,
                     ),
