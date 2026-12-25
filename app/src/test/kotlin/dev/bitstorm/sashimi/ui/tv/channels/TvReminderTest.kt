@@ -120,7 +120,7 @@ class TvReminderTest {
 
     @Test
     fun `two for the same start are both said over a film, and both asked after it`() {
-        reminders.set("Salt Road", time.plusSeconds(200))
+        reminders.set("Salt Road", time.plusSeconds(200), "Night Shift")
         isPlaying = true
         show()
         tv.text("Low Tide").assertIsDisplayed()

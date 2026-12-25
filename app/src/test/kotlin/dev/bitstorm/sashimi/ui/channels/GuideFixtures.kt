@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.GuideState
 import dev.bitstorm.sashimi.core.channels.Programme
+import dev.bitstorm.sashimi.core.channels.ReminderAlarm
 import dev.bitstorm.sashimi.core.channels.ReminderStore
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -70,7 +71,13 @@ internal fun someReminders(clock: () -> Instant = { Evening }): ChannelReminders
 
             override fun save(reminders: List<ChannelReminder>) = Unit
         }
-    return ChannelReminders(store, now = clock).also { it.useAccount("alice") }
+    val phone =
+        object : ReminderAlarm {
+            override fun canNotify() = true
+
+            override fun set(at: Instant?) = Unit
+        }
+    return ChannelReminders(store, phone, clock).also { it.useAccount("alice") }
 }
 
 internal fun ChannelReminders.set(
