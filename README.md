@@ -23,7 +23,8 @@ Sashimi is a Kotlin and Jetpack Compose (Material 3) client for
 [Jellyfin](https://jellyfin.org/) media servers. One APK runs on phones,
 tablets, and Android TV or Google TV. There is no Sashimi account, no telemetry
 and no advertising. The app talks to your Jellyfin server, and to other services
-only for the few features that need them; [PRIVACY.md](PRIVACY.md) lists each one.
+only for the few features that need them, such as Requests, Plex sign-in and
+artwork that comes from elsewhere.
 
 It is the Android member of the Sashimi family. Sibling clients for
 [Apple TV / iPhone / iPad / Mac](https://github.com/bitstorm-labs/sashimi-apple)
@@ -47,9 +48,10 @@ No screenshots yet.
   series, "X new", watched and quality badges, and a See All page. On phones and
   tablets, **Shuffle** picks a random title from the library you choose.
 - **Libraries.** Four views (Poster, Thumbnails, Info List and List) and three
-  picture sizes, grouping by decade, genre, parental rating or studio, ten ways
-  to sort, filters (All, Unwatched, Watched, Favorites), shuffle, and a search
-  inside the library. Each library keeps its own choice.
+  picture sizes, grouping by decade, genre, parental rating or studio, and up to
+  ten ways to sort. Each library keeps its own choice of these. Also filters
+  (All, Unwatched, Watched, Favorites), shuffle and, on phones and tablets, a
+  search inside the library.
 - **Search** across every server you have saved. A title on another server says
   which one, and opens there. Your last ten searches are kept, with a Clear
   button.
@@ -77,10 +79,10 @@ No screenshots yet.
 - **Trailer button and hero trailer.** Appears when the title has a local
   trailer on the server, for example one downloaded by
   [Trailarr](https://github.com/nandyalu/trailarr). The trailer plays behind
-  the detail page. Turn it off with *Settings → Play trailers on detail
-  screens*; it never plays on mobile data.
-- **Theme songs.** A title's theme music plays while you browse its page. Turn
-  it off with *Settings → Play theme songs*. It stays quiet when other audio is
+  the detail page. *Settings → Play trailers on detail screens* turns
+  that on or off; it starts off on phones, and it never plays on mobile data.
+- **Theme songs.** A show's theme music plays while you browse its page. *Settings
+  → Play theme songs* turns it on or off; it starts off on phones. It stays quiet when other audio is
   playing.
 - **Seasons and episodes.** Season tabs and an episode list, with next-up
   logic for series, cast, ratings and media badges.
@@ -153,7 +155,7 @@ are separate projects by other people; see [Acknowledgments](#acknowledgments).
 |--------|-------------------------------------|------------|
 | [Sashimi Lists plugin](https://github.com/bitstorm-labs/jellyfin-plugin-sashimi-lists) | Shared lists name who made them. 0.2.0 and later adds the Watchlist, 0.4.0 and later Wrapped. | Shared lists read "Shared list" instead of the creator's name, and there is no Watchlist and no Wrapped. |
 | [Continue Watching plugin](https://github.com/bitstorm-labs/jellyfin-plugin-continue-watching) | The server merges Resume and Next Up into one ranked row (`GET /ContinueWatching`), and Home shows it as Continue Watching. | The app builds the same row itself from Resume, Next Up and your recent plays when the server answers 404. |
-| [Theme Songs plugin](https://github.com/bitstorm-labs/jellyfin-theme-songs) (manifest: `https://raw.githubusercontent.com/bitstorm-labs/jellyfin-theme-songs/main/manifest.json`) | Theme music plays on movie and series pages. Toggle: Settings, Play theme songs. | Those pages are silent. |
+| [Theme Songs plugin](https://github.com/bitstorm-labs/jellyfin-theme-songs) (manifest: `https://raw.githubusercontent.com/bitstorm-labs/jellyfin-theme-songs/main/manifest.json`) | Theme music plays on series pages. Toggle: Settings, Play theme songs. | Series pages are silent. |
 | [Intro Skipper](https://github.com/intro-skipper/intro-skipper), by the Intro Skipper team (not Bitstorm Labs) | Skip Intro and Skip Credits buttons in the player. Sashimi reads Jellyfin's native `/MediaSegments`, and falls back to the plugin's own endpoint on older servers. | No skip buttons. |
 | [Trailarr](https://github.com/nandyalu/trailarr) by nandyalu (separate app, not a plugin, not Bitstorm Labs) | Downloads trailers next to your media. Sashimi plays them from the Trailer button and behind detail pages. Toggle: Settings, Play trailers on detail screens. | The Trailer button and hero trailers only appear for titles that have a local trailer. |
 
