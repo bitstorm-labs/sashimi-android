@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,6 +58,7 @@ import java.time.Instant
 
 internal const val SECOND_MS = 1_000L
 private const val MINUTE_MS = 60_000L
+private const val LOW_SCREEN_DP = 480
 
 /** "Paused", "4 min behind live", or null for who watches along. */
 internal fun behindLive(
@@ -150,19 +152,32 @@ private fun PhoneBar(
     isPaused: Boolean,
     behindLiveMs: () -> Long,
     use24Hour: Boolean,
-) = Column(
-    Modifier
-        .safeDrawingPadding()
-        .padding(16.dp)
-        .widthIn(max = 640.dp)
-        .fillMaxWidth()
-        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(16.dp))
-        .padding(14.dp),
-    Arrangement.spacedBy(6.dp),
+) {
+    // A phone on its side: any higher and it would lie over the pause button.
+    val isLow = LocalConfiguration.current.screenHeightDp < LOW_SCREEN_DP
+    Column(
+        Modifier
+            .safeDrawingPadding()
+            .padding(horizontal = 16.dp, vertical = if (isLow) 4.dp else 16.dp)
+            .widthIn(max = 640.dp)
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 14.dp, vertical = if (isLow) 8.dp else 14.dp),
+        Arrangement.spacedBy(if (isLow) 4.dp else 6.dp),
+    ) { BarWords(channel, isPaused, behindLiveMs, use24Hour, isLow) }
+}
+
+@Composable
+private fun BarWords(
+    channel: ChannelUi,
+    isPaused: Boolean,
+    behindLiveMs: () -> Long,
+    use24Hour: Boolean,
+    isLow: Boolean,
 ) {
     val now = rememberNow(SECOND_MS)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelLogo(channel.channel, 32.dp)
+        ChannelLogo(channel.channel, if (isLow) 24.dp else 32.dp)
         Text(
             channel.channel.name.uppercase(),
             Modifier.weight(1f),
@@ -175,7 +190,7 @@ private fun PhoneBar(
         )
         behindLive(isPaused, behindLiveMs())?.let { Text(it, color = SashimiLink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
-    val onAir = channel.onAir ?: return@Column
+    val onAir = channel.onAir ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         ChannelTag("NOW", SashimiAccent, 10.sp)
         Text(
@@ -187,13 +202,21 @@ private fun PhoneBar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (isLow) onAir.detail?.let { Small(it, 0.75f, Modifier.weight(1f, fill = false)) }
         if (onAir.isNew) ChannelTag("NEW", NewRed, 10.sp)
     }
-    onAir.detail?.let { Small(it, 0.75f) }
+    if (!isLow) onAir.detail?.let { Small(it, 0.75f) }
     ProgrammeBar(onAir.progress(now), 4.dp, Modifier.padding(vertical = 2.dp))
-    Small(onAir.times(now, use24Hour), 0.8f)
-    onAir.nextTitle?.let { next ->
-        Small(listOfNotNull("Next: $next", onAir.nextStart?.let { clockTime(it, use24Hour) }).joinToString(" · "), 0.7f)
+    val times = onAir.times(now, use24Hour)
+    val next = onAir.nextTitle?.let { "Next: $it" + onAir.nextStart?.let { start -> " · ${clockTime(start, use24Hour)}" }.orEmpty() }
+    if (isLow) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Small(times, 0.8f)
+            next?.let { Small(it, 0.7f, Modifier.weight(1f)) }
+        }
+    } else {
+        Small(times, 0.8f)
+        next?.let { Small(it, 0.7f) }
     }
 }
 
@@ -201,7 +224,8 @@ private fun PhoneBar(
 private fun Small(
     text: String,
     alpha: Float,
-) = Text(text, color = Color.White.copy(alpha = alpha), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, color = Color.White.copy(alpha = alpha), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 /** Between two programmes: what comes, and when. */
 @Composable
