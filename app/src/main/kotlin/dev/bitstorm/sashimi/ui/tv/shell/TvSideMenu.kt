@@ -63,6 +63,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBadge
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 
 /** The strip the closed menu takes; pages start to the right of it, and the open menu covers them. */
@@ -179,8 +180,9 @@ private fun Entries(
                             if (!isSelected) onSelect(entry)
                             onLeave()
                         }.semantics {
-                            // Open, its own words say it.
-                            if (!isOpen) contentDescription = entry.label
+                            // Open as well: its words are still outside the menu when the focus comes to
+                            // open it, and TalkBack passes over what has nothing to say.
+                            contentDescription = entry.label
                             role = Role.Tab
                             this.selected = isSelected
                         },
@@ -194,7 +196,15 @@ private fun Entries(
                     }
                 Icon(entry.icon, contentDescription = null, Modifier.size(22.dp).padding(horizontal = 2.dp), tint = tint)
                 if (isOpen) {
-                    Text(entry.label, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                    Text(
+                        entry.label,
+                        Modifier.notSpoken(),
+                        color = tint,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
@@ -215,7 +225,7 @@ private fun Account(
         highlighted = (isOpen && hasFocus) || isUnderPointer,
         modifier =
             modifier.tvClickable(interaction, onClick = onOpenAccount).semantics {
-                if (!isOpen) contentDescription = "$userName, switch server"
+                contentDescription = "$userName, switch server"
                 role = Role.Button
             },
         height = 32.dp,
@@ -226,9 +236,10 @@ private fun Account(
         ) { Icon(Icons.Filled.Person, contentDescription = null, Modifier.size(16.dp), tint = Color.White) }
         if (isOpen) {
             Column {
-                Text(userName, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
+                Text(userName, Modifier.notSpoken(), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
                 Text(
                     "Switch server",
+                    Modifier.notSpoken(),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 11.sp,
                     lineHeight = 13.sp,

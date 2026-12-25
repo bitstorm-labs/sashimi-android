@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -184,6 +185,21 @@ class TvSectionsTest {
         isReady = true
         tv.compose.waitForIdle()
         assertEquals(page("Home"), tv.focusedText())
+    }
+
+    @Test
+    fun `a line has its name for TalkBack before its words are there to see`() {
+        show()
+        tv.compose.mainClock.autoAdvance = false
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.compose.mainClock.advanceTimeByFrame()
+        tv.compose.onNodeWithContentDescription("Home").assertIsFocused()
+        tv.compose.mainClock.autoAdvance = true
+        tv.compose.waitForIdle()
+        for (line in listOf("Search", "Movies", "TV Shows", "Settings", "Alice, switch server")) {
+            tv.press(KEYCODE_DPAD_DOWN)
+            tv.compose.onNodeWithContentDescription(line).assertIsFocused()
+        }
     }
 
     @Test
@@ -363,7 +379,7 @@ class TvSectionsTest {
         }
         isCovered = false
         tv.compose.waitForIdle()
-        assertEquals("Alice Switch server", tv.focusedText())
+        assertEquals("Alice, switch server", tv.focusedText())
         assertEquals("no page was opened anew", listOf("Home", "Search", "Movies", "TV Shows", "Settings"), opened)
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals(page("Settings"), tv.focusedText())
@@ -400,19 +416,19 @@ class TvSectionsTest {
         show()
         tv.press(KEYCODE_DPAD_LEFT)
         tv.press(KEYCODE_DPAD_DOWN, times = 5)
-        assertEquals("Alice Switch server", tv.focusedText())
+        assertEquals("Alice, switch server", tv.focusedText())
         assertEquals("the foot is not a section", "Settings", opened.last())
 
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("Attic · Alice", tv.focusedText())
         tv.press(KEYCODE_BACK)
-        assertEquals("Alice Switch server", tv.focusedText())
+        assertEquals("Alice, switch server", tv.focusedText())
 
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("b"), switchedTo)
-        assertEquals("Alice Switch server", tv.focusedText())
+        assertEquals("Alice, switch server", tv.focusedText())
 
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
