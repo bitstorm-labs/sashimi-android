@@ -22,6 +22,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,5 +99,19 @@ class EditArtworkScreenTest {
         show()
         compose.onNodeWithText("Choose a Poster").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Delete Poster").assertIsNotEnabled()
+
+        fun leave() {
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+            compose.waitForIdle()
+        }
+        leave()
+        state = state.copy(offers = ArtworkOffers(ArtworkKind.POSTER, found = listOf(offer)))
+        leave()
+        assertEquals("neither can it be left", emptyList<Any>(), done)
+        assertFalse(compose.activity.isFinishing)
+        state = state.copy(isBusy = false, offers = null)
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf<Any>("back"), done)
     }
 }

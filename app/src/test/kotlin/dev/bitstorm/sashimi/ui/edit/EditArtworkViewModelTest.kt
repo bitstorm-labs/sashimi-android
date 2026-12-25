@@ -115,15 +115,41 @@ class EditArtworkViewModelTest {
         rule.test {
             val vm = loaded()
             server.routes["DELETE $own/Backdrop/1"] = 500 to ""
-            server.routes[own] = 200 to images("one")
             vm.delete(ItemArtwork("Backdrop", 1, "two"))
             advanceUntilIdle()
             assertEquals(listOf("DELETE $own/Backdrop/1?"), changes)
-            assertEquals("what there is now", listOf("one"), vm.tags())
+            server.routes[own] = 200 to """[{"ImageType":"Primary","ImageTag":"p"}]"""
             server.routes["DELETE $own/Primary/0"] = 204 to ""
-            vm.delete(ItemArtwork("Primary"))
+            vm.delete(ItemArtwork("Primary", tag = "p"))
             advanceUntilIdle()
             assertEquals("DELETE $own/Primary/0?", changes.last())
+        }
+
+    /** The page still shows "one", "two": the first was deleted meanwhile, here or by somebody else. */
+    @Test
+    fun `a picture is deleted where it is now, never another one in its place`() =
+        rule.test {
+            val vm = loaded()
+            server.routes[own] = 200 to images("two", "three")
+            vm.delete(ItemArtwork("Backdrop", 0, "one"))
+            advanceUntilIdle()
+            assertEquals("it is gone already", emptyList<String>(), changes)
+            assertEquals(listOf("two", "three") to null, vm.tags() to vm.state.value.notice)
+
+            server.routes["DELETE $own/Backdrop/0"] = 204 to ""
+            vm.delete(ItemArtwork("Backdrop", 1, "two"))
+            advanceUntilIdle()
+            assertEquals(listOf("DELETE $own/Backdrop/0?"), changes)
+
+            server.routes[own] = 404 to ""
+            vm.delete(ItemArtwork("Backdrop", 1, "three"))
+            advanceUntilIdle()
+            assertEquals("without knowing where it is", 1, changes.size)
+            assertTrue(
+                vm.state.value.notice
+                    .orEmpty()
+                    .startsWith("Couldn't delete the picture."),
+            )
         }
 
     @Test

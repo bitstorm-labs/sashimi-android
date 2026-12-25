@@ -108,13 +108,21 @@ internal fun EditArtworkPage(
         }
     }
     val offers = state.offers
-    BackHandler(enabled = offers != null, onBack = actions.onCloseOffers)
+    // Leaving would call a change off halfway, and the page before would show the old picture.
+    val leave = {
+        when {
+            state.isBusy -> Unit
+            offers != null -> actions.onCloseOffers()
+            else -> actions.onBack()
+        }
+    }
+    BackHandler(enabled = offers != null || state.isBusy, onBack = leave)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             BackTopBar(
                 offers?.let { "Choose a ${it.kind.label}" } ?: "Edit Artwork",
-                onBack = if (offers != null) actions.onCloseOffers else actions.onBack,
+                onBack = leave,
             )
         },
     ) { padding ->

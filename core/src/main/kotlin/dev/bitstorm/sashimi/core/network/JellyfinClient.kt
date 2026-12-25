@@ -121,6 +121,15 @@ class JellyfinClient(
             .build()
             .create(JellyfinApi::class.java)
 
+    // OkHttp sends a request again by itself when its connection breaks, also when the server may have had it.
+    private val onceApi: JellyfinApi =
+        Retrofit
+            .Builder()
+            .baseUrl("http://localhost/")
+            .client(httpClient.newBuilder().retryOnConnectionFailure(false).build())
+            .build()
+            .create(JellyfinApi::class.java)
+
     // What somebody is waiting for has a line of its own: OkHttp sends five requests to a server at a
     // time, and behind background work, which tries for longer, a page waited for up to a minute.
     private val waitedForLine = httpClient.dispatcher.withOwnLine()
@@ -374,6 +383,7 @@ class JellyfinClient(
         val attempt = ConnectAttempt()
         val service =
             when {
+                !mayRepeat -> onceApi
                 isSignInStep -> signInApi
                 // Also approving a code for a TV, which somebody is looking at.
                 isForPage || isAuthRequest -> pageApi
@@ -1604,13 +1614,14 @@ class JellyfinClient(
         return decode<OfferedArtworkPage>(execute("GET", "/Items/$itemId/RemoteImages", query)).images.orEmpty()
     }
 
-    /** Admin: the server fetches the picture at [url] itself. */
+    /** Admin: the server fetches the picture at [url] itself. Asked only once: a backdrop would be added again. */
     suspend fun useArtwork(
         itemId: String,
         kind: ArtworkKind,
         url: String,
     ) {
-        execute("POST", "/Items/$itemId/RemoteImages/Download", listOf("type" to kind.wire, "imageUrl" to url))
+        val query = listOf("type" to kind.wire, "imageUrl" to url)
+        execute("POST", "/Items/$itemId/RemoteImages/Download", query, mayRepeat = false)
     }
 
     /** Admin. Asked only once: the next one has moved up to its place by then. */

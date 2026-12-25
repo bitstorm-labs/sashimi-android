@@ -591,14 +591,17 @@ private fun AppShell(
         }
     }
 
+    val editors =
+        remember(navController) {
+            ItemEditors(
+                metadata = { navController.navigate(EditMetadataRoute(it.id)) },
+                artwork = { item -> item.type?.let { navController.navigate(EditArtworkRoute(item.id, it.name)) } },
+            )
+        }
     val host: @Composable (Modifier) -> Unit = { hostModifier ->
         CompositionLocalProvider(
             LocalItemPlayer provides playFromMenu,
-            LocalItemEditors provides
-                ItemEditors(
-                    metadata = { navController.navigate(EditMetadataRoute(it.id)) },
-                    artwork = { item -> item.type?.let { navController.navigate(EditArtworkRoute(item.id, it.name)) } },
-                ),
+            LocalItemEditors provides editors,
         ) { navHost(hostModifier) }
     }
 
@@ -739,8 +742,9 @@ private fun DestinationIcon(dest: Destination) {
 
 private fun NavDestination.isFullScreen() = hierarchy.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) }
 
-/** Also a page with something to lose: it asks when it is left with Back, and a tap on a tab would not. */
-internal fun NavDestination.isWithoutNavigation() = isFullScreen() || hierarchy.any { it.hasRoute(EditMetadataRoute::class) }
+/** Also a page with something to lose: Back asks first or waits for the server, and a tap on a tab would not. */
+internal fun NavDestination.isWithoutNavigation() =
+    isFullScreen() || hierarchy.any { it.hasRoute(EditMetadataRoute::class) || it.hasRoute(EditArtworkRoute::class) }
 
 /** True when the current destination belongs to [dest]'s tab (incl. pushed children). */
 private fun NavDestination?.isOnTab(dest: Destination): Boolean =

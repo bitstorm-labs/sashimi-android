@@ -96,7 +96,14 @@ class EditArtworkViewModel(
         }
     }
 
-    fun delete(image: ItemArtwork) = change("Couldn't delete the picture.") { client.deleteArtwork(itemId, image) }
+    /** The server goes by its place alone, and another may be there by now: it is looked up again first. */
+    fun delete(image: ItemArtwork) =
+        change("Couldn't delete the picture.") {
+            client
+                .getArtwork(itemId)
+                .firstOrNull { it.type == image.type && it.tag == image.tag }
+                ?.let { client.deleteArtwork(itemId, it) }
+        }
 
     private fun change(
         failed: String,
