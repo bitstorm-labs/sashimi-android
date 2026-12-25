@@ -35,6 +35,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadedGroup
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.DownloadedLine
 import dev.bitstorm.sashimi.core.downloads.key
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -44,7 +45,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 /** The finished downloads: films as they are, episodes under their show and season ([DownloadedLine]). */
 internal fun LazyListScope.completedDownloads(
     lines: List<DownloadedLine>,
-    serverLabel: (serverId: String) -> String?,
+    servers: List<ServerConfig>,
     onFold: (DownloadedGroup) -> Unit,
     lowQuality: Set<DownloadKey>,
     /** Null while nothing can be downloaded again. */
@@ -63,7 +64,7 @@ internal fun LazyListScope.completedDownloads(
                     poster = posterOf(line.item),
                 )
             is DownloadedLine.Show ->
-                FoldRow(line.show, line.isFolded, onFold, server = serverLabel(line.show.serverId).takeIf { line.isAmbiguous }) {
+                FoldRow(line.show, line.isFolded, onFold, server = serverLine(line.show.serverId, servers).takeIf { line.isAmbiguous }) {
                     DownloadPoster(posterOf(line.show.episodes.first()), contentDescription = null)
                 }
             is DownloadedLine.Season -> FoldRow(line.season, line.isFolded, onFold, Modifier.padding(start = 12.dp))
@@ -71,6 +72,15 @@ internal fun LazyListScope.completedDownloads(
                 EpisodeRow(line, line.item.key in lowQuality, onRedownload, onDelete = { onDelete(line.item) })
         }
     }
+}
+
+/** Finished downloads outlive the entry they came from: signing out removes it, and signing in again makes a new one. */
+private fun serverLine(
+    serverId: String,
+    servers: List<ServerConfig>,
+): String {
+    val server = servers.firstOrNull { it.id == serverId } ?: return "Server no longer saved"
+    return listOfNotNull(server.labelAmong(servers), server.addressAmong(servers)).joinToString(" · ")
 }
 
 private val DownloadedLine.listKey: String

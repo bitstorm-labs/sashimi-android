@@ -36,6 +36,7 @@
         <exclude domain="database" path="sashimi_downloads.db-wal" />
         <exclude domain="database" path="sashimi_downloads.db-shm" />
         <exclude domain="sharedpref" path="download_tier_encodes.xml" />
+        <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
     </cloud-backup>
     <device-transfer>
@@ -45,6 +46,7 @@
         <exclude domain="database" path="sashimi_downloads.db-wal" />
         <exclude domain="database" path="sashimi_downloads.db-shm" />
         <exclude domain="sharedpref" path="download_tier_encodes.xml" />
+        <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
     </device-transfer>
 </data-extraction-rules>

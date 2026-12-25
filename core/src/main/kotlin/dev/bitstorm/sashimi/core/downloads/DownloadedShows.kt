@@ -46,7 +46,7 @@ sealed interface DownloadedLine {
     data class Show(
         val show: DownloadedShow,
         val isFolded: Boolean,
-        /** Another show in the list has the same title, so this one's server has to be named. */
+        /** The list has a show of the same title from another server, so this one's has to be named. */
         val isAmbiguous: Boolean,
     ) : DownloadedLine
 
@@ -72,13 +72,13 @@ object DownloadedShows {
     ): List<DownloadedLine> {
         val shows = OfflineReconstruction.seriesGroups(completed.filter { it.hasShow }).map(::showOf)
         val showOf = shows.flatMap { show -> show.episodes.map { it.key to show } }.toMap()
-        val titles = shows.groupingBy { it.title }.eachCount()
+        val servers = shows.groupBy({ it.title }, { it.serverId }).mapValues { (_, ids) -> ids.distinct().size }
         val placed = mutableSetOf<String>()
         return completed.flatMap { item ->
             val show = showOf[item.key]
             when {
                 show == null -> listOf(DownloadedLine.Single(item))
-                placed.add(show.key) -> linesOf(show, folded, isAmbiguous = titles.getValue(show.title) > 1)
+                placed.add(show.key) -> linesOf(show, folded, isAmbiguous = servers.getValue(show.title) > 1)
                 else -> emptyList()
             }
         }

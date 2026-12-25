@@ -38,6 +38,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.DownloadedShows
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import org.junit.Assert.assertEquals
@@ -69,6 +70,7 @@ class CompletedDownloadsTest {
     private val list = LazyListState()
     private var fontScale by mutableStateOf(1f)
     private var items by mutableStateOf(show("Low Water", 1..2, 1..3) + show("Glass Harbour", 1..1, 1..2))
+    private var servers by mutableStateOf(listOf(server("one"), server("two")))
     private val deleted = mutableListOf<String>()
 
     private fun show(
@@ -93,6 +95,12 @@ class CompletedDownloadsTest {
         }
     }
 
+    private fun server(
+        id: String,
+        name: String = "Server $id",
+        user: String = "maple",
+    ) = ServerConfig(id, name, "https://$id.example", user, user)
+
     private fun setContent() =
         compose.setContent {
             val folded by folds.folded.collectAsState()
@@ -106,7 +114,7 @@ class CompletedDownloadsTest {
                     ) {
                         completedDownloads(
                             lines = DownloadedShows.lines(items, folded),
-                            serverLabel = { "Server $it" },
+                            servers = servers,
                             onFold = folds::toggle,
                             lowQuality = emptySet(),
                             onRedownload = null,
@@ -195,6 +203,21 @@ class CompletedDownloadsTest {
         assertEquals("Unfolded" to "Fold", row("Server one").isRead())
         assertEquals(listOf("Glass Harbour", "1 episode · 1.5 GB"), row("Glass Harbour").texts())
         screenshot("phone-downloads-two-servers")
+    }
+
+    @Test
+    fun `a server that was signed out of, or saved twice, still gets a line of its own`() {
+        items = show("Low Water", 1..1, 1..1) + show("Low Water", 1..1, 1..1, server = "two")
+        servers = listOf(server("two"))
+        setContent()
+        row("Server no longer saved").assertExists()
+        row("Server two").assertExists()
+        servers = listOf(server("one", "Fable House", "maple"), server("two", "Fable House", "rowan"))
+        row("Fable House · maple").assertExists()
+        row("Fable House · rowan").assertExists()
+        servers = listOf(server("one", "Fable House"), server("two", "Fable House"))
+        row("Fable House · maple · one.example").assertExists()
+        row("Fable House · maple · two.example").assertExists()
     }
 
     @Test

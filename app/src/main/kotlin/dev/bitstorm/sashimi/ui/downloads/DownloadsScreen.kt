@@ -140,7 +140,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                 }
                 completedDownloads(
                     lines = lines,
-                    serverLabel = { id -> servers.firstOrNull { it.id == id }?.labelAmong(servers) },
+                    servers = servers,
                     onFold = ServiceLocator.downloadFolds::toggle,
                     lowQuality = needingRedownload,
                     // Offline the row keeps its badge but not the action: a

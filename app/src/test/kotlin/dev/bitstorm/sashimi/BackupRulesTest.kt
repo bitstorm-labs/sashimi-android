@@ -22,6 +22,7 @@ class BackupRulesTest {
             "database:sashimi_downloads.db-wal",
             "database:sashimi_downloads.db-shm",
             "sharedpref:download_tier_encodes.xml",
+            "sharedpref:sashimi_download_folds.xml",
             "sharedpref:sashimi_device.xml",
         )
 

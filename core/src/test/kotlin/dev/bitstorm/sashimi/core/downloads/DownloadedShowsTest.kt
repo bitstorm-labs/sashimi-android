@@ -161,6 +161,8 @@ class DownloadedShowsTest {
         assertEquals(listOf(false, true, false), shows.map { it.isFolded })
         assertEquals("only those two need their server's name", listOf(true, true, false), shows.map { it.isAmbiguous })
         assertNotEquals(shows[0].show.key, shows[1].show.key)
+        val namesakes = lines(listOf(episode(1, 1), episode(1, 1).copy(itemId = "other", seriesId = "another show")))
+        assertEquals("a server's name can't tell its own shows apart", 0, namesakes.count { it is DownloadedLine.Show && it.isAmbiguous })
     }
 
     @Test
