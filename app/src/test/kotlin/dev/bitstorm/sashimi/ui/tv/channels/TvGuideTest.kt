@@ -199,13 +199,13 @@ class TvGuideTest {
         at("Now · 40 min left")
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_RIGHT)
-        val picked = tv.focusedText()
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_BACK)
         tv.press(KEYCODE_DPAD_LEFT, 3)
         assertEquals("Menu", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
-        assertEquals("the one looked at last", picked, tv.focusedText())
+        at("Deep Space")
+        at("Now · 40 min left")
     }
 
     @Test
