@@ -60,6 +60,7 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -144,6 +145,7 @@ fun SettingsScreen(
     onOpenRowOrder: () -> Unit,
     /** Opens the admin dashboard; the row only exists for an administrator. */
     onOpenServerDashboard: () -> Unit,
+    onOpenServerPlugins: () -> Unit,
     /** Settings › Requests: the Seerr server and sign-in. */
     onOpenRequestsSettings: () -> Unit,
     /** Opens the Wrapped story; the row shows while the server offers this user a Wrapped. */
@@ -163,6 +165,8 @@ fun SettingsScreen(
     LaunchedEffect(authenticated) {
         if (authenticated && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
+
+    val plugins = serverPluginsUi(session)
 
     // The Settings entry ignores the Home row's "Hide Wrapped".
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
@@ -231,6 +235,11 @@ fun SettingsScreen(
             if (isAdmin) {
                 item { SectionHeader("ADMIN") }
                 item { NavRow("Dashboard", onClick = onOpenServerDashboard) }
+            }
+
+            if (plugins != null) {
+                item { SectionHeader("SERVER PLUGINS") }
+                item { NavRow("Server Plugins", plugins.summary, onOpenServerPlugins) }
             }
 
             item { SectionHeader("REQUESTS") }
@@ -409,13 +418,17 @@ fun SettingsScreen(
 @Composable
 private fun NavRow(
     label: String,
+    subtitle: String? = null,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary) }
+        }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = SashimiTextTertiary)
     }
 }

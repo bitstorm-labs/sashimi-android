@@ -28,6 +28,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PrefsThroughputPersistence
 import dev.bitstorm.sashimi.core.playback.SustainedThroughputStore
 import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.plugins.ServerPlugins
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /**
  * Minimal hand-rolled DI. M1 has no need for a framework; a single process-wide
@@ -110,6 +112,9 @@ object ServiceLocator {
      * sign-in (Quick Connect included) and server switch.
      */
     val adminGate = AdminGate()
+
+    /** Settings › Server Plugins: kept here, so that the row in Settings and the page share one answer. */
+    val serverPlugins by lazy { ServerPlugins(client, appScope + Dispatchers.Main, onNotAdmin = adminGate::forbidden) }
 
     /** Whether the session socket should be open: the app is foreground or something plays. */
     val remotePresence = RemoteControlPresence()

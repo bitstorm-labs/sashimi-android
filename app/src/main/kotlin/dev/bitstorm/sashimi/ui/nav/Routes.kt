@@ -75,6 +75,10 @@ object AdminActivityRoute
 @Serializable
 object AdminHealthRoute
 
+/** Settings › Server Plugins: what the server has of the plugins Sashimi can use. */
+@Serializable
+object ServerPluginsRoute
+
 /** Home row order + visibility editor, pushed from Settings. */
 @Serializable
 object HomeRowOrderRoute
