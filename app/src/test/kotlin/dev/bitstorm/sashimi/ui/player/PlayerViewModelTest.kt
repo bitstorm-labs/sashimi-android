@@ -65,6 +65,7 @@ import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -90,13 +91,14 @@ class PlayerViewModelTest {
     private val store = ViewModelStore()
     private lateinit var db: DownloadDatabase
 
-    private val negotiations = Collections.synchronizedList(mutableListOf<String>())
-    private val streamRequests = Collections.synchronizedList(mutableListOf<String>())
+    // Read by the test while the server still adds to them.
+    private val negotiations = CopyOnWriteArrayList<String>()
+    private val streamRequests = CopyOnWriteArrayList<String>()
 
     /** Segment lookups wait here; open unless a test closes it. */
     @Volatile private var segments = CountDownLatch(0)
 
-    private val itemRequests = Collections.synchronizedList(mutableListOf<String>())
+    private val itemRequests = CopyOnWriteArrayList<String>()
 
     /** The item's own lookup waits here; open unless a test closes it. */
     @Volatile private var item = CountDownLatch(0)
@@ -203,7 +205,7 @@ class PlayerViewModelTest {
         db.close()
     }
 
-    private val paths = Collections.synchronizedList(mutableListOf<String>())
+    private val paths = CopyOnWriteArrayList<String>()
 
     /** What each channel airs, by its id. Null is off the air. */
     private val airs = Collections.synchronizedMap(mutableMapOf<String, String?>())
