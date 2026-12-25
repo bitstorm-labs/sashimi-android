@@ -1,0 +1,131 @@
+package dev.bitstorm.sashimi.ui.edit
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.edit.ArtworkKind
+import dev.bitstorm.sashimi.core.edit.ItemArtwork
+import dev.bitstorm.sashimi.core.edit.OfferedArtwork
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/** What the providers have of one kind. */
+data class ArtworkOffers(
+    val kind: ArtworkKind,
+    val allLanguages: Boolean = false,
+    /** Null while they are on their way. */
+    val found: List<OfferedArtwork>? = null,
+    val failure: ServerFailure? = null,
+)
+
+data class EditArtworkState(
+    /** Null until the server has answered. */
+    val images: List<ItemArtwork>? = null,
+    val failure: ServerFailure? = null,
+    /** The open list to choose from. */
+    val offers: ArtworkOffers? = null,
+    /** The server is putting one in, or taking one away. */
+    val isBusy: Boolean = false,
+    val notice: String? = null,
+)
+
+/** A title's pictures, for an administrator to change. */
+class EditArtworkViewModel(
+    private val itemId: String,
+    private val client: JellyfinClient,
+    private val gate: AdminGate,
+) : ViewModel() {
+    /** Whose page this is: nothing is changed for anybody who signs in meanwhile. */
+    private val person = client.forThisSession()
+
+    private val _state = MutableStateFlow(EditArtworkState())
+    val state: StateFlow<EditArtworkState> = _state.asStateFlow()
+    private var offersJob: Job? = null
+
+    init {
+        load()
+    }
+
+    fun load() {
+        _state.value = EditArtworkState()
+        viewModelScope.launch(person) { readImages() }
+    }
+
+    /** One that fails leaves the pictures there are. */
+    private suspend fun readImages() {
+        runCatchingCancellable { client.getArtwork(itemId) }
+            .onSuccess { found -> _state.update { it.copy(images = found, failure = null) } }
+            .onFailure { error -> _state.update { it.copy(failure = failureOf(error)) } }
+    }
+
+    fun choose(
+        kind: ArtworkKind,
+        allLanguages: Boolean = false,
+    ) {
+        offersJob?.cancel()
+        _state.update { it.copy(offers = ArtworkOffers(kind, allLanguages)) }
+        offersJob =
+            viewModelScope.launch(person) {
+                runCatchingCancellable { client.getOfferedArtwork(itemId, kind, allLanguages).filter { it.url != null } }
+                    .onSuccess { found -> _state.update { it.copy(offers = it.offers?.copy(found = found)) } }
+                    .onFailure { error -> _state.update { it.copy(offers = it.offers?.copy(failure = failureOf(error))) } }
+            }
+    }
+
+    fun closeOffers() {
+        offersJob?.cancel()
+        _state.update { it.copy(offers = null) }
+    }
+
+    fun use(offer: OfferedArtwork) {
+        val kind = _state.value.offers?.kind ?: return
+        val url = offer.url ?: return
+        change("Couldn't use that picture.") {
+            client.useArtwork(itemId, kind, url)
+            closeOffers()
+        }
+    }
+
+    fun delete(image: ItemArtwork) = change("Couldn't delete the picture.") { client.deleteArtwork(itemId, image) }
+
+    private fun change(
+        failed: String,
+        work: suspend () -> Unit,
+    ) {
+        if (_state.value.isBusy) return
+        _state.update { it.copy(isBusy = true, notice = null) }
+        viewModelScope.launch(person) {
+            val result = runCatchingCancellable { work() }
+            // Also after a failure: it may have been done, with only the answer lost.
+            readImages()
+            val notice = result.exceptionOrNull()?.let { failureOf(it).after(failed) }
+            _state.update { it.copy(isBusy = false, notice = notice) }
+        }
+    }
+
+    fun clearNotice() = _state.update { it.copy(notice = null) }
+
+    private fun failureOf(error: Throwable): ServerFailure {
+        // The menu entry was from before: they aren't an administrator any more.
+        if (error is JellyfinError.Forbidden) gate.forbidden()
+        return ServerFailure.of(error)
+    }
+
+    class Factory(
+        private val itemId: String,
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            EditArtworkViewModel(itemId, ServiceLocator.client, ServiceLocator.adminGate) as T
+    }
+}

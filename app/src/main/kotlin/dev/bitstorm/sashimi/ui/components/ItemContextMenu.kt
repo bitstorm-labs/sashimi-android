@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -56,8 +57,14 @@ import kotlinx.coroutines.withContext
  */
 val LocalItemPlayer = staticCompositionLocalOf<((itemId: String, fromBeginning: Boolean) -> Unit)?> { null }
 
-/** Opens "Edit Metadata" for an item id on the active server. Null where there is no such page, as on a TV. */
-val LocalMetadataEditor = staticCompositionLocalOf<((itemId: String) -> Unit)?> { null }
+/** Open an administrator's pages for a title on the active server. */
+class ItemEditors(
+    val metadata: (BaseItemDto) -> Unit,
+    val artwork: (BaseItemDto) -> Unit,
+)
+
+/** Null where there are no such pages, as on a TV. */
+val LocalItemEditors = staticCompositionLocalOf<ItemEditors?> { null }
 
 /**
  * Wraps [content] with a tap (navigate) + long-press (context menu) affordance.
@@ -90,7 +97,7 @@ fun ContextMenuBox(
     val client = ServiceLocator.client
     val page = LocalLifecycleOwner.current
     val player = LocalItemPlayer.current
-    val editor = LocalMetadataEditor.current
+    val editors = LocalItemEditors.current
     val appContext = LocalContext.current.applicationContext
     val say: (String) -> Unit = { Toast.makeText(appContext, it, Toast.LENGTH_LONG).show() }
 
@@ -112,7 +119,7 @@ fun ContextMenuBox(
             val hasDownload = downloads.any { it.key == downloadKey }
             val actions =
                 ItemContextActions
-                    .available(item, online, isAdmin, hasDownload, hasEditor = editor != null)
+                    .available(item, online, isAdmin, hasDownload, hasEditor = editors != null)
                     .filter { it != ItemContextAction.PLAY || player != null }
 
             if (onRemoveFromContinueWatching != null) {
@@ -144,7 +151,11 @@ fun ContextMenuBox(
                             ItemContextAction.DOWNLOAD -> downloading = true
                             ItemContextAction.EDIT_METADATA -> {
                                 page.onReturn(onAction)
-                                editor?.invoke(item.id)
+                                editors?.metadata?.invoke(item)
+                            }
+                            ItemContextAction.EDIT_ARTWORK -> {
+                                page.onReturn(onAction)
+                                editors?.artwork?.invoke(item)
                             }
                             else ->
                                 scope.launch {
@@ -202,6 +213,7 @@ internal fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
         ItemContextAction.REMOVE_FAVORITE -> "Remove from Favorites" to Icons.Filled.Favorite
         ItemContextAction.DOWNLOAD -> "Download" to Icons.Filled.Download
         ItemContextAction.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
+        ItemContextAction.EDIT_ARTWORK -> "Edit Artwork" to Icons.Filled.Image
         ItemContextAction.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
     }
 
