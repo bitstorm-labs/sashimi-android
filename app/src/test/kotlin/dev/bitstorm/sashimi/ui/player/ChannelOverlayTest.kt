@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -21,9 +22,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.channels.OnAir
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
+import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -57,21 +61,24 @@ class ChannelOverlayTest {
                 nextTitle = "The Paper Regatta",
                 nextStart = now.plusSeconds(1_490),
             )
+        val images = ImageUrlBuilder { HeldServer().client }
         compose.setContent {
             SashimiTheme {
-                Box(Modifier.fillMaxSize().background(Color(0xFF2E4057))) {
-                    ChannelOverlay(
-                        channel = ChannelUi(VirtualChannel("one", "Late Films", 7), onAir, showsBar = true),
-                        showsControls = true,
-                        isPaused = false,
-                        behindLiveMs = { 0 },
-                        use24Hour = false,
-                        onClose = { done += "close" },
-                        onPip = {},
-                        onOpenSettings = {},
-                        onChannel = { done += if (it) "up" else "down" },
-                        playPause = { IconButton({ done += "pause" }, Modifier.size(56.dp)) { Text("Pause") } },
-                    )
+                CompositionLocalProvider(LocalImageUrls provides images) {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF2E4057))) {
+                        ChannelOverlay(
+                            channel = ChannelUi(VirtualChannel("one", "Late Films", 7), onAir, showsBar = true),
+                            showsControls = true,
+                            isPaused = false,
+                            behindLiveMs = { 0 },
+                            use24Hour = false,
+                            onClose = { done += "close" },
+                            onPip = {},
+                            onOpenSettings = {},
+                            onChannel = { done += if (it) "up" else "down" },
+                            playPause = { IconButton({ done += "pause" }, Modifier.size(56.dp)) { Text("Pause") } },
+                        )
+                    }
                 }
             }
         }
