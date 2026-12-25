@@ -14,6 +14,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.bitstorm.sashimi.MainActivity
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.ReminderAlarm
@@ -100,7 +101,7 @@ internal fun notify(
         id,
         NotificationCompat
             .Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(R.drawable.ic_reminder)
             .setContentTitle(reminder.title)
             .setContentText("Starts at ${clockTime(reminder.start, use24Hour)} on ${reminder.channelName}.")
             .setCategory(NotificationCompat.CATEGORY_REMINDER)

@@ -181,7 +181,7 @@ internal fun ReminderBanner(
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(MessageBackground)
+                .background(MessageBackground.copy(alpha = 1f))
                 .clickable(onClickLabel = "Watch") {
                     reminders.dismiss()
                     onWatch(reminder.channelId)
