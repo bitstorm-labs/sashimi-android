@@ -53,14 +53,19 @@ class TvGuideTest {
     private var jump by mutableStateOf<GuideJump?>(null)
     private val turnedTo = mutableStateMapOf<String, Instant>()
     private var isInMenu = false
+
+    /** Until then Android gives the focus to the menu, where nobody went. */
+    private var isOpen = false
     private val done = mutableListOf<String>()
 
     /** Beside a stand-in for the side menu, or over a channel. */
-    private fun show(over: String? = null) =
+    private fun show(over: String? = null) {
         tv.show {
             Row {
                 if (over == null) {
-                    Box(Modifier.width(84.dp).onFocusChanged { isInMenu = it.hasFocus }) { TvButton("Menu", {}, Modifier.fillMaxHeight()) }
+                    Box(
+                        Modifier.width(84.dp).onFocusChanged { isInMenu = isOpen && it.hasFocus },
+                    ) { TvButton("Menu", {}, Modifier.fillMaxHeight()) }
                 }
                 TvPageFocus(isElsewhere = { isInMenu }) {
                     TvGuide(
@@ -86,6 +91,8 @@ class TvGuideTest {
                 }
             }
         }
+        isOpen = true
+    }
 
     private fun at(words: String) {
         assertTrue("$words, not: ${tv.focusedText()}", words in tv.focusedText())
