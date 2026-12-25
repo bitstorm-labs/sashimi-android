@@ -107,6 +107,7 @@ fun TvPlayerScreen(
             onExit = onExit,
         )
     val images = remember(client) { ImageUrlBuilder { client } }
+    val channel by vm.channel.collectAsStateWithLifecycle()
     val video: @Composable (Boolean) -> Unit = { controlsShow ->
         AndroidView(
             factory = { context ->
@@ -131,7 +132,6 @@ fun TvPlayerScreen(
     }
     CompositionLocalProvider(LocalImageUrls provides images) {
         if (state.isChannel) {
-            val channel by vm.channel.collectAsStateWithLifecycle()
             TvChannelPlayer(
                 state = state,
                 channel = channel,
