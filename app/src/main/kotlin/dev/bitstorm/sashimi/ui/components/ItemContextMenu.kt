@@ -94,7 +94,6 @@ fun ContextMenuBox(
     // cancel an in-flight POST ("Mark as Watched" silently doing nothing).
     // Play is the exception: it goes with the page, see [launchWhileOpen].
     val scope = ServiceLocator.appScope
-    val client = ServiceLocator.client
     val page = LocalLifecycleOwner.current
     val player = LocalItemPlayer.current
     val editors = LocalItemEditors.current
@@ -145,7 +144,7 @@ fun ContextMenuBox(
                             ItemContextAction.PLAY ->
                                 page.launchWhileOpen {
                                     ItemContextActions
-                                        .playTarget(client, item, say)
+                                        .playTarget(ServiceLocator.client, item, say)
                                         ?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true

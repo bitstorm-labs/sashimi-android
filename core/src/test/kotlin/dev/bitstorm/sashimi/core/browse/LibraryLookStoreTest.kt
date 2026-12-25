@@ -26,7 +26,7 @@ class LibraryLookStoreTest {
 
     @Test
     fun `each library keeps its own layout, and a new one has medium posters`() {
-        val rows = LibraryLook(LibraryViewMode.INFO_LIST, LibraryPictureSize.LARGE, LibraryGrouping.STUDIO)
+        val rows = LibraryLook(LibraryViewMode.INFO_LIST, LibraryPictureSize.LARGE, LibraryGrouping.STUDIO, LibraryScroll.SIDEWAYS)
         store.save(library("shows"), rows)
         assertEquals(rows, store.load(library("shows")))
         assertEquals(LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.MEDIUM), store.load(library("movies")))
@@ -39,8 +39,12 @@ class LibraryLookStoreTest {
                 store.save(library("a"), LibraryLook(mode, LibraryPictureSize.SMALL))
                 saved["one/a"]
             }
-        assertEquals(listOf("poster:small:none", "thumbnails:small:none", "infoList:small:none", "list:small:none"), wires)
+        assertEquals(
+            listOf("poster:small:none:down", "thumbnails:small:none:down", "infoList:small:none:down", "list:small:none:down"),
+            wires,
+        )
         assertEquals(listOf("none", "decade", "genre", "rating", "studio"), LibraryGrouping.entries.map { it.wire })
+        assertEquals(listOf("down", "sideways"), LibraryScroll.entries.map { it.wire })
     }
 
     @Test
@@ -54,9 +58,23 @@ class LibraryLookStoreTest {
                 "list" to LibraryLook(LibraryViewMode.LIST),
                 "poster:large" to large,
                 "poster:large:mood" to large,
+                // Saved before there was a choice of the way it scrolls.
+                "thumbnails:small:genre" to
+                    LibraryLook(LibraryViewMode.THUMBNAILS, LibraryPictureSize.SMALL, LibraryGrouping.GENRE, LibraryScroll.DOWN),
+                "poster:large:none:diagonal" to large,
                 "list:huge" to LibraryLook(LibraryViewMode.LIST),
             )
         assertEquals(expected, expected.mapValues { (raw, _) -> store.load(library(raw).also { saved[it.wire] = raw }) })
+    }
+
+    @Test
+    fun `rows of titles go down, and the next grid is sideways again`() {
+        val sideways = LibraryLook(scroll = LibraryScroll.SIDEWAYS)
+        assertEquals(
+            listOf(LibraryViewMode.POSTER, LibraryViewMode.THUMBNAILS),
+            LibraryViewMode.entries.filter { sideways.copy(mode = it).isSideways },
+        )
+        assertEquals(false, LibraryLook().isSideways)
     }
 
     @Test

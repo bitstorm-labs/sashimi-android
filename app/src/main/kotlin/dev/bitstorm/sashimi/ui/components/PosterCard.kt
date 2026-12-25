@@ -37,6 +37,11 @@ import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 internal val WatchedGreen = Color(red = 0.29f, green = 0.73f, blue = 0.47f)
 internal val NewBadgeBlue = Color(red = 0.29f, green = 0.55f, blue = 0.73f)
 
+/** Between a card's picture and its title, and the smallest and largest that title gets. */
+internal val CARD_TITLE_GAP = 4.dp
+internal val MIN_TITLE_SIZE = 13.sp
+internal val MAX_TITLE_SIZE = 16.sp
+
 /**
  * Poster card shared by Recently Added, See All, Library grid, and Search. Port
  * of MobileRecentlyAddedCard: portrait (or circular for YouTube series) cover
@@ -61,7 +66,7 @@ fun PosterCard(
     val useEpisodeRatings = LocalUseEpisodeRatings.current
     val shape = if (isCircular) CircleShape else RoundedCornerShape(8.dp)
     // Title font grows with the cover so bigger grids read better (Swift: 13–16).
-    val titleSize = (width.value * 0.095f).coerceIn(13f, 16f)
+    val titleSize = (width.value * 0.095f).coerceIn(MIN_TITLE_SIZE.value, MAX_TITLE_SIZE.value)
 
     Column(
         modifier = modifier.width(width),
@@ -146,7 +151,7 @@ fun PosterCard(
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(width).padding(top = 4.dp),
+            modifier = Modifier.width(width).padding(top = CARD_TITLE_GAP),
         )
     }
 }
