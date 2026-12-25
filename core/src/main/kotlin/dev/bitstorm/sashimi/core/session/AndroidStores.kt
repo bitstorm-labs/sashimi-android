@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ReminderStore
+import dev.bitstorm.sashimi.core.downloads.DownloadFoldStore
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSetting
 import dev.bitstorm.sashimi.core.home.HiddenSeries
@@ -341,6 +342,25 @@ class PrefsHiddenSeriesStore(
 
     companion object {
         private const val PREFS_NAME = "sashimi_cw_hidden"
+    }
+}
+
+/** SharedPreferences-backed [DownloadFoldStore]. */
+class PrefsDownloadFoldStore(
+    context: Context,
+) : DownloadFoldStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun load(): Set<String> = prefs.getStringSet(KEY, null)?.toSet().orEmpty()
+
+    override fun save(folded: Set<String>) {
+        prefs.edit().putStringSet(KEY, folded).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_download_folds"
+        private const val KEY = "folded"
     }
 }
 

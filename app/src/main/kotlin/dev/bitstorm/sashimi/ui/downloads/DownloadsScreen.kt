@@ -1,7 +1,6 @@
 package dev.bitstorm.sashimi.ui.downloads
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import dev.bitstorm.sashimi.core.downloads.ActiveDownloadText
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
+import dev.bitstorm.sashimi.core.downloads.DownloadedShows
 import dev.bitstorm.sashimi.core.downloads.LiveTransfer
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.downloads.key
@@ -80,6 +80,9 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
     var pendingRemove by remember { mutableStateOf<DownloadedItemEntity?>(null) }
     val active = downloads.filter { it.isActive }.sortedBy { it.dateAdded }
     val completed = downloads.filter { it.isComplete }
+    val folded by ServiceLocator.downloadFolds.folded.collectAsStateWithLifecycle()
+    val lines = remember(completed, folded) { DownloadedShows.lines(completed, folded) }
+    val servers by ServiceLocator.session.servers.collectAsStateWithLifecycle()
 
     // Disk figures off the main thread, and only when a download is added,
     // removed or finishes: walking the downloads folder in composition ran on
@@ -135,17 +138,18 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                 if (needingRedownload.isNotEmpty()) {
                     item { RedownloadNotice(needingRedownload.size, online, onRedownloadAll = { manager.redownloadAll() }) }
                 }
-                items(completed, key = { it.listKey }) { row ->
-                    CompletedRow(
-                        row,
-                        // Offline the row keeps its badge but not the action: a
-                        // re-download un-completes the row, and the file could
-                        // not be fetched again until the network returns.
-                        onRedownload = if (row.key in needingRedownload && online) ({ manager.redownload(row.key) }) else null,
-                        lowQuality = row.key in needingRedownload,
-                        onDelete = { pendingRemove = row },
-                    )
-                }
+                completedDownloads(
+                    lines = lines,
+                    servers = servers,
+                    onFold = ServiceLocator.downloadFolds::toggle,
+                    lowQuality = needingRedownload,
+                    // Offline the row keeps its badge but not the action: a
+                    // re-download un-completes the row, and the file could
+                    // not be fetched again until the network returns.
+                    onRedownload = if (online) ({ manager.redownload(it.key) }) else null,
+                    onDelete = { pendingRemove = it },
+                    posterOf = ::posterOf,
+                )
             }
 
             if (failed.isNotEmpty()) {
@@ -248,8 +252,14 @@ private fun SectionHeader(title: String) {
     Text(title, color = SashimiTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
 }
 
+internal fun posterOf(row: DownloadedItemEntity): Any? =
+    OfflineImages.posterModel(row.key, fallbackImageItemId = row.seriesId ?: row.itemId)
+
 @Composable
-private fun DownloadPoster(row: DownloadedItemEntity) {
+internal fun DownloadPoster(
+    model: Any?,
+    contentDescription: String?,
+) {
     Box(
         Modifier
             .width(52.dp)
@@ -258,8 +268,8 @@ private fun DownloadPoster(row: DownloadedItemEntity) {
             .background(SashimiCard),
     ) {
         AsyncImage(
-            model = OfflineImages.posterModel(row.key, fallbackImageItemId = row.seriesId ?: row.itemId),
-            contentDescription = row.name,
+            model = model,
+            contentDescription = contentDescription,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -267,10 +277,11 @@ private fun DownloadPoster(row: DownloadedItemEntity) {
 }
 
 @Composable
-private fun RowScaffold(
+internal fun RowScaffold(
     row: DownloadedItemEntity,
     trailing: @Composable () -> Unit,
     subtitle: @Composable () -> Unit,
+    poster: Any? = posterOf(row),
 ) {
     Row(
         Modifier
@@ -281,7 +292,7 @@ private fun RowScaffold(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        DownloadPoster(row)
+        DownloadPoster(poster, contentDescription = row.name)
         Column(Modifier.weight(1f)) {
             Text(
                 row.displayTitle,
@@ -359,32 +370,6 @@ private fun RedownloadNotice(
             Text("Re-download All", color = if (online) SashimiAccent else SashimiTextTertiary)
         }
     }
-}
-
-@Composable
-private fun CompletedRow(
-    row: DownloadedItemEntity,
-    lowQuality: Boolean,
-    onRedownload: (() -> Unit)?,
-    onDelete: () -> Unit,
-) {
-    RowScaffold(
-        row = row,
-        subtitle = {
-            Text(DownloadProgress.formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
-            if (lowQuality) {
-                Text(
-                    if (onRedownload != null) "Low quality file · Re-download" else "Low quality file",
-                    color = SashimiAccent,
-                    fontSize = 12.sp,
-                    modifier = if (onRedownload != null) Modifier.clickable(onClick = onRedownload) else Modifier,
-                )
-            }
-        },
-        trailing = {
-            IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = SashimiTextSecondary) }
-        },
-    )
 }
 
 @Composable
