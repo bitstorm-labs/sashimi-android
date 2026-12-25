@@ -91,8 +91,8 @@ class TvSpokenFocusTest {
         return generateSequence<View>(content) { (it as? ViewGroup)?.getChildAt(0) }.first { it is RootForTest }
     }
 
-    private fun pass() =
-        repeat(4) {
+    private fun pass(times: Int = 4) =
+        repeat(times) {
             tv.compose.mainClock.advanceTimeBy(200)
             shadowOf(tv.compose.activity.mainLooper).idleFor(Duration.ofMillis(200))
             tv.compose.waitForIdle()
@@ -123,7 +123,8 @@ class TvSpokenFocusTest {
         tv.press(KEYCODE_DPAD_CENTER)
         // As Android does when the button that was pressed is gone.
         tv.compose.runOnUiThread { page().sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
-        pass()
+        // Not only once it is told again.
+        pass(times = 1)
         assertEquals(listOf(focused()), reported)
     }
 
@@ -173,6 +174,13 @@ class TvSpokenFocusTest {
         pass()
         assertEquals("Titles 1", tv.focusedText())
         assertEquals(emptyList<Int>(), reported)
+        tv.turnOnTalkBack()
+        passedOver = 5
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.turnOffTalkBack()
+        val before = reported.size
+        pass()
+        assertEquals("nor a second time", before, reported.size)
     }
 
     @Test
