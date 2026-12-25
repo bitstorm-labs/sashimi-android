@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.library
 
+import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.network.JellyfinClient
@@ -102,6 +103,7 @@ class LibraryAlphabetJumpTest {
             "lib1",
             "movies",
             sortStore = LibrarySortStore(noSavedSort),
+            lookStore = LibraryLookStore(SavedLooks()),
             tvShuffleMode = { TvShuffleMode.entries.first() },
         )
     }

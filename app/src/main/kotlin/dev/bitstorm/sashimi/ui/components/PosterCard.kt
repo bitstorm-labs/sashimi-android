@@ -50,6 +50,8 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     libraryName: String? = null,
     isCircular: Boolean = false,
+    /** A 16:9 picture instead of the cover. */
+    isWide: Boolean = false,
     badgeCount: Int? = null,
     /** On a list: added since the viewer last opened it. */
     isNew: Boolean = false,
@@ -72,10 +74,17 @@ fun PosterCard(
             modifier =
                 Modifier
                     .width(width)
-                    .then(if (isCircular) Modifier.aspectRatio(1f) else Modifier.aspectRatio(2f / 3f)),
+                    .aspectRatio(
+                        when {
+                            isWide -> 16f / 9f
+                            isCircular -> 1f
+                            else -> 2f / 3f
+                        },
+                    ),
         ) {
+            val pixels = rememberImageWidth(width)
             AsyncImage(
-                model = LocalImageUrls.current.cardPoster(item, rememberImageWidth(width)),
+                model = LocalImageUrls.current.let { if (isWide) it.wide(item, pixels) else it.cardPoster(item, pixels) },
                 contentDescription = item.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize().clip(shape).background(SashimiCard),

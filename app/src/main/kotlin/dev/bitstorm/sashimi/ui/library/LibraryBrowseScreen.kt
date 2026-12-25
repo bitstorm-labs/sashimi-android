@@ -35,14 +35,21 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
+import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.components.BackTopBar
@@ -86,6 +93,9 @@ fun LibraryBrowseScreen(
     val context = LocalContext.current.applicationContext
     val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
 
+    var pageWidth by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+
     Scaffold(
         topBar = {
             BackTopBar(title = libraryName, onBack = onBack) {
@@ -96,6 +106,11 @@ fun LibraryBrowseScreen(
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
                 }
+                ViewMenu(
+                    look = state.look,
+                    sizes = sizesFor { size -> libraryColumns(state.look.copy(size = size), pageWidth, isCompact).columns },
+                    onLook = vm::setLook,
+                )
                 SortMenu(
                     options = state.sortOptions,
                     sort = state.sort,
@@ -113,7 +128,12 @@ fun LibraryBrowseScreen(
             }
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .onSizeChanged { pageWidth = with(density) { it.width.toDp() } },
+        ) {
             OutlinedTextField(
                 value = state.searchText,
                 onValueChange = vm::setSearchText,
@@ -165,6 +185,7 @@ fun LibraryBrowseScreen(
                                     }
                                 },
                             onItemAction = vm::refreshAfterAction,
+                            look = state.look,
                         )
                         val itemsPerScreen by remember {
                             derivedStateOf { gridState.layoutInfo.visibleItemsInfo.size }
@@ -204,6 +225,52 @@ private fun countText(
     } else {
         "$total item${if (total == 1) "" else "s"}"
     }
+
+/** The layout, and for a grid how large its pictures are. */
+@Composable
+internal fun ViewMenu(
+    look: LibraryLook,
+    sizes: List<LibraryPictureSize>,
+    onLook: (LibraryLook) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) {
+        Icon(look.mode.icon, contentDescription = "View")
+    }
+
+    @Composable
+    fun Choice(
+        label: String,
+        isCurrent: Boolean,
+        choice: LibraryLook,
+    ) = DropdownMenuItem(
+        text = { Text(label) },
+        modifier = Modifier.semantics { selected = isCurrent },
+        leadingIcon = { if (isCurrent) Icon(Icons.Filled.Check, contentDescription = null) },
+        onClick = {
+            open = false
+            onLook(choice)
+        },
+    )
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        LibraryViewMode.entries.forEach { Choice(it.label, it == look.mode, look.copy(mode = it)) }
+        if (!look.mode.isRows && sizes.size > 1) {
+            HorizontalDivider()
+            MenuHeading("Size")
+            val current = look.size.takeIf { it in sizes } ?: LibraryPictureSize.MEDIUM
+            sizes.forEach { Choice(it.label, it == current, look.copy(size = it)) }
+        }
+    }
+}
+
+@Composable
+private fun MenuHeading(text: String) =
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = SashimiTextSecondary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 
 @Composable
 private fun SortMenu(
@@ -267,12 +334,7 @@ private fun FilterMenu(
         }
         if (genres.isNotEmpty()) {
             HorizontalDivider()
-            Text(
-                "Genre",
-                style = MaterialTheme.typography.labelMedium,
-                color = SashimiTextSecondary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            MenuHeading("Genre")
             (listOf<String?>(null) + genres).forEach { option ->
                 DropdownMenuItem(
                     text = { Text(option ?: "All Genres") },

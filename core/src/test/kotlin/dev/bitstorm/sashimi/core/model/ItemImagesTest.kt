@@ -35,6 +35,14 @@ class ItemImagesTest {
     private val client = JellyfinClient(deviceId = "test").also { it.configure("http://jf.local:8096", "tok", "user") }
 
     @Test
+    fun `a wide card takes the widest picture there is`() {
+        assertEquals(ImageRef("m1", "Backdrop", "mBackdrop0"), ItemImages.wide(movie))
+        val noBackdrop = movie.copy(backdropImageTags = emptyList(), imageTags = mapOf("Primary" to "p", "Thumb" to "t"))
+        assertEquals(ImageRef("m1", "Thumb", "t"), ItemImages.wide(noBackdrop))
+        assertEquals(ImageRef("m1", "Primary", "p"), ItemImages.wide(noBackdrop.copy(imageTags = mapOf("Primary" to "p"))))
+    }
+
+    @Test
     fun `a season's detail picture is always the series backdrop`() {
         // The season page shows the series hero (#201), even when the season has art of its own.
         val season =

@@ -94,6 +94,12 @@ open class ImageUrlBuilder(
         widthPx: Int,
     ): String? = url(ItemImages.cardPoster(item), widthPx)
 
+    /** 16:9 art for a card in a library (see [ItemImages.wide]). */
+    fun wide(
+        item: BaseItemDto,
+        widthPx: Int,
+    ): String? = url(ItemImages.wide(item), widthPx)
+
     /** 16:9 art for the Continue Watching card. */
     fun continueWatching(
         item: BaseItemDto,

@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.settings
 
 import android.content.Context
+import dev.bitstorm.sashimi.core.browse.LibraryLookPersistence
+import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
@@ -162,6 +164,21 @@ class AppSettings(
             )
         }
 
+    /** Each library's layout, in its own file for the same reasons. */
+    val libraryLooks: LibraryLookStore =
+        context.applicationContext.getSharedPreferences(LIBRARY_LOOK_PREFS, Context.MODE_PRIVATE).let { lookPrefs ->
+            LibraryLookStore(
+                object : LibraryLookPersistence {
+                    override fun load(libraryId: String): String? = lookPrefs.getString(libraryId, null)
+
+                    override fun save(
+                        libraryId: String,
+                        value: String,
+                    ) = lookPrefs.edit().putString(libraryId, value).apply()
+                },
+            )
+        }
+
     fun setShowQualityBadges(value: Boolean) = putBoolean(_showQualityBadges, KEY_QUALITY_BADGES, value)
 
     fun setShowReviewRatings(value: Boolean) = putBoolean(_showReviewRatings, KEY_REVIEW_RATINGS, value)
@@ -247,6 +264,7 @@ class AppSettings(
     companion object {
         const val PREFS = "sashimi_settings"
         private const val LIBRARY_SORT_PREFS = "sashimi_library_sort"
+        private const val LIBRARY_LOOK_PREFS = "sashimi_library_look"
         private const val KEY_QUALITY_BADGES = "showQualityBadges"
         private const val KEY_REVIEW_RATINGS = "showReviewRatings"
         private const val KEY_USE_EPISODE_RATINGS = "useEpisodeRatings"
