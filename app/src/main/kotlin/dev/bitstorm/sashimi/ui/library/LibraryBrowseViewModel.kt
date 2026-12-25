@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.browse.LibraryGroup
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryGroups
 import dev.bitstorm.sashimi.core.browse.LibraryItemPager
+import dev.bitstorm.sashimi.core.browse.LibraryKey
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibraryPage
@@ -94,12 +95,13 @@ data class LibraryBrowseUiState(
  */
 class LibraryBrowseViewModel(
     private val client: JellyfinClient,
-    private val libraryId: String,
+    private val library: LibraryKey,
     private val collectionType: String?,
     private val sortStore: LibrarySortStore,
     private val lookStore: LibraryLookStore,
     private val tvShuffleMode: () -> TvShuffleMode,
 ) : ViewModel() {
+    private val libraryId = library.libraryId
     private val _state = MutableStateFlow(initialState())
     val state: StateFlow<LibraryBrowseUiState> = _state.asStateFlow()
 
@@ -137,10 +139,10 @@ class LibraryBrowseViewModel(
 
     private fun initialState(): LibraryBrowseUiState {
         val options = LibrarySort.optionsFor(collectionType)
-        val saved = sortStore.load(libraryId)
+        val saved = sortStore.load(library)
         // A sort this library does not offer (e.g. saved before its type changed) reads as Name.
         val sort = saved.sort.takeIf { it in options } ?: LibrarySort.NAME
-        return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options, look = lookStore.load(libraryId))
+        return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options, look = lookStore.load(library))
     }
 
     /** Picks a sort. Picking Random again draws a new order. */
@@ -173,7 +175,7 @@ class LibraryBrowseViewModel(
     /** The same titles laid out another way: nothing is asked for again. */
     fun setLook(look: LibraryLook) {
         _state.update { (if (look.grouping == it.look.grouping) it else it.withoutGroup()).copy(look = look) }
-        lookStore.save(libraryId, look)
+        lookStore.save(library, look)
     }
 
     /** Null goes back to all of them. */
@@ -300,7 +302,7 @@ class LibraryBrowseViewModel(
 
     private fun saveSort() {
         val s = _state.value
-        sortStore.save(libraryId, LibrarySortChoice(s.sort, s.direction))
+        sortStore.save(library, LibrarySortChoice(s.sort, s.direction))
     }
 
     private fun loadGenres() {
@@ -370,7 +372,7 @@ class LibraryBrowseViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             LibraryBrowseViewModel(
                 ServiceLocator.client,
-                libraryId,
+                LibraryKey(ServiceLocator.session.activeServerId.value, libraryId),
                 collectionType,
                 sortStore = ServiceLocator.appSettings.librarySorts,
                 lookStore = ServiceLocator.appSettings.libraryLooks,

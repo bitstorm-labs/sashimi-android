@@ -41,10 +41,10 @@ data class LibraryLook(
 
 /** Where [LibraryLookStore] keeps its strings (SharedPreferences in the app). */
 interface LibraryLookPersistence {
-    fun load(libraryId: String): String?
+    fun load(key: String): String?
 
     fun save(
-        libraryId: String,
+        key: String,
         value: String,
     )
 }
@@ -56,8 +56,8 @@ interface LibraryLookPersistence {
 class LibraryLookStore(
     private val persistence: LibraryLookPersistence,
 ) {
-    fun load(libraryId: String): LibraryLook {
-        val saved = persistence.load(libraryId).orEmpty().split(SEPARATOR)
+    fun load(library: LibraryKey): LibraryLook {
+        val saved = persistence.load(library.wire).orEmpty().split(SEPARATOR)
         val default = LibraryLook()
         return LibraryLook(
             mode = LibraryViewMode.entries.firstOrNull { it.wire == saved.first() } ?: default.mode,
@@ -67,9 +67,9 @@ class LibraryLookStore(
     }
 
     fun save(
-        libraryId: String,
+        library: LibraryKey,
         look: LibraryLook,
-    ) = persistence.save(libraryId, listOf(look.mode.wire, look.size.wire, look.grouping.wire).joinToString(SEPARATOR))
+    ) = persistence.save(library.wire, listOf(look.mode.wire, look.size.wire, look.grouping.wire).joinToString(SEPARATOR))
 
     private companion object {
         const val SEPARATOR = ":"
