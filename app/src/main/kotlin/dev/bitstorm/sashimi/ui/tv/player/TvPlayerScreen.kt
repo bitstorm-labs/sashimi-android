@@ -123,7 +123,7 @@ fun TvPlayerScreen(
             update = {
                 it.resizeMode = ViewModeResize.resizeModeFor(viewMode, inPip = false)
                 // Only while it plays: a TV left paused should reach its screen saver.
-                it.keepScreenOn = keepsScreenOn(state)
+                it.keepScreenOn = keepsScreenOn(state, isInBreak = channel?.upNext != null)
                 (it.tag as TvSubtitles).areCovered = controlsShow
             },
             modifier = Modifier.fillMaxSize(),
@@ -193,8 +193,11 @@ fun TvPlayerScreen(
     }
 }
 
-/** Playing, or about to: loading and switching quality count, a pause or an error doesn't. */
-internal fun keepsScreenOn(state: PlayerUiState): Boolean = state.error == null && (state.isLoading || !state.showPlayButton)
+/** Playing, or about to: loading, switching quality and a channel's break count, a pause or an error doesn't. */
+internal fun keepsScreenOn(
+    state: PlayerUiState,
+    isInBreak: Boolean = false,
+): Boolean = state.error == null && (state.isLoading || isInBreak || !state.showPlayButton)
 
 internal fun speedRows(
     state: PlayerUiState,

@@ -71,6 +71,9 @@ import java.util.concurrent.atomic.AtomicInteger
 /** A channel the server can't say anything about. */
 private const val FAILS = "fails"
 
+/** Nobody there: a proxy answers for the server. */
+private const val AWAY = "away"
+
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
  * negotiation against a local server. No media is served: every stream
@@ -220,7 +223,11 @@ class PlayerViewModelTest {
         if (!path.endsWith("/NowPlaying")) return MockResponse().setResponseCode(404)
         tuning.await(20, TimeUnit.SECONDS)
         val answer = airs[path.split("/")[2]] ?: return MockResponse().setResponseCode(204)
-        return if (answer == FAILS) MockResponse().setResponseCode(500) else json(answer)
+        return when (answer) {
+            FAILS -> MockResponse().setResponseCode(500)
+            AWAY -> MockResponse().setResponseCode(503)
+            else -> json(answer)
+        }
     }
 
     private fun airing(
@@ -363,6 +370,80 @@ class PlayerViewModelTest {
         until("the next one with something on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         vm.changeChannel(up = true)
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
+    }
+
+    private fun askedFor(channel: String) = paths.any { it == "/VirtualChannels/$channel/NowPlaying" }
+
+    @Test
+    fun `a channel the server has trouble with is passed, a server that is away isn't asked for every one`() {
+        airs["a"] = airing("e1")
+        airs["b"] = FAILS
+        airs["c"] = airing("e2")
+        airs["d"] = AWAY
+        airs["e"] = airing("e1")
+        val vm = watching("a")
+        vm.changeChannel(up = true)
+        until("past the bad one") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        vm.changeChannel(up = true)
+        until("it says so") { vm.state.value.notice == "Couldn't change the channel. Try again." }
+        assertFalse(askedFor("e"))
+        assertEquals("Channel c", vm.channelName)
+        assertEquals("what was on goes on", 2, negotiations.size)
+    }
+
+    @Test
+    fun `what was on fails during the search, and nothing else is on, it is tuned in to again`() {
+        airs["a"] = airing("e1")
+        airs["b"] = null
+        val vm = watching("a")
+        tuning = CountDownLatch(1)
+        vm.changeChannel(up = true)
+        until("on the way") { vm.channelName == "Channel b" }
+        stream.countDown()
+        until("the picture has failed") { vm.player.playerError != null }
+        assertEquals(1, negotiations.size)
+        tuning.countDown()
+        until("opened again") { negotiations.size > 1 }
+        assertEquals("Channel a", vm.channelName)
+    }
+
+    @Test
+    fun `a pick made on the way to another channel is for that one`() {
+        airs["a"] = airing("e1")
+        airs["b"] = airing("e2")
+        val vm = watching("a")
+        tuning = CountDownLatch(1)
+        vm.changeChannel(up = true)
+        until("on the way") { vm.channelName == "Channel b" }
+        vm.selectQuality(QualityOption.P720)
+        tuning.countDown()
+        until("there") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        assertEquals("Channel b", vm.channelName)
+        assertEquals("only the new one was opened", 2, negotiations.size)
+        assertEquals(QualityOption.P720, vm.state.value.selectedQuality)
+
+        airs["a"] = null
+        tuning = CountDownLatch(1)
+        vm.changeChannel(up = true)
+        until("on the way again") { vm.channelName == "Channel a" }
+        vm.selectQuality(QualityOption.AUTO)
+        tuning.countDown()
+        until("nothing else on, it is for this one") { negotiations.size == 3 && !vm.state.value.isLoading }
+        assertEquals("Channel b", vm.channelName)
+    }
+
+    @Test
+    fun `a programme that ends on the way to another channel doesn't keep the viewer`() {
+        airs["a"] = airing("e1", offsetSeconds = 1_799)
+        airs["b"] = airing("e2")
+        val vm = watching("a")
+        tuning = CountDownLatch(1)
+        vm.changeChannel(up = true)
+        until("on the way") { vm.channelName == "Channel b" }
+        vm.onPlaybackEnded()
+        tuning.countDown()
+        until("there") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        assertEquals("Channel b", vm.channelName)
     }
 
     @Test
