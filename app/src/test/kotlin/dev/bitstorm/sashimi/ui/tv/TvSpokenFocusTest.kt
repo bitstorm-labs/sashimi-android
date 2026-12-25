@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
@@ -76,6 +77,11 @@ class TvSpokenFocusTest {
         pass()
     }
 
+    private fun page(): View {
+        val content = tv.compose.activity.findViewById<ViewGroup>(android.R.id.content)
+        return generateSequence<View>(content) { (it as? ViewGroup)?.getChildAt(0) }.first { it is RootForTest }
+    }
+
     private fun pass() =
         repeat(4) {
             tv.compose.mainClock.advanceTimeBy(200)
@@ -98,6 +104,17 @@ class TvSpokenFocusTest {
         tv.press(KEYCODE_DPAD_CENTER)
         pass()
         assertEquals("Titles 1", tv.focusedText())
+        assertEquals(listOf(focused()), reported)
+    }
+
+    @Test
+    fun `the view saying that it has the focus doesn't count as saying where`() {
+        show()
+        reported.clear()
+        tv.press(KEYCODE_DPAD_CENTER)
+        // As Android does when the button that was pressed is gone.
+        tv.compose.runOnUiThread { page().sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
+        pass()
         assertEquals(listOf(focused()), reported)
     }
 
