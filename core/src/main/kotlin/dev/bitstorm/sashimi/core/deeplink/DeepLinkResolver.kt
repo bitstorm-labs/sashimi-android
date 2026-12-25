@@ -3,7 +3,8 @@ package dev.bitstorm.sashimi.core.deeplink
 /**
  * What a `sashimi://` deep link resolves to. Port of the iOS ContentView
  * `pendingDeepLink` targets: `sashimi://play/{id}` opens the player,
- * `sashimi://item/{id}` opens the detail page.
+ * `sashimi://item/{id}` opens the detail page. `sashimi://channel/{id}` is the
+ * app's own, from a reminder: no filter in the manifest lets it in from elsewhere.
  */
 sealed interface DeepLinkTarget {
     val itemId: String
@@ -13,6 +14,11 @@ sealed interface DeepLinkTarget {
     ) : DeepLinkTarget
 
     data class Detail(
+        override val itemId: String,
+    ) : DeepLinkTarget
+
+    data class Channel(
+        /** The channel's id. */
         override val itemId: String,
     ) : DeepLinkTarget
 }
@@ -32,6 +38,8 @@ object DeepLinkResolver {
      */
     private val ITEM_ID =
         Regex("^(?:[0-9a-fA-F]{32}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|[0-9]{1,20})$")
+
+    fun channelLink(channelId: String): String = "$SCHEME://channel/$channelId"
 
     fun isItemId(id: String): Boolean = ITEM_ID.matches(id)
 
@@ -55,6 +63,7 @@ object DeepLinkResolver {
         return when (host) {
             "play" -> DeepLinkTarget.Play(id)
             "item" -> DeepLinkTarget.Detail(id)
+            "channel" -> DeepLinkTarget.Channel(id)
             else -> null
         }
     }

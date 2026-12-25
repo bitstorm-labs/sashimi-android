@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
+import dev.bitstorm.sashimi.core.browse.LibraryKey
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
@@ -84,21 +85,21 @@ class LibraryBrowseViewModelTest {
 
     private val savedLooks = SavedLooks()
 
-    private fun viewModel() =
+    private fun viewModel(serverId: String = "server") =
         LibraryBrowseViewModel(
             server.client,
-            "lib1",
+            LibraryKey(serverId, "lib1"),
             "movies",
             sortStore =
                 LibrarySortStore(
                     object : LibrarySortPersistence {
-                        override fun load(libraryId: String): String? = savedSorts[libraryId]
+                        override fun load(key: String): String? = savedSorts[key]
 
                         override fun save(
-                            libraryId: String,
+                            key: String,
                             value: String,
                         ) {
-                            savedSorts[libraryId] = value
+                            savedSorts[key] = value
                         }
                     },
                 ),
@@ -109,6 +110,21 @@ class LibraryBrowseViewModelTest {
     private fun TestScope.loaded() = viewModel().also { advanceUntilIdle() }
 
     private fun LibraryBrowseViewModel.ids() = state.value.items.map { it.id }
+
+    @Test
+    fun `the same library id on another server has its own sort and layout`() =
+        rule.test {
+            val rows = LibraryLook(LibraryViewMode.LIST, LibraryPictureSize.LARGE, LibraryGrouping.GENRE)
+            loaded().run {
+                setSort(LibrarySort.CRITICS_RATING)
+                setLook(rows)
+            }
+            advanceUntilIdle()
+            val other = viewModel("other").also { advanceUntilIdle() }.state.value
+            assertEquals(LibrarySort.NAME to LibraryLook(), other.sort to other.look)
+            val again = loaded().state.value
+            assertEquals(LibrarySort.CRITICS_RATING to rows, again.sort to again.look)
+        }
 
     @Test
     fun `a failed load is an error with a retry, and the retry loads the items`() =

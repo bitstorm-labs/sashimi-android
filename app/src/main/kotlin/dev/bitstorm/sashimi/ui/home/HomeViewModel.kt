@@ -15,10 +15,12 @@ import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
+import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.library.shuffled
 import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -156,6 +158,25 @@ class HomeViewModel(
 
     val rows = homeRowSettings.rows
 
+    /** The search that is on its way. */
+    private var shuffling: Any? = null
+
+    /** The Shuffle button's item, from [library]. Null when there is none ([say] then gets the reason) or one is on its way. */
+    suspend fun shuffleItem(
+        library: JellyfinLibrary,
+        mode: TvShuffleMode,
+        say: (String) -> Unit,
+    ): BaseItemDto? {
+        if (shuffling != null) return null
+        val mine = Any()
+        shuffling = mine
+        try {
+            return client.shuffled(library.id, library.collectionType, mode, say)
+        } finally {
+            if (shuffling === mine) shuffling = null
+        }
+    }
+
     /**
      * The rows the phone's Home lists. Without the libraries, a row that has nothing yet
      * is left out: its placeholder cards would say that something is still loading.
@@ -189,6 +210,8 @@ class HomeViewModel(
         viewModelScope.launch {
             sessionChanges.collect {
                 pendingRemovals.value = emptySet()
+                // That one ends by itself, but a server out of reach takes its time.
+                shuffling = null
                 listsJob?.cancel()
                 _listRows.value = emptyMap()
                 forgetRowLoads()

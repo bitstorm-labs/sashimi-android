@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -74,17 +76,22 @@ import dev.bitstorm.sashimi.core.channels.GuidePage
 import dev.bitstorm.sashimi.core.channels.GuideState
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.CANCEL_REMINDER
 import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
 import dev.bitstorm.sashimi.ui.channels.ChannelLogo
 import dev.bitstorm.sashimi.ui.channels.ChannelTag
 import dev.bitstorm.sashimi.ui.channels.NOT_YET_NOTE
 import dev.bitstorm.sashimi.ui.channels.NewRed
 import dev.bitstorm.sashimi.ui.channels.PickedProgramme
+import dev.bitstorm.sashimi.ui.channels.REMIND_ME
+import dev.bitstorm.sashimi.ui.channels.ReminderUi
 import dev.bitstorm.sashimi.ui.channels.airs
 import dev.bitstorm.sashimi.ui.channels.dateAndTime
 import dev.bitstorm.sashimi.ui.channels.railColor
 import dev.bitstorm.sashimi.ui.channels.rememberGuide
 import dev.bitstorm.sashimi.ui.channels.rememberNow
+import dev.bitstorm.sashimi.ui.channels.rememberReminderUi
 import dev.bitstorm.sashimi.ui.channels.spoken
 import dev.bitstorm.sashimi.ui.channels.times
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -130,6 +137,7 @@ internal class TvGuideActions(
     val onWatch: (ChannelGuide) -> Unit = {},
     val onRetry: () -> Unit = {},
     val loadItem: suspend (itemId: String) -> BaseItemDto? = { null },
+    val reminders: ReminderUi = ReminderUi(),
 )
 
 /** The week's guide: a section of its own, or over a channel being watched ([onClose]). */
@@ -150,7 +158,15 @@ internal fun TvGuideScreen(
         use24Hour = use24Hour,
         jump = vm.jump,
         turnedTo = vm.turnedTo,
-        actions = TvGuideActions(vm::jumpTo, { id, to -> vm.turnedTo[id] = to }, onWatch, vm::load, vm::item),
+        actions =
+            TvGuideActions(
+                vm::jumpTo,
+                { id, to -> vm.turnedTo[id] = to },
+                onWatch,
+                vm::load,
+                vm::item,
+                rememberReminderUi(ServiceLocator.reminders),
+            ),
         startsAt = startsAt,
         onClose = onClose,
     )
@@ -172,6 +188,7 @@ internal fun TvGuide(
     onClose: (() -> Unit)? = null,
 ) {
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
+    var showsReminders by remember { mutableStateOf(false) }
     val isOverPicture = onClose != null
     if (onClose != null) {
         BackHandler(onBack = onClose)
@@ -192,7 +209,18 @@ internal fun TvGuide(
             val failure = state.failure
             when {
                 state.rows.isNotEmpty() ->
-                    Week(state.rows, time, use24Hour, jump, turnedTo, actions, startsAt, sides, isPaused = picked != null) { picked = it }
+                    Week(
+                        state.rows,
+                        time,
+                        use24Hour,
+                        jump,
+                        turnedTo,
+                        actions,
+                        startsAt,
+                        sides,
+                        isPaused = picked != null || showsReminders,
+                        onReminders = { showsReminders = true },
+                    ) { picked = it }
                 failure != null ->
                     TvCannotLoad(failure, "the guide", isTrying = state.isLoading, actions.onRetry, onBack = onClose)
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
@@ -202,7 +230,8 @@ internal fun TvGuide(
                     }
             }
         }
-        picked?.let { ProgrammePanel(it, use24Hour, actions.loadItem) { picked = null } }
+        picked?.let { ProgrammePanel(it, use24Hour, actions.loadItem, actions.reminders) { picked = null } }
+        if (showsReminders) TvRemindersPanel(actions.reminders, use24Hour) { showsReminders = false }
     }
 }
 
@@ -218,6 +247,7 @@ private fun Week(
     sides: PaddingValues,
     /** Something has been opened over it. */
     isPaused: Boolean,
+    onReminders: () -> Unit,
     onPick: (PickedProgramme) -> Unit,
 ) {
     val pages = rows.map { GuidePage(it.programmes, turnedTo[it.id] ?: jump?.target, time, CARDS) }
@@ -237,17 +267,23 @@ private fun Week(
     val targetSlot = if (knownRow == null) 0 else lastSlot.coerceAtMost(pages[knownRow].shown.lastIndex)
     val target = remember { FocusRequester() }
     val page = remember { FocusRequester() }
+    val remindersButton = remember { FocusRequester() }
+    // Where the viewer was when something opened over the guide.
+    var cameFrom by remember { mutableStateOf<FocusRequester?>(null) }
     val list = rememberLazyListState(startRow.coerceAtLeast(0))
     val scope = rememberCoroutineScope()
-    var hasOpened by remember { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
 
     fun isInList() = targetRow < 0 || list.layoutInfo.visibleItemsInfo.any { it.index == targetRow }
     TvFirstFocus(target)
     TvLostFocus(page, { hasFocus }, isPaused)
     LaunchedEffect(isPaused) {
-        if (isPaused) hasOpened = true
-        if (!isPaused && hasOpened) target.requestFocusWhenPlaced()
+        val back = cameFrom ?: return@LaunchedEffect
+        if (isPaused) return@LaunchedEffect
+        val isBack = back.requestFocusWhenPlaced()
+        cameFrom = null
+        // With the last reminder its button goes as well.
+        if (!isBack) target.requestFocusWhenPlaced()
     }
     LaunchedEffect(Unit) {
         // Laid out first, wherever it was left.
@@ -263,7 +299,10 @@ private fun Week(
             .focusProperties {
                 onEnter = {
                     if (requestedFocusDirection == FocusDirection.Enter) {
-                        if (isInList()) {
+                        val back = cameFrom
+                        if (back != null) {
+                            back.requestFocus()
+                        } else if (isInList()) {
                             target.requestFocus()
                         } else {
                             scope.launch {
@@ -275,13 +314,15 @@ private fun Week(
                 }
             }.focusGroup(),
     ) {
-        Jumps(
-            GuideJump.all(time),
-            jump,
-            actions.onJump,
-            Modifier.padding(sides).padding(start = CardsStart),
-            target.takeIf { targetRow < 0 },
-        )
+        Row(Modifier.padding(sides).padding(start = CardsStart), Arrangement.spacedBy(7.dp)) {
+            Jumps(GuideJump.all(time), jump, actions.onJump, target.takeIf { targetRow < 0 })
+            if (actions.reminders.all.isNotEmpty()) {
+                Chip("Reminders · ${actions.reminders.all.size}", Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
+                    cameFrom = remindersButton
+                    onReminders()
+                }
+            }
+        }
         LazyColumn(
             Modifier.fillMaxSize().focusRequester(page).focusGroup(),
             state = list,
@@ -299,6 +340,7 @@ private fun Week(
                             if (programme.isOnAt(time)) {
                                 actions.onWatch(row)
                             } else {
+                                cameFrom = target
                                 onPick(PickedProgramme(row.channel, programme))
                             }
                         },
@@ -323,33 +365,52 @@ private fun Jumps(
     places: List<GuideJump>,
     current: GuideJump?,
     onJump: (GuideJump) -> Unit,
-    modifier: Modifier,
     first: FocusRequester?,
 ) {
     val shown = places.firstOrNull { current != null && it.isSameAs(current) } ?: places.first()
     val entry = remember { FocusRequester() }
     Row(
-        modifier.focusProperties { onEnter = { entry.requestFocus() } }.focusGroup(),
+        Modifier.focusProperties { onEnter = { entry.requestFocus() } }.focusGroup(),
         Arrangement.spacedBy(7.dp),
     ) {
         for (place in places) {
             val isSelected = place == shown
-            val interaction = remember { TvInteractionSource() }
-            Box(
+            Chip(
+                place.label,
                 Modifier
                     .then(if (isSelected) Modifier.focusRequester(entry) else Modifier)
-                    .then(if (isSelected && first != null) Modifier.focusRequester(first) else Modifier)
-                    .tvFocusRing(interaction.isHighlighted(), CircleShape)
-                    .background(if (isSelected) SashimiAccent else SashimiCard, CircleShape)
-                    .tvClickable(interaction) { onJump(place) }
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        selected = isSelected
-                    }.height(27.dp)
-                    .padding(horizontal = 13.dp),
-                Alignment.Center,
-            ) { Text(place.label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+                    .then(if (isSelected && first != null) Modifier.focusRequester(first) else Modifier),
+                isSelected = isSelected,
+            ) { onJump(place) }
         }
+    }
+}
+
+@Composable
+private fun Chip(
+    text: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    /** Null for a button, which has nothing to be chosen from. */
+    isSelected: Boolean? = null,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { TvInteractionSource() }
+    Row(
+        modifier
+            .tvFocusRing(interaction.isHighlighted(), CircleShape)
+            .background(if (isSelected == true) SashimiAccent else SashimiCard, CircleShape)
+            .tvClickable(interaction, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                if (isSelected != null) selected = isSelected
+            }.height(27.dp)
+            .padding(horizontal = 13.dp),
+        Arrangement.spacedBy(5.dp),
+        Alignment.CenterVertically,
+    ) {
+        icon?.let { Icon(it, contentDescription = null, Modifier.size(13.dp), tint = Color.White) }
+        Text(text, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -483,12 +544,13 @@ private fun ProgrammePanel(
     picked: PickedProgramme,
     use24Hour: Boolean,
     loadItem: suspend (String) -> BaseItemDto?,
+    reminders: ReminderUi,
     onDismiss: () -> Unit,
 ) = TvSidePanel(onDismiss) {
     val (channel, programme) = picked
     val item by produceState<BaseItemDto?>(null, programme.itemId) { value = loadItem(programme.itemId) }
-    val close = remember { FocusRequester() }
-    LaunchedEffect(Unit) { close.requestFocusWhenPlaced() }
+    val remind = remember { FocusRequester() }
+    LaunchedEffect(Unit) { remind.requestFocusWhenPlaced() }
     Column(
         Modifier.weight(1f).padding(top = TvMargins.Vertical),
         Arrangement.spacedBy(9.dp),
@@ -538,7 +600,14 @@ private fun ProgrammePanel(
         }
         Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 12.sp)
     }
-    TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.padding(vertical = TvMargins.Vertical).focusRequester(close))
+    val isSet = reminders.isSet(channel, programme)
+    TvPanelLine(
+        if (isSet) CANCEL_REMINDER else REMIND_ME,
+        if (isSet) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
+        { reminders.onToggle(channel, programme) },
+        Modifier.padding(top = TvMargins.Vertical, bottom = 6.dp).focusRequester(remind),
+    )
+    TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.padding(bottom = TvMargins.Vertical))
 }
 
 @Composable

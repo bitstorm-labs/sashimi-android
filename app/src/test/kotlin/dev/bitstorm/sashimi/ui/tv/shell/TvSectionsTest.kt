@@ -43,6 +43,7 @@ import dev.bitstorm.sashimi.ui.nav.ServerDashboardRoute
 import dev.bitstorm.sashimi.ui.nav.SettingsRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
+import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import org.junit.Assert.assertEquals
@@ -104,14 +105,14 @@ class TvSectionsTest {
                 cover = if (isCovered) ({ TvComingSoon("Add Server") }) else null,
             ) { nav ->
                 navigator = nav
-                TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav) { nav.navigate(it) }
+                TvLinks(link, { DeepLinkResolver.resolve(link).also { link = null } }, nav, nav::play)
                 TvToastsWaitForPlayback(nav, person)
                 LaunchedEffect(nav) { nav.isPlaying().collect { isPlaying = it } }
                 NavHost(nav, HomeRoute) {
                     composable<HomeRoute> { Section("Home") }
                     composable<SearchRoute> { Section("Search") }
                     composable<DetailRoute> { Section("Title ${it.toRoute<DetailRoute>().itemId}") }
-                    composable<PlayerRoute> { Section("Player ${it.toRoute<PlayerRoute>().itemId}") }
+                    composable<PlayerRoute> { entry -> entry.toRoute<PlayerRoute>().let { Section("Player ${it.channelId ?: it.itemId}") } }
                     composable<WrappedRoute> { Section("Story") }
                     composable<LibraryBrowseRoute> { Section(it.toRoute<LibraryBrowseRoute>().libraryName) }
                     composable<SettingsRoute> { Section("Settings") }
@@ -302,6 +303,16 @@ class TvSectionsTest {
     }
 
     private lateinit var navigator: NavHostController
+
+    @Test
+    fun `a channel opened over a film takes its place`() {
+        show()
+        open("sashimi://play/0123456789abcdef0123456789abcdef")
+        open("sashimi://channel/11111111111111111111111111111111")
+        assertEquals(page("Player 11111111111111111111111111111111"), tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertEquals("the film isn't left playing under it", false, isPlaying)
+    }
 
     private fun open(link: String) {
         this.link = link

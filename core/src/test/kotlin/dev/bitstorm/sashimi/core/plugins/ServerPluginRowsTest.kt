@@ -131,25 +131,29 @@ class ServerPluginRowsTest {
     @Test
     fun `the summary counts what was found and what needs attention`() {
         val all = SashimiPlugin.entries.map { ServerPluginRow(it, badge = "", mark = PluginMark.WORKS, detail = "") }
-        assertEquals("4 of 4 found on Fable House", report(all).summary)
+        assertEquals("5 of 5 found on Fable House", report(all).summary)
         val restart = all.first().copy(mark = PluginMark.WARNING)
         val failed = all.first().copy(mark = PluginMark.FAILED)
         val missing = all.first().copy(mark = PluginMark.MISSING)
-        assertEquals("3 of 4 found on Fable House · 1 needs attention", report(listOf(restart, missing) + all.drop(2)).summary)
-        assertEquals("4 of 4 found on Fable House · 2 need attention", report(listOf(restart, failed) + all.drop(2)).summary)
+        assertEquals("4 of 5 found on Fable House · 1 needs attention", report(listOf(restart, missing) + all.drop(2)).summary)
+        assertEquals("5 of 5 found on Fable House · 2 need attention", report(listOf(restart, failed) + all.drop(2)).summary)
         assertEquals("Fable House · Jellyfin 12.4.0", report(all).serverLine)
         assertEquals("Fable House", report(all, version = null).serverLine)
     }
 
     @Test
     fun `everybody else hears about what could be checked, and that the rest could not`() {
-        val rows = ServerPluginRows.forUser(mapOf(SashimiPlugin.LISTS to true, SashimiPlugin.CONTINUE_WATCHING to false))
+        val rows =
+            ServerPluginRows.forUser(
+                mapOf(SashimiPlugin.LISTS to true, SashimiPlugin.CONTINUE_WATCHING to false, SashimiPlugin.CHANNELS to true),
+            )
         assertEquals(
-            listOf("Detected", "Not detected", "Only an admin can check this", "Only an admin can check this"),
+            listOf("Detected", "Not detected", "Detected", "Only an admin can check this", "Only an admin can check this"),
             rows.map { it.badge },
         )
         assertEquals("Continue Watching falls back to the app's own order until this is installed", rows[1].detail)
-        assertEquals("Theme music on show and movie pages", rows[2].detail)
-        assertEquals("1 of 2 detected on Fable House", report(rows, isAdmin = false).summary)
+        assertEquals("SashimiTV channels and the guide", rows[2].detail)
+        assertEquals("Theme music on show and movie pages", rows[3].detail)
+        assertEquals("2 of 3 detected on Fable House", report(rows, isAdmin = false).summary)
     }
 }

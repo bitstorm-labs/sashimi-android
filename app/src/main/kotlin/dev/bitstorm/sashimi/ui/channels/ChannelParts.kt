@@ -50,7 +50,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 private const val MS_PER_MINUTE = 60_000L
-private val LiveRed = Color(0xFFFF453A)
+internal val LiveRed = Color(0xFFFF453A)
 internal val NewRed = Color(0xFFD32F2F)
 
 /** The time, again every [everyMs]. */
