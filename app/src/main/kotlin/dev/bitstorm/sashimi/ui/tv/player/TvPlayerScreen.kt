@@ -31,6 +31,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
+import dev.bitstorm.sashimi.ui.channels.NoRemindersFor
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.PlayerViewModel
@@ -109,6 +110,7 @@ fun TvPlayerScreen(
         )
     val images = remember(client) { ImageUrlBuilder { client } }
     val channel by vm.channel.collectAsStateWithLifecycle()
+    NoRemindersFor(channel?.channel?.id)
     val video: @Composable (Boolean) -> Unit = { controlsShow ->
         AndroidView(
             factory = { context ->

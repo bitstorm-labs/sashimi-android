@@ -34,6 +34,8 @@ import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
+import dev.bitstorm.sashimi.ui.channels.aFilm
+import dev.bitstorm.sashimi.ui.channels.guideChannel
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -916,6 +918,41 @@ class TvHomeTest {
         rows = listOf(watching, row("Movies", "A"))
         idle()
         assertFocused("A")
+    }
+
+    @Test
+    fun `a channel among the titles says whose it is and how long it runs`() {
+        val now = Instant.now()
+        val on = Programme("x", now.minusSeconds(600), now.plusSeconds(1_490), name = "Low Tide", type = "Movie")
+        val film = aFilm("x").copy(name = "Low Tide", productionYear = 2019)
+        val channel = guideChannel("Late Films").channel
+        val title = HeroTitle(aFilm("y"), "Movies")
+        val withChannel =
+            listOf(
+                title,
+            ).withChannels(listOf(ChannelCard(channel, on, item = film)), listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS)))
+        assertEquals(listOf("y", "channel:late films"), withChannel.map { it.id })
+        assertEquals(
+            "off the air, or without a picture",
+            listOf(title),
+            listOf(title).withChannels(
+                listOf(ChannelCard(channel, item = film), ChannelCard(channel, on)),
+                listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS)),
+            ),
+        )
+        assertEquals(
+            "their row is hidden",
+            listOf(title),
+            listOf(title).withChannels(
+                listOf(ChannelCard(channel, on, item = film)),
+                listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS, isEnabled = false)),
+            ),
+        )
+        hero = withChannel.drop(1)
+        rows = listOf(watching)
+        show()
+        for (words in listOf("LIVE", "LATE FILMS", "Low Tide", "25 min left")) tv.text(words).assertExists()
+        tv.screenshot("home-hero-channel")
     }
 
     @Test

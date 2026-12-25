@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,12 +24,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,6 +67,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.CannotLoad
+import dev.bitstorm.sashimi.ui.downloads.rememberNotificationPermissionGate
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
@@ -91,6 +99,7 @@ fun GuideScreen(
         onWatch = onWatch,
         onRetry = vm::load,
         loadItem = vm::item,
+        reminders = rememberReminderUi(ServiceLocator.reminders, before = rememberNotificationPermissionGate()),
         onBack = onBack,
         modifier = modifier,
     )
@@ -111,13 +120,23 @@ internal fun Guide(
     loadItem: suspend (itemId: String) -> BaseItemDto?,
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    reminders: ReminderUi = ReminderUi(),
 ) {
+    var showsReminders by remember { mutableStateOf(false) }
+    val remindersButton = @Composable {
+        if (reminders.all.isNotEmpty()) {
+            TextButton({ showsReminders = true }) { Text("Reminders · ${reminders.all.size}", color = SashimiLink) }
+        }
+    }
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
     Column(modifier.fillMaxSize()) {
         if (onBack != null) {
-            BackTopBar(title = "Guide", onBack = onBack)
+            BackTopBar(title = "Guide", onBack = onBack, actions = { remindersButton() })
         } else {
-            Text("Guide", Modifier.padding(16.dp), color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
+            Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                Text("Guide", color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
+                remindersButton()
+            }
         }
         if (state.rows.isEmpty()) {
             val failure = state.failure
@@ -144,7 +163,8 @@ internal fun Guide(
             }
         }
     }
-    picked?.let { ProgrammeSheet(it, use24Hour, loadItem) { picked = null } }
+    picked?.let { ProgrammeSheet(it, use24Hour, loadItem, reminders) { picked = null } }
+    if (showsReminders) RemindersSheet(reminders, use24Hour) { showsReminders = false }
 }
 
 @Composable
@@ -229,6 +249,7 @@ private fun ProgrammeSheet(
     picked: PickedProgramme,
     use24Hour: Boolean,
     loadItem: suspend (String) -> BaseItemDto?,
+    reminders: ReminderUi,
     onDismiss: () -> Unit,
 ) = ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -265,5 +286,10 @@ private fun ProgrammeSheet(
         Quiet(programme.times(use24Hour))
         item?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = SashimiTextSecondary, fontSize = 14.sp) }
         Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 14.sp)
+        val isSet = reminders.isSet(channel, programme)
+        FilledTonalButton({ reminders.onToggle(channel, programme) }, Modifier.fillMaxWidth()) {
+            Icon(if (isSet) Icons.Filled.NotificationsOff else Icons.Filled.Notifications, contentDescription = null, Modifier.size(18.dp))
+            Text(if (isSet) CANCEL_REMINDER else REMIND_ME, Modifier.padding(start = 8.dp))
+        }
     }
 }

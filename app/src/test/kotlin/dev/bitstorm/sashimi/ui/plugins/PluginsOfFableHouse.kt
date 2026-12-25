@@ -31,7 +31,9 @@ internal object PluginsOfFableHouse {
     val forUser =
         report(
             isAdmin = false,
-            ServerPluginRows.forUser(mapOf(SashimiPlugin.LISTS to true, SashimiPlugin.CONTINUE_WATCHING to false)),
+            ServerPluginRows.forUser(
+                mapOf(SashimiPlugin.LISTS to true, SashimiPlugin.CONTINUE_WATCHING to false, SashimiPlugin.CHANNELS to true),
+            ),
         )
 
     private fun report(

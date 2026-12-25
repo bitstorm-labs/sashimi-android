@@ -105,6 +105,7 @@ import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.NoRemindersFor
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -247,6 +248,7 @@ fun PlayerScreen(
         )
 
         val channel by vm.channel.collectAsStateWithLifecycle()
+        NoRemindersFor(channel?.channel?.id)
         channel?.upNext?.takeIf { state.error == null }?.let { next ->
             val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
             ChannelBreak(next, use24Hour)

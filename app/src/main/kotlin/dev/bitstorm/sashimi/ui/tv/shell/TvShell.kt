@@ -81,14 +81,17 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
+import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
+import dev.bitstorm.sashimi.ui.shell.openChannel
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.admin.TvDashboardScreen
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
+import dev.bitstorm.sashimi.ui.tv.channels.WithTvReminders
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
@@ -141,28 +144,34 @@ fun TvShell(
         LocalShowReviewRatings provides showReviewRatings,
         LocalUseEpisodeRatings provides useEpisodeRatings,
     ) {
+        val cover = signInAgain ?: addServer.takeIf { addsServer }
+        var isPlaying by remember { mutableStateOf(false) }
         WithServerMessages(ServiceLocator.remoteMessages) {
-            TvSections(
-                items = SideMenu.onTelevision(items),
-                account =
-                    TvAccount(
-                        userName = user?.name ?: "Account",
-                        servers = servers,
-                        activeServerId = activeServerId,
-                        onSwitch = session::switchServer,
-                        onAdd = { addsServer = true },
-                    ),
-                cover = signInAgain ?: addServer.takeIf { addsServer },
-            ) { navController ->
-                val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
-                TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::play)
-                val linker = ServiceLocator.watchlistLinker
-                val prompt by linker.prompt.collectAsStateWithLifecycle()
-                TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
-                TvToastsWaitForPlayback(navController, person)
-                // One asked of somebody else, signed out or switched since, is dropped.
-                TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
-                    TvNavHost(navController, session, onAddServer = { addsServer = true })
+            // Signing in has the remote's keyboard: a reminder leaves it that, as it does a film.
+            WithTvReminders(ServiceLocator.reminders, isPlaying || cover != null, ::openChannel) {
+                TvSections(
+                    items = SideMenu.onTelevision(items),
+                    account =
+                        TvAccount(
+                            userName = user?.name ?: "Account",
+                            servers = servers,
+                            activeServerId = activeServerId,
+                            onSwitch = session::switchServer,
+                            onAdd = { addsServer = true },
+                        ),
+                    cover = cover,
+                ) { navController ->
+                    val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
+                    TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::startPlaying)
+                    val linker = ServiceLocator.watchlistLinker
+                    val prompt by linker.prompt.collectAsStateWithLifecycle()
+                    TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
+                    TvToastsWaitForPlayback(navController, person)
+                    LaunchedEffect(navController) { navController.isPlaying().collect { isPlaying = it } }
+                    // One asked of somebody else, signed out or switched since, is dropped.
+                    TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
+                        TvNavHost(navController, session, onAddServer = { addsServer = true })
+                    }
                 }
             }
         }
@@ -197,6 +206,7 @@ internal fun TvLinks(
     when (val target = take()) {
         is DeepLinkTarget.Play -> play(PlayerRoute(itemId = target.itemId))
         is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(target.itemId))
+        is DeepLinkTarget.Channel -> play(PlayerRoute.channel(target.itemId))
         null -> Unit
     }
 }
@@ -415,11 +425,11 @@ private fun TvNavHost(
         TvHomeScreen(
             onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
             onPlay = { id, fromBeginning ->
-                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+                navController.startPlaying(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
             onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
             onOpenWrapped = { navController.navigate(WrappedRoute(it)) },
-            onOpenChannel = { navController.play(PlayerRoute.channel(it)) },
+            onOpenChannel = { navController.startPlaying(PlayerRoute.channel(it)) },
         )
     }
     composable<WrappedRoute> { entry ->
@@ -444,7 +454,7 @@ private fun TvNavHost(
         TvSearchScreen(
             onOpenDetail = { id, serverId -> navController.navigate(DetailRoute(id, serverId = serverId)) },
             onPlay = { id, fromBeginning ->
-                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+                navController.startPlaying(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
             onOpenSeerrTarget = { navController.navigate(SeerrTitleRoute(it)) },
         )
@@ -454,7 +464,7 @@ private fun TvNavHost(
             route = entry.toRoute<LibraryBrowseRoute>(),
             onOpenDetail = { id, libraryName -> navController.navigate(DetailRoute(id, libraryName)) },
             onPlay = { id, fromBeginning ->
-                navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
+                navController.startPlaying(PlayerRoute(itemId = id, startFromBeginning = fromBeginning))
             },
         )
     }
@@ -462,7 +472,7 @@ private fun TvNavHost(
         TvWatchlistScreen(
             onOpenDetail = { navController.navigate(DetailRoute(it)) },
             onOpenTitle = { navController.navigate(WatchlistTitleRoute.of(it)) },
-            onPlay = { id, fromBeginning -> navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
+            onPlay = { id, fromBeginning -> navController.startPlaying(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
             onAdd = { navController.navigate(WatchlistAddRoute) },
         )
     }
@@ -477,7 +487,7 @@ private fun TvNavHost(
             listId = entry.toRoute<ListDetailRoute>().listId,
             onBack = { navController.popBackStack() },
             onOpenDetail = { navController.navigate(DetailRoute(it)) },
-            onPlay = { id, fromBeginning -> navController.play(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
+            onPlay = { id, fromBeginning -> navController.startPlaying(PlayerRoute(itemId = id, startFromBeginning = fromBeginning)) },
         )
     }
     composable<WatchlistAddRoute> {
@@ -509,7 +519,7 @@ private fun TvNavHost(
     }
     composable<ChannelGuideRoute> {
         val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
-        TvGuideScreen(use24Hour, onWatch = { navController.play(PlayerRoute.channel(it.id)) })
+        TvGuideScreen(use24Hour, onWatch = { navController.startPlaying(PlayerRoute.channel(it.id)) })
     }
     composable<ServerDashboardRoute> {
         AdminPage { vm -> TvDashboardScreen(onClose = { navController.popBackStack(HomeRoute, inclusive = false) }, vm) }
@@ -536,9 +546,9 @@ internal fun NavHostController.openSection(item: SideMenuItem) {
 }
 
 /** Two players must never decode at once: the theme song and trailer stop first. */
-private fun NavHostController.play(route: PlayerRoute) {
+private fun NavHostController.startPlaying(route: PlayerRoute) {
     DetailAmbience.stopForPlayback()
-    navigate(route)
+    play(route)
 }
 
 private val SideMenuItem.route: Any?

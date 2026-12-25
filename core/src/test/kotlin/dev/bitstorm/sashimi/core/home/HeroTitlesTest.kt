@@ -31,6 +31,19 @@ class HeroTitlesTest {
     }
 
     @Test
+    fun `channels are spread through the titles, and none is lost`() {
+        fun spread(
+            titles: Int,
+            channels: Int,
+        ) = HeroTitles.spread(List(titles) { "t" }, List(channels) { "${it + 1}" }).joinToString("")
+        assertEquals("tttt1tttt2t", spread(9, 2))
+        assertEquals("tt1tt2t", spread(5, 2))
+        assertEquals("t1t2345", spread(2, 5))
+        assertEquals("123", spread(0, 3))
+        assertEquals("tttt", spread(4, 0))
+    }
+
+    @Test
     fun `another server's titles are shuffled afresh`() {
         assertEquals(listOf("d", "c"), HeroTitles.next(titles("a", "b"), listOf(titles("c", "d")), reversed).ids())
     }

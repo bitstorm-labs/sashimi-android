@@ -109,13 +109,14 @@ fun TvHomeScreen(
         remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped, channels) {
             tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty(), channels)
         }
+    val heroTitles = remember(titles, channels, rows) { titles.withChannels(channels, rows) }
     val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
     Box(Modifier.fillMaxSize()) {
         TvHome(
             account = account,
             rows = shownRows,
-            hero = titles,
+            hero = heroTitles,
             isLoading = state.isLoading,
             failure = state.failure.takeIf { state.libraries.isEmpty() },
             onOpen = { onOpenDetail(it.item.id, it.libraryName) },

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.nav
 
+import androidx.navigation.NavController
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import kotlinx.serialization.Serializable
@@ -173,6 +174,9 @@ data class PlayerRoute(
         fun channel(id: String) = PlayerRoute(itemId = "", channelId = id)
     }
 }
+
+/** Opens the player instead of the one that is open: under the new one, that would go on playing. */
+internal fun NavController.play(route: PlayerRoute) = navigate(route) { popUpTo<PlayerRoute> { inclusive = true } }
 
 /** Seerr requests: Discover and the request list (a rail entry, or Libraries on phones). */
 @Serializable

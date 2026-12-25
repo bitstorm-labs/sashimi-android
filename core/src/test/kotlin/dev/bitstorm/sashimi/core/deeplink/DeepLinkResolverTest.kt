@@ -18,6 +18,12 @@ class DeepLinkResolverTest {
     }
 
     @Test
+    fun `a reminder's link leads to its channel`() {
+        assertEquals(DeepLinkTarget.Channel(id), DeepLinkResolver.resolve(DeepLinkResolver.channelLink(id)))
+        assertNull(DeepLinkResolver.resolve(DeepLinkResolver.channelLink("../Users")))
+    }
+
+    @Test
     fun `query and fragment are stripped`() {
         assertEquals(DeepLinkTarget.Detail(id), DeepLinkResolver.resolve("sashimi://item/$id?foo=bar#frag"))
     }
