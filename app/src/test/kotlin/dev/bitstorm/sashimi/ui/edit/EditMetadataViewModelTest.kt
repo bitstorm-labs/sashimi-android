@@ -131,5 +131,20 @@ class EditMetadataViewModelTest {
             late.release()
             advanceUntilIdle()
             assertEquals(emptyList<String>(), saved)
+            assertTrue("the page closes", vm.state.value.isOver && !vm.state.value.isSaved)
+        }
+
+    @Test
+    fun `a page that is still loading then closes too`() =
+        rule.test {
+            val late = server.hold()
+            val vm = model()
+            runCurrent()
+            assertFalse(vm.state.value.isOver)
+            server.client.configure(serverUrl = "http://stub.local", accessToken = "bobs", userId = "bob")
+            server.resume()
+            late.release()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.isOver)
         }
 }

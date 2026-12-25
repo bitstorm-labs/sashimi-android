@@ -84,6 +84,7 @@ fun EditMetadataScreen(
             onClose()
         }
     }
+    LaunchedEffect(state.isOver) { if (state.isOver) onClose() }
     EditMetadataPage(state, vm::change, vm::save, vm::load, vm::clearNotice, onClose)
 }
 
@@ -212,7 +213,6 @@ private fun Fields(
             Modifier.weight(1.4f),
             hint = "2014-05-01",
             error = "Like 2014-05-01".takeIf { edit.isDateWrong },
-            keyboard = KeyboardType.Number,
         ) { v -> onChange { it.copy(premiereDate = v) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
