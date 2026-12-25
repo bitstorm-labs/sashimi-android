@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.library
 
+import dev.bitstorm.sashimi.core.browse.LibraryKey
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
@@ -91,16 +92,16 @@ class LibraryAlphabetJumpTest {
             ).also { it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "u1") }
         val noSavedSort =
             object : LibrarySortPersistence {
-                override fun load(libraryId: String): String? = null
+                override fun load(key: String): String? = null
 
                 override fun save(
-                    libraryId: String,
+                    key: String,
                     value: String,
                 ) = Unit
             }
         return LibraryBrowseViewModel(
             client,
-            "lib1",
+            LibraryKey("server", "lib1"),
             "movies",
             sortStore = LibrarySortStore(noSavedSort),
             lookStore = LibraryLookStore(SavedLooks()),

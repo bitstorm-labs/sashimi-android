@@ -339,7 +339,7 @@ object ServiceLocator {
         continueWatchingHides = ContinueWatchingHides(PrefsHiddenSeriesStore(app))
         recentSearchStore = RecentSearchStore(PrefsRecentSearchStore(app))
         trackMemory = TrackMemory(PrefsTrackMemoryStore(app))
-        appSettings = AppSettings(app)
+        appSettings = AppSettings(app, serverIds = { session.servers.value.map { it.id } })
         startSettingsSync(app, homeRowStore)
         val seerrSettings = PrefsSeerrSettingsStore(app)
         val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
