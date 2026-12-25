@@ -40,6 +40,21 @@ fun TvFirstFocus(
     LaunchedEffect(ready) { if (ready) first.requestFocusWhenPlaced(unless = { isElsewhere() || unless() }) }
 }
 
+/** Follows a page whose content changed for something else, as [shown] says: [first] is then the new content's own. */
+@Composable
+fun TvNextFocus(
+    shown: Any?,
+    first: FocusRequester,
+    unless: () -> Boolean = { false },
+) {
+    val isElsewhere = LocalViewerIsElsewhere.current
+    var last by remember { mutableStateOf(shown) }
+    LaunchedEffect(shown) {
+        if (shown != last) first.requestFocusWhenPlaced(unless = { isElsewhere() || unless() })
+        last = shown
+    }
+}
+
 /**
  * Gives [page] focus again when what had it went away. A viewer who went to the
  * side menu stays there, and nothing happens while [isPaused]: a menu or panel

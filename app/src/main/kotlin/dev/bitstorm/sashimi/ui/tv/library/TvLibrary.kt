@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +30,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
@@ -43,6 +45,7 @@ import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.library.LibraryGroupArt
 import dev.bitstorm.sashimi.ui.library.columnsAt
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -52,10 +55,12 @@ import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
+import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvGrid
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -102,7 +107,9 @@ internal fun TvLibrary(
     libraryName: String,
     actions: TvLibraryActions,
 ) {
-    val grid = rememberTvGridState(state.sort, state.direction, state.filter, state.genre)
+    val groupGrid = rememberTvGridState(state.sort, state.direction, state.filter, state.genre, state.look.grouping)
+    val titleGrid = rememberTvGridState(state.sort, state.direction, state.filter, state.genre, state.openGroup)
+    val grid = if (state.showsGroups) groupGrid else titleGrid
     val pills = remember { TvPillsFocus() }
     val scope = rememberCoroutineScope()
     // The button the viewer is using: coming back from a title, or in from the side menu,
@@ -110,13 +117,17 @@ internal fun TvLibrary(
     var lastPill by rememberSaveable { mutableStateOf<TvLibraryPill?>(null) }
     var openPill by remember { mutableStateOf<TvLibraryPill?>(null) }
     var held by remember { mutableStateOf<HeldCard?>(null) }
-    val hasItems = state.items.isNotEmpty()
+    val hasItems = state.items.isNotEmpty() && !state.awaitsGroups
 
     TvFirstFocus(
         first = lastPill?.let(pills::of) ?: grid.focusRequester,
         ready = hasItems,
         unless = { pills.hasFocus && lastPill != null },
     )
+
+    // In and out of a group, whose grid takes the place of the one that had focus.
+    BackHandler(enabled = state.openGroup != null) { actions.onOpenGroup(null) }
+    TvNextFocus(state.openGroup, grid.focusRequester, unless = { pills.hasFocus && lastPill != null })
 
     // The only title went, deleted on its page: there is no neighbour to take the focus.
     var gridHasFocus by remember { mutableStateOf(false) }
@@ -141,38 +152,64 @@ internal fun TvLibrary(
                 }
             }.focusGroup(),
     ) {
-        val showsLetters = AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, onScreen(state.look))
+        val showsLetters =
+            state.look.grouping == LibraryGrouping.NONE &&
+                AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, onScreen(state.look))
         val mode = state.look.mode
         val columns = columnsFor(state.look)
+        val cardWidth = (GridWidth - ColumnSpacing * (columns - 1)) / columns
+
+        @Composable
+        fun <T> Cards(
+            items: List<T>,
+            key: (T) -> String,
+            card: @Composable (T, Modifier) -> Unit,
+        ) = TvGrid(
+            items = items,
+            key = key,
+            columns = columns,
+            state = grid,
+            modifier =
+                Modifier
+                    .padding(top = GridTop)
+                    .width(PageStart + GridWidth + 12.dp)
+                    .onFocusChanged {
+                        gridHasFocus = it.hasFocus
+                        if (it.hasFocus) lastPill = null
+                    },
+            contentPadding = PaddingValues(start = PageStart, end = 12.dp, top = 14.dp, bottom = 27.dp),
+            columnSpacing = ColumnSpacing,
+            rowSpacing = if (mode.isRows) 6.dp else 20.dp,
+            layout = state.look,
+            footer =
+                state.incompleteNotice?.let { notice ->
+                    // It goes on from here, so focus stays among the posters: the button is about to go.
+                    val onRetry = {
+                        grid.requestFocus()
+                        actions.onRetry()
+                    }
+                    ({ Notice(notice, "Try Again", onRetry, Modifier.fillMaxWidth()) })
+                },
+            card = card,
+        )
         when {
+            hasItems && state.showsGroups ->
+                Cards(state.groups, key = { it.name }) { group, modifier ->
+                    val onClick = { actions.onOpenGroup(group.name) }
+                    if (mode.isRows) {
+                        TvLibraryGroupRow(group, isDetailed = mode == LibraryViewMode.INFO_LIST, onClick, modifier)
+                    } else {
+                        val isWide = mode == LibraryViewMode.THUMBNAILS
+                        TvCard(
+                            onClick,
+                            DpSize(cardWidth, if (isWide) cardWidth * 9 / 16 else cardWidth * 3 / 2),
+                            modifier,
+                            art = { LibraryGroupArt(group, cardWidth, isWide) },
+                        )
+                    }
+                }
             hasItems ->
-                TvGrid(
-                    items = state.items,
-                    key = { it.id },
-                    columns = columns,
-                    state = grid,
-                    modifier =
-                        Modifier
-                            .padding(top = GridTop)
-                            .width(PageStart + GridWidth + 12.dp)
-                            .onFocusChanged {
-                                gridHasFocus = it.hasFocus
-                                if (it.hasFocus) lastPill = null
-                            },
-                    contentPadding = PaddingValues(start = PageStart, end = 12.dp, top = 14.dp, bottom = 27.dp),
-                    columnSpacing = ColumnSpacing,
-                    rowSpacing = if (mode.isRows) 6.dp else 20.dp,
-                    layout = state.look,
-                    footer =
-                        state.incompleteNotice?.let { notice ->
-                            // It goes on from here, so focus stays among the posters: the button is about to go.
-                            val onRetry = {
-                                grid.requestFocus()
-                                actions.onRetry()
-                            }
-                            ({ Notice(notice, "Try Again", onRetry, Modifier.fillMaxWidth()) })
-                        },
-                ) { item, modifier ->
+                Cards(state.displayedItems, key = { it.id }) { item, modifier ->
                     val place = remember { arrayOf(Rect.Zero) }
                     val isChannel = YouTubeLibrary.gridCardMatches(libraryName, item.path)
                     val placed = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() }
@@ -197,12 +234,12 @@ internal fun TvLibrary(
                             modifier = placed,
                             onLongClick = onLongClick,
                             isHeld = isHeld,
-                            width = (GridWidth - ColumnSpacing * (columns - 1)) / columns,
+                            width = cardWidth,
                             isWide = isWide,
                         )
                     }
                 }
-            state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
+            state.isLoading || state.awaitsGroups -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else -> Empty(state, actions, ::reloadFromPage, Modifier.align(Alignment.Center))
         }
         Row(Modifier.padding(start = PageStart, top = 27.dp).width(GridWidth), verticalAlignment = Alignment.CenterVertically) {
@@ -223,17 +260,21 @@ internal fun TvLibrary(
                 modifier = Modifier,
             )
             if (hasItems) {
-                val count = state.totalCount
+                val count = state.group?.items?.size ?: state.totalCount
                 // What the buttons leave: with long choices, not all of it.
-                Text(
-                    "$count item${if (count == 1) "" else "s"}",
-                    Modifier.weight(1f).padding(start = 12.dp),
-                    color = SashimiTextSecondary,
-                    fontSize = 12.5.sp,
-                    textAlign = TextAlign.End,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Column(Modifier.weight(1f).padding(start = 12.dp), horizontalAlignment = Alignment.End) {
+                    val lines = listOfNotNull(state.openGroup, "$count item${if (count == 1) "" else "s"}")
+                    for (line in lines) {
+                        Text(
+                            line,
+                            color = SashimiTextSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
         if (showsLetters && hasItems) {
@@ -307,7 +348,16 @@ private fun pillMenu(
                     isCurrent = it == look.mode,
                 ) { actions.onLook(look.copy(mode = it)) }
             }
-        if (look.mode.isRows) return modes
+        val groupings =
+            LibraryGrouping.entries.map {
+                TvMenuRow(
+                    it.label,
+                    isCurrent = it == look.grouping,
+                    startsGroup = it == LibraryGrouping.NONE,
+                    groupTitle = "Group by".takeIf { _ -> it == LibraryGrouping.NONE },
+                ) { actions.onLook(look.copy(grouping = it)) }
+            }
+        if (look.mode.isRows) return modes + groupings
         return modes +
             LibraryPictureSize.entries.map {
                 TvMenuRow(
@@ -316,7 +366,7 @@ private fun pillMenu(
                     startsGroup = it == LibraryPictureSize.SMALL,
                     groupTitle = "Size".takeIf { _ -> it == LibraryPictureSize.SMALL },
                 ) { actions.onLook(look.copy(size = it)) }
-            }
+            } + groupings
     }
     val filters = LibraryFilter.entries.map { TvMenuRow(it.label, isCurrent = it == state.filter) { actions.onFilter(it) } }
     if (state.genres.isEmpty()) return filters

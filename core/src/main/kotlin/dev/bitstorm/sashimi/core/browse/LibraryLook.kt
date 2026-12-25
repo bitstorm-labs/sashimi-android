@@ -36,6 +36,7 @@ enum class LibraryPictureSize(
 data class LibraryLook(
     val mode: LibraryViewMode = LibraryViewMode.POSTER,
     val size: LibraryPictureSize = LibraryPictureSize.MEDIUM,
+    val grouping: LibraryGrouping = LibraryGrouping.NONE,
 )
 
 /** Where [LibraryLookStore] keeps its strings (SharedPreferences in the app). */
@@ -61,13 +62,14 @@ class LibraryLookStore(
         return LibraryLook(
             mode = LibraryViewMode.entries.firstOrNull { it.wire == saved.first() } ?: default.mode,
             size = LibraryPictureSize.entries.firstOrNull { it.wire == saved.getOrNull(1) } ?: default.size,
+            grouping = LibraryGrouping.entries.firstOrNull { it.wire == saved.getOrNull(2) } ?: default.grouping,
         )
     }
 
     fun save(
         libraryId: String,
         look: LibraryLook,
-    ) = persistence.save(libraryId, look.mode.wire + SEPARATOR + look.size.wire)
+    ) = persistence.save(libraryId, listOf(look.mode.wire, look.size.wire, look.grouping.wire).joinToString(SEPARATOR))
 
     private companion object {
         const val SEPARATOR = ":"

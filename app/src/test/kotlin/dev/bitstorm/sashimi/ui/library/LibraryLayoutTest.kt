@@ -5,12 +5,14 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,6 +22,8 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.HeldServer
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
+import dev.bitstorm.sashimi.core.browse.LibraryGroups
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
@@ -27,6 +31,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.ui.components.LibraryCell
+import dev.bitstorm.sashimi.ui.components.LibraryGroupGrid
 import dev.bitstorm.sashimi.ui.components.PosterCells
 import dev.bitstorm.sashimi.ui.components.gridMetrics
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -141,6 +146,33 @@ class LibraryLayoutTest {
         compose.onNodeWithText("7.9").assertDoesNotExist()
         look = LibraryLook(LibraryViewMode.THUMBNAILS)
         compose.onNodeWithText("7.9").assertExists()
+    }
+
+    @Test
+    fun `a group is a button with its name and how many titles it has`() {
+        val opened = mutableListOf<String>()
+        val films = (0..11).map { lowWater.copy(id = "$it", productionYear = 2025 - it * 3) }
+        look = LibraryLook(grouping = LibraryGrouping.DECADE)
+        compose.setContent {
+            val images = ImageUrlBuilder { server.client }
+            SashimiTheme {
+                CompositionLocalProvider(LocalImageUrls provides images) {
+                    Box(Modifier.fillMaxSize().background(SashimiBackground)) {
+                        val groups = LibraryGroups.of(films, look.grouping)
+                        LibraryGroupGrid(groups, look, isCompact = true, rememberLazyGridState(), onOpen = { opened += it.name })
+                    }
+                }
+            }
+        }
+        for (mode in LibraryViewMode.entries) {
+            look = look.copy(mode = mode)
+            compose.waitForIdle()
+            screenshot("phone-library-groups-${mode.wire}")
+            val group = compose.onNodeWithText("2010s")
+            assertEquals(listOf("2010s", "4 titles"), group.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
+            group.performClick()
+        }
+        assertEquals(List(4) { "2010s" }, opened)
     }
 
     @Test

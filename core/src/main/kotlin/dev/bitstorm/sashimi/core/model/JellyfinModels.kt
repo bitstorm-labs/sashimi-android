@@ -152,6 +152,11 @@ data class TrickplayInfo(
 )
 
 @Serializable
+data class Studio(
+    @SerialName("Name") val name: String = "",
+)
+
+@Serializable
 data class BaseItemDto(
     @SerialName("Id") val id: String,
     @SerialName("Name") val name: String = "",
@@ -187,6 +192,8 @@ data class BaseItemDto(
     // on series items without any Fields entry; see SeriesStatusBadge.
     @SerialName("Status") val status: String? = null,
     @SerialName("Genres") val genres: List<String>? = null,
+    // Only with Fields=Studios (a library's titles, getItem).
+    @SerialName("Studios") val studios: List<Studio>? = null,
     // A series' number of seasons on the single-item endpoint (Fields=ChildCount elsewhere).
     @SerialName("ChildCount") val childCount: Int? = null,
     @SerialName("Taglines") val taglines: List<String>? = null,

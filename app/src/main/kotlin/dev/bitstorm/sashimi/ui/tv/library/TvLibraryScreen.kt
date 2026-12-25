@@ -50,6 +50,7 @@ fun TvLibraryScreen(
                 onFilter = vm::setFilter,
                 onGenre = vm::setGenre,
                 onLook = vm::setLook,
+                onOpenGroup = vm::openGroup,
                 // The phone's rule: a channel list has nothing to pick a title from.
                 onShuffle =
                     if (YouTubeLibrary.matches(route.libraryName)) {
@@ -72,6 +73,8 @@ class TvLibraryActions(
     val onFilter: (LibraryFilter) -> Unit = {},
     val onGenre: (String?) -> Unit = {},
     val onLook: (LibraryLook) -> Unit = {},
+    /** Null goes back to all of them. */
+    val onOpenGroup: (String?) -> Unit = {},
     /** Null leaves the button out. */
     val onShuffle: (() -> Unit)? = {},
     val onRetry: () -> Unit = {},
