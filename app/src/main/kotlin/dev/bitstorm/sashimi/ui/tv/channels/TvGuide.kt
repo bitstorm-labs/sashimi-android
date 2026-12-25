@@ -339,7 +339,10 @@ private fun Week(
                     index,
                     pages[index],
                     // What it has been turned to: the focus stays on the arrow, and nothing else says so.
-                    pages[index].shown.firstOrNull()?.let { "From ${it.title}, ${it.airsSpoken(time, use24Hour)}" },
+                    // Without the time left, or TalkBack would say it again every minute.
+                    pages[index].shown.firstOrNull()?.let {
+                        "From ${it.title}, ${if (it.isOnAt(time)) "now" else it.airsSpoken(time, use24Hour)}"
+                    },
                     Modifier.padding(sides),
                     { actions.onTurn(row.id, it) },
                 ) { slot, programme ->

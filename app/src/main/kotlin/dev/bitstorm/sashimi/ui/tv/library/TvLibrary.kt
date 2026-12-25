@@ -65,6 +65,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvGrid
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
 import kotlinx.coroutines.Job
@@ -127,7 +128,8 @@ internal fun TvLibrary(
     TvFirstFocus(
         first = lastPill?.let(pills::of) ?: grid.focusRequester,
         ready = hasItems,
-        unless = { pills.hasFocus && lastPill != null },
+        // An open menu keeps the focus, and gives it to its button as it closes.
+        unless = { openPill != null || (pills.hasFocus && lastPill != null) },
     )
 
     // In and out of a group, whose grid takes the place of the one that had focus.
@@ -151,6 +153,11 @@ internal fun TvLibrary(
     LaunchedEffect(state.isLoading) { if (!state.isLoading) retried = null }
     val failure = (state.failure ?: retried?.takeIf { state.isLoading })?.takeIf { state.items.isEmpty() }
     val failurePage = remember { FocusRequester() }
+
+    // It answered, but there are no titles to take the focus: none at all, or not yet.
+    var failureHasFocus by remember { mutableStateOf(false) }
+    val lostTheFailure = remember(failure == null) { failureHasFocus && failure == null }
+    LaunchedEffect(failure == null) { if (lostTheFailure && !hasItems) pills.of(TvLibraryPill.FILTER).requestFocus() }
 
     Box(
         Modifier
@@ -262,13 +269,17 @@ internal fun TvLibrary(
                         .padding(top = GridTop)
                         .fillMaxSize()
                         .focusRequester(failurePage)
-                        .onFocusChanged { if (it.hasFocus) lastPill = null }
-                        .focusGroup(),
+                        .onFocusChanged {
+                            failureHasFocus = it.hasFocus
+                            if (it.hasFocus) lastPill = null
+                        }.focusGroup(),
                 ) {
-                    TvCannotLoad(failure, "this library", isTrying = state.isLoading, onRetry = {
-                        retried = failure
-                        actions.onRetry()
-                    }, onBack = null)
+                    TvPageFocus(isElsewhere = { openPill != null }) {
+                        TvCannotLoad(failure, "this library", isTrying = state.isLoading, onRetry = {
+                            retried = failure
+                            actions.onRetry()
+                        }, onBack = null)
+                    }
                 }
             state.isLoading || state.awaitsGroups -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else -> Empty(state, actions, ::reloadFromPage, Modifier.align(Alignment.Center))

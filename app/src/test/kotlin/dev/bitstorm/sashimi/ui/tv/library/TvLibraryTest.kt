@@ -36,6 +36,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -265,6 +266,45 @@ class TvLibraryTest {
         state = loaded
         idle()
         assertFocused("Aa")
+    }
+
+    @Test
+    fun `an open menu keeps the focus when the library fails or loads behind it`() {
+        for (answer in listOf(unreachable, loaded)) {
+            show(LibraryBrowseUiState())
+            tv.press(KEYCODE_DPAD_UP)
+            assertEquals("Sort: Name", tv.focusedText())
+            tv.press(KEYCODE_DPAD_CENTER)
+            val choice = tv.focusedText()
+            assertNotEquals("the menu is open", "Sort: Name", choice)
+            state = answer
+            idle()
+            assertEquals(choice, tv.focusedText())
+            tv.press(KEYCODE_BACK)
+            assertEquals("Sort: Name", tv.focusedText())
+        }
+    }
+
+    @Test
+    fun `an answer without titles to show leaves the focus on a button`() {
+        show(unreachable)
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = loaded.copy(items = emptyList(), totalCount = 0, filter = LibraryFilter.FAVORITES)
+        idle()
+        assertEquals("Filter: Favorites", tv.focusedText())
+    }
+
+    @Test
+    fun `groups that are still loading leave the focus on a button, and take it when they are there`() {
+        val grouped = loaded.copy(look = LibraryLook(grouping = LibraryGrouping.DECADE))
+        show(grouped.copy(items = emptyList(), totalCount = 0, failure = ServerFailure.UNREACHABLE))
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = grouped.copy(items = films.take(6), isLoading = true)
+        idle()
+        assertEquals("Filter: All", tv.focusedText())
+        state = grouped
+        idle()
+        assertTrue(tv.focusedText(), "title" in tv.focusedWords().joinToString(" "))
     }
 
     @Test

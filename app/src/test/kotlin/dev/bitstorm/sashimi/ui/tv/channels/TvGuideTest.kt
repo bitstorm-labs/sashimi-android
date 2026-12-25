@@ -169,7 +169,7 @@ class TvGuideTest {
         show()
         tv.press(KEYCODE_DPAD_RIGHT, 3)
         at("Later on Late Films")
-        assertTrue(tv.focusedState().orEmpty(), tv.focusedState().orEmpty().endsWith("now, 40 minutes left"))
+        assertTrue(tv.focusedState().orEmpty(), tv.focusedState().orEmpty().endsWith(", now"))
         tv.press(KEYCODE_DPAD_CENTER)
         at("Later on Late Films")
         assertTrue("where that led: ${tv.focusedState()}", tv.focusedState().orEmpty().endsWith("10:00 PM"))
