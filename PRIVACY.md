@@ -24,7 +24,7 @@ This is kept in the app's private storage, which other apps cannot read:
 - **Cached files**: pictures the app has shown, subtitles taken out of a video, and the last Wrapped picture you shared.
 - **Downloads**: videos, subtitles, and artwork you choose to download, and the playback progress recorded while you watch them offline. These are saved in the app's own storage, never in shared storage.
 
-Signing out removes that server, its token, and your name and sign-in cookie for Requests from the device. If you saved the same server under a second address, that entry stays until you sign out of it too. The rest stays, such as your settings, recent searches, finished downloads, and the address of your request server. Uninstalling the app removes everything above from the device.
+Signing out removes that server, its token, and your name and sign-in cookie for Requests from the device. If you saved the same server under a second address, that entry and your Requests sign-in stay until you sign out of it too. The rest stays, such as your settings, recent searches, finished downloads, and the address of your request server. Uninstalling the app removes everything above from the device.
 
 If backup is turned on in Android, Android may copy what is listed above to your Google account or to a new device. Access tokens, the Requests sign-in cookie, cached files, downloads, and the IDs for Jellyfin are left out.
 
@@ -48,8 +48,8 @@ If you connect over `http://` rather than `https://`, that traffic, including yo
 
 - **Internet and network state**: to reach your server and the services above, and to know when you are offline.
 - **Notifications and foreground service (data sync)**: to show download progress while a download you started runs in the background. Notifications also show reminders you set.
-- **Keep the device awake**: while a download or playback is running.
 - **Run at startup**: to set those reminders again after the device restarts.
+- **Keep the device awake**: so that background work, such as a download, can finish.
 
 ### Third-party content
 
