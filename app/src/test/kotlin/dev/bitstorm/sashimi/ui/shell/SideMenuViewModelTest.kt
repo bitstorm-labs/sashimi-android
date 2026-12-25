@@ -33,7 +33,7 @@ class SideMenuViewModelTest {
     private val seerr = MutableStateFlow<SeerrAuthState>(SeerrAuthState.NotConfigured)
     private val admin = MutableStateFlow(false)
     private val showLists = MutableStateFlow(false)
-    private val channels = HeldServer()
+    private val channels = 
 
     /** The Home rows, as each change saved them. */
     private val saved = mutableListOf<List<HomeRowConfig>>()
