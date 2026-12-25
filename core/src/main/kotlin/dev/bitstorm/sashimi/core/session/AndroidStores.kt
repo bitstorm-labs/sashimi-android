@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.os.UserManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import dev.bitstorm.sashimi.core.channels.ChannelReminder
+import dev.bitstorm.sashimi.core.channels.ReminderStore
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSetting
 import dev.bitstorm.sashimi.core.home.HiddenSeries
@@ -262,6 +264,29 @@ class PrefsRecentSearchStore(
     companion object {
         private const val PREFS_NAME = "sashimi_recent_searches"
         private const val KEY_SEARCHES = "recentSearches"
+    }
+}
+
+/** SharedPreferences-backed [ReminderStore]. */
+class PrefsReminderStore(
+    context: Context,
+) : ReminderStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun load(): List<ChannelReminder> {
+        val raw = prefs.getString(KEY_REMINDERS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<ChannelReminder>>(raw) }.getOrDefault(emptyList())
+    }
+
+    override fun save(reminders: List<ChannelReminder>) {
+        prefs.edit().putString(KEY_REMINDERS, json.encodeToString(reminders)).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_channel_reminders"
+        private const val KEY_REMINDERS = "reminders"
     }
 }
 
