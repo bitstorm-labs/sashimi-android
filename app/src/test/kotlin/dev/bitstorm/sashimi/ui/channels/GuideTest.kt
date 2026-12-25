@@ -21,9 +21,11 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.channels.GuideJump
@@ -54,6 +56,7 @@ class GuideTest {
     private var jump by mutableStateOf<GuideJump?>(null)
     private var jumps by mutableIntStateOf(0)
     private val done = mutableListOf<String>()
+    private val reminders = someReminders()
 
     private fun show() {
         val images = ImageUrlBuilder { HeldServer().client }
@@ -75,6 +78,7 @@ class GuideTest {
                         loadItem = ::aFilm,
                         onBack = {},
                         modifier = Modifier.background(SashimiBackground),
+                        reminders = rememberReminderUi(reminders),
                     )
                 }
             }
@@ -99,6 +103,30 @@ class GuideTest {
         compose.onNodeWithText("Thu, Dec 24 · 8:40 PM – 9:20 PM").assertIsDisplayed()
         compose.onNodeWithText("Airs later. Tune in when it starts.").assertExists()
         assertEquals(1, done.size)
+    }
+
+    @Test
+    fun `a reminder is set and taken back from the sheet, and listed above the guide`() {
+        show()
+        compose.onNodeWithText("Reminders", substring = true).assertDoesNotExist()
+        card("8:40 PM").performClick()
+        picture("phone-guide-later")
+        compose.onNodeWithText("Remind Me").performScrollTo().performClick()
+        assertEquals(1, reminders.reminders.value.size)
+        compose.onNodeWithText("Cancel Reminder").performClick()
+        assertEquals(0, reminders.reminders.value.size)
+        compose.onNodeWithText("Remind Me").performClick()
+        compose.onNodeWithContentDescription("Close sheet").performClick()
+        compose.runOnIdle { reminders.set("Night Desk", Evening.plusSeconds(90_000), "Kitchen") }
+
+        compose.onNodeWithText("Reminders · 2").performClick()
+        compose.onNodeWithText("Thu, Dec 24 · 8:40 PM · Late Films").assertIsDisplayed()
+        picture("phone-reminders")
+        compose.onNodeWithContentDescription("Remove the reminder for Night Desk").performClick()
+        assertEquals(1, reminders.reminders.value.size)
+        compose.onNodeWithText("Clear All").performClick()
+        assertEquals(0, reminders.reminders.value.size)
+        compose.onNodeWithText("Reminders", substring = true).assertDoesNotExist()
     }
 
     @Test

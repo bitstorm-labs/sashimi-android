@@ -30,6 +30,9 @@ import dev.bitstorm.sashimi.ui.channels.Evening
 import dev.bitstorm.sashimi.ui.channels.aFilm
 import dev.bitstorm.sashimi.ui.channels.aGuide
 import dev.bitstorm.sashimi.ui.channels.guideChannel
+import dev.bitstorm.sashimi.ui.channels.rememberReminderUi
+import dev.bitstorm.sashimi.ui.channels.set
+import dev.bitstorm.sashimi.ui.channels.someReminders
 import dev.bitstorm.sashimi.ui.channels.week
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
@@ -61,6 +64,7 @@ class TvGuideTest {
     private var isOpen = false
     private val page = FocusRequester()
     private val done = mutableListOf<String>()
+    private val reminders = someReminders()
 
     /** Beside a stand-in for the side menu, or over a channel. */
     private fun show(over: String? = null) {
@@ -89,6 +93,7 @@ class TvGuideTest {
                                     onWatch = { done += it.name },
                                     onRetry = { done += "retry" },
                                     loadItem = ::aFilm,
+                                    reminders = rememberReminderUi(reminders),
                                 ),
                             startsAt = over,
                             onClose = if (over == null) null else ({ done += "close" }),
@@ -212,7 +217,7 @@ class TvGuideTest {
         tv.press(KEYCODE_DPAD_RIGHT, 2)
         val before = tv.focusedText()
         tv.press(KEYCODE_DPAD_CENTER)
-        assertEquals("Close", tv.focusedText())
+        assertEquals("Remind Me", tv.focusedText())
         tv.text("Thu, Dec 24 · 9:20 PM – 10:00 PM").assertIsDisplayed()
         tv.text("Airs later. Tune in when it starts.").assertIsDisplayed()
         tv.text("The tide stops coming in one winter, and only the lighthouse keeper seems to notice.").assertIsDisplayed()
@@ -220,6 +225,41 @@ class TvGuideTest {
         tv.press(KEYCODE_BACK)
         assertEquals(before, tv.focusedText())
         assertEquals("nothing plays", emptyList<String>(), done)
+    }
+
+    @Test
+    fun `a reminder is set where the programme is explained, and the button above the guide lists them`() {
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        val before = tv.focusedText()
+        tv.press(KEYCODE_DPAD_CENTER, 2)
+        assertEquals("Cancel Reminder", tv.focusedText())
+        assertEquals(1, reminders.reminders.value.size)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Remind Me", tv.focusedText())
+        assertEquals(0, reminders.reminders.value.size)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Close", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(before, tv.focusedText())
+        tv.compose.runOnIdle { reminders.set("Night Desk", Evening.plusSeconds(90_000), "Kitchen") }
+
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_RIGHT, 8)
+        assertEquals("Reminders · 2", tv.focusedText())
+        assertTrue("in view", tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_CENTER)
+        at("Remove ")
+        at("Thu, Dec 24 · 8:40 PM · Late Films")
+        tv.screenshot("guide-reminders")
+        tv.press(KEYCODE_BACK)
+        assertEquals("Reminders · 2", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER, 2)
+        at("Remove Night Desk")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("with the last one it closes", 0, reminders.reminders.value.size)
+        at("Late Films")
     }
 
     @Test

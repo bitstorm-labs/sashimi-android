@@ -108,6 +108,7 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
+import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.person.PersonScreen
 import dev.bitstorm.sashimi.ui.player.PlayerScreen
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsScreen
@@ -224,13 +225,12 @@ private fun AppShell(
         when (val target = ServiceLocator.takePendingDeepLink()) {
             is DeepLinkTarget.Play -> {
                 DetailAmbience.stopForPlayback()
-                navController.navigate(PlayerRoute(itemId = target.itemId))
+                navController.play(PlayerRoute(itemId = target.itemId))
             }
             is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(itemId = target.itemId))
             is DeepLinkTarget.Channel -> {
                 DetailAmbience.stopForPlayback()
-                // Instead of what plays: under it, that would go on.
-                navController.navigate(PlayerRoute.channel(target.itemId)) { popUpTo<PlayerRoute> { inclusive = true } }
+                navController.play(PlayerRoute.channel(target.itemId))
             }
             null -> Unit
         }

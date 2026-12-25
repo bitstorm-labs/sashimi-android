@@ -1,8 +1,11 @@
 package dev.bitstorm.sashimi.ui.channels
 
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
+import dev.bitstorm.sashimi.core.channels.ChannelReminder
+import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.GuideState
 import dev.bitstorm.sashimi.core.channels.Programme
+import dev.bitstorm.sashimi.core.channels.ReminderStore
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import java.time.Instant
@@ -58,3 +61,20 @@ internal fun aFilm(id: String) =
         type = ItemType.MOVIE,
         overview = "The tide stops coming in one winter, and only the lighthouse keeper seems to notice.",
     )
+
+/** Reminders nobody keeps, at [Evening] until [clock] says otherwise. */
+internal fun someReminders(clock: () -> Instant = { Evening }): ChannelReminders {
+    val store =
+        object : ReminderStore {
+            override fun load() = emptyList<ChannelReminder>()
+
+            override fun save(reminders: List<ChannelReminder>) = Unit
+        }
+    return ChannelReminders(store, now = clock).also { it.useAccount("alice") }
+}
+
+internal fun ChannelReminders.set(
+    title: String,
+    start: Instant,
+    channel: String = "Late Films",
+) = toggle(guideChannel(channel).channel, Programme("x", start, start.plusSeconds(2_400), name = title, type = "Movie"))

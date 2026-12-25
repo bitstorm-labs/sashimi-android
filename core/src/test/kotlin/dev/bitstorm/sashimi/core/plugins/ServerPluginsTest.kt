@@ -67,6 +67,7 @@ class ServerPluginsTest {
     ) {
         statuses["/SashimiLists/Owners"] = lists
         statuses["/ContinueWatching"] = continueWatching
+        statuses["/VirtualChannels"] = continueWatching
     }
 
     private fun says(name: String) {
@@ -86,8 +87,8 @@ class ServerPluginsTest {
             says("Fable House")
             lists("Malfunctioned")
             val report = plugins().apply { show(admin) }.report(admin)
-            assertEquals(listOf("Failed to load", "Not installed", "Not installed", "Not installed"), report.rows.map { it.badge })
-            assertEquals("1 of 4 found on Fable House · 1 needs attention", report.summary)
+            assertEquals(listOf("Failed to load") + List(4) { "Not installed" }, report.rows.map { it.badge })
+            assertEquals("1 of 5 found on Fable House · 1 needs attention", report.summary)
             assertEquals("Fable House · Jellyfin 12.4.0", report.serverLine)
             assertEquals(listOf("/Plugins", "/System/Info/Public"), asked.sorted())
         }
@@ -98,11 +99,14 @@ class ServerPluginsTest {
             hasRoutes(lists = 403, continueWatching = 404)
             val report = plugins().apply { show(alice) }.report(alice)
             assertEquals(
-                listOf(PluginMark.WORKS, PluginMark.MISSING, PluginMark.UNCHECKED, PluginMark.UNCHECKED),
+                listOf(PluginMark.WORKS, PluginMark.MISSING, PluginMark.MISSING, PluginMark.UNCHECKED, PluginMark.UNCHECKED),
                 report.rows.map { it.mark },
             )
-            assertEquals("the server's name as it was saved", "1 of 2 detected on Attic", report.summary)
-            assertEquals(listOf("/ContinueWatching?limit=1", "/SashimiLists/Owners", "/System/Info/Public"), asked.sorted())
+            assertEquals("the server's name as it was saved", "1 of 3 detected on Attic", report.summary)
+            assertEquals(
+                listOf("/ContinueWatching?limit=1", "/SashimiLists/Owners", "/System/Info/Public", "/VirtualChannels"),
+                asked.sorted(),
+            )
         }
 
     @Test
@@ -120,7 +124,7 @@ class ServerPluginsTest {
             }
             hasRoutes()
             plugins.show(alice)
-            assertEquals("a failure is asked about again", "2 of 2 detected on Fable House", plugins.report(alice).summary)
+            assertEquals("a failure is asked about again", "3 of 3 detected on Fable House", plugins.report(alice).summary)
         }
 
     @Test
@@ -144,7 +148,7 @@ class ServerPluginsTest {
         runTest {
             lists("Active")
             statuses["/System/Info/Public"] = 404
-            assertEquals("1 of 4 found on Attic", plugins().apply { show(admin) }.report(admin).summary)
+            assertEquals("1 of 5 found on Attic", plugins().apply { show(admin) }.report(admin).summary)
         }
 
     @Test
