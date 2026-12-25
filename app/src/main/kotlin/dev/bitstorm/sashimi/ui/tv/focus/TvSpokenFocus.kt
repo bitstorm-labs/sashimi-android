@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.getOrNull
 internal class TvSpokenFocus(
     private val frame: ViewGroup,
 ) {
+    private val manager = frame.context.getSystemService(AccessibilityManager::class.java)
     private var told: Int? = null
     private var isWaiting = false
 
@@ -56,6 +57,8 @@ internal class TvSpokenFocus(
             ?.id
 
     private fun tell() {
+        // Turned off meanwhile: Android stops the app for an event sent then.
+        if (manager?.isEnabled != true) return
         val now = focused()
         if (now == told) return
         told = now ?: return

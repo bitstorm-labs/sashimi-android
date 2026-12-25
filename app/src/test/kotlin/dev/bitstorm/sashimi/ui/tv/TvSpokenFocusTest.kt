@@ -119,6 +119,17 @@ class TvSpokenFocusTest {
     }
 
     @Test
+    fun `nothing is reported once TalkBack is off, which Android would stop the app for`() {
+        show()
+        reported.clear()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.turnOffTalkBack()
+        pass()
+        assertEquals("Titles 1", tv.focusedText())
+        assertEquals(emptyList<Int>(), reported)
+    }
+
+    @Test
     fun `a move on the page is Compose's own to report`() {
         show()
         reported.clear()

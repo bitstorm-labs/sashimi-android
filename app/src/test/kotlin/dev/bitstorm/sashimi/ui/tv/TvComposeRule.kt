@@ -132,6 +132,15 @@ class TvComposeRule : TestRule {
         }
     }
 
+    fun turnOffTalkBack() {
+        val manager = ApplicationProvider.getApplicationContext<Application>().getSystemService(AccessibilityManager::class.java)
+        with(shadowOf(manager)) {
+            setEnabledAccessibilityServiceList(emptyList())
+            setTouchExplorationEnabled(false)
+            setEnabled(false)
+        }
+    }
+
     /** What TalkBack reads out by itself as it appears or changes, wherever the focus is. */
     fun announced(): List<String> =
         compose
