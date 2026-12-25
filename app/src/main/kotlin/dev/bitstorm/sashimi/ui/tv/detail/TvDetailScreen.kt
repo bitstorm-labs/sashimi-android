@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -157,6 +158,8 @@ fun TvDetailScreen(
                         DetailMenuItem.GO_TO_SEASON -> title.seasonId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
                         DetailMenuItem.FAVORITE -> vm.toggleFavorite()
                         DetailMenuItem.FILE_INFO -> prompts.onFileInfo()
+                        // Typing is for a phone: this page has no editor, and the menu no such entry.
+                        DetailMenuItem.EDIT_METADATA -> Unit
                         DetailMenuItem.REFRESH_METADATA -> vm.refreshMetadata()
                         DetailMenuItem.DELETE -> prompts.onDelete()
                     }
@@ -201,6 +204,7 @@ private fun DetailMenuItem.look(item: BaseItemDto): Pair<String, ImageVector> {
         DetailMenuItem.FAVORITE ->
             if (isFavorite) "Remove from Favorites" to Icons.Filled.Favorite else "Add to Favorites" to Icons.Filled.FavoriteBorder
         DetailMenuItem.FILE_INFO -> "File Info" to Icons.Filled.Info
+        DetailMenuItem.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
         DetailMenuItem.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
         DetailMenuItem.DELETE -> "Delete" to Icons.Filled.Delete
     }

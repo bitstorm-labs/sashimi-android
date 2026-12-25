@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.detail.ItemContextAction.DOWNLOAD
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_UNWATCHED
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_WATCHED
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.PLAY
+import dev.bitstorm.sashimi.core.detail.ItemContextAction.EDIT_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.REFRESH_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.REMOVE_FAVORITE
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.RESET_PROGRESS
@@ -126,6 +127,21 @@ class ItemContextActionsTest {
 
         assertEquals(REFRESH_METADATA, actions.last())
         assertFalse(REFRESH_METADATA in ItemContextActions.available(item(ItemType.SERIES), true, false, false))
+    }
+
+    @Test
+    fun `admins get the editor before it, where there is one`() {
+        fun actions(
+            type: ItemType = ItemType.SERIES,
+            isAdmin: Boolean = true,
+            hasEditor: Boolean = true,
+            online: Boolean = true,
+        ) = ItemContextActions.available(item(type), online, isAdmin, hasDownload = false, hasEditor = hasEditor)
+        assertEquals(listOf(EDIT_METADATA, REFRESH_METADATA), actions().takeLast(2))
+        assertFalse(EDIT_METADATA in actions(isAdmin = false))
+        assertFalse("a TV", EDIT_METADATA in actions(hasEditor = false))
+        assertFalse(EDIT_METADATA in actions(online = false))
+        assertFalse(EDIT_METADATA in actions(ItemType.COLLECTION_FOLDER))
     }
 
     @Test

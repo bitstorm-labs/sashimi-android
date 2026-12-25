@@ -63,6 +63,9 @@ import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
+import dev.bitstorm.sashimi.ui.components.LocalMetadataEditor
+import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
+import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -335,6 +338,9 @@ private fun AppShell(
                     onOpenGuide = { navController.navigate(ChannelGuideRoute) },
                 )
             }
+            composable<EditMetadataRoute> { entry ->
+                EditMetadataScreen(entry.toRoute<EditMetadataRoute>().itemId, onClose = { navController.popBackStack() })
+            }
             composable<ChannelGuideRoute> {
                 GuideScreen(
                     onWatch = {
@@ -562,7 +568,10 @@ private fun AppShell(
     }
 
     val host: @Composable (Modifier) -> Unit = { hostModifier ->
-        CompositionLocalProvider(LocalItemPlayer provides playFromMenu) { navHost(hostModifier) }
+        CompositionLocalProvider(
+            LocalItemPlayer provides playFromMenu,
+            LocalMetadataEditor provides { navController.navigate(EditMetadataRoute(it)) },
+        ) { navHost(hostModifier) }
     }
 
     // One NavHost call site for every layout. It used to be called from three

@@ -52,6 +52,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import okhttp3.Dispatcher
@@ -1556,6 +1557,17 @@ class JellyfinClient(
         val uid = requireUserId()
         val data = execute("GET", "/Items/$itemId/Ancestors", query = listOf("UserId" to uid))
         return decode(data)
+    }
+
+    /** Admin: all the server says about a title, to change some of it and give it back ([updateItem]). */
+    suspend fun getItemToEdit(itemId: String): JsonObject = decode(execute("GET", "/Users/${requireUserId()}/Items/$itemId"))
+
+    /** Admin: replaces a title's metadata with [item], which has to be whole. */
+    suspend fun updateItem(
+        itemId: String,
+        item: JsonObject,
+    ) {
+        execute("POST", "/Items/$itemId", jsonBody = item.toString())
     }
 
     /** Admin: full metadata + image refresh. Port of Swift refreshMetadata. */
