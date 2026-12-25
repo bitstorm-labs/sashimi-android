@@ -1,2 +1,1 @@
 • Phones and tablets: a library can now scroll sideways. Choose it in the library's View menu, under Scroll.
-• Server Plugins now says correctly that theme music plays on show pages.
