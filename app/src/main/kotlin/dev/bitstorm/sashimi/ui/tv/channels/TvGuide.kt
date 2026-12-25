@@ -32,12 +32,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,6 +107,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import kotlinx.coroutines.launch
 import java.time.Instant
 
 private const val CARDS = 3
@@ -167,7 +173,11 @@ internal fun TvGuide(
 ) {
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
     val isOverPicture = onClose != null
-    if (onClose != null) BackHandler(onBack = onClose)
+    if (onClose != null) {
+        BackHandler(onBack = onClose)
+        // Opened over a channel it is about what is on, not about the day somebody looked at last.
+        DisposableEffect(Unit) { onDispose { actions.onJump(GuideJump.all(time).first()) } }
+    }
     Box(Modifier.fillMaxSize().then(if (isOverPicture) Modifier.background(Color.Black.copy(alpha = 0.8f)) else Modifier)) {
         val sides = PaddingValues(start = if (isOverPicture) TvMargins.Side else 20.dp, end = TvMargins.Side)
         Column(Modifier.fillMaxSize()) {
@@ -219,14 +229,31 @@ private fun Week(
                 .takeIf { it >= 0 }
                 ?: pages.indexOfFirst { it.shown.isNotEmpty() }
         }
-    val first = remember { FocusRequester() }
+    // The card the viewer was on last, also after watching from it.
+    var lastRow by rememberSaveable { mutableStateOf("") }
+    var lastSlot by rememberSaveable { mutableIntStateOf(0) }
+    val knownRow = rows.indexOfFirst { it.id == lastRow }.takeIf { it >= 0 && pages[it].shown.isNotEmpty() }
+    val targetRow = knownRow ?: startRow
+    val targetSlot = if (knownRow == null) 0 else lastSlot.coerceAtMost(pages[knownRow].shown.lastIndex)
+    val target = remember { FocusRequester() }
     val page = remember { FocusRequester() }
-    val opened = remember { FocusRequester() }
-    var openedAt by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val list = rememberLazyListState(startRow.coerceAtLeast(0))
+    val scope = rememberCoroutineScope()
+    var hasOpened by remember { mutableStateOf(false) }
     var hasFocus by remember { mutableStateOf(false) }
-    TvFirstFocus(first)
+
+    fun isInList() = targetRow < 0 || list.layoutInfo.visibleItemsInfo.any { it.index == targetRow }
+    TvFirstFocus(target)
     TvLostFocus(page, { hasFocus }, isPaused)
-    LaunchedEffect(isPaused) { if (!isPaused && openedAt != null) opened.requestFocusWhenPlaced() }
+    LaunchedEffect(isPaused) {
+        if (isPaused) hasOpened = true
+        if (!isPaused && hasOpened) target.requestFocusWhenPlaced()
+    }
+    LaunchedEffect(Unit) {
+        // Laid out first, wherever it was left.
+        withFrameNanos {}
+        if (!isInList()) list.scrollToItem(targetRow)
+    }
 
     Column(
         Modifier
@@ -234,20 +261,35 @@ private fun Week(
             .onFocusChanged { hasFocus = it.hasFocus }
             // OK in the side menu leads to the programmes, not to the days above them. An arrow goes straight across.
             .focusProperties {
-                onEnter = { if (requestedFocusDirection == FocusDirection.Enter) (if (openedAt == null) first else opened).requestFocus() }
+                onEnter = {
+                    if (requestedFocusDirection == FocusDirection.Enter) {
+                        if (isInList()) {
+                            target.requestFocus()
+                        } else {
+                            scope.launch {
+                                list.scrollToItem(targetRow)
+                                target.requestFocusWhenPlaced()
+                            }
+                        }
+                    }
+                }
             }.focusGroup(),
     ) {
-        Jumps(GuideJump.all(time), jump, actions.onJump, Modifier.padding(sides).padding(start = CardsStart), first.takeIf { startRow < 0 })
+        Jumps(
+            GuideJump.all(time),
+            jump,
+            actions.onJump,
+            Modifier.padding(sides).padding(start = CardsStart),
+            target.takeIf { targetRow < 0 },
+        )
         LazyColumn(
             Modifier.fillMaxSize().focusRequester(page).focusGroup(),
-            state = rememberLazyListState(startRow.coerceAtLeast(0)),
+            state = list,
             contentPadding = PaddingValues(top = 12.dp, bottom = TvMargins.Vertical),
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
                 ChannelRow(row, index, pages[index], Modifier.padding(sides), { actions.onTurn(row.id, it) }) { slot, programme ->
-                    val isStart = index == startRow && slot == 0
-                    val isOpened = openedAt == row.id to slot
                     ProgrammeCard(
                         programme.spoken(row.channel, time, use24Hour),
                         programme,
@@ -257,13 +299,17 @@ private fun Week(
                             if (programme.isOnAt(time)) {
                                 actions.onWatch(row)
                             } else {
-                                openedAt = row.id to slot
                                 onPick(PickedProgramme(row.channel, programme))
                             }
                         },
                         Modifier
-                            .then(if (isStart) Modifier.focusRequester(first) else Modifier)
-                            .then(if (isOpened) Modifier.focusRequester(opened) else Modifier),
+                            .then(if (index == targetRow && slot == targetSlot) Modifier.focusRequester(target) else Modifier)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    lastRow = row.id
+                                    lastSlot = slot
+                                }
+                            },
                     )
                 }
             }

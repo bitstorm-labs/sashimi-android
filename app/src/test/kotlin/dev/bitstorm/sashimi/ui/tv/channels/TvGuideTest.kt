@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -59,6 +61,9 @@ class TvGuideTest {
 
     /** Until then Android gives the focus to the menu, where nobody went. */
     private var isOpen = false
+
+    /** False while another page is in its place, such as the player. */
+    private var isThere by mutableStateOf(true)
     private val page = FocusRequester()
     private val done = mutableListOf<String>()
 
@@ -73,30 +78,47 @@ class TvGuideTest {
                 }
                 Box(Modifier.focusRequester(page).focusGroup()) {
                     TvPageFocus(isElsewhere = { isInMenu }) {
-                        TvGuide(
-                            state = state,
-                            time = time,
-                            use24Hour = false,
-                            jump = jump,
-                            turnedTo = turnedTo,
-                            actions =
-                                TvGuideActions(
-                                    onJump = {
-                                        jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
-                                        turnedTo.clear()
-                                    },
-                                    onTurn = { id, to -> turnedTo[id] = to },
-                                    onWatch = { done += it.name },
-                                    onRetry = { done += "retry" },
-                                    loadItem = ::aFilm,
-                                ),
-                            startsAt = over,
-                            onClose = if (over == null) null else ({ done += "close" }),
-                        )
+                        val pages = rememberSaveableStateHolder()
+                        if (isThere) {
+                            if (over == null) pages.SaveableStateProvider("guide") { Guide(null) } else Guide(over)
+                        }
                     }
                 }
             }
         }
+        isOpen = true
+    }
+
+    @Composable
+    private fun Guide(over: String?) {
+        TvGuide(
+            state = state,
+            time = time,
+            use24Hour = false,
+            jump = jump,
+            turnedTo = turnedTo,
+            actions =
+                TvGuideActions(
+                    onJump = {
+                        jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
+                        turnedTo.clear()
+                    },
+                    onTurn = { id, to -> turnedTo[id] = to },
+                    onWatch = { done += it.name },
+                    onRetry = { done += "retry" },
+                    loadItem = ::aFilm,
+                ),
+            startsAt = over,
+            onClose = if (over == null) null else ({ done += "close" }),
+        )
+    }
+
+    private fun leaveAndReturn() {
+        isOpen = false
+        isThere = false
+        tv.compose.waitForIdle()
+        isThere = true
+        tv.compose.waitForIdle()
         isOpen = true
     }
 
@@ -184,6 +206,35 @@ class TvGuideTest {
         assertEquals("Menu", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("the one looked at last", picked, tv.focusedText())
+    }
+
+    @Test
+    fun `back from watching, the focus is on the card it was started from`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, 2)
+        at("The Reel")
+        leaveAndReturn()
+        at("The Reel")
+        tv.press(KEYCODE_DPAD_DOWN, 9)
+        at(Channels.last())
+        leaveAndReturn()
+        at(Channels.last())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Menu", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        at(Channels.last())
+    }
+
+    @Test
+    fun `over a channel it opens at now, whatever day was looked at before`() {
+        show(over = "trains")
+        tv.press(KEYCODE_DPAD_UP, 9)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Fri", tv.focusedText())
+        leaveAndReturn()
+        at("Trains")
+        at("Now · 40 min left")
     }
 
     @Test
