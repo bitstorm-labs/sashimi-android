@@ -1,0 +1,3 @@
+• Admins can change a title's poster, backdrops and other artwork on phones and tablets.
+• Android TV: TalkBack reads what you land on, on every page.
+• Android TV: a library that can't load says why and offers Try Again.
