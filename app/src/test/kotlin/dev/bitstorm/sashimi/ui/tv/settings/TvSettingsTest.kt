@@ -424,7 +424,7 @@ class TvSettingsTest {
         )
         val onHome = offered.filter { it.isOnHome != null }.map { it.name }
         assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests", "SashimiTV"), onHome)
-        assertEquals("no page of their own yet", null, offered.last().isInMenu)
+        assertEquals("the guide", true, offered.last().isInMenu)
         val without = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
         assertFalse(without.any { it.name == "SashimiTV" })
         val hidden = listOf(HomeRowConfig.requests().copy(isEnabled = false))

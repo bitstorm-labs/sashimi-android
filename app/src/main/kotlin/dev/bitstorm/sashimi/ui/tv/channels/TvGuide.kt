@@ -107,6 +107,13 @@ private const val CARDS = 3
 private val RowHeight = 62.dp
 private val NameWidth = 168.dp
 private val Gap = 6.dp
+private val TurnWidth = 24.dp
+
+/**
+ * Where a row's first card is. The days begin there too: further left they would be what Left from
+ * a first card finds, before the side menu.
+ */
+private val CardsStart = NameWidth + Gap + TurnWidth + Gap
 private val CardShape = RoundedCornerShape(6.dp)
 
 /** What the guide can do, so it can be tested without a server. */
@@ -221,7 +228,7 @@ private fun Week(
     LaunchedEffect(isPaused) { if (!isPaused && openedAt != null) opened.requestFocusWhenPlaced() }
 
     Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
-        Jumps(GuideJump.all(time), jump, actions.onJump, Modifier.padding(sides), first.takeIf { startRow < 0 })
+        Jumps(GuideJump.all(time), jump, actions.onJump, Modifier.padding(sides).padding(start = CardsStart), first.takeIf { startRow < 0 })
         LazyColumn(
             Modifier.fillMaxSize().focusRequester(page).focusGroup(),
             state = rememberLazyListState(startRow.coerceAtLeast(0)),
@@ -368,7 +375,7 @@ private fun Turn(
                 role = Role.Button
                 contentDescription = description
                 if (to == null) disabled()
-            }.width(24.dp)
+            }.width(TurnWidth)
             .fillMaxHeight(),
         Alignment.Center,
     ) { Icon(icon, contentDescription = null, Modifier.size(20.dp).alpha(if (to == null) 0.25f else 0.9f), tint = Color.White) }
