@@ -62,6 +62,28 @@ class HomeChannelsTest {
         }
 
     @Test
+    fun `a device whose clock is off still shows what the server has on`() =
+        runTest {
+            // The guide is asked for at noon by the server, and has cut the first to that moment.
+            guide(
+                channel(
+                    "one",
+                    programme("a", Noon, 1, "The Tape", offsetSeconds = 900.0),
+                    programme("b", Noon.plusMinutes(1), 60, "Low Tide"),
+                ),
+                channel("two", programme("c", Noon.plusMinutes(3), 60, "Night Desk")),
+            )
+            for (minutes in listOf(-4L, 4L)) {
+                val home = HomeChannels(inlineClient(server)) { Noon.plusMinutes(minutes).plusMillis(currentTime) }
+                home.load()
+                val (one, two) = home.cards.value
+                assertEquals("The Tape", one.current?.title)
+                assertEquals("Low Tide", one.next?.title)
+                assertTrue("not before its time", two.isOffAir)
+            }
+        }
+
+    @Test
     fun `a server that fails leaves what was there, and one without the plugin has none`() =
         runTest {
             guide(channel("one", programme("a", Noon, 30)))
