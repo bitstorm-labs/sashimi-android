@@ -13,6 +13,10 @@ import dev.bitstorm.sashimi.core.admin.SystemStorageDto
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
 import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
+import dev.bitstorm.sashimi.core.edit.ArtworkKind
+import dev.bitstorm.sashimi.core.edit.ItemArtwork
+import dev.bitstorm.sashimi.core.edit.OfferedArtwork
+import dev.bitstorm.sashimi.core.edit.OfferedArtworkPage
 import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.home.isSpecial
 import dev.bitstorm.sashimi.core.model.AuthenticationResult
@@ -114,6 +118,15 @@ class JellyfinClient(
             // never used except to satisfy Retrofit's builder validation.
             .baseUrl("http://localhost/")
             .client(httpClient)
+            .build()
+            .create(JellyfinApi::class.java)
+
+    // OkHttp sends a request again by itself when its connection breaks, also when the server may have had it.
+    private val onceApi: JellyfinApi =
+        Retrofit
+            .Builder()
+            .baseUrl("http://localhost/")
+            .client(httpClient.newBuilder().retryOnConnectionFailure(false).build())
             .build()
             .create(JellyfinApi::class.java)
 
@@ -266,8 +279,9 @@ class JellyfinClient(
         jsonBody: String? = null,
         isAuthRequest: Boolean = false,
         isSignInStep: Boolean = false,
+        mayRepeat: Boolean = true,
     ): String {
-        val response = send(method, path, query, jsonBody, isAuthRequest, isSignInStep)
+        val response = send(method, path, query, jsonBody, isAuthRequest, isSignInStep, mayRepeat = mayRepeat)
         if (!response.isSuccessful) {
             response.errorBody()?.close()
             throw JellyfinError.HttpError(response.code())
@@ -349,6 +363,8 @@ class JellyfinClient(
         askedAs: Account = account,
         /** A try before this one spent its whole time without getting a connection. */
         hasWaitedToConnect: Boolean = false,
+        /** False where a second time does more than the first, if only the answer was lost. */
+        mayRepeat: Boolean = true,
     ): Response<okhttp3.ResponseBody> {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this }
         if (session?.isOver == true) throw SessionOver()
@@ -358,7 +374,7 @@ class JellyfinClient(
         // Again: it may have ended meanwhile.
         if (session?.isOver == true) throw SessionOver()
         if (!sentAs.isSamePersonAs(askedAs) || !account.isSamePersonAs(askedAs)) throw JellyfinError.SessionExpired
-        val mayRetry = !isSignInStep && (method == "GET" || method == "DELETE")
+        val mayRetry = mayRepeat && !isSignInStep && (method == "GET" || method == "DELETE")
         val again = sentAs.takeIf { method == "DELETE" }
 
         fun isStillSignedIn() = account.let { if (method == "DELETE") it == sentAs else it.isSamePersonAs(askedAs) }
@@ -367,6 +383,7 @@ class JellyfinClient(
         val attempt = ConnectAttempt()
         val service =
             when {
+                !mayRepeat -> onceApi
                 isSignInStep -> signInApi
                 // Also approving a code for a TV, which somebody is looking at.
                 isForPage || isAuthRequest -> pageApi
@@ -1583,6 +1600,36 @@ class JellyfinClient(
             )
         if (replaceImages) query.add("ReplaceAllImages" to "true")
         execute("POST", "/Items/$itemId/Refresh", query)
+    }
+
+    suspend fun getArtwork(itemId: String): List<ItemArtwork> = decode(execute("GET", "/Items/$itemId/Images"))
+
+    /** What the server's providers have for a title, in its own language or in all of them. */
+    suspend fun getOfferedArtwork(
+        itemId: String,
+        kind: ArtworkKind,
+        allLanguages: Boolean,
+    ): List<OfferedArtwork> {
+        val query = listOf("type" to kind.wire, "includeAllLanguages" to "$allLanguages")
+        return decode<OfferedArtworkPage>(execute("GET", "/Items/$itemId/RemoteImages", query)).images.orEmpty()
+    }
+
+    /** Admin: the server fetches the picture at [url] itself. Asked only once: a backdrop would be added again. */
+    suspend fun useArtwork(
+        itemId: String,
+        kind: ArtworkKind,
+        url: String,
+    ) {
+        val query = listOf("type" to kind.wire, "imageUrl" to url)
+        execute("POST", "/Items/$itemId/RemoteImages/Download", query, mayRepeat = false)
+    }
+
+    /** Admin. Asked only once: the next one has moved up to its place by then. */
+    suspend fun deleteArtwork(
+        itemId: String,
+        artwork: ItemArtwork,
+    ) {
+        execute("DELETE", "/Items/$itemId/Images/${artwork.type}/${artwork.index ?: 0}", mayRepeat = false)
     }
 
     /** Admin: delete an item from the server. Port of Swift deleteItem. */

@@ -138,7 +138,13 @@ class DetailActionsTest {
             hasEditor: Boolean = true,
         ) = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin, hasEditor = hasEditor)
         assertEquals(
-            listOf(DetailMenuItem.FAVORITE, DetailMenuItem.FILE_INFO, DetailMenuItem.EDIT_METADATA, DetailMenuItem.REFRESH_METADATA),
+            listOf(
+                DetailMenuItem.FAVORITE,
+                DetailMenuItem.FILE_INFO,
+                DetailMenuItem.EDIT_METADATA,
+                DetailMenuItem.EDIT_ARTWORK,
+                DetailMenuItem.REFRESH_METADATA,
+            ),
             menu(),
         )
         assertFalse(DetailMenuItem.EDIT_METADATA in menu(isAdmin = false))

@@ -13,6 +13,7 @@ enum class DetailMenuItem {
     FAVORITE,
     FILE_INFO,
     EDIT_METADATA,
+    EDIT_ARTWORK,
     REFRESH_METADATA,
     DELETE,
     ;
@@ -85,7 +86,10 @@ object DetailActions {
             if (item.type == ItemType.EPISODE && item.seasonId != null) add(DetailMenuItem.GO_TO_SEASON)
             add(DetailMenuItem.FAVORITE)
             add(DetailMenuItem.FILE_INFO)
-            if (isAdmin && hasEditor && item.type in EDITABLE) add(DetailMenuItem.EDIT_METADATA)
+            if (isAdmin && hasEditor && item.type in EDITABLE) {
+                add(DetailMenuItem.EDIT_METADATA)
+                add(DetailMenuItem.EDIT_ARTWORK)
+            }
             if (isAdmin) add(DetailMenuItem.REFRESH_METADATA)
             if (item.canDelete == true) add(DetailMenuItem.DELETE)
         }

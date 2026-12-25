@@ -54,6 +54,7 @@ import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
@@ -67,8 +68,9 @@ import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.channels.ReminderBanner
+import dev.bitstorm.sashimi.ui.components.ItemEditors
+import dev.bitstorm.sashimi.ui.components.LocalItemEditors
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
-import dev.bitstorm.sashimi.ui.components.LocalMetadataEditor
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -76,6 +78,7 @@ import dev.bitstorm.sashimi.ui.detail.DetailScreen
 import dev.bitstorm.sashimi.ui.downloads.DownloadsDestinationIcon
 import dev.bitstorm.sashimi.ui.downloads.DownloadsScreen
 import dev.bitstorm.sashimi.ui.downloads.OfflineHomeScreen
+import dev.bitstorm.sashimi.ui.edit.EditArtworkScreen
 import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
 import dev.bitstorm.sashimi.ui.home.HomeScreen
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedGridScreen
@@ -91,6 +94,7 @@ import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
 import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.DownloadsRoute
+import dev.bitstorm.sashimi.ui.nav.EditArtworkRoute
 import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRowOrderRoute
@@ -357,6 +361,10 @@ private fun AppShell(
             composable<EditMetadataRoute> { entry ->
                 EditMetadataScreen(entry.toRoute<EditMetadataRoute>().itemId, onClose = { navController.popBackStack() })
             }
+            composable<EditArtworkRoute> { entry ->
+                val route = entry.toRoute<EditArtworkRoute>()
+                EditArtworkScreen(route.itemId, ItemType.valueOf(route.type), onBack = { navController.popBackStack() })
+            }
             composable<ChannelGuideRoute> {
                 GuideScreen(
                     onWatch = {
@@ -583,10 +591,17 @@ private fun AppShell(
         }
     }
 
+    val editors =
+        remember(navController) {
+            ItemEditors(
+                metadata = { navController.navigate(EditMetadataRoute(it.id)) },
+                artwork = { item -> item.type?.let { navController.navigate(EditArtworkRoute(item.id, it.name)) } },
+            )
+        }
     val host: @Composable (Modifier) -> Unit = { hostModifier ->
         CompositionLocalProvider(
             LocalItemPlayer provides playFromMenu,
-            LocalMetadataEditor provides { navController.navigate(EditMetadataRoute(it)) },
+            LocalItemEditors provides editors,
         ) { navHost(hostModifier) }
     }
 
@@ -727,8 +742,9 @@ private fun DestinationIcon(dest: Destination) {
 
 private fun NavDestination.isFullScreen() = hierarchy.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) }
 
-/** Also a page with something to lose: it asks when it is left with Back, and a tap on a tab would not. */
-internal fun NavDestination.isWithoutNavigation() = isFullScreen() || hierarchy.any { it.hasRoute(EditMetadataRoute::class) }
+/** Also a page with something to lose: Back asks first or waits for the server, and a tap on a tab would not. */
+internal fun NavDestination.isWithoutNavigation() =
+    isFullScreen() || hierarchy.any { it.hasRoute(EditMetadataRoute::class) || it.hasRoute(EditArtworkRoute::class) }
 
 /** True when the current destination belongs to [dest]'s tab (incl. pushed children). */
 private fun NavDestination?.isOnTab(dest: Destination): Boolean =

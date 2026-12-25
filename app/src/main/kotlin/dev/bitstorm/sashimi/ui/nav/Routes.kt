@@ -70,6 +70,14 @@ data class EditMetadataRoute(
     val itemId: String,
 )
 
+/** Admin: a title's pictures. */
+@Serializable
+data class EditArtworkRoute(
+    val itemId: String,
+    /** The ItemType's name: which kinds of picture it can have. */
+    val type: String,
+)
+
 /** The channels' guide for the week. */
 @Serializable
 object ChannelGuideRoute

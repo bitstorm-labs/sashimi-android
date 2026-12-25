@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.detail
 
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.ADD_FAVORITE
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.DOWNLOAD
+import dev.bitstorm.sashimi.core.detail.ItemContextAction.EDIT_ARTWORK
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.EDIT_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_UNWATCHED
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_WATCHED
@@ -137,7 +138,7 @@ class ItemContextActionsTest {
             hasEditor: Boolean = true,
             online: Boolean = true,
         ) = ItemContextActions.available(item(type), online, isAdmin, hasDownload = false, hasEditor = hasEditor)
-        assertEquals(listOf(EDIT_METADATA, REFRESH_METADATA), actions().takeLast(2))
+        assertEquals(listOf(EDIT_METADATA, EDIT_ARTWORK, REFRESH_METADATA), actions().takeLast(3))
         assertFalse(EDIT_METADATA in actions(isAdmin = false))
         assertFalse("a TV", EDIT_METADATA in actions(hasEditor = false))
         assertFalse(EDIT_METADATA in actions(online = false))

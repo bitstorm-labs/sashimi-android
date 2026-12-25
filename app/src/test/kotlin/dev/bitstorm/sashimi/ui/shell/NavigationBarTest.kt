@@ -7,6 +7,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import dev.bitstorm.sashimi.ui.nav.EditArtworkRoute
 import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
@@ -31,6 +32,7 @@ class NavigationBarTest {
             NavHost(nav, startDestination = HomeRoute) {
                 composable<HomeRoute> {}
                 composable<EditMetadataRoute> {}
+                composable<EditArtworkRoute> {}
                 composable<WrappedRoute> {}
             }
         }
@@ -42,6 +44,7 @@ class NavigationBarTest {
         }
         assertEquals(false, isAwayOn(null))
         assertEquals("text that isn't saved", true, isAwayOn(EditMetadataRoute("f")))
+        assertEquals("a picture on its way", true, isAwayOn(EditArtworkRoute("f", "MOVIE")))
         assertEquals(true, isAwayOn(WrappedRoute()))
     }
 }
