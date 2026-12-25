@@ -108,6 +108,13 @@ enum class SashimiPlugin(
         listOf(PluginProvider("Continue Watching", "a286cbd2ce2246adad0fd49491cce52a")),
         PluginRoute("/ContinueWatching", listOf("limit" to "1")),
     ),
+    CHANNELS(
+        "Channels",
+        "SashimiTV channels and the guide",
+        "SashimiTV channels won't appear",
+        listOf(PluginProvider("Channels", "7a3f1c925d644b089f216c8e5b0a4d73")),
+        PluginRoute("/VirtualChannels"),
+    ),
     THEME_SONGS(
         "Theme Songs",
         "Theme music on show and movie pages",

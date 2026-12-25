@@ -42,16 +42,25 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HeroTitles
 import dev.bitstorm.sashimi.core.model.BackdropFade
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
+import dev.bitstorm.sashimi.ui.channels.ChannelLogo
+import dev.bitstorm.sashimi.ui.channels.ChannelTag
+import dev.bitstorm.sashimi.ui.channels.LiveRed
+import dev.bitstorm.sashimi.ui.channels.rememberNow
+import dev.bitstorm.sashimi.ui.channels.timeLeft
 import dev.bitstorm.sashimi.ui.components.displayTitle
 import dev.bitstorm.sashimi.ui.components.isYouTubeItem
+import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
+import java.time.Instant
 
 internal val HeroHeight = 246.5.dp
 private val PictureWidth = 438.dp
@@ -66,12 +75,12 @@ internal fun TvHero(
     if (titles.isEmpty()) return
     // By id, so a refresh that adds or drops titles doesn't jump to another one.
     var shownId by rememberSaveable { mutableStateOf("") }
-    val index = titles.indexOfFirst { it.item.id == shownId }.coerceAtLeast(0)
+    val index = titles.indexOfFirst { it.id == shownId }.coerceAtLeast(0)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(titles, index) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(HeroTitles.SLIDE_MS)
-            shownId = titles[(index + 1) % titles.size].item.id
+            shownId = titles[(index + 1) % titles.size].id
         }
     }
     Crossfade(titles[index], modifier.fillMaxWidth().height(HeroHeight), tween(CROSSFADE_MS), label = "hero") { title ->
@@ -116,6 +125,7 @@ private fun Words(
         modifier.height(222.dp).widthIn(max = 430.dp).padding(start = 20.dp, top = 12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp, Alignment.CenterVertically),
     ) {
+        title.onAir?.let { OnAir(it) }
         Text(
             displayTitle(item),
             style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 20f)),
@@ -136,6 +146,7 @@ private fun Words(
             )
         }
         Facts(item, isYouTube)
+        title.onAir?.current?.let { TimeLeft(it.end) }
         item.overview?.takeIf { it.isNotBlank() }?.let {
             Text(
                 Formatting.stripUrls(it),
@@ -148,6 +159,32 @@ private fun Words(
         }
     }
 }
+
+/** Whose channel it is on, now. */
+@Composable
+private fun OnAir(card: ChannelCard) =
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        ChannelTag("LIVE", LiveRed, 9.5.sp)
+        ChannelLogo(card.channel, 18.dp, inWhite = true)
+        Text(
+            card.channel.name.uppercase(),
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = 0.8.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+
+@Composable
+private fun TimeLeft(end: Instant) =
+    Text(
+        timeLeft(end, rememberNow(CARD_CLOCK_MS)),
+        color = SashimiLink,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
 
 /** "S2 E4 • Dead Air After Midnight", or a video's own title on a channel. */
 internal fun heroEpisodeLine(

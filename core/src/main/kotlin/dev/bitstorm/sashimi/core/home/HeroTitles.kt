@@ -29,4 +29,19 @@ object HeroTitles {
         val keptIds = kept.map { it.id }.toSet()
         return kept + recent.filterNot { it.id in keptIds }
     }
+
+    /** [others] spread through [titles]: together, six channels would be half a minute of nothing else. */
+    fun <T> spread(
+        titles: List<T>,
+        others: List<T>,
+    ): List<T> {
+        if (others.isEmpty()) return titles
+        val step = (titles.size / others.size).coerceAtLeast(1)
+        val groups = titles.chunked(step)
+        val mixed =
+            groups.flatMapIndexed { index, group ->
+                if (group.size == step) group + listOfNotNull(others.getOrNull(index)) else group
+            }
+        return mixed + others.drop(titles.size / step)
+    }
 }
