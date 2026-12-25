@@ -5,6 +5,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGroup
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
+import dev.bitstorm.sashimi.core.browse.LibraryGroups
 import dev.bitstorm.sashimi.core.browse.LibraryItemPager
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
@@ -46,6 +49,8 @@ data class LibraryBrowseUiState(
     val genre: String? = null,
     val searchText: String = "",
     val look: LibraryLook = LibraryLook(),
+    /** The name of the group the viewer opened. */
+    val openGroup: String? = null,
     /**
      * Set when the server did not answer the item pages. Without it a failed
      * load ended as a finished load with no items: the library looked empty.
@@ -62,14 +67,23 @@ data class LibraryBrowseUiState(
     val incompleteNotice: String?
         get() = if (error != null && !isLoading && items.isNotEmpty()) "Couldn't load the rest of this library." else null
 
+    val groups: List<LibraryGroup> by lazy(LazyThreadSafetyMode.NONE) { LibraryGroups.of(items, look.grouping) }
+
+    /** The open one, with what has loaded of it. */
+    val group: LibraryGroup? get() = openGroup?.let { name -> groups.firstOrNull { it.name == name } }
+
+    /** The groups themselves are on the page. A search goes over the titles. */
+    val showsGroups: Boolean get() = look.grouping != LibraryGrouping.NONE && openGroup == null && searchText.isBlank()
+
+    /** Only the last page tells which groups there are, and how large: until then they would jump about. */
+    val awaitsGroups: Boolean get() = isLoading && (showsGroups || openGroup != null && group == null)
+
     /** Client-side search over the eagerly-loaded items (Swift displayedItems). */
     val displayedItems: List<BaseItemDto>
-        get() =
-            if (searchText.isBlank()) {
-                items
-            } else {
-                items.filter { it.name.contains(searchText, ignoreCase = true) }
-            }
+        get() {
+            val all = if (openGroup == null) items else group?.items.orEmpty()
+            return if (searchText.isBlank()) all else all.filter { it.name.contains(searchText, ignoreCase = true) }
+        }
 }
 
 /**
@@ -158,18 +172,22 @@ class LibraryBrowseViewModel(
 
     /** The same titles laid out another way: nothing is asked for again. */
     fun setLook(look: LibraryLook) {
-        _state.update { it.copy(look = look) }
+        _state.update { (if (look.grouping == it.look.grouping) it else it.withoutGroup()).copy(look = look) }
         lookStore.save(libraryId, look)
     }
+
+    /** Null goes back to all of them. */
+    fun openGroup(name: String?) = _state.update { if (name == null) it.withoutGroup() else it.copy(openGroup = name) }
 
     fun setSearchText(text: String) = _state.update { it.copy(searchText = text) }
 
     /**
      * The Shuffle button's item (navigates to detail): a random movie, or for a
      * TV library whatever the TV Shuffle setting picks. Null when there is none;
-     * [say] then gets the reason.
+     * [say] then gets the reason. In a group, one of its titles.
      */
     suspend fun shuffleItem(say: (String) -> Unit): BaseItemDto? {
+        _state.value.group?.let { return it.items.random() }
         val types = if (collectionType == "tvshows") listOf(ItemType.EPISODE) else listOf(ItemType.MOVIE)
         return runCatchingCancellable {
             TvShuffle.pick(libraryId, types, tvShuffleMode(), JellyfinTvShuffleSource(client))
@@ -203,7 +221,7 @@ class LibraryBrowseViewModel(
             // accumulated list after every page, and that list still holds
             // the card as it was fetched, so the next page undid the change.
             patched[patch.id] = patch
-            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }) }
+            _state.update { s -> s.copy(items = s.items.map { patched[it.id] ?: it }).withoutLostGroup() }
         }
     }
 
@@ -273,7 +291,11 @@ class LibraryBrowseViewModel(
     private fun remove(itemId: String) {
         // Remembered for the rest of this load, as [patched] is: the pager's own list still has it.
         if (!removed.add(itemId)) return
-        _state.update { s -> s.copy(items = s.items.filterNot { it.id == itemId }, totalCount = (s.totalCount - 1).coerceAtLeast(0)) }
+        _state.update { s ->
+            s
+                .copy(items = s.items.filterNot { it.id == itemId }, totalCount = (s.totalCount - 1).coerceAtLeast(0))
+                .withoutLostGroup()
+        }
     }
 
     private fun saveSort() {
@@ -317,9 +339,18 @@ class LibraryBrowseViewModel(
                 }
             }
         if (generation == loadGeneration) {
-            _state.update { it.copy(isLoading = false, failure = result.exceptionOrNull()?.let(ServerFailure::of)) }
+            _state.update { it.copy(isLoading = false, failure = result.exceptionOrNull()?.let(ServerFailure::of)).withoutLostGroup() }
         }
     }
+
+    /** Back among the groups. What was searched for was meant for the group's own titles. */
+    private fun LibraryBrowseUiState.withoutGroup() = if (openGroup == null) this else copy(openGroup = null, searchText = "")
+
+    /**
+     * A filter can leave nothing of the open group, and so can its last title being deleted or given another
+     * genre. Until everything has loaded its titles may still be on their way.
+     */
+    private fun LibraryBrowseUiState.withoutLostGroup() = if (!isLoading && group == null) withoutGroup() else this
 
     private fun queryFor(s: LibraryBrowseUiState) =
         LibraryQuery(
