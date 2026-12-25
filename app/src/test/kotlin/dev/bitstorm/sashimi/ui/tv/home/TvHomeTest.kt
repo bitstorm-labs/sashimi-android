@@ -588,21 +588,69 @@ class TvHomeTest {
         return screen.getPixel(screen.width - 1, 0) != android.graphics.Color.BLACK
     }
 
+    private fun wheel(
+        by: Float,
+        turns: Int = 12,
+    ) {
+        tv.compose.onRoot().performMouseInput {
+            moveTo(center)
+            repeat(turns) { scroll(by) }
+        }
+        idle()
+    }
+
+    @Test
+    fun `a page moved with the wheel stays there when a row arrives, and still comes back to its row`() {
+        val libraries = (1..5).map { row("Library $it", "A$it", "B$it", "C$it") }
+        rows = listOf(watching) + libraries
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("A2")
+        val atRest = top("Library 2")
+        wheel(1f, turns = 2)
+        val moved = top("Library 2")
+        assertTrue("cut off", moved < 0)
+        rows = listOf(watching, row("New", "N")) + libraries
+        idle()
+        assertEquals("still where the wheel left it", moved, top("Library 2"))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("B2")
+        assertEquals("back at its row", atRest, top("Library 2"))
+
+        // Out of sight, and a row comes: the page isn't pulled back from under the viewer.
+        wheel(-5f)
+        assertTrue(heroIsLit())
+        rows = listOf(watching, row("New", "N"), row("Newer", "M")) + libraries
+        idle()
+        assertTrue("still at the top", heroIsLit())
+    }
+
+    @Test
+    fun `a way back to the row that is cut short is made again`() {
+        rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        val atRest = top("Continue Watching")
+        wheel(1f, turns = 5)
+        tv.compose.mainClock.autoAdvance = false
+        repeat(2) {
+            tv.press(KEYCODE_DPAD_LEFT)
+            tv.compose.mainClock.advanceTimeByFrame()
+            tv.compose.mainClock.advanceTimeByFrame()
+        }
+        tv.compose.mainClock.autoAdvance = true
+        idle()
+        assertTrue("stopped halfway", top("Continue Watching") < atRest)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Marrow Bay Radio")
+        assertEquals(atRest, top("Continue Watching"))
+    }
+
     @Test
     fun `the hero makes way when a pointer's wheel moves the page, and is back at the top`() {
         rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
         show()
 
-        fun wheel(
-            by: Float,
-            turns: Int = 12,
-        ) {
-            tv.compose.onRoot().performMouseInput {
-                moveTo(center)
-                repeat(turns) { scroll(by) }
-            }
-            idle()
-        }
         assertTrue("at first", heroIsLit())
         wheel(1f)
         assertFocused("Marrow Bay Radio")

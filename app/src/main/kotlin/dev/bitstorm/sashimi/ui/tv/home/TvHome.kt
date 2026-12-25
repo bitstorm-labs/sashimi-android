@@ -258,19 +258,24 @@ private fun Rows(
         drawn.index = rowInUse
     }
 
-    suspend fun scrollToRowInUse() =
-        if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
-    LaunchedEffect(targetKey, rowInUse) { if (keptAt == null) scrollToRowInUse() }
+    // A pointer's wheel moves the page and not the focus. The page stays there, whatever comes or goes,
+    // and the hero makes way for what is drawn over it.
+    var isMovedByHand by remember { mutableStateOf(false) }
 
-    // A pointer's wheel moves the page and not the focus: then the hero makes way for what is drawn over it.
-    var isMovedByHand by remember(targetKey, rowInUse) { mutableStateOf(false) }
-    val onHand by rememberUpdatedState { isMovedByHand = true }
+    // Only then it is back: one that is stopped halfway has to be made again.
+    suspend fun scrollToRowInUse() {
+        if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
+        isMovedByHand = false
+    }
+    LaunchedEffect(targetKey, rowInUse) {
+        if (keptAt == null && (!isMovedByHand || focusIsElsewhere)) scrollToRowInUse()
+    }
     // The arrows again: back to the row they are in, which can be out of sight by now.
     var returns by remember { mutableIntStateOf(0) }
-    LaunchedEffect(returns, hasFocus) {
-        if (!hasFocus || !isMovedByHand) return@LaunchedEffect
-        isMovedByHand = false
-        scrollToRowInUse()
+    LaunchedEffect(returns, hasFocus) { if (hasFocus && isMovedByHand) scrollToRowInUse() }
+    val onHand by rememberUpdatedState {
+        hasMoved = true
+        isMovedByHand = true
     }
     val byHand =
         remember {
@@ -321,6 +326,7 @@ private fun Rows(
                             onFocus = {
                                 // Without a key here: from the side menu while rows still load, or by a screen reader.
                                 if (row.key != opensOn) hasMoved = true
+                                if (row.key != lastKey) isMovedByHand = false
                                 lastKey = row.key
                             },
                             isLoading = isLoading,
