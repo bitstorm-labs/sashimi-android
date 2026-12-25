@@ -429,7 +429,11 @@ class PlayerViewModelTest {
         until("on the way again") { vm.channelName == "Channel a" }
         vm.selectQuality(QualityOption.AUTO)
         tuning.countDown()
-        until("nothing else on, it is for this one") { negotiations.size == 3 && !vm.state.value.isLoading }
+        until("nothing else is on") { vm.state.value.notice != null }
+        // At once: a stream that never comes would lead to a third one by itself after a while.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("so it is for this one", vm.state.value.isLoading || negotiations.size == 3)
+        until("opened with it") { negotiations.size == 3 && !vm.state.value.isLoading }
         assertEquals("Channel b", vm.channelName)
     }
 
