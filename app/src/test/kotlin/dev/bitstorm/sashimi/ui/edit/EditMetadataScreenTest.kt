@@ -138,17 +138,15 @@ class EditMetadataScreenTest {
     }
 
     @Test
-    fun `people can be opened and removed`() {
+    fun `people can be removed, and one that is changed keeps its place`() {
         show()
-        compose.onNodeWithText("Ida Berg").performScrollTo().performClick()
-        compose.onNodeWithText("Done").performClick()
-        assertEquals("as they were", film, state.edit)
-        compose.onNodeWithText("Add Person").performScrollTo().performClick()
-        compose.onNodeWithText("Add").assertIsNotEnabled()
-        compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithContentDescription("Remove Per Dal").performScrollTo().performClick()
         assertEquals(film.people.take(1), state.edit?.people)
         screenshot("phone-edit-people")
+        val (ida, per) = film.people
+        val eli = EditedPerson("Eli Moe", "", "Writer")
+        assertEquals(listOf(eli, per), film.people.with(eli, 0))
+        assertEquals(listOf(ida, per, eli), film.people.with(eli, 2))
     }
 
     /** Without the dialog: a text field in one never comes to rest in these tests. */

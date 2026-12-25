@@ -396,10 +396,16 @@ private fun People(
     open?.let { index ->
         PersonDialog(people.getOrNull(index), onDismiss = { open = null }) { person ->
             open = null
-            onChange(if (index < people.size) people.mapIndexed { i, old -> if (i == index) person else old } else people + person)
+            onChange(people.with(person, index))
         }
     }
 }
+
+/** With [person] in the place of whoever is at [index], or at the end. */
+internal fun List<EditedPerson>.with(
+    person: EditedPerson,
+    index: Int,
+) = take(index) + person + drop(index + 1)
 
 /** Jellyfin's kinds of people for films and shows. */
 private val KINDS = listOf("Actor", "GuestStar", "Director", "Writer", "Producer", "Composer", "Creator")
