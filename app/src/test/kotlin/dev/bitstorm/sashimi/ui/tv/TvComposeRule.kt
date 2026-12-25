@@ -1,8 +1,11 @@
 package dev.bitstorm.sashimi.ui.tv
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -50,6 +53,7 @@ import org.junit.Assert.assertTrue
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 
 /**
@@ -116,6 +120,26 @@ class TvComposeRule : TestRule {
             .fetchSemanticsNode()
             .config
             .getOrNull(SemanticsProperties.StateDescription)
+
+    /** As with TalkBack on, before [show]. */
+    fun turnOnTalkBack() {
+        val manager = ApplicationProvider.getApplicationContext<Application>().getSystemService(AccessibilityManager::class.java)
+        val service = AccessibilityServiceInfo().apply { feedbackType = AccessibilityServiceInfo.FEEDBACK_SPOKEN }
+        with(shadowOf(manager)) {
+            setEnabledAccessibilityServiceList(listOf(service))
+            setTouchExplorationEnabled(true)
+            setEnabled(true)
+        }
+    }
+
+    fun turnOffTalkBack() {
+        val manager = ApplicationProvider.getApplicationContext<Application>().getSystemService(AccessibilityManager::class.java)
+        with(shadowOf(manager)) {
+            setEnabledAccessibilityServiceList(emptyList())
+            setTouchExplorationEnabled(false)
+            setEnabled(false)
+        }
+    }
 
     /** What TalkBack reads out by itself as it appears or changes, wherever the focus is. */
     fun announced(): List<String> =

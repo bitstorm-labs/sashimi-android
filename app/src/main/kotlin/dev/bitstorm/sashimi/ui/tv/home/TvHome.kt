@@ -52,6 +52,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -409,7 +411,7 @@ private fun RowNotice(
 ) = Column(Modifier.padding(PagePadding).height(166.dp), Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
     Text(text, color = SashimiTextSecondary, fontSize = 16.sp)
     val focus = if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier
-    TvTryAgain(isLoading, onRetry, focus, TvButtonStyle.Large)
+    TvTryAgain(isLoading, onRetry, focus.semantics { stateDescription = text }, TvButtonStyle.Large)
 }
 
 @Composable

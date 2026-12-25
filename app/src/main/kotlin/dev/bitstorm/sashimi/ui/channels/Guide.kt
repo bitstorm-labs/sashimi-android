@@ -80,6 +80,8 @@ internal const val NOT_YET_NOTE = "Airs later. Tune in when it starts."
 
 private const val MINUTES_PER_HOUR = 60
 private val Weekday = DateTimeFormatter.ofPattern("EEE", Locale.US)
+private val WholeWeekday = DateTimeFormatter.ofPattern("EEEE", Locale.US)
+private val WholeDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
 private val Date = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 
 /** "1h 37m left", "12 min left". */
@@ -103,9 +105,29 @@ internal fun Programme.airs(
     return if (day.toLocalDate() == now.atZone(zone).toLocalDate()) time else "${Weekday.format(day)} $time"
 }
 
+/** [airs] for a screen reader, to which "Sat" is a word and "53m" a length: "now, 1 hour 53 minutes left", "Saturday 6:00 PM". */
+internal fun Programme.airsSpoken(
+    now: Instant,
+    use24Hour: Boolean,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String {
+    if (isOnAt(now)) return "now, ${timeLeftSpoken(end, now)}"
+    val time = clockTime(start, use24Hour)
+    val day = start.atZone(zone)
+    return if (day.toLocalDate() == now.atZone(zone).toLocalDate()) time else "${WholeWeekday.format(day)} $time"
+}
+
+/** "Tonight", or "Saturday" in full. */
+internal fun GuideJump.spoken(zone: ZoneId = ZoneId.systemDefault()): String =
+    if (kind == GuideJump.Kind.DAY) WholeWeekday.format(target.atZone(zone)) else label
+
 /** "Sat, Dec 27 · 6:00 PM – 7:37 PM". */
 internal fun Programme.times(use24Hour: Boolean): String =
     "${Date.format(start.atZone(ZoneId.systemDefault()))} · ${clockTime(start, use24Hour)} – ${clockTime(end, use24Hour)}"
+
+/** [times] for a screen reader: "Saturday, December 27, 6:00 PM to 7:37 PM". */
+internal fun Programme.timesSpoken(use24Hour: Boolean): String =
+    "${WholeDate.format(start.atZone(ZoneId.systemDefault()))}, ${clockTime(start, use24Hour)} to ${clockTime(end, use24Hour)}"
 
 /** "Thu, Dec 25 · 2:55 AM". */
 internal fun dateAndTime(
@@ -118,7 +140,7 @@ internal fun Programme.spoken(
     channel: VirtualChannel,
     now: Instant,
     use24Hour: Boolean,
-): String = listOfNotNull(channel.name, title, detail, "new".takeIf { isNew }, airs(now, use24Hour)).joinToString(", ")
+): String = listOfNotNull(channel.name, title, detail, "new".takeIf { isNew }, airsSpoken(now, use24Hour)).joinToString(", ")
 
 private val RailColors =
     listOf(

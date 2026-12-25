@@ -222,12 +222,21 @@ class TvHomeTest {
         tv.press(KEYCODE_DPAD_DOWN)
         idle()
         tv.screenshot("home-channels")
-        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Late Films, now Winter Atlas. 20 min left · Next: Low Tide"))
+        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Late Films, now Winter Atlas. 20 minutes left. Next: Low Tide"))
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_RIGHT, times = 2)
         assertTrue(tv.focusedText(), tv.focusedText().startsWith("Kids, off the air. Back at "))
+        assertEquals("and not what is written on its picture as well", 1, tv.focusedSpeech().size)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("the page says what that means", listOf("Late Films", "Kids"), opened)
+    }
+
+    @Test
+    fun `a channel with nothing coming and no description is back later`() {
+        rows = listOf(channels().copy(channels = listOf(ChannelCard(VirtualChannel("three", "Kids", 3, description = "")))))
+        show()
+        tv.text("Back later").assertExists()
+        assertEquals("Kids, off the air. Back later", tv.focusedText())
     }
 
     private lateinit var nav: NavHostController
@@ -354,6 +363,7 @@ class TvHomeTest {
         show()
         tv.text("Couldn't load it.").assertExists()
         assertEquals("Try Again", focused())
+        assertEquals("TalkBack says why", "Couldn't load it.", tv.focusedState())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, retries)
         tv.press(KEYCODE_DPAD_DOWN)

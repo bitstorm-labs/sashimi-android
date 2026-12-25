@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
+import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.library.icon
@@ -93,8 +95,13 @@ internal fun TvLibraryPills(
     modifier
         .onFocusChanged { focus.hasFocus = it.hasFocus }
         .focusProperties {
-            // Up from the posters would take the last one, and OK there starts playing something.
-            onEnter = { if (requestedFocusDirection == FocusDirection.Up) focus.of(TvLibraryPill.SORT).requestFocus() }
+            // Up from the posters would take the last one, and OK there starts playing something. Left from a
+            // button in the middle of the page is on its way to the side menu.
+            onEnter = {
+                if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Left) {
+                    focus.of(TvLibraryPill.SORT).requestFocus()
+                }
+            }
         }.focusGroup(),
     Arrangement.spacedBy(8.dp),
     Alignment.CenterVertically,
@@ -145,8 +152,14 @@ internal fun TvLibraryPills(
     }
     val filter = filterLabel(state.filter, state.genre)
     Pill(TvLibraryPill.FILTER, filter, "Filter: $filter", Icons.Filled.FilterList, opensMenu = true)
-    Pill(TvLibraryPill.VIEW, state.look.mode.label, "View: ${state.look.mode.label}", state.look.mode.icon, opensMenu = true)
+    Pill(TvLibraryPill.VIEW, state.look.mode.label, viewSpoken(state.look), state.look.mode.icon, opensMenu = true)
     if (hasShuffle) Pill(TvLibraryPill.SHUFFLE, "Shuffle", "Shuffle", Icons.Filled.Shuffle)
+}
+
+/** "View: Poster", "View: Poster, grouped by decade". */
+private fun viewSpoken(look: LibraryLook): String {
+    val grouping = look.grouping.takeIf { it != LibraryGrouping.NONE }?.let { "grouped by ${it.label.lowercase()}" }
+    return listOfNotNull("View: ${look.mode.label}", grouping).joinToString(", ")
 }
 
 /** "All", "Unwatched", "Drama", "Unwatched · Drama". */

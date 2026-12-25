@@ -139,13 +139,13 @@ class GuideTest {
         card("Late Films, ").assertExists()
         for (name in listOf("Late Films", "Deep Space")) {
             compose
-                .onAllNodes(hasContentDescription(name, substring = true) and hasContentDescription("Fri 6:00 PM", substring = true))
+                .onAllNodes(hasContentDescription(name, substring = true) and hasContentDescription("Friday 6:00 PM", substring = true))
                 .onFirst()
                 .assertIsDisplayed()
         }
         picture("phone-guide-friday")
         compose.onNodeWithText("Now").performClick()
-        card("Now · 40 min left").assertIsDisplayed()
+        card("now, 40 minutes left").assertIsDisplayed()
     }
 
     @Test
@@ -156,16 +156,16 @@ class GuideTest {
         compose.onNodeWithText("Fri").performClick()
         channels.performScrollToIndex(0)
         val first = hasContentDescription("Late Films", substring = true)
-        compose.onNode(first and hasContentDescription("Fri 6:00 PM", substring = true)).assertIsDisplayed()
+        compose.onNode(first and hasContentDescription("Friday 6:00 PM", substring = true)).assertIsDisplayed()
 
         compose.onNodeWithText("Now").performClick()
         compose
             .onNode(
                 hasScrollToIndexAction() and hasAnyDescendant(first) and !hasAnyDescendant(hasText("LATE FILMS")),
             ).performScrollToIndex(5)
-        compose.onNode(first and hasContentDescription("Now · 40 min left", substring = true)).assertDoesNotExist()
+        compose.onNode(first and hasContentDescription("now, 40 minutes left", substring = true)).assertDoesNotExist()
         compose.onNodeWithText("Now").performClick()
-        compose.onNode(first and hasContentDescription("Now · 40 min left", substring = true)).assertIsDisplayed()
+        compose.onNode(first and hasContentDescription("now, 40 minutes left", substring = true)).assertIsDisplayed()
     }
 
     @Test

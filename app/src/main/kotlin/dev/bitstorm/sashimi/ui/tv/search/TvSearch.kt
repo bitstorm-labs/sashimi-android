@@ -91,6 +91,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
@@ -405,7 +406,7 @@ private fun Results(
             ) {
                 Text(
                     error,
-                    Modifier.padding(horizontal = 40.dp),
+                    Modifier.announced().padding(horizontal = 40.dp),
                     color = SashimiTextSecondary,
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center,
@@ -426,6 +427,7 @@ private fun Results(
                         if (hasSearchedElsewhere) "No results found for $asked" else nothingHere,
                         state.missing,
                     ).joinToString("\n"),
+                    Modifier.announced(),
                     textAlign = TextAlign.Center,
                     color = SashimiTextSecondary,
                     fontSize = 16.sp,
@@ -491,7 +493,9 @@ private fun ResultRows(
                 contentPadding = PaddingValues(top = 31.dp, bottom = TvMargins.Vertical),
             ) {
                 item(key = "summary") {
-                    Text(summary, Modifier.padding(start = CardInset, bottom = 13.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+                    // Not again to somebody going up and down the results.
+                    val heard = if (hasFocus) Modifier else Modifier.announced()
+                    Text(summary, heard.padding(start = CardInset, bottom = 13.dp), color = SashimiTextSecondary, fontSize = 14.sp)
                 }
                 items(rows, key = { it.title }) { row ->
                     CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {

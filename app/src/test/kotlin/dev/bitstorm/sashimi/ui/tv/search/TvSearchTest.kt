@@ -290,6 +290,7 @@ class TvSearchTest {
         tv.press(KEYCODE_DPAD_RIGHT, times = 5)
         tv.press(KEYCODE_DPAD_CENTER)
         answer(results = emptyList(), error = "Couldn't reach your server.")
+        assertTrue("${tv.announced()}", "Couldn't reach your server." in tv.announced())
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
@@ -331,12 +332,14 @@ class TvSearchTest {
         tv.compose.onAllNodesWithText("No results found", substring = true).assertCountEquals(0)
         answer()
         tv.text("4 results for “A”").assertExists()
+        assertTrue("${tv.announced()}", "4 results for “A”" in tv.announced())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("aa", state.searchText)
         // The posters are still the last search's, and say so.
         tv.text("4 results for “A”").assertExists()
         answer(results = emptyList())
         tv.text("No results found for “AA”").assertExists()
+        assertTrue("${tv.announced()}", "No results found for “AA”" in tv.announced())
     }
 
     @Test

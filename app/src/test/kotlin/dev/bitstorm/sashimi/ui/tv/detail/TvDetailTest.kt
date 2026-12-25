@@ -260,9 +260,10 @@ class TvDetailTest {
         tv.show {
             TvDetailScreen(DetailRoute("m1", serverId = "gone"), { closed++ }, {}, {}, {}, {}, clientForServer = { null })
         }
-        tv
-            .text("The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.")
-            .assertExists()
+        assertEquals(
+            listOf("The saved session for this title's server is unavailable. Reconnect it in Settings, then try again."),
+            tv.announced(),
+        )
         assertEquals("Close", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, closed)

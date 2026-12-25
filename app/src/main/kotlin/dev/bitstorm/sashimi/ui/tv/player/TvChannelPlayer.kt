@@ -287,8 +287,12 @@ private fun Bar(
     use24Hour: Boolean,
 ) = Column(
     Modifier
-        .announced(channel.channel.name, channel.onAir?.title, channel.onAir?.detail)
-        .fillMaxWidth()
+        .announced(
+            channel.channel.name,
+            channel.onAir?.title,
+            channel.onAir?.detail,
+            channel.onAir?.nextTitle?.let { "Next: $it" },
+        ).fillMaxWidth()
         .background(Color.Black.copy(alpha = 0.72f))
         .padding(horizontal = TvMargins.Side)
         .padding(top = 14.dp, bottom = 24.dp),

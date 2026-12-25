@@ -265,6 +265,32 @@ class TvDashboardTest {
     }
 
     @Test
+    fun `TalkBack can go to what is only there to read, and nobody else has to`() {
+        show()
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Dead Air After Midnight")
+    }
+
+    @Test
+    fun `with TalkBack, Down reads out the activity and the health`() {
+        tv.turnOnTalkBack()
+        show()
+        assertFocused("Dead Air After Midnight")
+        tv.press(KEYCODE_DPAD_DOWN)
+        val activity = tv.focusedSpeech()
+        assertEquals("Recent activity", activity.first())
+        assertTrue("$activity", "1 hour" in activity)
+        assertTrue(tv.focusIsVisible())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        val health = tv.focusedSpeech()
+        assertEquals("Health", health.first())
+        assertTrue("$health", health.any { it.endsWith("4 hours ago") })
+        tv.screenshot("dashboard-talkback")
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Dead Air After Midnight")
+    }
+
+    @Test
     fun `more than three streams slide, and it says which one this is`() {
         streams(nell, augie, wick, june, otto)
         show()

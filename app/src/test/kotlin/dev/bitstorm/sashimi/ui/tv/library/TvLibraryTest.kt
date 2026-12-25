@@ -36,6 +36,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -244,11 +245,99 @@ class TvLibraryTest {
         assertFocused("Aa")
     }
 
+    private val unreachable = loaded.copy(items = emptyList(), totalCount = 0, failure = ServerFailure.UNREACHABLE)
+
+    @Test
+    fun `a library that can't be reached says so, with the focus on Try Again until it answers`() {
+        show(LibraryBrowseUiState())
+        state = unreachable
+        idle()
+        assertEquals("Try Again", tv.focusedText())
+        assertTrue("${tv.announced()}", tv.announced().any { it.startsWith("Can't reach your server. Check that") })
+        tv.screenshot("library-unreachable")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Trying…", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("once is enough", listOf("retry"), done)
+        state = unreachable
+        idle()
+        assertEquals("Try Again", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = loaded
+        idle()
+        assertFocused("Aa")
+    }
+
+    @Test
+    fun `an open menu keeps the focus when the library fails or loads behind it`() {
+        for (answer in listOf(unreachable, loaded)) {
+            show()
+            tv.press(KEYCODE_DPAD_LEFT)
+            assertEquals("Home", tv.focusedText())
+            state = LibraryBrowseUiState()
+            idle()
+            tv.press(KEYCODE_DPAD_RIGHT)
+            assertEquals("Sort: Name", tv.focusedText())
+            tv.press(KEYCODE_DPAD_CENTER)
+            val choice = tv.focusedText()
+            assertNotEquals("the menu is open", "Sort: Name", choice)
+            state = answer
+            idle()
+            assertEquals(choice, tv.focusedText())
+            tv.press(KEYCODE_BACK)
+            assertEquals("Sort: Name", tv.focusedText())
+        }
+    }
+
+    @Test
+    fun `an answer without titles to show leaves the focus on a button`() {
+        show(unreachable)
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = loaded.copy(items = emptyList(), totalCount = 0, filter = LibraryFilter.FAVORITES)
+        idle()
+        assertEquals("Filter: Favorites", tv.focusedText())
+    }
+
+    @Test
+    fun `groups that are still loading leave the focus on a button, and take it when they are there`() {
+        val grouped = loaded.copy(look = LibraryLook(grouping = LibraryGrouping.DECADE))
+        show(grouped.copy(items = emptyList(), totalCount = 0, failure = ServerFailure.UNREACHABLE))
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = grouped.copy(items = films.take(6), isLoading = true)
+        idle()
+        assertEquals("Filter: All", tv.focusedText())
+        state = grouped
+        idle()
+        assertTrue(tv.focusedText(), "title" in tv.focusedWords().joinToString(" "))
+    }
+
+    @Test
+    fun `from the side menu, a library that can't be reached is entered at Try Again`() {
+        show(unreachable)
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Sort: Name", tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Home", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Try Again", tv.focusedText())
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("the buttons stay in reach", "Sort: Name", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Try Again", tv.focusedText())
+    }
+
+    @Test
+    fun `an empty library, and one that a filter leaves empty, are read out`() {
+        show(loaded.copy(items = emptyList(), totalCount = 0))
+        assertEquals(listOf("This library is empty."), tv.announced())
+        state = loaded.copy(items = emptyList(), totalCount = 0, filter = LibraryFilter.FAVORITES)
+        idle()
+        assertEquals(listOf("Nothing matches the Favorites filter."), tv.announced())
+    }
+
     @Test
     fun `a library that fails to load offers Try Again, also when only the rest failed`() {
-        show(loaded.copy(items = emptyList(), totalCount = 0, failure = ServerFailure.UNREACHABLE))
-        tv.press(KEYCODE_DPAD_RIGHT)
-        tv.press(KEYCODE_DPAD_DOWN)
+        show(unreachable)
         assertEquals("Try Again", tv.focusedText())
         state = loaded.copy(items = films.take(6), failure = ServerFailure.UNREACHABLE)
         idle()
@@ -382,6 +471,7 @@ class TvLibraryTest {
             assertFocused("Ab")
             tv.text("2010s").assertExists()
             tv.text("11 items").assertExists()
+            assertEquals("it says which one opened", listOf("2010s"), tv.announced())
             tv.press(KEYCODE_BACK)
             assertFocused("2010s")
         }
@@ -441,11 +531,26 @@ class TvLibraryTest {
     }
 
     @Test
+    fun `the View menu reads out what a set of its choices is about`() {
+        show()
+        openViewMenu()
+        val heard = mutableListOf(tv.focusedText())
+        repeat(8) {
+            tv.press(KEYCODE_DPAD_DOWN)
+            heard += tv.focusedText()
+        }
+        assertEquals(
+            listOf("Poster", "Thumbnails", "Info List", "List", "Size: Small", "Medium", "Large", "Group by: None", "Decade"),
+            heard,
+        )
+    }
+
+    @Test
     fun `a grouping is picked in the View menu`() {
         show(loaded.copy(look = LibraryLook(LibraryViewMode.LIST)))
         openViewMenu()
         choose("Studio")
-        assertEquals("View: List", tv.focusedText())
+        assertEquals("View: List, grouped by studio", tv.focusedText())
         tv.press(KEYCODE_DPAD_DOWN)
         assertFocused("No studio")
     }

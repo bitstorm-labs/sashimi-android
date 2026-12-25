@@ -139,7 +139,8 @@ class TvChannelPlayerTest {
                 useUnmergedTree = true,
             ).assertIsDisplayed()
         tv.screenshot("channel-bar")
-        assertTrue(tv.announced().toString(), tv.announced().any { "Late Films. Marrow Bay Radio." in it })
+        val said = tv.announced()
+        assertTrue("$said", said.any { "Late Films. Marrow Bay Radio." in it && it.endsWith("Next: The Paper Regatta.") })
     }
 
     @Test
@@ -166,7 +167,7 @@ class TvChannelPlayerTest {
         tv.release(KEYCODE_DPAD_CENTER)
         tv.text("Quality").assertIsDisplayed()
         tv.screenshot("channel-options")
-        assertEquals("Off", tv.focusedText())
+        assertEquals("Subtitles: Off", tv.focusedText())
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("the channel isn't changed from in there", listOf("subtitle 4"), done)
