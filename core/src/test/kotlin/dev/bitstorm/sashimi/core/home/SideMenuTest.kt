@@ -120,4 +120,19 @@ class SideMenuTest {
             keys(SideMenu.items(rows, listOf(movies, tv), online = false, showLists = true)).contains("lists"),
         )
     }
+
+    @Test
+    fun `the channels are listed where their row is, while the server has some and the menu shows them`() {
+        val rows = listOf(HomeRowConfig.search(), HomeRowConfig.channels(), HomeRowConfig.watchlist())
+
+        fun keys(
+            rows: List<HomeRowConfig>,
+            has: Boolean = true,
+        ) = SideMenu.items(rows, emptyList(), showChannels = has).map { it.key }
+        assertEquals(listOf("home", "search", "channels", "watchlist"), keys(rows).take(4))
+        assertFalse("channels" in keys(rows, has = false))
+        assertFalse("channels" in keys(rows.map { it.copy(showInSideMenu = false) }))
+        assertTrue("not on Home, and still in the menu", "channels" in keys(rows.map { it.copy(isEnabled = false) }))
+        assertTrue("an order from before there were any", "channels" in keys(listOf(HomeRowConfig.search())))
+    }
 }

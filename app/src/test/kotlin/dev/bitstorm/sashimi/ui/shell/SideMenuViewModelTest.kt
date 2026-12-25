@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.shell
 
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.HomeRowStore
@@ -26,11 +27,13 @@ class SideMenuViewModelTest {
 
     private val server get() = rule.server
     private val views = "/Users/${StubJellyfin.USER}/Views"
+    private val guide = "/VirtualChannels/Guide"
     private val serverId = MutableStateFlow<String?>("a")
     private val online = MutableStateFlow(true)
     private val seerr = MutableStateFlow<SeerrAuthState>(SeerrAuthState.NotConfigured)
     private val admin = MutableStateFlow(false)
     private val showLists = MutableStateFlow(false)
+    private val channels = HeldServer()
 
     /** The Home rows, as each change saved them. */
     private val saved = mutableListOf<List<HomeRowConfig>>()
@@ -62,6 +65,7 @@ class SideMenuViewModelTest {
             seerrState = seerr,
             isAdmin = admin,
             client = server.client,
+            channels = HomeChannels(channels.client),
         )
 
     private fun SideMenuViewModel.libraryIds() = items.value.filterIsInstance<SideMenuItem.Library>().map { it.id }
@@ -95,6 +99,19 @@ class SideMenuViewModelTest {
                 requests.release()
             }
             assertEquals("six rounds of four", 6 * 4, tries)
+        }
+
+    @Test
+    fun `the channels are asked for again until the server says it has some`() =
+        rule.test {
+            libraries("films")
+            channels.fail(guide)
+            val vm = viewModel()
+            runCurrent()
+            assertFalse(SideMenuItem.Channels in vm.items.value)
+            channels.json(guide, """[{"Id":"one","Name":"Late Films"}]""")
+            advanceUntilIdle()
+            assertTrue(SideMenuItem.Channels in vm.items.value)
         }
 
     @Test

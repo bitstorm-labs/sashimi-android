@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
@@ -363,6 +364,23 @@ class PlayerViewModelTest {
         until("the next one with something on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         vm.changeChannel(up = true)
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
+    }
+
+    @Test
+    fun `a channel picked in the guide is on, and one off the air leaves what plays`() {
+        airs["a"] = airing("e1")
+        airs["b"] = null
+        airs["c"] = airing("e2")
+        val vm = watching("a")
+        vm.tuneTo(VirtualChannel("a", "Channel a"))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertEquals("already there", 1, negotiations.size)
+        vm.tuneTo(VirtualChannel("b", "Channel b"))
+        until("it says so") { vm.state.value.notice == "Channel b is off the air right now." }
+        assertEquals("Channel a", vm.channelName)
+        assertEquals(1, negotiations.size)
+        vm.tuneTo(VirtualChannel("c", "Channel c"))
+        until("it is on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
     }
 
     @Test

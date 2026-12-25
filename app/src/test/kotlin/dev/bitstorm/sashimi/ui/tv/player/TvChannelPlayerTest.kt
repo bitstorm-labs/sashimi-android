@@ -6,17 +6,22 @@ import android.view.KeyEvent.KEYCODE_CHANNEL_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
+import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
 import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -33,6 +38,7 @@ import dev.bitstorm.sashimi.core.playback.SubtitleTrack
 import dev.bitstorm.sashimi.ui.player.ChannelUi
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +58,7 @@ class TvChannelPlayerTest {
 
     private val done = mutableListOf<String>()
     private var behindMs = 0L
+    private val inGuide = FocusRequester()
     private val now = Instant.now()
     private val films = VirtualChannel("one", "Late Films", 7, "Films after dark", logo = "x")
 
@@ -112,6 +119,11 @@ class TvChannelPlayerTest {
                         quality = qualityRows(state) { done += "quality" },
                         viewModes = emptyList(),
                     ),
+                guide = { onClose ->
+                    TvButton("Guide of ${channel?.channel?.name}", onClose, Modifier.focusRequester(inGuide))
+                    LaunchedEffect(Unit) { inGuide.requestFocus() }
+                    BackHandler(onBack = onClose)
+                },
                 video = { Box(Modifier.fillMaxSize().background(Color(0xFF2E4057))) },
             )
         }
@@ -142,7 +154,6 @@ class TvChannelPlayerTest {
         tv.text("NEXT").assertDoesNotExist()
         tv.screenshot("channel-mark")
         tv.press(KEYCODE_DPAD_CENTER)
-        tv.press(KEYCODE_DPAD_LEFT)
         assertEquals(listOf("up", "down", "up", "up", "hide", "show"), done)
         tv.press(KEYCODE_BACK)
         assertEquals("exit", done.last())
@@ -166,6 +177,23 @@ class TvChannelPlayerTest {
         tv.release(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_BACK)
         assertEquals("Back closes them first", "up", done.last())
+    }
+
+    @Test
+    fun `Left and Right open the guide, which has the remote until it closes`() {
+        show()
+        for (key in listOf(KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT)) {
+            tv.hold(key)
+            tv.release(key)
+            assertEquals("Guide of Late Films", tv.focusedText())
+            tv.text("NEXT").assertDoesNotExist()
+            tv.press(KEYCODE_DPAD_UP)
+            tv.press(KEYCODE_BACK)
+            assertEquals("neither the channel nor the player", emptyList<String>(), done)
+            tv.text("NEXT").assertIsDisplayed()
+        }
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals(listOf("up"), done)
     }
 
     @Test
@@ -223,8 +251,8 @@ class TvChannelPlayerTest {
         val node = tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).fetchSemanticsNode()
         assertEquals("Late Films. Marrow Bay Radio. S2 E4 · Dead Air After Midnight", tv.focusedText())
         val actions = node.config.getOrNull(SemanticsActions.CustomActions).orEmpty()
-        assertEquals(listOf("Channel up", "Channel down"), actions.map { it.label })
-        tv.compose.runOnIdle { actions.first().action() }
+        assertEquals(listOf("Guide", "Channel up", "Channel down"), actions.map { it.label })
+        tv.compose.runOnIdle { actions.single { it.label == "Channel up" }.action() }
         node.config[SemanticsActions.OnLongClick].action!!.let { tv.compose.runOnIdle { it() } }
         tv.text("Quality").assertIsDisplayed()
         assertEquals(listOf("up"), done)
