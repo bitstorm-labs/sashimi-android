@@ -160,7 +160,7 @@ class ServerPluginsTest {
             // Settings hears it at once, and asks for who that leaves.
             onNotAdmin = { plugins.show(alice) }
             plugins.show(admin)
-            assertEquals("2 of 2 detected on Attic", plugins.report(alice).summary)
+            assertEquals("3 of 3 detected on Attic", plugins.report(alice).summary)
             assertEquals(1, asked.count { it == "/SashimiLists/Owners" })
         }
 
@@ -180,7 +180,7 @@ class ServerPluginsTest {
             plugins.refresh(alice)
             assertEquals(ServerPluginsState.Checking(last = first), plugins.answer.value.stateFor(alice))
             held.countDown()
-            assertEquals("2 of 2 detected on Attic", plugins.report(alice).summary)
+            assertEquals("3 of 3 detected on Attic", plugins.report(alice).summary)
         }
 
     @Test
@@ -207,7 +207,7 @@ class ServerPluginsTest {
             assertEquals(ServerPluginsState.Checking(), plugins.answer.value.stateFor(alice))
             client.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "alice")
             plugins.show(alice)
-            assertEquals("2 of 2 detected on Attic", plugins.report(alice).summary)
+            assertEquals("3 of 3 detected on Attic", plugins.report(alice).summary)
         }
 
     private companion object {

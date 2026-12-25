@@ -91,7 +91,7 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.admin.TvDashboardScreen
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
-import dev.bitstorm.sashimi.ui.tv.channels.TvReminder
+import dev.bitstorm.sashimi.ui.tv.channels.WithTvReminders
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
@@ -144,31 +144,35 @@ fun TvShell(
         LocalShowReviewRatings provides showReviewRatings,
         LocalUseEpisodeRatings provides useEpisodeRatings,
     ) {
+        val cover = signInAgain ?: addServer.takeIf { addsServer }
+        var isPlaying by remember { mutableStateOf(false) }
         WithServerMessages(ServiceLocator.remoteMessages) {
-            TvSections(
-                items = SideMenu.onTelevision(items),
-                account =
-                    TvAccount(
-                        userName = user?.name ?: "Account",
-                        servers = servers,
-                        activeServerId = activeServerId,
-                        onSwitch = session::switchServer,
-                        onAdd = { addsServer = true },
-                    ),
-                cover = signInAgain ?: addServer.takeIf { addsServer },
-            ) { navController ->
-                val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
-                TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::startPlaying)
-                val linker = ServiceLocator.watchlistLinker
-                val prompt by linker.prompt.collectAsStateWithLifecycle()
-                TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
-                TvToastsWaitForPlayback(navController, person)
-                // One asked of somebody else, signed out or switched since, is dropped.
-                TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
-                    TvNavHost(navController, session, onAddServer = { addsServer = true })
+            // Signing in has the remote's keyboard: a reminder leaves it that, as it does a film.
+            WithTvReminders(ServiceLocator.reminders, isPlaying || cover != null, ::openChannel) {
+                TvSections(
+                    items = SideMenu.onTelevision(items),
+                    account =
+                        TvAccount(
+                            userName = user?.name ?: "Account",
+                            servers = servers,
+                            activeServerId = activeServerId,
+                            onSwitch = session::switchServer,
+                            onAdd = { addsServer = true },
+                        ),
+                    cover = cover,
+                ) { navController ->
+                    val link by ServiceLocator.pendingDeepLink.collectAsStateWithLifecycle()
+                    TvLinks(link, ServiceLocator::takePendingDeepLink, navController, navController::startPlaying)
+                    val linker = ServiceLocator.watchlistLinker
+                    val prompt by linker.prompt.collectAsStateWithLifecycle()
+                    TvToasts(remember(linker, navController) { linker.notices(isBusy = navController.isPlaying()) })
+                    TvToastsWaitForPlayback(navController, person)
+                    LaunchedEffect(navController) { navController.isPlaying().collect { isPlaying = it } }
+                    // One asked of somebody else, signed out or switched since, is dropped.
+                    TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
+                        TvNavHost(navController, session, onAddServer = { addsServer = true })
+                    }
                 }
-                val isPlaying by remember(navController) { navController.isPlaying() }.collectAsStateWithLifecycle(false)
-                TvReminder(ServiceLocator.reminders, isPlaying, ::openChannel)
             }
         }
     }

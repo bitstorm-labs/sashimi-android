@@ -55,7 +55,7 @@ class TvPluginsSettingsTest {
     fun `every plugin can be reached, and is read out with its state`() {
         state = Ready(PluginsOfFableHouse.forAdmin)
         show()
-        val badges = listOf("Active", "Restart needed", "Not installed", "2 providers")
+        val badges = listOf("Active", "Restart needed", "Not installed", "Not installed", "2 providers")
         PluginsOfFableHouse.forAdmin.rows.zip(badges).forEach { (row, badge) ->
             assertEquals(listOfNotNull(row.plugin.title, row.version, badge, row.detail, row.providers), tv.focusedSpeech())
             assertTrue(tv.focusIsOnScreen())
@@ -74,7 +74,7 @@ class TvPluginsSettingsTest {
     fun `focus stays through a refresh and a failure, and what came of it is read out`() {
         state = Ready(PluginsOfFableHouse.forAdmin)
         show()
-        tv.press(KEYCODE_DPAD_DOWN, times = 4)
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
         become(Checking(last = PluginsOfFableHouse.forAdmin))
         assertFocused("Refresh")
         tv.text("Restart needed").assertExists()
