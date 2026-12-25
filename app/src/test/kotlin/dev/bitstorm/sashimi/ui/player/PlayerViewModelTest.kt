@@ -295,7 +295,8 @@ class PlayerViewModelTest {
         airs["a"] = FAILS
         vm.onPlaybackEnded()
         val asked = paths.count { it.endsWith("/NowPlaying") }
-        until("it was asked, and asked again") { paths.count { it.endsWith("/NowPlaying") } >= asked + 2 }
+        // One question is already sent up to four times.
+        until("it gave up, and asked again") { paths.count { it.endsWith("/NowPlaying") } >= asked + 5 }
         assertNull(vm.state.value.error)
         airs["a"] = airing("e2", offsetSeconds = 0)
         until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
@@ -362,10 +363,10 @@ class PlayerViewModelTest {
         listOf("a", "b", "c", "d").forEach { airs[it] = airing(if (it == "d") "e2" else "e1") }
         val vm = watching("a")
         tuning = CountDownLatch(1)
-        repeat(3) {
-            vm.changeChannel(up = true)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
-        }
+        // Two before anything has been done about the first, and one while its answer is on the way.
+        repeat(2) { vm.changeChannel(up = true) }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        vm.changeChannel(up = true)
         tuning.countDown()
         until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         assertEquals("the first and the last", 2, negotiations.size)
