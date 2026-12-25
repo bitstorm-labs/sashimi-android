@@ -17,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
@@ -39,6 +40,8 @@ class ReminderNotificationsTest {
                 .ofPattern("HH:mm")
                 .format(start.atZone(ZoneId.systemDefault()))
         assertEquals("Starts at $at on Late Films.", shown.extras.getString(Notification.EXTRA_TEXT))
+        val untilTooLate = Duration.between(Instant.now(), start.plusSeconds(300)).toMillis()
+        assertEquals("gone when it is too late to join", untilTooLate.toDouble(), shown.timeoutAfter.toDouble(), 60_000.0)
         val opens = shadowOf(shown.contentIntent).savedIntent
         assertEquals("sashimi://channel/0123456789abcdef0123456789abcdef", opens.dataString)
         assertEquals(MainActivity::class.java.name, opens.component?.className)

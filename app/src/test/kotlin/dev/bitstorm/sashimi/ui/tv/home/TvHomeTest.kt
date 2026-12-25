@@ -927,12 +927,26 @@ class TvHomeTest {
         val film = aFilm("x").copy(name = "Low Tide", productionYear = 2019)
         val channel = guideChannel("Late Films").channel
         val title = HeroTitle(aFilm("y"), "Movies")
-        val withChannel = listOf(title).withChannels(listOf(ChannelCard(channel, on, item = film)))
+        val withChannel =
+            listOf(
+                title,
+            ).withChannels(listOf(ChannelCard(channel, on, item = film)), listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS)))
         assertEquals(listOf("y", "channel:late films"), withChannel.map { it.id })
         assertEquals(
             "off the air, or without a picture",
             listOf(title),
-            listOf(title).withChannels(listOf(ChannelCard(channel, item = film), ChannelCard(channel, on))),
+            listOf(title).withChannels(
+                listOf(ChannelCard(channel, item = film), ChannelCard(channel, on)),
+                listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS)),
+            ),
+        )
+        assertEquals(
+            "their row is hidden",
+            listOf(title),
+            listOf(title).withChannels(
+                listOf(ChannelCard(channel, on, item = film)),
+                listOf(HomeRowConfig(HomeRowConfig.Kind.CHANNELS, isEnabled = false)),
+            ),
         )
         hero = withChannel.drop(1)
         rows = listOf(watching)
