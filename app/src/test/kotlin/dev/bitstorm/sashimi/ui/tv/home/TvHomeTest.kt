@@ -15,8 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.requestFocus
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -616,6 +619,15 @@ class TvHomeTest {
         tv.press(KEYCODE_DPAD_RIGHT)
         assertFocused("B2")
         assertEquals("back at its row", atRest, top("Library 2"))
+
+        // A screen reader goes to another row without a key.
+        wheel(1f, turns = 2)
+        tv.compose
+            .onNode(hasText("A3") and hasClickAction())
+            .requestFocus()
+        idle()
+        assertFocused("A3")
+        assertEquals("at the new row", atRest, top("Library 3"))
 
         // Out of sight, and a row comes: the page isn't pulled back from under the viewer.
         wheel(-5f)
