@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
@@ -87,6 +88,7 @@ import dev.bitstorm.sashimi.ui.channels.PickedProgramme
 import dev.bitstorm.sashimi.ui.channels.REMIND_ME
 import dev.bitstorm.sashimi.ui.channels.ReminderUi
 import dev.bitstorm.sashimi.ui.channels.airs
+import dev.bitstorm.sashimi.ui.channels.airsSpoken
 import dev.bitstorm.sashimi.ui.channels.dateAndTime
 import dev.bitstorm.sashimi.ui.channels.railColor
 import dev.bitstorm.sashimi.ui.channels.rememberGuide
@@ -94,6 +96,7 @@ import dev.bitstorm.sashimi.ui.channels.rememberNow
 import dev.bitstorm.sashimi.ui.channels.rememberReminderUi
 import dev.bitstorm.sashimi.ui.channels.spoken
 import dev.bitstorm.sashimi.ui.channels.times
+import dev.bitstorm.sashimi.ui.channels.timesSpoken
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
@@ -317,7 +320,8 @@ private fun Week(
         Row(Modifier.padding(sides).padding(start = CardsStart), Arrangement.spacedBy(7.dp)) {
             Jumps(GuideJump.all(time), jump, actions.onJump, target.takeIf { targetRow < 0 })
             if (actions.reminders.all.isNotEmpty()) {
-                Chip("Reminders · ${actions.reminders.all.size}", Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
+                val count = actions.reminders.all.size
+                Chip("Reminders · $count", "Reminders, $count", Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
                     cameFrom = remindersButton
                     onReminders()
                 }
@@ -330,7 +334,15 @@ private fun Week(
             verticalArrangement = Arrangement.spacedBy(9.dp),
         ) {
             itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
-                ChannelRow(row, index, pages[index], Modifier.padding(sides), { actions.onTurn(row.id, it) }) { slot, programme ->
+                ChannelRow(
+                    row,
+                    index,
+                    pages[index],
+                    // What it has been turned to: the focus stays on the arrow, and nothing else says so.
+                    pages[index].shown.firstOrNull()?.let { "From ${it.title}, ${it.airsSpoken(time, use24Hour)}" },
+                    Modifier.padding(sides),
+                    { actions.onTurn(row.id, it) },
+                ) { slot, programme ->
                     ProgrammeCard(
                         programme.spoken(row.channel, time, use24Hour),
                         programme,
@@ -377,6 +389,7 @@ private fun Jumps(
             val isSelected = place == shown
             Chip(
                 place.label,
+                place.spoken(),
                 Modifier
                     .then(if (isSelected) Modifier.focusRequester(entry) else Modifier)
                     .then(if (isSelected && first != null) Modifier.focusRequester(first) else Modifier),
@@ -389,6 +402,7 @@ private fun Jumps(
 @Composable
 private fun Chip(
     text: String,
+    spoken: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     /** Null for a button, which has nothing to be chosen from. */
@@ -403,6 +417,7 @@ private fun Chip(
             .tvClickable(interaction, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
+                contentDescription = spoken
                 if (isSelected != null) selected = isSelected
             }.height(27.dp)
             .padding(horizontal = 13.dp),
@@ -410,7 +425,7 @@ private fun Chip(
         Alignment.CenterVertically,
     ) {
         icon?.let { Icon(it, contentDescription = null, Modifier.size(13.dp), tint = Color.White) }
-        Text(text, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(text, Modifier.notSpoken(), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -419,6 +434,7 @@ private fun ChannelRow(
     row: ChannelGuide,
     index: Int,
     page: GuidePage,
+    pageSpoken: String?,
     modifier: Modifier,
     onTurn: (Instant) -> Unit,
     card: @Composable RowScope.(slot: Int, Programme) -> Unit,
@@ -431,14 +447,14 @@ private fun ChannelRow(
     ) {
         ChannelName(row, index)
         // Reached only from the row's own cards: Left from a first card would otherwise find the one of another row.
-        Turn(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier on ${row.name}", page.earlier, { hasFocus }, onTurn)
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier on ${row.name}", pageSpoken, page.earlier, { hasFocus }, onTurn)
         if (page.shown.isEmpty()) {
             Text("Nothing planned", Modifier.weight(1f), color = SashimiTextSecondary, fontSize = 13.sp)
         }
         page.shown.forEachIndexed { slot, programme -> card(slot, programme) }
         // The last page's cards are as wide as any.
         if (page.shown.isNotEmpty()) repeat(CARDS - page.shown.size) { Spacer(Modifier.weight(1f)) }
-        Turn(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later on ${row.name}", page.later, { hasFocus }, onTurn)
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later on ${row.name}", pageSpoken, page.later, { hasFocus }, onTurn)
     }
 }
 
@@ -473,6 +489,7 @@ private fun ChannelName(
 private fun Turn(
     icon: ImageVector,
     description: String,
+    state: String?,
     to: Instant?,
     rowHasFocus: () -> Boolean,
     onTurn: (Instant) -> Unit,
@@ -490,6 +507,7 @@ private fun Turn(
             .semantics {
                 role = Role.Button
                 contentDescription = description
+                if (state != null) stateDescription = state
                 if (to == null) disabled()
             }.width(TurnWidth)
             .fillMaxHeight(),
@@ -576,7 +594,7 @@ private fun ProgrammePanel(
             11.5.sp,
             SashimiLink,
             FontWeight.ExtraBold,
-            Modifier.announced(channel.name, programme.title, programme.detail, programme.times(use24Hour), NOT_YET_NOTE),
+            Modifier.announced(channel.name, programme.title, programme.detail, programme.timesSpoken(use24Hour), NOT_YET_NOTE),
         )
         Text(
             programme.title,
@@ -605,7 +623,11 @@ private fun ProgrammePanel(
         if (isSet) CANCEL_REMINDER else REMIND_ME,
         if (isSet) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
         { reminders.onToggle(channel, programme) },
-        Modifier.padding(top = TvMargins.Vertical, bottom = 6.dp).focusRequester(remind),
+        Modifier
+            .padding(top = TvMargins.Vertical, bottom = 6.dp)
+            .focusRequester(remind)
+            // It changes under the focus, which alone isn't read out.
+            .semantics { stateDescription = if (isSet) "Reminder set" else "No reminder" },
     )
     TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.padding(bottom = TvMargins.Vertical))
 }

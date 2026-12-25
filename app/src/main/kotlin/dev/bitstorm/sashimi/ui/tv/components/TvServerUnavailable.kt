@@ -20,6 +20,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 
 /** Instead of a title on a server that is signed out or gone: asking another server would answer about something else. */
 @Composable
@@ -33,7 +34,7 @@ internal fun TvServerUnavailable(onExit: () -> Unit) =
         TvFirstFocus(close)
         Text(
             "The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.",
-            Modifier.widthIn(max = 560.dp),
+            Modifier.announced().widthIn(max = 560.dp),
             color = Color.White,
             fontSize = 18.sp,
             lineHeight = 24.sp,

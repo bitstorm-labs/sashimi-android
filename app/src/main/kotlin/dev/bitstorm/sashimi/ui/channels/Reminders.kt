@@ -58,6 +58,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.Formatting
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -110,6 +111,18 @@ internal fun ChannelReminder.status(now: Instant): String {
     val minutes = minutesLeft(start, now)
     return if (minutes > 0) "Starts in $minutes min on $channelName" else "On now on $channelName"
 }
+
+/** [status] for a screen reader: "Starts in 4 minutes on Late Films". */
+internal fun ChannelReminder.statusSpoken(now: Instant): String {
+    val minutes = minutesLeft(start, now)
+    return if (minutes > 0) "Starts in ${Formatting.spoken(minutes * SECONDS_PER_MINUTE)} on $channelName" else status(now)
+}
+
+private val WholeDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
+
+/** [airs] for a screen reader: "Saturday, December 27, 6:00 PM, Late Films". */
+internal fun ChannelReminder.airsSpoken(use24Hour: Boolean): String =
+    "${WholeDate.format(start.atZone(ZoneId.systemDefault()))}, ${clockTime(start, use24Hour)}, $channelName"
 
 private val DayAndDate = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 

@@ -25,7 +25,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -44,12 +46,14 @@ import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.library.LibraryGroupArt
 import dev.bitstorm.sashimi.ui.library.columnsAt
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
@@ -61,6 +65,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvGrid
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenu
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
+import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -134,12 +139,18 @@ internal fun TvLibrary(
     val lostTheGrid = remember(hasItems) { gridHasFocus && !hasItems }
     LaunchedEffect(hasItems) { if (lostTheGrid) pills.of(TvLibraryPill.FILTER).requestFocus() }
 
-    /** From the middle of the page (Try Again, Clear Filter): focus waits above, and ends on the posters. */
+    /** From the middle of the page: focus waits above, and ends on the posters. */
     fun reloadFromPage(load: () -> Unit) {
         lastPill = null
         pills.of(TvLibraryPill.FILTER).requestFocus()
         load()
     }
+
+    // Kept while it is asked again: the button that did it has the focus.
+    var retried by remember { mutableStateOf<ServerFailure?>(null) }
+    LaunchedEffect(state.isLoading) { if (!state.isLoading) retried = null }
+    val failure = (state.failure ?: retried?.takeIf { state.isLoading })?.takeIf { state.items.isEmpty() }
+    val failurePage = remember { FocusRequester() }
 
     Box(
         Modifier
@@ -148,7 +159,12 @@ internal fun TvLibrary(
             .focusProperties {
                 onEnter = {
                     val pill = lastPill
-                    if (pill != null || !hasItems) pills.of(pill ?: TvLibraryPill.SORT).requestFocus() else grid.requestFocus()
+                    when {
+                        pill != null -> pills.of(pill).requestFocus()
+                        hasItems -> grid.requestFocus()
+                        failure != null -> failurePage.requestFocus()
+                        else -> pills.of(TvLibraryPill.SORT).requestFocus()
+                    }
                 }
             }.focusGroup(),
     ) {
@@ -239,6 +255,19 @@ internal fun TvLibrary(
                         )
                     }
                 }
+            failure != null ->
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .focusRequester(failurePage)
+                        .onFocusChanged { if (it.hasFocus) lastPill = null }
+                        .focusGroup(),
+                ) {
+                    TvCannotLoad(failure, "this library", isTrying = state.isLoading, onRetry = {
+                        retried = failure
+                        actions.onRetry()
+                    }, onBack = null)
+                }
             state.isLoading || state.awaitsGroups -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else -> Empty(state, actions, ::reloadFromPage, Modifier.align(Alignment.Center))
         }
@@ -267,6 +296,8 @@ internal fun TvLibrary(
                     for (line in lines) {
                         Text(
                             line,
+                            // The focus goes on to a title in the group, which doesn't say which group that is.
+                            if (line == state.openGroup) Modifier.announced() else Modifier,
                             color = SashimiTextSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 15.sp,
@@ -390,9 +421,7 @@ private fun Empty(
     modifier: Modifier,
 ) {
     val filters = listOfNotNull(state.filter.takeIf { it != LibraryFilter.ALL }?.label, state.genre)
-    val error = state.error
     when {
-        error != null -> Notice(error, "Try Again", { reload(actions.onRetry) }, modifier)
         filters.isNotEmpty() ->
             Notice(
                 "Nothing matches the ${filters.joinToString(" + ")} filter.",
@@ -405,7 +434,7 @@ private fun Empty(
                 },
                 modifier,
             )
-        else -> Text("This library is empty.", modifier, color = SashimiTextSecondary, fontSize = 16.sp)
+        else -> Text("This library is empty.", modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
     }
 }
 
@@ -416,6 +445,6 @@ private fun Notice(
     onClick: () -> Unit,
     modifier: Modifier,
 ) = Column(modifier.padding(vertical = 14.dp), Arrangement.spacedBy(14.dp), Alignment.CenterHorizontally) {
-    Text(text, color = SashimiTextSecondary, fontSize = 16.sp)
+    Text(text, Modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
     Row { TvButton(button, onClick, style = TvButtonStyle.Large) }
 }

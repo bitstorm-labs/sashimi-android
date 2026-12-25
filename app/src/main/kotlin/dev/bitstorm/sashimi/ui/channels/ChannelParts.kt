@@ -50,6 +50,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 private const val MS_PER_MINUTE = 60_000L
+internal const val SECONDS_PER_MINUTE = 60L
 internal val LiveRed = Color(0xFFFF453A)
 internal val NewRed = Color(0xFFD32F2F)
 
@@ -73,6 +74,12 @@ internal fun minutesLeft(
     until: Instant,
     now: Instant,
 ): Int = ((Duration.between(now, until).toMillis() + MS_PER_MINUTE - 1) / MS_PER_MINUTE).toInt().coerceAtLeast(0)
+
+/** [minutesLeft] for a screen reader: "1 hour 51 minutes left". */
+internal fun timeLeftSpoken(
+    until: Instant,
+    now: Instant,
+): String = "${Formatting.spoken(minutesLeft(until, now) * SECONDS_PER_MINUTE)} left"
 
 /** "S2 E5 · Pilot · 2019 · ★ 8.1 · TV-14 · 45 min", without what the server doesn't know. */
 internal fun ChannelCard.facts(): String {
@@ -104,8 +111,12 @@ internal fun ChannelCard.spoken(
     use24Hour: Boolean,
 ): String {
     val on: Programme? = current
-    val words = if (on == null) "off the air" else "now ${on.title}"
-    return listOfNotNull("${channel.name}, $words", schedule(now, use24Hour)).joinToString(". ")
+    if (on == null) return "${channel.name}, off the air. ${schedule(now, use24Hour)}"
+    return listOfNotNull(
+        "${channel.name}, now ${on.title}",
+        timeLeftSpoken(on.end, now),
+        next?.let { "Next: ${it.title}" },
+    ).joinToString(". ")
 }
 
 @Composable

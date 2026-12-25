@@ -61,8 +61,10 @@ import dev.bitstorm.sashimi.ui.channels.KeepRemindersCurrent
 import dev.bitstorm.sashimi.ui.channels.REMINDER_SHOWS_MS
 import dev.bitstorm.sashimi.ui.channels.ReminderUi
 import dev.bitstorm.sashimi.ui.channels.airs
+import dev.bitstorm.sashimi.ui.channels.airsSpoken
 import dev.bitstorm.sashimi.ui.channels.rememberNow
 import dev.bitstorm.sashimi.ui.channels.status
+import dev.bitstorm.sashimi.ui.channels.statusSpoken
 import dev.bitstorm.sashimi.ui.remote.MessageBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -103,8 +105,8 @@ internal fun WithTvReminders(
     val question = remember(asked) { asked?.let { ReminderQuestion { watches -> answer(it, watches) } } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { question?.onKey(it) == true }) {
         page()
-        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), reminders::passed) } }
-        if (asked != null && question != null) Asking(asked, asked.status(now), question)
+        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), it.statusSpoken(now), reminders::passed) } }
+        if (asked != null && question != null) Asking(asked, asked.status(now), asked.statusSpoken(now), question)
     }
 }
 
@@ -138,6 +140,7 @@ private class ReminderQuestion(
 private fun Asking(
     reminder: ChannelReminder,
     status: String,
+    spoken: String,
     question: ReminderQuestion,
 ) {
     BackHandler { question.onAnswer(false) }
@@ -156,7 +159,7 @@ private fun Asking(
         ) {
             Text(
                 reminder.title,
-                Modifier.announced(reminder.title, status),
+                Modifier.announced(reminder.title, spoken),
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
@@ -198,6 +201,7 @@ private fun Answer(
 private fun Passing(
     reminder: ChannelReminder,
     status: String,
+    spoken: String,
     onPassed: () -> Unit,
 ) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     var isShown by remember { mutableStateOf(true) }
@@ -214,7 +218,7 @@ private fun Passing(
             .widthIn(max = 560.dp)
             .background(MessageBackground, shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.09f), shape)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .announced(reminder.title, spoken)
             .padding(horizontal = 18.dp, vertical = 12.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
@@ -223,6 +227,7 @@ private fun Passing(
         Column {
             Text(
                 reminder.title,
+                Modifier.notSpoken(),
                 color = SashimiTextPrimary,
                 fontSize = 17.sp,
                 lineHeight = 22.sp,
@@ -230,7 +235,7 @@ private fun Passing(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(status, color = SashimiTextSecondary, fontSize = 13.sp)
+            Text(status, Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 13.sp)
         }
     }
 }
@@ -267,7 +272,7 @@ internal fun TvRemindersPanel(
                         reminders.onRemove(reminder)
                     }.semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "Remove ${reminder.title}, ${reminder.airs(use24Hour)}"
+                        contentDescription = "Remove ${reminder.title}, ${reminder.airsSpoken(use24Hour)}"
                     }.fillMaxWidth()
                     .padding(horizontal = 13.dp, vertical = 6.dp),
             ) {

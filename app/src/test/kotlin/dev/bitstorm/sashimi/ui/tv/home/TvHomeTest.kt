@@ -222,10 +222,11 @@ class TvHomeTest {
         tv.press(KEYCODE_DPAD_DOWN)
         idle()
         tv.screenshot("home-channels")
-        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Late Films, now Winter Atlas. 20 min left · Next: Low Tide"))
+        assertTrue(tv.focusedText(), tv.focusedText().startsWith("Late Films, now Winter Atlas. 20 minutes left. Next: Low Tide"))
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_RIGHT, times = 2)
         assertTrue(tv.focusedText(), tv.focusedText().startsWith("Kids, off the air. Back at "))
+        assertEquals("and not what is written on its picture as well", 1, tv.focusedSpeech().size)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("the page says what that means", listOf("Late Films", "Kids"), opened)
     }

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +49,10 @@ internal fun TvChannelCard(
                 .semantics(mergeDescendants = true) { contentDescription = spoken }
                 .alpha(if (card.isOffAir) OFF_AIR_OPACITY else 1f),
         shape = RoundedCornerShape(8.dp),
-        art = { ChannelArt(card, WideSize.width, now, textSize = 9.5.sp) },
+        art = {
+            // Its words are in [spoken] already.
+            Box(Modifier.clearAndSetSemantics {}) { ChannelArt(card, WideSize.width, now, textSize = 9.5.sp) }
+        },
         caption = {
             Line(card.current?.title ?: card.channel.name, Color.White, 14.sp, 7, FontWeight.SemiBold)
             // Kept while empty, so that the last line is at one height along the row.
