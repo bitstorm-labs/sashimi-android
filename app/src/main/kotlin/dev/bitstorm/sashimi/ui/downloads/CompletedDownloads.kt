@@ -1,0 +1,181 @@
+package dev.bitstorm.sashimi.ui.downloads
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
+import dev.bitstorm.sashimi.core.downloads.DownloadProgress
+import dev.bitstorm.sashimi.core.downloads.DownloadedGroup
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
+import dev.bitstorm.sashimi.core.downloads.DownloadedLine
+import dev.bitstorm.sashimi.core.downloads.key
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+
+/** The finished downloads: films as they are, episodes under their show and season ([DownloadedLine]). */
+internal fun LazyListScope.completedDownloads(
+    lines: List<DownloadedLine>,
+    serverLabel: (serverId: String) -> String?,
+    onFold: (DownloadedGroup) -> Unit,
+    lowQuality: Set<DownloadKey>,
+    /** Null while nothing can be downloaded again. */
+    onRedownload: ((DownloadedItemEntity) -> Unit)?,
+    onDelete: (DownloadedItemEntity) -> Unit,
+    posterOf: (DownloadedItemEntity) -> Any?,
+) {
+    // The keys keep the list in place while rows fold, finish or go.
+    items(lines, key = { it.listKey }) { line ->
+        when (line) {
+            is DownloadedLine.Single ->
+                RowScaffold(
+                    row = line.item,
+                    subtitle = { FileFacts(line.item, line.item.key in lowQuality, onRedownload) },
+                    trailing = { DeleteButton { onDelete(line.item) } },
+                    poster = posterOf(line.item),
+                )
+            is DownloadedLine.Show ->
+                FoldRow(line.show, line.isFolded, onFold, server = serverLabel(line.show.serverId).takeIf { line.isAmbiguous }) {
+                    DownloadPoster(posterOf(line.show.episodes.first()), contentDescription = null)
+                }
+            is DownloadedLine.Season -> FoldRow(line.season, line.isFolded, onFold, Modifier.padding(start = 12.dp))
+            is DownloadedLine.Episode ->
+                EpisodeRow(line, line.item.key in lowQuality, onRedownload, onDelete = { onDelete(line.item) })
+        }
+    }
+}
+
+private val DownloadedLine.listKey: String
+    get() =
+        when (this) {
+            is DownloadedLine.Single -> item.listKey
+            is DownloadedLine.Show -> "show:${show.key}"
+            is DownloadedLine.Season -> "season:${season.key}"
+            is DownloadedLine.Episode -> item.listKey
+        }
+
+/** A show or a season: tapping it anywhere folds its episodes away, or brings them back. */
+@Composable
+private fun FoldRow(
+    group: DownloadedGroup,
+    isFolded: Boolean,
+    onFold: (DownloadedGroup) -> Unit,
+    modifier: Modifier = Modifier,
+    server: String? = null,
+    picture: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(SashimiCard)
+            .clickable(onClickLabel = if (isFolded) "Unfold" else "Fold", role = Role.Button) { onFold(group) }
+            .semantics { stateDescription = if (isFolded) "Folded" else "Unfolded" }
+            .heightIn(min = 48.dp)
+            .padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        picture?.invoke()
+        Column(Modifier.weight(1f)) {
+            Text(
+                group.title,
+                color = SashimiTextPrimary,
+                fontSize = if (picture == null) 14.sp else 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (server != null) Text(server, color = SashimiTextSecondary, fontSize = 12.sp)
+            Text(group.summary, color = SashimiTextTertiary, fontSize = 12.sp)
+        }
+        Icon(
+            if (isFolded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
+            contentDescription = null,
+            tint = SashimiTextSecondary,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+    }
+}
+
+/** No picture: it would be the show's again, which is on the row above. */
+@Composable
+private fun EpisodeRow(
+    line: DownloadedLine.Episode,
+    isLowQuality: Boolean,
+    onRedownload: ((DownloadedItemEntity) -> Unit)?,
+    onDelete: () -> Unit,
+) {
+    Row(
+        Modifier
+            .padding(start = if (line.isInSeason) 24.dp else 12.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(SashimiCard)
+            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                line.title,
+                color = SashimiTextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            FileFacts(line.item, isLowQuality, onRedownload)
+        }
+        DeleteButton(onDelete)
+    }
+}
+
+@Composable
+private fun FileFacts(
+    row: DownloadedItemEntity,
+    isLowQuality: Boolean,
+    onRedownload: ((DownloadedItemEntity) -> Unit)?,
+) {
+    Text(DownloadProgress.formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
+    if (isLowQuality) {
+        Text(
+            if (onRedownload != null) "Low quality file · Re-download" else "Low quality file",
+            color = SashimiAccent,
+            fontSize = 12.sp,
+            modifier = if (onRedownload != null) Modifier.clickable { onRedownload(row) } else Modifier,
+        )
+    }
+}
+
+@Composable
+private fun DeleteButton(onClick: () -> Unit) =
+    IconButton(onClick = onClick) { Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = SashimiTextSecondary) }

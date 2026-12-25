@@ -15,6 +15,7 @@ import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
+import dev.bitstorm.sashimi.core.downloads.DownloadFolds
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.DownloadRepository
 import dev.bitstorm.sashimi.core.downloads.DownloadSchema
@@ -42,6 +43,7 @@ import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.session.EncryptedTokenStore
+import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
 import dev.bitstorm.sashimi.core.session.PrefsHiddenSeriesStore
 import dev.bitstorm.sashimi.core.session.PrefsHomeRowStore
 import dev.bitstorm.sashimi.core.session.PrefsKeepNextEpisodesStore
@@ -232,6 +234,10 @@ object ServiceLocator {
     val downloadManagerOrNull: DownloadManager? get() = if (::downloadManager.isInitialized) downloadManager else null
 
     lateinit var downloadFileManager: DownloadFileManager
+        private set
+
+    /** The shows and seasons folded in Downloads. */
+    lateinit var downloadFolds: DownloadFolds
         private set
 
     /** Per-show "Keep next episodes downloaded" settings. */
@@ -427,6 +433,7 @@ object ServiceLocator {
             DownloadDatabase.open(app, legacyServerId = {
                 DownloadSchema.legacyServerId(serverStore.getActiveServerId(), serverStore.loadServers().map { it.id })
             })
+        downloadFolds = DownloadFolds(PrefsDownloadFoldStore(app))
         downloadManager =
             DownloadManager(
                 context = app,
