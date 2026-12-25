@@ -124,7 +124,7 @@ private val PlayerUiState.enterPipOnLeave: Boolean
 
 private fun Activity.pipParams(state: PlayerUiState): PictureInPictureParams {
     val builder = PictureInPictureParams.Builder().setAspectRatio(pipAspect(state.videoWidth, state.videoHeight))
-    val actions = PipActions.actionsFor(state.showPlayButton, Build.VERSION.SDK_INT)
+    val actions = PipActions.actionsFor(state.showPlayButton, Build.VERSION.SDK_INT, canSeek = !state.isChannel)
     if (actions.isNotEmpty()) builder.setActions(actions.map { remoteAction(it) })
     if (Build.VERSION.SDK_INT >= PipActions.AUTO_ENTER_API) builder.setAutoEnterEnabled(state.enterPipOnLeave)
     return builder.build()

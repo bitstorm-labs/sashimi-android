@@ -102,17 +102,17 @@ class SideMenuLayoutTest {
     fun `S3 entries this device lacks keep their remote place when it writes`() {
         val remote =
             Json.parseToJsonElement(
-                """[{"id":"search","menu":true},{"id":"watchlist","menu":true},{"id":"fintv","menu":false},""" +
+                """[{"id":"search","menu":true},{"id":"watchlist","menu":true},{"id":"future:page","menu":false},""" +
                     """{"id":"hero"},{"id":"continueWatching"},{"id":"library:m","menu":true}]""",
             )
 
         val written = SideMenuLayout.write(listOf(search, watchlist, cw, movies, lists, downloads), showLists = true, remote = remote)
 
         assertEquals(
-            listOf("search", "watchlist", "fintv", "hero", "continueWatching", "library:m", "lists", "downloads"),
+            listOf("search", "watchlist", "future:page", "hero", "continueWatching", "library:m", "lists", "downloads"),
             layoutIds(written),
         )
-        assertEquals(2, layoutIds(written).indexOf("fintv"))
+        assertEquals(2, layoutIds(written).indexOf("future:page"))
         assertEquals(JsonPrimitive(false), written[2].jsonObject["menu"])
     }
 

@@ -53,6 +53,7 @@ class RequestsRowSideMenuTest {
                 "menu:search",
                 "menu:watchlist",
                 "continue_watching",
+                "channels",
                 "movies",
                 "tv",
                 "menu:lists",
@@ -80,6 +81,7 @@ class RequestsRowSideMenuTest {
                 "menu:watchlist",
                 "tv",
                 "continue_watching",
+                "channels",
                 "requests",
                 "list:p1",
                 "movies",
@@ -182,7 +184,7 @@ class RequestsRowSideMenuTest {
                     HomeRowConfig.Kind.WATCHLIST -> "watchlist"
                     HomeRowConfig.Kind.SEARCH -> "search"
                     HomeRowConfig.Kind.DOWNLOADS -> "downloads"
-                    HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST -> null
+                    HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST, HomeRowConfig.Kind.CHANNELS -> null
                 }
             }
         assertEquals(fromRows, menu)
@@ -230,6 +232,7 @@ class RequestsRowSideMenuTest {
                 "menu:search",
                 "menu:watchlist",
                 "continue_watching",
+                "channels",
                 "movies",
                 "tv",
                 "menu:lists",

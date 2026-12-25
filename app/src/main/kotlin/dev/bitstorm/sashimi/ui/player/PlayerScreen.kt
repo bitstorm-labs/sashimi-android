@@ -58,6 +58,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -133,6 +134,8 @@ fun PlayerScreen(
     serverId: String? = null,
     /** Whose download to play; see [dev.bitstorm.sashimi.ui.nav.PlayerRoute.downloadServerId]. */
     downloadServerId: String? = null,
+    /** Watches this channel; see [dev.bitstorm.sashimi.ui.nav.PlayerRoute.channelId]. */
+    channelId: String? = null,
 ) {
     // Resolved once per route: a title from another server plays through that
     // server's own client and never repoints the shared one or switches servers.
@@ -145,8 +148,8 @@ fun PlayerScreen(
     var startOver by rememberStartOver(startFromBeginning)
     val vm: PlayerViewModel =
         viewModel(
-            key = "player-${serverId ?: "active"}-$itemId-${trailerItemId ?: ""}",
-            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadServerId),
+            key = "player-${serverId ?: "active"}-$itemId-${trailerItemId ?: ""}-${channelId ?: ""}",
+            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadServerId, channelId = channelId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -197,7 +200,8 @@ fun PlayerScreen(
     val defaultViewMode by viewModes.defaultMode.collectAsStateWithLifecycle()
     val activeViewMode = VideoViewModeStore.resolve(sessionViewMode, defaultViewMode)
 
-    var overlayVisible by remember { mutableStateOf(true) }
+    // A channel opens on its own bar.
+    var overlayVisible by remember { mutableStateOf(channelId == null) }
     var showSettings by remember { mutableStateOf(false) }
 
     // The settings dialog is a separate window; it would otherwise float over
@@ -209,7 +213,8 @@ fun PlayerScreen(
     }
 
     // Auto-hide the overlay 5s after it is shown (while playing).
-    LaunchedEffect(overlayVisible, showSettings) {
+    var controlsUsed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(overlayVisible, showSettings, controlsUsed) {
         if (overlayVisible && !showSettings) {
             delay(OVERLAY_HIDE_MS)
             overlayVisible = false
@@ -220,7 +225,10 @@ fun PlayerScreen(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .clickable { overlayVisible = !overlayVisible },
+            .clickable {
+                overlayVisible = !overlayVisible
+                if (overlayVisible) vm.showChannelBar() else vm.hideChannelBar()
+            },
     ) {
         AndroidView(
             factory = { ctx ->
@@ -237,6 +245,12 @@ fun PlayerScreen(
             update = { it.resizeMode = ViewModeResize.resizeModeFor(activeViewMode, inPip) },
             modifier = Modifier.fillMaxSize(),
         )
+
+        val channel by vm.channel.collectAsStateWithLifecycle()
+        channel?.upNext?.takeIf { state.error == null }?.let { next ->
+            val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+            ChannelBreak(next, use24Hour)
+        }
 
         if (state.isLoading && !inPip) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -283,7 +297,7 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = overlayVisible && !state.isLoading && !inPip && state.upNext == null,
+            visible = overlayVisible && !state.isLoading && !inPip && state.upNext == null && !state.isChannel,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier.fillMaxSize(),
@@ -293,6 +307,25 @@ fun PlayerScreen(
                 vm = vm,
                 onClose = onExit,
                 onOpenSettings = { showSettings = true },
+            )
+        }
+
+        if (state.isChannel && !inPip) {
+            val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+            ChannelOverlay(
+                channel = channel,
+                showsControls = overlayVisible,
+                isPaused = state.showPlayButton && !state.isLoading,
+                behindLiveMs = { vm.behindLiveMs },
+                use24Hour = use24Hour,
+                onClose = onExit,
+                onPip = { playerActivity.enterPip(state) },
+                onOpenSettings = { showSettings = true },
+                onChannel = {
+                    controlsUsed++
+                    vm.changeChannel(it)
+                },
+                playPause = { if (!state.isLoading && state.error == null && channel?.upNext == null) PlayPauseButton(vm) },
             )
         }
 
@@ -692,9 +725,11 @@ private fun SettingsSheet(
                         }
                     }
                 }
-                SettingsGroup(Icons.Filled.Speed, "Speed") {
-                    SpeedOptions.forEach { s ->
-                        ChoiceChip(if (s == 1f) "1×" else "$s×", selected = state.speed == s) { onSpeed(s) }
+                if (!state.isChannel) {
+                    SettingsGroup(Icons.Filled.Speed, "Speed") {
+                        SpeedOptions.forEach { s ->
+                            ChoiceChip(if (s == 1f) "1×" else "$s×", selected = state.speed == s) { onSpeed(s) }
+                        }
                     }
                 }
                 // Kept open on a pick, like Speed: the change needs no

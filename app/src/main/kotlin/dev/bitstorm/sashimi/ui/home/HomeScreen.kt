@@ -72,6 +72,8 @@ import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.ChannelsHomeRow
+import dev.bitstorm.sashimi.ui.channels.KeepChannelsCurrent
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
 import dev.bitstorm.sashimi.ui.components.ContinueWatchingCard
@@ -103,6 +105,7 @@ fun HomeScreen(
     onOpenSeerrTarget: (dev.bitstorm.sashimi.core.seerr.SeerrTarget) -> Unit,
     /** Opens the Wrapped story: null for the current year, else a past year already in memory. */
     onOpenWrapped: (year: Int?) -> Unit,
+    onOpenChannel: (channelId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
@@ -146,6 +149,10 @@ fun HomeScreen(
         }
     }
 
+    KeepChannelsCurrent(rows)
+    val channels by ServiceLocator.channels.cards.collectAsStateWithLifecycle()
+    val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+
     val snackbar = remember { SnackbarHostState() }
     androidx.compose.runtime.LaunchedEffect(vm) {
         vm.removals.collect { notice ->
@@ -176,6 +183,7 @@ fun HomeScreen(
             scope.launch {
                 isRefreshing = true
                 launch { ServiceLocator.wrapped.refresh(force = true) }
+                launch { ServiceLocator.channels.load() }
                 vm.refresh()
                 isRefreshing = false
             }
@@ -241,6 +249,7 @@ fun HomeScreen(
                         HomeRowConfig.Kind.REQUESTS ->
                             dev.bitstorm.sashimi.ui.requests
                                 .SeerrHomeRow(vm = requestsVm, onOpenTarget = onOpenSeerrTarget)
+                        HomeRowConfig.Kind.CHANNELS -> ChannelsHomeRow(channels, use24Hour, onOpenChannel)
                         HomeRowConfig.Kind.LISTS,
                         HomeRowConfig.Kind.DASHBOARD,
                         HomeRowConfig.Kind.WATCHLIST,

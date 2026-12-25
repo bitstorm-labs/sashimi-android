@@ -7,6 +7,11 @@ import org.junit.Test
 
 class PipActionsTest {
     @Test
+    fun `a channel can be paused and not wound`() {
+        assertEquals(listOf(PipAction.PAUSE), PipActions.actionsFor(showPlayButton = false, sdkInt = 32, canSeek = false))
+    }
+
+    @Test
     fun `below API 33 a playing player offers pause between the seeks`() {
         assertEquals(
             listOf(PipAction.SEEK_BACK, PipAction.PAUSE, PipAction.SEEK_FORWARD),

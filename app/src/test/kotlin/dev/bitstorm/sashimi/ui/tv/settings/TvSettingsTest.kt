@@ -415,15 +415,18 @@ class TvSettingsTest {
             HomeRowConfig.Kind.entries.map { kind ->
                 if (kind == HomeRowConfig.Kind.LIBRARY) HomeRowConfig.library("m", "Movies") else HomeRowConfig(kind)
             }
-        val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true)
+        val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = true)
         assertEquals(
-            listOf("Continue Watching", "Movies", "List", "Requests", "Lists", "Dashboard", "Watchlist", "Search"),
+            listOf("Continue Watching", "Movies", "List", "Requests", "Lists", "Dashboard", "Watchlist", "Search", "SashimiTV"),
             offered.map {
                 it.name
             },
         )
         val onHome = offered.filter { it.isOnHome != null }.map { it.name }
-        assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests"), onHome)
+        assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests", "SashimiTV"), onHome)
+        assertEquals("no page of their own yet", null, offered.last().isInMenu)
+        val without = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
+        assertFalse(without.any { it.name == "SashimiTV" })
         val hidden = listOf(HomeRowConfig.requests().copy(isEnabled = false))
         assertEquals(false, tvEditorRows(hidden, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
     }

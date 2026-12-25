@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import dev.bitstorm.sashimi.core.channels.ChannelCard
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -40,6 +42,36 @@ class TvHomeRowTest {
     fun `a loading row holds its place, an empty one goes`() {
         assertNull(rows(listOf(movies)).single().cards)
         assertTrue(rows(listOf(movies, HomeRowConfig.continueWatching()), mapOf("m" to RecentlyAddedData())).isEmpty())
+    }
+
+    @Test
+    fun `the channels have a row where the viewer put it, while the server has any`() {
+        val configs = listOf(HomeRowConfig.continueWatching(), HomeRowConfig.channels(), movies)
+        val added = mapOf("m" to RecentlyAddedData(listOf(item)))
+        val loaded = HomeUiState(continueWatching = listOf(item), libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
+        val one = listOf(ChannelCard(VirtualChannel("one", "Late Films")))
+
+        fun titles(
+            rows: List<HomeRowConfig>,
+            channels: List<ChannelCard>,
+        ) = tvHomeRows(rows, loaded, added, emptyMap(), channels = channels).map { it.title }
+        assertEquals(listOf("Continue Watching", "SashimiTV", "Recently Added Movies"), titles(configs, one))
+        assertEquals(listOf("Continue Watching", "Recently Added Movies"), titles(configs, emptyList()))
+        assertEquals(
+            listOf("Continue Watching", "Recently Added Movies"),
+            titles(
+                configs.map {
+                    if (it.id ==
+                        "channels"
+                    ) {
+                        it.copy(isEnabled = false)
+                    } else {
+                        it
+                    }
+                },
+                one,
+            ),
+        )
     }
 
     @Test
