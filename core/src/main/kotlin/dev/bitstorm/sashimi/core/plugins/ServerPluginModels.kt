@@ -117,8 +117,8 @@ enum class SashimiPlugin(
     ),
     THEME_SONGS(
         "Theme Songs",
-        "Theme music on show and movie pages",
-        "Show and movie pages stay silent",
+        "Theme music on show pages",
+        "Show pages stay silent",
         listOf(PluginProvider("Theme Songs", "d8d1d1a14d9e4d559a2e0a0a1f5b7c31")),
     ),
     SKIP_SEGMENTS(

@@ -87,7 +87,7 @@ class ServerPluginsScreenTest {
         )
         compose.onNodeWithText("Versions are visible to server admins.").assertDoesNotExist()
         become(Ready(PluginsOfFableHouse.forUser))
-        assertEquals(listOf("Theme Songs", "Only an admin can check this", "Theme music on show and movie pages"), spoken("Theme Songs"))
+        assertEquals(listOf("Theme Songs", "Only an admin can check this", "Theme music on show pages"), spoken("Theme Songs"))
         compose.onNodeWithText("Versions are visible to server admins.").assertExists()
     }
 

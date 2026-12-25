@@ -153,7 +153,7 @@ class ServerPluginRowsTest {
         )
         assertEquals("Continue Watching falls back to the app's own order until this is installed", rows[1].detail)
         assertEquals("SashimiTV channels and the guide", rows[2].detail)
-        assertEquals("Theme music on show and movie pages", rows[3].detail)
+        assertEquals("Theme music on show pages", rows[3].detail)
         assertEquals("2 of 3 detected on Fable House", report(rows, isAdmin = false).summary)
     }
 }
