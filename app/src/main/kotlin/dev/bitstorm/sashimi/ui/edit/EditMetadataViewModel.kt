@@ -10,6 +10,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,8 @@ data class EditMetadataState(
     val isSaved: Boolean = false,
     /** Why it wasn't saved. */
     val notice: String? = null,
+    /** Somebody else has signed in: this page is nobody's any more. */
+    val isOver: Boolean = false,
 ) {
     val isChanged get() = edit != before
     val canSave get() = isChanged && !isSaving && edit?.isValid == true
@@ -48,7 +51,7 @@ class EditMetadataViewModel(
 
     fun load() {
         _state.value = EditMetadataState()
-        viewModelScope.launch(person) {
+        whileSignedIn {
             runCatchingCancellable { ItemEdit.of(client.getItemToEdit(itemId)) }
                 .onSuccess { found -> _state.update { it.copy(before = found, edit = found) } }
                 .onFailure { error -> _state.update { it.copy(failure = failureOf(error)) } }
@@ -63,7 +66,7 @@ class EditMetadataViewModel(
         val edit = asked.edit ?: return
         if (!asked.canSave) return
         _state.update { it.copy(isSaving = true, notice = null) }
-        viewModelScope.launch(person) {
+        whileSignedIn {
             runCatchingCancellable {
                 // Asked for again: what has changed there since the page opened stays, unless it was changed here too.
                 client.updateItem(itemId, edit.over(before, client.getItemToEdit(itemId)))
@@ -72,6 +75,12 @@ class EditMetadataViewModel(
                     val notice = failureOf(error).after("Couldn't save your changes.")
                     _state.update { it.copy(isSaving = false, notice = notice) }
                 }
+        }
+    }
+
+    private fun whileSignedIn(work: suspend () -> Unit) {
+        viewModelScope.launch(person) { work() }.invokeOnCompletion { end ->
+            if (end is CancellationException) _state.update { it.copy(isOver = true) }
         }
     }
 
