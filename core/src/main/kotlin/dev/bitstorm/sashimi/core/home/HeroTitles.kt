@@ -40,13 +40,7 @@ object HeroTitles {
         val groups = titles.chunked(step)
         val mixed =
             groups.flatMapIndexed { index, group ->
-                if (group.size ==
-                    step
-                ) {
-                    group + listOfNotNull(others.getOrNull(index))
-                } else {
-                    group
-                }
+                if (group.size == step) group + listOfNotNull(others.getOrNull(index)) else group
             }
         return mixed + others.drop(titles.size / step)
     }
