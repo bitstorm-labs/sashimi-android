@@ -64,8 +64,6 @@ import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
 import dev.bitstorm.sashimi.ui.components.LocalMetadataEditor
-import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
-import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -73,6 +71,7 @@ import dev.bitstorm.sashimi.ui.detail.DetailScreen
 import dev.bitstorm.sashimi.ui.downloads.DownloadsDestinationIcon
 import dev.bitstorm.sashimi.ui.downloads.DownloadsScreen
 import dev.bitstorm.sashimi.ui.downloads.OfflineHomeScreen
+import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
 import dev.bitstorm.sashimi.ui.home.HomeScreen
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedGridScreen
 import dev.bitstorm.sashimi.ui.library.LibrariesScreen
@@ -87,6 +86,7 @@ import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
 import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.DownloadsRoute
+import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRowOrderRoute
 import dev.bitstorm.sashimi.ui.nav.LibrariesRoute

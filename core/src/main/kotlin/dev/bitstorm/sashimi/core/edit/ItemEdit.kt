@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.edit
 
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -62,7 +63,7 @@ data class ItemEdit(
     val isRatingWrong get() = communityRating.isNotBlank() && (ratingOrNull()?.let { it in 0.0..MAX_RATING } != true)
     val isValid get() = !isNameMissing && !isYearWrong && !isDateWrong && !isRatingWrong
 
-    private fun dateOrNull() = runCatching { LocalDate.parse(premiereDate.trim()) }.getOrNull()
+    private fun dateOrNull() = runCatchingCancellable { LocalDate.parse(premiereDate.trim()) }.getOrNull()
 
     private fun ratingOrNull() = communityRating.trim().replace(',', '.').toDoubleOrNull()
 
@@ -129,14 +130,20 @@ data class ItemEdit(
                 tags = item.strings("Tags"),
                 studios = item.objects("Studios").map { it.text("Name") },
                 people = item.objects("People").map { EditedPerson(it.text("Name"), it.text("Role"), it.text("Type"), it) },
-                providerIds = (item["ProviderIds"] as? JsonObject).orEmpty().mapValues { (it.value as? JsonPrimitive)?.contentOrNull.orEmpty() },
+                providerIds =
+                    (item["ProviderIds"] as? JsonObject).orEmpty().mapValues {
+                        (it.value as? JsonPrimitive)
+                            ?.contentOrNull
+                            .orEmpty()
+                    },
                 locked = item.strings("LockedFields").toSet(),
                 isLocked = item.text("LockData") == "true",
             )
 
         private fun JsonObject.text(field: String) = (this[field] as? JsonPrimitive)?.contentOrNull.orEmpty()
 
-        private fun JsonObject.strings(field: String) = (this[field] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        private fun JsonObject.strings(field: String) =
+            (this[field] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
 
         private fun JsonObject.objects(field: String) = (this[field] as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
 

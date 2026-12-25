@@ -2,10 +2,10 @@ package dev.bitstorm.sashimi.core.detail
 
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.ADD_FAVORITE
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.DOWNLOAD
+import dev.bitstorm.sashimi.core.detail.ItemContextAction.EDIT_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_UNWATCHED
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.MARK_WATCHED
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.PLAY
-import dev.bitstorm.sashimi.core.detail.ItemContextAction.EDIT_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.REFRESH_METADATA
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.REMOVE_FAVORITE
 import dev.bitstorm.sashimi.core.detail.ItemContextAction.RESET_PROGRESS

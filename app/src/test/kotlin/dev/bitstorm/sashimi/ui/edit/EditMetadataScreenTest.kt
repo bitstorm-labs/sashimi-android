@@ -121,9 +121,8 @@ class EditMetadataScreenTest {
     fun `genres can be taken away and added, also one that Save finds half typed`() {
         show()
         compose.onNodeWithText("Drama").performScrollTo().performClick()
-        val more = field("Add a genre")
-        more.performScrollTo().performTextInput("Comedy")
-        more.performImeAction()
+        field("Add a genre").performScrollTo().performTextInput("Comedy")
+        field("Comedy").performImeAction()
         assertEquals(listOf("Mystery", "Comedy"), state.edit?.genres)
         field("Add a genre").performTextInput("comedy")
         field("comedy").performImeAction()
@@ -139,21 +138,29 @@ class EditMetadataScreenTest {
     }
 
     @Test
-    fun `people can be changed, added and removed`() {
+    fun `people can be opened and removed`() {
         show()
         compose.onNodeWithText("Ida Berg").performScrollTo().performClick()
-        field("Role").performTextReplacement("Captain")
         compose.onNodeWithText("Done").performClick()
+        assertEquals("as they were", film, state.edit)
         compose.onNodeWithText("Add Person").performScrollTo().performClick()
         compose.onNodeWithText("Add").assertIsNotEnabled()
-        field("Name").performTextInput("Eli Moe")
-        compose.onNodeWithText("Actor").performClick()
-        compose.onNodeWithText("Writer").performClick()
-        screenshot("phone-edit-person")
-        compose.onNodeWithText("Add").performClick()
+        compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithContentDescription("Remove Per Dal").performScrollTo().performClick()
-        assertEquals(listOf(EditedPerson("Ida Berg", "Captain", "Actor"), EditedPerson("Eli Moe", "", "Writer")), state.edit?.people)
+        assertEquals(film.people.take(1), state.edit?.people)
         screenshot("phone-edit-people")
+    }
+
+    /** Without the dialog: a text field in one never comes to rest in these tests. */
+    @Test
+    fun `a person has a name, a kind and a role`() {
+        var person by mutableStateOf(EditedPerson("", "", "Actor"))
+        compose.setContent { SashimiTheme { PersonFields(person) { person = it } } }
+        field("Name").performTextInput("Eli Moe")
+        field("Role").performTextInput("Script")
+        compose.onNodeWithText("Actor").performClick()
+        compose.onNodeWithText("Guest Star").performClick()
+        assertEquals(EditedPerson("Eli Moe", "Script", "GuestStar"), person)
     }
 
     @Test

@@ -83,7 +83,11 @@ class EditMetadataViewModelTest {
             vm.save()
             advanceUntilIdle()
             assertEquals("Couldn't save your changes. Your server had a problem. Try again later.", vm.state.value.notice)
-            assertEquals("High Tide", vm.state.value.edit?.name)
+            assertEquals(
+                "High Tide",
+                vm.state.value.edit
+                    ?.name,
+            )
             assertTrue(vm.state.value.canSave && !vm.state.value.isSaved && gate.isAdmin.value)
             vm.clearNotice()
             assertNull(vm.state.value.notice)
@@ -106,7 +110,11 @@ class EditMetadataViewModelTest {
             vm.load()
             advanceUntilIdle()
             assertNull(vm.state.value.failure)
-            assertEquals("Low Tide", vm.state.value.edit?.name)
+            assertEquals(
+                "Low Tide",
+                vm.state.value.edit
+                    ?.name,
+            )
         }
 
     @Test

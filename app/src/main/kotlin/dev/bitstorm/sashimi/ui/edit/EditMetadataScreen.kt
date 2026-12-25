@@ -146,7 +146,14 @@ internal fun EditMetadataPage(
             }
         },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(), Alignment.TopCenter) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding(),
+            Alignment.TopCenter,
+        ) {
             val edit = state.edit
             when {
                 state.failure != null -> CannotLoad(state.failure.after("Couldn't load the metadata."), onRetry)
@@ -171,7 +178,7 @@ private fun Fields(
     Arrangement.spacedBy(12.dp),
 ) {
     val lock: (LockableField) -> FieldLock = { FieldLock(edit.isLocked(it)) { onChange { e -> e.toggleLock(it) } } }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text("Lock this title", color = SashimiTextPrimary)
             Text(
@@ -190,7 +197,13 @@ private fun Fields(
     Field("Tagline", edit.tagline) { v -> onChange { it.copy(tagline = v) } }
     Field("Overview", edit.overview, lock(LockableField.OVERVIEW), lines = 4) { v -> onChange { it.copy(overview = v) } }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Field("Year", edit.year, Modifier.weight(1f), error = "Four digits".takeIf { edit.isYearWrong }, keyboard = KeyboardType.Number) { v ->
+        Field(
+            "Year",
+            edit.year,
+            Modifier.weight(1f),
+            error = "Four digits".takeIf { edit.isYearWrong },
+            keyboard = KeyboardType.Number,
+        ) { v ->
             onChange { it.copy(year = v) }
         }
         Field(
@@ -225,7 +238,18 @@ private fun Fields(
     Heading("Provider ids")
     (PROVIDERS + edit.providerIds.keys).distinct().forEach { provider ->
         Field(provider, edit.providerIds[provider].orEmpty(), capitals = KeyboardCapitalization.None) { v ->
-            onChange { it.copy(providerIds = if (v.isEmpty() && provider in PROVIDERS) it.providerIds - provider else it.providerIds + (provider to v)) }
+            onChange {
+                it.copy(
+                    providerIds =
+                        if (v.isEmpty() &&
+                            provider in PROVIDERS
+                        ) {
+                            it.providerIds - provider
+                        } else {
+                            it.providerIds + (provider to v)
+                        },
+                )
+            }
         }
     }
 }
@@ -391,25 +415,14 @@ private fun PersonDialog(
     var name by rememberSaveable { mutableStateOf(person?.name.orEmpty()) }
     var role by rememberSaveable { mutableStateOf(person?.role.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(person?.type?.takeIf { it.isNotEmpty() } ?: KINDS.first()) }
-    var picksType by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (person == null) "Add Person" else "Edit Person") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Field("Name", name, capitals = KeyboardCapitalization.Words) { name = it }
-                Box {
-                    TextButton({ picksType = true }) { Text(kindLabel(type), color = SashimiAccent) }
-                    DropdownMenu(picksType, { picksType = false }) {
-                        (KINDS + type).distinct().forEach { kind ->
-                            DropdownMenuItem({ Text(kindLabel(kind)) }, {
-                                type = kind
-                                picksType = false
-                            })
-                        }
-                    }
-                }
-                Field("Role", role) { role = it }
+            PersonFields(EditedPerson(name, role, type)) {
+                name = it.name
+                role = it.role
+                type = it.type
             }
         },
         confirmButton = {
@@ -420,4 +433,25 @@ private fun PersonDialog(
         },
         dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
     )
+}
+
+@Composable
+internal fun PersonFields(
+    person: EditedPerson,
+    onChange: (EditedPerson) -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var picksType by remember { mutableStateOf(false) }
+    Field("Name", person.name, capitals = KeyboardCapitalization.Words) { onChange(person.copy(name = it)) }
+    Box {
+        TextButton({ picksType = true }) { Text(kindLabel(person.type), color = SashimiAccent) }
+        DropdownMenu(picksType, { picksType = false }) {
+            (KINDS + person.type).distinct().forEach { kind ->
+                DropdownMenuItem({ Text(kindLabel(kind)) }, {
+                    onChange(person.copy(type = kind))
+                    picksType = false
+                })
+            }
+        }
+    }
+    Field("Role", person.role) { onChange(person.copy(role = it)) }
 }
