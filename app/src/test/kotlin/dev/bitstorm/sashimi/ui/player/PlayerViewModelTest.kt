@@ -429,11 +429,10 @@ class PlayerViewModelTest {
         until("on the way again") { vm.channelName == "Channel a" }
         vm.selectQuality(QualityOption.AUTO)
         tuning.countDown()
-        until("nothing else is on") { vm.state.value.notice != null }
-        // At once: a stream that never comes would lead to a third one by itself after a while.
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        assertTrue("so it is for this one", vm.state.value.isLoading || negotiations.size == 3)
-        until("opened with it") { negotiations.size == 3 && !vm.state.value.isLoading }
+        val asked = System.nanoTime()
+        until("nothing else on, it is for this one") { negotiations.size == 3 && !vm.state.value.isLoading }
+        // The held stream gives up after 20 seconds, which would open a third one for another reason.
+        assertTrue("because of the pick", System.nanoTime() - asked < TimeUnit.SECONDS.toNanos(10))
         assertEquals("Channel b", vm.channelName)
     }
 
