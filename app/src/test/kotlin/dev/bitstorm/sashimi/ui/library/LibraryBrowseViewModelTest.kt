@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.library
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
@@ -49,8 +50,11 @@ class LibraryBrowseViewModelTest {
     /** Whether the server answers a page starting at this index. */
     private var answersPage: (startIndex: Int) -> Boolean = { true }
 
+    /** The films with this rating are the last ten. */
+    private var ratedPg = names.takeLast(10).toSet()
+
     private fun item(name: String) =
-        """{"Id":"$name","Name":"$name","SortName":"$name","Type":"Movie","UserData":{"Played":${name in played}}}"""
+        """{"Id":"$name","Name":"$name","SortName":"$name","Type":"Movie","OfficialRating":"${if (name in ratedPg) "PG" else "G"}","UserData":{"Played":${name in played}}}"""
 
     @Before
     fun setUp() {
@@ -136,6 +140,101 @@ class LibraryBrowseViewModelTest {
             assertEquals(names, vm.ids())
             assertEquals("nothing is asked for again", before, pages.size)
             assertEquals(look, loaded().state.value.look)
+        }
+
+    @Test
+    fun `groups wait for the last page, and an open one holds its own titles`() =
+        rule.test {
+            answersPage = { start -> start == 0 }
+            val vm = loaded()
+            vm.setLook(LibraryLook(grouping = LibraryGrouping.PARENTAL_RATING))
+            assertTrue(vm.state.value.showsGroups)
+            assertEquals(
+                "what loaded, once no more is coming",
+                listOf("G"),
+                vm.state.value.groups
+                    .map { it.name },
+            )
+
+            answersPage = { true }
+            vm.retry()
+            assertTrue(vm.state.value.awaitsGroups)
+            advanceUntilIdle()
+            assertFalse(vm.state.value.awaitsGroups)
+            assertEquals(
+                listOf("G" to 240, "PG" to 10),
+                vm.state.value.groups
+                    .map { it.name to it.items.size },
+            )
+            vm.openGroup("PG")
+            assertFalse(vm.state.value.showsGroups)
+            assertEquals(
+                names.takeLast(10),
+                vm.state.value.displayedItems
+                    .map { it.id },
+            )
+            assertTrue("Shuffle stays in the group", vm.shuffleItem {}?.id in ratedPg)
+            vm.setSearchText("249")
+            assertEquals(
+                listOf("film 249"),
+                vm.state.value.displayedItems
+                    .map { it.id },
+            )
+            vm.setSearchText("")
+
+            vm.toggleDirection()
+            assertTrue("until the first of its titles is there", vm.state.value.awaitsGroups)
+            advanceUntilIdle()
+            assertEquals(
+                "still open",
+                names.takeLast(10).reversed(),
+                vm.state.value.displayedItems
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun `a search goes over the titles, not the groups`() =
+        rule.test {
+            val vm = loaded()
+            vm.setLook(LibraryLook(grouping = LibraryGrouping.PARENTAL_RATING))
+            vm.setSearchText("007")
+            assertFalse(vm.state.value.showsGroups)
+            assertEquals(
+                listOf("film 007"),
+                vm.state.value.displayedItems
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun `an open group that a reload leaves empty closes, and so does one gathered by something else`() =
+        rule.test {
+            val vm = loaded()
+            vm.setLook(LibraryLook(grouping = LibraryGrouping.PARENTAL_RATING))
+            vm.openGroup("PG")
+            vm.setLook(LibraryLook(LibraryViewMode.LIST, grouping = LibraryGrouping.PARENTAL_RATING))
+            assertEquals("another layout leaves it open", "PG", vm.state.value.openGroup)
+            ratedPg = emptySet()
+            vm.setFilter(LibraryFilter.UNWATCHED)
+            advanceUntilIdle()
+            assertTrue(vm.state.value.showsGroups)
+            assertEquals(
+                listOf("G"),
+                vm.state.value.groups
+                    .map { it.name },
+            )
+
+            vm.openGroup("G")
+            vm.setLook(LibraryLook(grouping = LibraryGrouping.DECADE))
+            assertTrue(vm.state.value.showsGroups)
+            vm.openGroup("No year")
+            vm.setLook(LibraryLook())
+            assertEquals(
+                names,
+                vm.state.value.displayedItems
+                    .map { it.id },
+            )
         }
 
     @Test

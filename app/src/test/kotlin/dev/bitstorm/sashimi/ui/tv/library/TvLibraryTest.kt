@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
@@ -96,6 +97,7 @@ class TvLibraryTest {
             },
             onGenre = { done += "genre $it" },
             onLook = { state = state.copy(look = it) },
+            onOpenGroup = { state = state.copy(openGroup = it) },
             onShuffle = { done += "shuffle" },
             onRetry = {
                 done += "retry"
@@ -360,6 +362,90 @@ class TvLibraryTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("watched Bb"), done)
         assertFocused("Bb")
+    }
+
+    private val decades =
+        loaded.copy(
+            items = films.mapIndexed { index, film -> film.copy(productionYear = 2029 - 10 * (index % 10)) },
+            look = LibraryLook(grouping = LibraryGrouping.DECADE),
+        )
+
+    @Test
+    fun `OK opens a group on its first title, and Back returns to the group`() {
+        for (mode in LibraryViewMode.entries) {
+            show(decades.copy(look = decades.look.copy(mode = mode)))
+            assertFocused("2020s")
+            assertEquals("no letters over groups", 0, count("Letter M"))
+            tv.press(if (mode.isRows) KEYCODE_DPAD_DOWN else KEYCODE_DPAD_RIGHT)
+            assertFocused("2010s")
+            tv.press(KEYCODE_DPAD_CENTER)
+            assertFocused("Ab")
+            tv.text("2010s").assertExists()
+            tv.text("11 items").assertExists()
+            tv.press(KEYCODE_BACK)
+            assertFocused("2010s")
+        }
+    }
+
+    @Test
+    fun `Back from the buttons of an open group closes it too`() {
+        show(decades)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Sort: Name", tv.focusedText())
+        tv.press(KEYCODE_BACK)
+        assertTrue(state.showsGroups)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("2020s")
+    }
+
+    @Test
+    fun `an open group whose last title went leaves the viewer among the groups`() {
+        show(decades)
+        tv.press(KEYCODE_DPAD_CENTER)
+        // As the view model does.
+        state = state.copy(items = state.items.filterNot { it.productionYear == 2029 }, openGroup = null)
+        idle()
+        assertFocused("2010s")
+    }
+
+    @Test
+    fun `the groups wait for the last title, and then take focus`() {
+        show(decades.copy(items = decades.items.take(30), isLoading = true))
+        tv.text("2020s").assertDoesNotExist()
+        state = decades
+        idle()
+        assertFocused("2020s")
+    }
+
+    @Test
+    fun `a grouping is picked in the View menu`() {
+        show(loaded.copy(look = LibraryLook(LibraryViewMode.LIST)))
+        openViewMenu()
+        choose("Studio")
+        assertEquals("View: List", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("No studio")
+    }
+
+    @Test
+    fun `screenshots of the groups`() {
+        show(decades)
+        tv.screenshot("library-groups")
+        state = state.copy(look = state.look.copy(mode = LibraryViewMode.THUMBNAILS))
+        idle()
+        tv.screenshot("library-groups-wide")
+        state = state.copy(look = state.look.copy(mode = LibraryViewMode.INFO_LIST))
+        idle()
+        tv.screenshot("library-groups-rows")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.screenshot("library-group-open")
+        val genres =
+            listOf("Action", "Adventure", "Animation", "Comedy", "Documentary", "Science Fiction", "TV Movie", "Action & Adventure")
+        val items = films.mapIndexed { index, film -> film.copy(genres = listOf(genres[index % genres.size])) }
+        state = loaded.copy(items = items, look = LibraryLook(size = LibraryPictureSize.SMALL, grouping = LibraryGrouping.GENRE))
+        idle()
+        tv.screenshot("library-groups-small")
     }
 
     @Test

@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,10 +19,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.browse.LibraryGroup
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
+import dev.bitstorm.sashimi.ui.library.LibraryGroupRow
+import dev.bitstorm.sashimi.ui.library.LibraryGroupTile
 import dev.bitstorm.sashimi.ui.library.LibraryRow
 import dev.bitstorm.sashimi.ui.library.libraryColumns
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -64,6 +69,33 @@ fun PosterGrid(
         onAction = { onItemAction(item) },
     ) {
         LibraryCell(item, width, look.mode, libraryName, badgeCounts[item.seriesId ?: item.id])
+    }
+}
+
+/** A library's groups, laid out as its titles would be. */
+@Composable
+internal fun LibraryGroupGrid(
+    groups: List<LibraryGroup>,
+    look: LibraryLook,
+    isCompact: Boolean,
+    state: LazyGridState,
+    onOpen: (LibraryGroup) -> Unit,
+    footer: (@Composable () -> Unit)? = null,
+) = PosterCells(
+    groups,
+    key = { it.name },
+    isCompact,
+    state = state,
+    footer = footer,
+    metrics = { libraryColumns(look, it, isCompact) },
+    rowSpacing = if (look.mode.isRows) 0.dp else 16.dp,
+) { group, width ->
+    Box(Modifier.clickable { onOpen(group) }) {
+        if (look.mode.isRows) {
+            LibraryGroupRow(group, isDetailed = look.mode == LibraryViewMode.INFO_LIST)
+        } else {
+            LibraryGroupTile(group, width, isWide = look.mode == LibraryViewMode.THUMBNAILS)
+        }
     }
 }
 
