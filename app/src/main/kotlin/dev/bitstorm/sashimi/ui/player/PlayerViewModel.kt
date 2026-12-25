@@ -25,6 +25,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.MediaSession
 import dev.bitstorm.sashimi.core.channels.ChannelTuner
 import dev.bitstorm.sashimi.core.channels.TunedChannel
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.channels.programmeDetail
 import dev.bitstorm.sashimi.core.channels.programmeTitle
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -1871,31 +1872,55 @@ class PlayerViewModel(
             val base = aimedAt ?: tuned?.channel?.id ?: from
             val answer = runCatchingCancellable { tuner.channelsFrom(base, stepsToGo) }
             stepsToGo = 0
-            var hasFailed = answer.isFailure
-            for (channel in answer.getOrDefault(emptyList())) {
-                aimedAt = channel.id
-                channelBar?.cancel()
-                // Answers the press at once; the picture takes a moment.
-                _channel.value = ChannelUi(channel, showsBar = true)
-                val tune = runCatchingCancellable { tuner.tune(channel.id) }
-                val found = tune.getOrNull()
-                if (found != null) {
-                    watch { found }
-                    return@renegotiate
-                }
-                hasFailed = hasFailed || tune.isFailure
+            goTo(answer.getOrDefault(emptyList()), answer.isFailure, hadError, "No other channel is on right now.")
+        }
+    }
+
+    /** To a channel picked in the guide. The one that plays goes on until it is found. */
+    fun tuneTo(channel: VirtualChannel) {
+        if (channelId == null) return
+        val hadError = _state.value.error != null
+        if (aimedAt == null && !hadError && tuned?.channel?.isSameAs(channel.id) == true) {
+            showChannelBar()
+            return
+        }
+        stepsToGo = 0
+        initialLoad?.cancel()
+        if (hadError) _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
+        renegotiate { goTo(listOf(channel), hasFailed = false, hadError, "${channel.name} is off the air right now.") }
+    }
+
+    /** To the first of [channels] that has something on. With none, back to what was on, and [nothingOn] says why. */
+    private suspend fun goTo(
+        channels: List<VirtualChannel>,
+        hasFailed: Boolean,
+        hadError: Boolean,
+        nothingOn: String,
+    ) {
+        var failed = hasFailed
+        for (channel in channels) {
+            aimedAt = channel.id
+            channelBar?.cancel()
+            // Answers the press at once; the picture takes a moment.
+            _channel.value = ChannelUi(channel, showsBar = true)
+            val tune = runCatchingCancellable { tuner.tune(channel.id) }
+            val found = tune.getOrNull()
+            if (found != null) {
+                watch { found }
+                return
             }
-            aimedAt = null
-            showNotice(if (hasFailed) "Couldn't change the channel. Try again." else "No other channel is on right now.")
-            // An earlier press may already have taken the picture away.
-            val before = tuned
-            if (before != null && isHandlingEnd) {
-                watch(goesOn = true) { tuner.next(before) }
-            } else if (before == null || currentSource == null || hadError) {
-                watch { tuner.tune(before?.channel?.id ?: from) }
-            } else {
-                _channel.value = ChannelUi(before.channel)
-            }
+            failed = failed || tune.isFailure
+        }
+        aimedAt = null
+        showNotice(if (failed) "Couldn't change the channel. Try again." else nothingOn)
+        // An earlier press may already have taken the picture away.
+        val before = tuned
+        if (before != null && isHandlingEnd) {
+            watch(goesOn = true) { tuner.next(before) }
+        } else if (before == null || currentSource == null || hadError) {
+            watch { tuner.tune(before?.channel?.id ?: requireNotNull(channelId)) }
+        } else {
+            _channel.value = ChannelUi(before.channel)
         }
     }
 

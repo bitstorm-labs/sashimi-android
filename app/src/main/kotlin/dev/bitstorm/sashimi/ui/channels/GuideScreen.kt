@@ -1,0 +1,263 @@
+package dev.bitstorm.sashimi.ui.channels
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.core.channels.ChannelGuide
+import dev.bitstorm.sashimi.core.channels.GuideJump
+import dev.bitstorm.sashimi.core.channels.GuidePage
+import dev.bitstorm.sashimi.core.channels.GuideState
+import dev.bitstorm.sashimi.core.channels.Programme
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.components.CannotLoad
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiLink
+import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import java.time.Instant
+
+/** The channels' week on a phone or tablet. */
+@Composable
+fun GuideScreen(
+    onWatch: (channelId: String) -> Unit,
+    modifier: Modifier = Modifier,
+    /** Null where the side menu leads here. */
+    onBack: (() -> Unit)? = null,
+) {
+    val vm = rememberGuide()
+    val state by vm.guide.state.collectAsStateWithLifecycle()
+    val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
+    val tick = rememberNow(CARD_CLOCK_MS)
+    Guide(
+        state = state,
+        time = remember(tick, state) { vm.guide.time() },
+        use24Hour = use24Hour,
+        jump = vm.jump,
+        onJump = vm::jumpTo,
+        onWatch = onWatch,
+        onRetry = vm::load,
+        loadItem = vm::item,
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+/** Each channel under its name with a row of programmes, which starts at what is on or at the evening chosen above. */
+@Composable
+internal fun Guide(
+    state: GuideState,
+    time: Instant,
+    use24Hour: Boolean,
+    jump: GuideJump?,
+    onJump: (GuideJump) -> Unit,
+    onWatch: (channelId: String) -> Unit,
+    onRetry: () -> Unit,
+    loadItem: suspend (itemId: String) -> BaseItemDto?,
+    onBack: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    var picked by remember { mutableStateOf<PickedProgramme?>(null) }
+    Column(modifier.fillMaxSize()) {
+        if (onBack != null) {
+            BackTopBar(title = "Guide", onBack = onBack)
+        } else {
+            Text("Guide", Modifier.padding(16.dp), color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
+        }
+        if (state.rows.isEmpty()) {
+            when {
+                state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                state.failure != null -> CannotLoad(state.failure.after("Couldn't load the guide."), onRetry)
+                else ->
+                    Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Your server has no channels.", color = SashimiTextSecondary) }
+            }
+            return@Column
+        }
+        val places = GuideJump.all(time)
+        val selected = places.firstOrNull { jump != null && it.isSameAs(jump) } ?: places.first()
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+            items(places, key = { it.label }) { place ->
+                FilterChip(selected = place == selected, onClick = { onJump(place) }, label = { Text(place.label) })
+            }
+        }
+        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
+                ChannelWeek(row, index, time, use24Hour, jump) { programme ->
+                    if (programme.isOnAt(time)) onWatch(row.id) else picked = PickedProgramme(row.channel, programme)
+                }
+            }
+        }
+    }
+    picked?.let { ProgrammeSheet(it, use24Hour, loadItem) { picked = null } }
+}
+
+@Composable
+private fun ChannelWeek(
+    row: ChannelGuide,
+    index: Int,
+    time: Instant,
+    use24Hour: Boolean,
+    jump: GuideJump?,
+    onOpen: (Programme) -> Unit,
+) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(34.dp).background(railColor(index), CircleShape))
+        ChannelLogo(row.channel, 30.dp)
+        Column {
+            Text(
+                row.name.uppercase(),
+                color = SashimiTextPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            row.description?.takeIf { it.isNotBlank() }?.let { Quiet(it) }
+        }
+    }
+    val page = GuidePage(row.programmes, jump?.target, time, size = 1)
+    if (page.ahead.isEmpty()) {
+        Text("Nothing planned", Modifier.padding(horizontal = 16.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+        return@Column
+    }
+    val place = rememberLazyListState(page.firstIndex)
+    // The place it opened with is already right, also after coming back from the player.
+    var jumpedTo by remember { mutableStateOf(jump) }
+    LaunchedEffect(jump) {
+        if (jump != jumpedTo) place.scrollToItem(page.firstIndex)
+        jumpedTo = jump
+    }
+    LazyRow(state = place, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        items(page.ahead, key = { it.start.toEpochMilli() }) { programme ->
+            val isOn = programme.isOnAt(time)
+            val spoken = programme.spoken(row.channel, time, use24Hour)
+            Column(
+                Modifier
+                    .width(230.dp)
+                    .height(78.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SashimiCard)
+                    .background(if (isOn) SashimiAccent.copy(alpha = 0.34f) else Color.Transparent)
+                    .clickable(onClickLabel = if (isOn) "Watch" else "Details") { onOpen(programme) }
+                    .semantics(mergeDescendants = true) { contentDescription = spoken }
+                    .padding(horizontal = 12.dp),
+                Arrangement.Center,
+            ) {
+                Column(Modifier.clearAndSetSemantics {}) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            programme.title,
+                            Modifier.weight(1f, fill = false),
+                            color = SashimiTextPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (programme.isNew) ChannelTag("NEW", NewRed, 9.sp)
+                    }
+                    programme.detail?.let { Quiet(it) }
+                    Quiet(programme.airs(time, use24Hour), if (isOn) SashimiLink else SashimiTextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Quiet(
+    text: String,
+    color: Color = SashimiTextSecondary,
+) = Text(text, color = color, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ProgrammeSheet(
+    picked: PickedProgramme,
+    use24Hour: Boolean,
+    loadItem: suspend (String) -> BaseItemDto?,
+    onDismiss: () -> Unit,
+) = ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SashimiCard) {
+    val (channel, programme) = picked
+    val item by produceState<BaseItemDto?>(null, programme.itemId) { value = loadItem(programme.itemId) }
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp),
+        Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.06f)),
+        ) {
+            item?.let {
+                AsyncImage(
+                    LocalImageUrls.current.continueWatching(it, rememberImageWidth(420.dp)),
+                    contentDescription = null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Text(channel.name.uppercase(), color = SashimiLink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Text(programme.title, color = SashimiTextPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        programme.detail?.let { Quiet(it) }
+        Quiet(programme.times(use24Hour))
+        item?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = SashimiTextSecondary, fontSize = 14.sp) }
+        Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 14.sp)
+    }
+}

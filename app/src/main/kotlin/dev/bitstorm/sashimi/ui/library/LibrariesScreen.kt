@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -26,8 +27,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -38,9 +41,12 @@ fun LibrariesScreen(
     onOpenLibrary: (libraryId: String, name: String, collectionType: String?) -> Unit,
     /** Requests, the iPhone's place for it: only while a Seerr account is connected or expired. */
     onOpenRequests: () -> Unit,
+    /** The channels' guide: only on a server that has some. */
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
+    val hasChannels = rememberHasChannels()
     val vm: LibrariesViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -55,6 +61,12 @@ fun LibrariesScreen(
             if (seerr.showsRequestsEntry) {
                 item(key = "requests") {
                     EntryRow(Icons.Filled.MoveToInbox, "Requests", onOpenRequests)
+                    HorizontalDivider()
+                }
+            }
+            if (hasChannels) {
+                item(key = "channels") {
+                    EntryRow(Icons.Filled.LiveTv, CHANNELS_TITLE, onOpenGuide)
                     HorizontalDivider()
                 }
             }

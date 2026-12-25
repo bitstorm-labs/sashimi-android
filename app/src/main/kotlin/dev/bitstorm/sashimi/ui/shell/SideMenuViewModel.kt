@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
@@ -38,6 +39,7 @@ class SideMenuViewModel(
     seerrState: StateFlow<SeerrAuthState> = ServiceLocator.seerr.state,
     isAdmin: StateFlow<Boolean> = ServiceLocator.adminGate.isAdmin,
     private val client: JellyfinClient = ServiceLocator.client,
+    channels: HomeChannels = ServiceLocator.channels,
 ) : ViewModel() {
     /** Null until the server has answered for the current server/user. */
     private val serverLibraries = MutableStateFlow<List<JellyfinLibrary>?>(null)
@@ -63,11 +65,21 @@ class SideMenuViewModel(
                 serverLibraries.value = media
             }
         }
+        // Also when their row on Home is off, which is what else asks for them.
+        viewModelScope.launch(KeepsTrying) {
+            combine(activeServerId, currentUser, isOnline) { server, user, online ->
+                (server to user?.id).takeIf { online && user != null }
+            }.distinctUntilChanged().collectLatest { somebody ->
+                if (somebody != null) retryWithBackoff { check(channels.load()) }
+            }
+        }
     }
 
-    /** Requests while a Seerr account is connected or expired; the Dashboard for administrators. */
+    /** What some have and others don't: a Seerr account connected or expired, an administrator, a server with channels. */
     private val conditional =
-        combine(seerrState, isAdmin) { seerr, admin -> seerr.showsRequestsEntry to admin }
+        combine(seerrState, isAdmin, channels.cards) { seerr, admin, cards ->
+            Triple(seerr.showsRequestsEntry, admin, cards.isNotEmpty())
+        }
 
     val items: StateFlow<List<SideMenuItem>> =
         combine(
@@ -76,8 +88,8 @@ class SideMenuViewModel(
             isOnline,
             showLists,
             conditional,
-        ) { rows, libraries, online, lists, (showRequests, showDashboard) ->
-            SideMenu.items(rows, libraries ?: provisional(rows), online, lists, showRequests, showDashboard)
+        ) { rows, libraries, online, lists, (showRequests, showDashboard, showChannels) ->
+            SideMenu.items(rows, libraries ?: provisional(rows), online, lists, showRequests, showDashboard, showChannels)
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SideMenu.ALWAYS_SHOWN)
 
     private fun provisional(rows: List<HomeRowConfig>): List<JellyfinLibrary> =

@@ -46,6 +46,11 @@ sealed interface SideMenuItem {
         override val key = "watchlist"
     }
 
+    /** The channels' guide: while the server has channels. */
+    data object Channels : SideMenuItem {
+        override val key = "channels"
+    }
+
     data object Search : SideMenuItem {
         override val key = "search"
     }
@@ -88,6 +93,8 @@ object SideMenu {
      * - The Watchlist, Search and Downloads rows carry their entries; each
      *   side-menu toggle hides its entry ([showsWatchlist] also drives the
      *   phone tab bar, which keeps Search and Downloads regardless).
+     * - The channels' guide ([showChannels]: the server has some) is listed
+     *   where their Home row sits.
      * - An entry the rows don't place (an order saved before it existed and
      *   never normalised) goes where a normalised order puts it: Search then
      *   the Watchlist lead, Lists then Requests then Dashboard then Downloads
@@ -103,6 +110,7 @@ object SideMenu {
         showLists: Boolean = false,
         showRequests: Boolean = false,
         showDashboard: Boolean = false,
+        showChannels: Boolean = false,
     ): List<SideMenuItem> {
         if (!online) return listOf(SideMenuItem.Home, SideMenuItem.Downloads, SideMenuItem.Settings)
         val byId = libraries.associateBy { it.id }
@@ -130,7 +138,9 @@ object SideMenu {
                     if (placedKinds.add(row.kind) && row.showInSideMenu) shown += SideMenuItem.Search
                 HomeRowConfig.Kind.DOWNLOADS ->
                     if (placedKinds.add(row.kind) && row.showInSideMenu) shown += SideMenuItem.Downloads
-                HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST, HomeRowConfig.Kind.CHANNELS -> Unit
+                HomeRowConfig.Kind.CHANNELS ->
+                    if (placedKinds.add(row.kind) && showChannels && row.showInSideMenu) shown += SideMenuItem.Channels
+                HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIST -> Unit
             }
         }
         val added = libraries.filter { placedLibraries.add(it.id) }.map { it.asItem() }
@@ -139,6 +149,7 @@ object SideMenu {
         if (HomeRowConfig.Kind.REQUESTS !in placedKinds && showRequests) shown += SideMenuItem.Requests
         if (HomeRowConfig.Kind.DASHBOARD !in placedKinds && showDashboard) shown += SideMenuItem.Dashboard
         if (HomeRowConfig.Kind.DOWNLOADS !in placedKinds) shown += SideMenuItem.Downloads
+        if (HomeRowConfig.Kind.CHANNELS !in placedKinds && showChannels) shown.add(0, SideMenuItem.Channels)
         if (HomeRowConfig.Kind.WATCHLIST !in placedKinds) shown.add(0, SideMenuItem.Watchlist)
         if (HomeRowConfig.Kind.SEARCH !in placedKinds) shown.add(0, SideMenuItem.Search)
         return listOf(SideMenuItem.Home) + shown + listOf(SideMenuItem.Settings)

@@ -275,7 +275,7 @@ internal fun tvEditorRows(
                 isInMenu =
                     when {
                         row.kind == HomeRowConfig.Kind.LISTS -> showLists
-                        row.hasMenuSwitch -> row.showInSideMenu
+                        row.isSideMenuDestination -> row.showInSideMenu
                         else -> null
                     },
                 note = SideMenu.ONLY_FROM_SEARCH_NOTE.takeIf { row.isOnlyReachableFromSearch },

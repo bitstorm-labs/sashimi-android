@@ -42,6 +42,7 @@ import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.player.rememberStartOver
 import dev.bitstorm.sashimi.ui.player.rememberTrickplaySheet
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
 import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
@@ -154,6 +155,17 @@ fun TvPlayerScreen(
                         quality = qualityRows(state, vm::selectQuality),
                         viewModes = viewModeRows(viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos),
                     ),
+                guide = { onClose ->
+                    TvGuideScreen(
+                        use24Hour,
+                        onWatch = {
+                            onClose()
+                            vm.tuneTo(it.channel)
+                        },
+                        startsAt = channel?.channel?.id,
+                        onClose = onClose,
+                    )
+                },
                 video = video,
             )
             return@CompositionLocalProvider
