@@ -17,7 +17,7 @@ internal suspend fun JellyfinClient.shuffled(
 ): BaseItemDto? =
     runCatchingCancellable {
         inThisSession {
-            TvShuffle.fromLibrary(libraryId, collectionType, mode, JellyfinTvShuffleSource(this@shuffled)).also { checkSession() }
+            TvShuffle.fromLibrary(libraryId, collectionType, mode, JellyfinTvShuffleSource(this@shuffled))
         }
     }.onSuccess { if (it == null) say("There's nothing to shuffle here.") }
         .onFailure { say(ServerFailure.of(it).after("Couldn't start Shuffle.")) }
