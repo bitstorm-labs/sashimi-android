@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +29,8 @@ import dev.bitstorm.sashimi.ui.channels.aGuide
 import dev.bitstorm.sashimi.ui.channels.guideChannel
 import dev.bitstorm.sashimi.ui.channels.week
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
-import dev.bitstorm.sashimi.ui.tv.focus.LocalViewerIsElsewhere
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -63,7 +62,7 @@ class TvGuideTest {
                 if (over == null) {
                     Box(Modifier.width(84.dp).onFocusChanged { isInMenu = it.hasFocus }) { TvButton("Menu", {}, Modifier.fillMaxHeight()) }
                 }
-                CompositionLocalProvider(LocalViewerIsElsewhere provides { isInMenu }) {
+                TvPageFocus(isElsewhere = { isInMenu }) {
                     TvGuide(
                         state = state,
                         time = time,
