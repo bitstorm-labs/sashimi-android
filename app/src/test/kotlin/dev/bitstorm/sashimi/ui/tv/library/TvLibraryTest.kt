@@ -272,7 +272,10 @@ class TvLibraryTest {
     fun `an open menu keeps the focus when the library fails or loads behind it`() {
         for (answer in listOf(unreachable, loaded)) {
             show(LibraryBrowseUiState())
-            tv.press(KEYCODE_DPAD_UP)
+            // In from the side menu.
+            tv.press(KEYCODE_DPAD_LEFT, times = 2)
+            assertEquals("Home", tv.focusedText())
+            tv.press(KEYCODE_DPAD_RIGHT)
             assertEquals("Sort: Name", tv.focusedText())
             tv.press(KEYCODE_DPAD_CENTER)
             val choice = tv.focusedText()
