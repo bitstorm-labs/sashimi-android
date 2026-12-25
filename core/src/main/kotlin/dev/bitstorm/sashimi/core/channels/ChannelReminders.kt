@@ -198,12 +198,15 @@ class ChannelReminders(
         setAlarm()
     }
 
-    /** Also where a notification can't be seen yet, as long as that can change until then. */
+    /**
+     * Also where a notification can't be seen yet, as long as that can change until then. While the app
+     * is there none for a time already past: it would do nothing, and be set again and again.
+     */
     private fun setAlarm() {
         val time = now()
         val next =
             _reminders.value.firstOrNull {
-                !it.isTold && !it.isOverAt(time) && (time < it.start - NOTIFICATION_LEAD || alarm.canNotify())
+                !it.isTold && !it.isOverAt(time) && (time < it.start - NOTIFICATION_LEAD || !isOnScreen && alarm.canNotify())
             }
         alarm.set(next?.let { it.start - NOTIFICATION_LEAD })
     }

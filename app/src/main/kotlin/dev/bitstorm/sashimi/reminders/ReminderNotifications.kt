@@ -29,8 +29,8 @@ import java.time.Instant
 
 /**
  * When to have Android call for something at [at]. The only alarm that also comes to a phone lying
- * still, without a permission, may be late by three quarters of the time until it, or an hour. So one
- * far ahead is set early enough to never miss [at], and set again from there.
+ * still, without a permission, may be late by three quarters of the time until it (from Android 12 on
+ * no more than an hour). So one far ahead is set early enough to never miss [at], and again from there.
  */
 internal fun callFor(
     at: Instant,
@@ -38,7 +38,7 @@ internal fun callFor(
 ): Instant {
     val left = Duration.between(now, at)
     if (left <= MAX_LATE.multipliedBy(4).dividedBy(3)) return at
-    return maxOf(now + left.multipliedBy(4).dividedBy(7), at - Duration.ofHours(1))
+    return now + left.multipliedBy(4).dividedBy(7)
 }
 
 private val MAX_LATE = ChannelReminders.NOTIFICATION_LEAD

@@ -75,23 +75,24 @@ class ReminderNotificationsTest {
     private fun latest(
         call: Instant,
         now: Instant,
-    ) = call + minOf(Duration.between(now, call).multipliedBy(3).dividedBy(4), Duration.ofHours(1))
+        limit: Duration,
+    ) = call + minOf(Duration.between(now, call).multipliedBy(3).dividedBy(4), limit)
 
     @Test
     fun `however late Android calls, it is in time, and it isn't asked often`() {
         val at = Instant.parse("2026-01-01T20:00:00Z")
         for (minutes in listOf(1L, 13, 14, 60, 139, 141, 600, 60 * 24 * 7)) {
-            for (isLate in listOf(false, true)) {
+            for (limit in listOf(Duration.ZERO, Duration.ofHours(1), Duration.ofDays(30))) {
                 var now = at - Duration.ofMinutes(minutes)
                 var calls = 0
                 while (now < at) {
                     val call = callFor(at, now)
                     assertTrue("$minutes min ahead", call > now && call <= at)
-                    now = if (isLate) latest(call, now) else call
+                    now = latest(call, now, limit)
                     calls++
                 }
                 assertTrue("$minutes min ahead, at $now", now <= at + ChannelReminders.NOTIFICATION_LEAD)
-                assertTrue("$minutes min ahead, $calls calls", calls <= 6)
+                assertTrue("$minutes min ahead, $calls calls", calls <= 10)
             }
         }
         assertEquals("already past: now", at, callFor(at, at.plusSeconds(60)))

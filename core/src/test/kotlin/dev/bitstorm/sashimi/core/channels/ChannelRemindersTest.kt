@@ -259,6 +259,8 @@ class ChannelRemindersTest {
         reminders.isOnScreen = true
         time = Noon.plusMinutes(22)
         assertEquals(emptyList<ChannelReminder>(), reminders.takeForNotification())
+        reminders.useAccount("alice")
+        assertNull("not over and over for a time already past", alarms.last())
         alarms.clear()
         reminders.isOnScreen = false
         assertEquals(listOf<Instant?>(Noon.plusMinutes(20)), alarms)
