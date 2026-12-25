@@ -279,8 +279,11 @@ private fun Week(
     TvLostFocus(page, { hasFocus }, isPaused)
     LaunchedEffect(isPaused) {
         val back = cameFrom ?: return@LaunchedEffect
+        if (isPaused) return@LaunchedEffect
+        val isBack = back.requestFocusWhenPlaced()
+        cameFrom = null
         // With the last reminder its button goes as well.
-        if (!isPaused && !back.requestFocusWhenPlaced()) target.requestFocusWhenPlaced()
+        if (!isBack) target.requestFocusWhenPlaced()
     }
     LaunchedEffect(Unit) {
         // Laid out first, wherever it was left.
@@ -296,7 +299,10 @@ private fun Week(
             .focusProperties {
                 onEnter = {
                     if (requestedFocusDirection == FocusDirection.Enter) {
-                        if (isInList()) {
+                        val back = cameFrom
+                        if (back != null) {
+                            back.requestFocus()
+                        } else if (isInList()) {
                             target.requestFocus()
                         } else {
                             scope.launch {
