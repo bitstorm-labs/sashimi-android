@@ -85,9 +85,7 @@ class ChannelReminders(
     ) {
         val owner = account ?: return
         val known = _reminders.value.firstOrNull { it.isFor(channel.id, programme.start) }
-        if (known !=
-            null
-        ) {
+        if (known != null) {
             remove(known)
         } else {
             save(everybodys + ChannelReminder(owner, channel.id, channel.name, programme.title, programme.start))
@@ -152,12 +150,7 @@ class ChannelReminders(
     }
 
     private fun setAlarm() =
-        alarm.set(
-            _reminders.value.firstOrNull { !it.isTold && !it.isOverAt(now()) }?.let {
-                it.start -
-                    NOTIFICATION_LEAD
-            },
-        )
+        alarm.set(_reminders.value.firstOrNull { !it.isTold && !it.isOverAt(now()) }?.let { it.start - NOTIFICATION_LEAD })
 
     companion object {
         /** How long before the start it shows, and how long after it one can still join. */
