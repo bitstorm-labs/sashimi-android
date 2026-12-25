@@ -498,6 +498,8 @@ private fun HomeShuffleSettings(settings: AppSettings) {
     val server = serverId ?: return
     val client = ServiceLocator.client
     val libraries by produceState(emptyMap<String, String>(), server) {
+        // Not the previous server's while these load.
+        value = emptyMap()
         value = runCatchingCancellable { client.inThisSession { shuffleLibraries(client.getUserViews()) } }.getOrDefault(emptyMap())
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
