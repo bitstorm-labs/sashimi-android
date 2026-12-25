@@ -1,0 +1,4 @@
+• See each library your way: posters, thumbnails, a list with details, or a plain list. Pictures come in up to three sizes.
+• Gather a library by decade, genre, parental rating or studio.
+• Settings shows which server plugins Sashimi can use, and what works without them.
+• Libraries you don't change look as before.
