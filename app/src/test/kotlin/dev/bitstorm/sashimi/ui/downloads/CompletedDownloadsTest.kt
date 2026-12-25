@@ -170,17 +170,19 @@ class CompletedDownloadsTest {
     }
 
     @Test
-    fun `an episode that finishes in a folded season above moves nothing`() {
+    fun `an episode that finishes further up moves nothing, in a folded season or not`() {
         items = show("Low Water", 1..4, 2..12)
         setContent()
         row("Season 1").performClick()
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Season 3"))
         val before = top("Season 3")
         val first = list.firstVisibleItemIndex
-        items = show("Low Water", 1..1, 1..1) + items
-        compose.waitForIdle()
-        assertEquals(before, top("Season 3"))
-        assertEquals("nothing was added to the list", first, list.firstVisibleItemIndex)
+        for ((season, added) in listOf(1 to 0, 2 to 1)) {
+            items = show("Low Water", season..season, 1..1) + items
+            compose.waitForIdle()
+            assertEquals("in season $season", before, top("Season 3"))
+            assertEquals("rows added above", first + added, list.firstVisibleItemIndex)
+        }
     }
 
     @Test
