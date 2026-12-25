@@ -593,10 +593,13 @@ class TvHomeTest {
         rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
         show()
 
-        fun wheel(by: Float) {
+        fun wheel(
+            by: Float,
+            turns: Int = 12,
+        ) {
             tv.compose.onRoot().performMouseInput {
                 moveTo(center)
-                repeat(12) { scroll(by) }
+                repeat(turns) { scroll(by) }
             }
             idle()
         }
@@ -606,6 +609,17 @@ class TvHomeTest {
         assertFalse("rows lie over it", heroIsLit())
         wheel(-5f)
         assertTrue("at the top again", heroIsLit())
+        wheel(1f)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Night Desk")
+        assertTrue("an arrow goes back to the row it is in", tv.focusIsOnScreen())
+        assertTrue("which is the first", heroIsLit())
+        tv.press(KEYCODE_DPAD_LEFT, times = 2)
+        wheel(1f, turns = 5)
+        assertTrue("the row is cut off", top("Continue Watching") < 0)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Marrow Bay Radio")
+        assertTrue("so does coming in from the side menu", tv.focusIsOnScreen())
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
         assertFocused("A2")
         assertFalse("a lower row is in use", heroIsLit())

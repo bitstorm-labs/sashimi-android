@@ -257,14 +257,21 @@ private fun Rows(
         drawn.key = if (rowInUse == place) targetKey else ""
         drawn.index = rowInUse
     }
-    LaunchedEffect(targetKey, rowInUse) {
-        if (keptAt != null) return@LaunchedEffect
+
+    suspend fun scrollToRowInUse() =
         if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
-    }
+    LaunchedEffect(targetKey, rowInUse) { if (keptAt == null) scrollToRowInUse() }
 
     // A pointer's wheel moves the page and not the focus: then the hero makes way for what is drawn over it.
     var isMovedByHand by remember(targetKey, rowInUse) { mutableStateOf(false) }
     val onHand by rememberUpdatedState { isMovedByHand = true }
+    // The arrows again: back to the row they are in, which can be out of sight by now.
+    var returns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(returns, hasFocus) {
+        if (!hasFocus || !isMovedByHand) return@LaunchedEffect
+        isMovedByHand = false
+        scrollToRowInUse()
+    }
     val byHand =
         remember {
             object : NestedScrollConnection {
@@ -292,7 +299,10 @@ private fun Rows(
                 Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent {
-                        if (it.type == KeyEventType.KeyDown) hasMoved = true
+                        if (it.type == KeyEventType.KeyDown) {
+                            hasMoved = true
+                            if (isMovedByHand) returns++
+                        }
                         false
                     }.nestedScroll(byHand)
                     .onFocusChanged { hasFocus = it.hasFocus }
