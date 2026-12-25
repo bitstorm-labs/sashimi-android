@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -265,7 +266,8 @@ internal fun TvRemindersPanel(
                     }.semantics(mergeDescendants = true) {
                         role = Role.Button
                         contentDescription = "Remove ${reminder.title}, ${reminder.airs(use24Hour)}"
-                    }.padding(horizontal = 13.dp, vertical = 6.dp),
+                    }.fillMaxWidth()
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
             ) {
                 Text(
                     reminder.title,

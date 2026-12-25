@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
@@ -27,6 +28,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.GuideState
@@ -116,7 +118,8 @@ class GuideTest {
         compose.onNodeWithText("Cancel Reminder").performClick()
         assertEquals(0, reminders.reminders.value.size)
         compose.onNodeWithText("Remind Me").performClick()
-        compose.onNodeWithContentDescription("Close sheet").performClick()
+        compose.onNodeWithContentDescription("Close sheet").performTouchInput { click(topCenter) }
+        compose.onNodeWithText("Airs later. Tune in when it starts.").assertDoesNotExist()
         compose.runOnIdle { reminders.set("Night Desk", Evening.plusSeconds(90_000), "Kitchen") }
 
         compose.onNodeWithText("Reminders · 2").performClick()
