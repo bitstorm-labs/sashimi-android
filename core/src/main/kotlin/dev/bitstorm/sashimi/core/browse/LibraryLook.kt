@@ -32,12 +32,24 @@ enum class LibraryPictureSize(
     LARGE("Large", "large"),
 }
 
-/** A library's layout. The size waits for the next grid while the titles are in rows. */
+/** Which way a grid runs. Rows of titles always go down, and so does everything on a TV. */
+enum class LibraryScroll(
+    val label: String,
+    val wire: String,
+) {
+    DOWN("Up and Down", "down"),
+    SIDEWAYS("Sideways", "sideways"),
+}
+
+/** A library's layout. The size and the way it scrolls wait for the next grid while the titles are in rows. */
 data class LibraryLook(
     val mode: LibraryViewMode = LibraryViewMode.POSTER,
     val size: LibraryPictureSize = LibraryPictureSize.MEDIUM,
     val grouping: LibraryGrouping = LibraryGrouping.NONE,
-)
+    val scroll: LibraryScroll = LibraryScroll.DOWN,
+) {
+    val isSideways: Boolean get() = scroll == LibraryScroll.SIDEWAYS && !mode.isRows
+}
 
 /** Where [LibraryLookStore] keeps its strings (SharedPreferences in the app). */
 interface LibraryLookPersistence {
@@ -63,13 +75,17 @@ class LibraryLookStore(
             mode = LibraryViewMode.entries.firstOrNull { it.wire == saved.first() } ?: default.mode,
             size = LibraryPictureSize.entries.firstOrNull { it.wire == saved.getOrNull(1) } ?: default.size,
             grouping = LibraryGrouping.entries.firstOrNull { it.wire == saved.getOrNull(2) } ?: default.grouping,
+            scroll = LibraryScroll.entries.firstOrNull { it.wire == saved.getOrNull(3) } ?: default.scroll,
         )
     }
 
     fun save(
         library: LibraryKey,
         look: LibraryLook,
-    ) = persistence.save(library.wire, listOf(look.mode.wire, look.size.wire, look.grouping.wire).joinToString(SEPARATOR))
+    ) = persistence.save(
+        library.wire,
+        listOf(look.mode.wire, look.size.wire, look.grouping.wire, look.scroll.wire).joinToString(SEPARATOR),
+    )
 
     private companion object {
         const val SEPARATOR = ":"

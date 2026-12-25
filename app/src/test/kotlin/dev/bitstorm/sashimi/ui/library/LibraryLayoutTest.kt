@@ -26,6 +26,7 @@ import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryGroups
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
+import dev.bitstorm.sashimi.core.browse.LibraryScroll
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -132,8 +133,15 @@ class LibraryLayoutTest {
         open()
         compose.onNodeWithText("Info List").assertIsSelected()
         compose.onNodeWithText("Large").assertDoesNotExist()
+        compose.onNodeWithText("Sideways").assertDoesNotExist()
         compose.onNodeWithText("Poster").performClick()
         assertEquals("the size is still there", LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.LARGE), look)
+        open()
+        compose.onNodeWithText("Up and Down").assertIsSelected()
+        compose.onNodeWithText("Sideways").performClick()
+        assertEquals(LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.LARGE, scroll = LibraryScroll.SIDEWAYS), look)
+        open()
+        compose.onNodeWithText("Sideways").assertIsSelected()
     }
 
     @Test

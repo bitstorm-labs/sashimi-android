@@ -2,6 +2,8 @@ package dev.bitstorm.sashimi.ui.library
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.MutatePriority
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -52,6 +56,7 @@ import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
+import dev.bitstorm.sashimi.core.browse.LibraryScroll
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.browse.SortDirection
@@ -78,12 +83,12 @@ fun LibraryBrowseScreen(
     isCompact: Boolean,
     onBack: () -> Unit,
     onOpenDetail: (itemId: String, libraryName: String?) -> Unit,
-) {
-    val vm: LibraryBrowseViewModel =
+    vm: LibraryBrowseViewModel =
         viewModel(
             key = "library-$libraryId",
             factory = LibraryBrowseViewModel.Factory(libraryId, collectionType),
-        )
+        ),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     LifecycleResumeEffect(vm) {
@@ -98,7 +103,8 @@ fun LibraryBrowseScreen(
     val context = LocalContext.current.applicationContext
     val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
 
-    var pageWidth by remember { mutableStateOf(0.dp) }
+    // Without the search field: what a grid has.
+    var page by remember { mutableStateOf(DpSize.Zero) }
     val density = LocalDensity.current
     BackHandler(enabled = state.openGroup != null) { vm.openGroup(null) }
     // Kept while one of them is open.
@@ -117,9 +123,18 @@ fun LibraryBrowseScreen(
                         Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
                     }
                 }
+                val lines = rememberLineHeights()
                 ViewMenu(
                     look = state.look,
-                    sizes = sizesFor { size -> libraryColumns(state.look.copy(size = size), pageWidth, isCompact).columns },
+                    sizes =
+                        sizesFor { size ->
+                            val look = state.look.copy(size = size)
+                            when {
+                                !look.isSideways -> libraryColumns(look, page.width, isCompact)
+                                state.showsGroups -> sidewaysRows(look, page, isCompact, count = null, title = null)
+                                else -> sidewaysRows(look, page, isCompact, lines.count, lines.title, isYouTube)
+                            }.columns
+                        },
                     onLook = vm::setLook,
                 )
                 SortMenu(
@@ -142,8 +157,7 @@ fun LibraryBrowseScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .onSizeChanged { pageWidth = with(density) { it.width.toDp() } },
+                .padding(padding),
         ) {
             OutlinedTextField(
                 value = state.searchText,
@@ -168,64 +182,72 @@ fun LibraryBrowseScreen(
                         }
                     }
                 }
-            when {
-                state.isLoading && state.items.isEmpty() || state.awaitsGroups ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                state.error != null && state.items.isEmpty() ->
-                    CannotLoad(state.error.orEmpty(), vm::retry)
-                displayed.isEmpty() ->
-                    EmptyState(
-                        searchText = state.searchText,
-                        filter = state.filter,
-                        genre = state.genre,
-                        onClearFilter = {
-                            vm.setFilter(LibraryFilter.ALL)
-                            vm.setGenre(null)
-                        },
-                    )
-                state.showsGroups ->
-                    LibraryGroupGrid(state.groups, state.look, isCompact, groupsState, onOpen = { vm.openGroup(it.name) }, footer)
-                else ->
-                    Box(Modifier.weight(1f)) {
-                        // Remembered here, not above: a reload shows the spinner and
-                        // brings the grid back at the top, as before.
-                        val gridState = rememberLazyGridState()
-                        PosterGrid(
-                            items = displayed,
-                            isCompact = isCompact,
-                            state = gridState,
-                            libraryName = libraryName,
-                            headerText = countText(displayed.size, state.group?.items?.size ?: state.totalCount, state.searchText),
-                            onOpenDetail = open,
-                            footer = footer,
-                            onItemAction = vm::refreshAfterAction,
-                            look = state.look,
+            Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { page = with(density) { DpSize(it.width.toDp(), it.height.toDp()) } }) {
+                when {
+                    state.isLoading && state.items.isEmpty() || state.awaitsGroups ->
+                        Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                    state.error != null && state.items.isEmpty() ->
+                        CannotLoad(state.error.orEmpty(), vm::retry)
+                    displayed.isEmpty() ->
+                        EmptyState(
+                            searchText = state.searchText,
+                            filter = state.filter,
+                            genre = state.genre,
+                            onClearFilter = {
+                                vm.setFilter(LibraryFilter.ALL)
+                                vm.setGenre(null)
+                            },
                         )
-                        val itemsPerScreen by remember {
-                            derivedStateOf { gridState.layoutInfo.visibleItemsInfo.size }
-                        }
-                        if (state.openGroup == null &&
-                            AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, itemsPerScreen)
-                        ) {
-                            var jump by remember { mutableStateOf<Job?>(null) }
-                            AlphabetFastScroller(
-                                gridState = gridState,
-                                letters = AlphabetIndex.letters(state.direction),
-                                currentLetter = {
-                                    // Grid index 0 is the count line.
-                                    displayed.getOrNull(gridState.firstVisibleItemIndex - 1)?.let(AlphabetIndex::letterOf)
-                                },
-                                onLetter = { letter ->
-                                    jump?.cancel()
-                                    jump =
-                                        scope.launch {
-                                            vm.indexForLetter(letter, say)?.let { gridState.scrollToLoaded(it + 1) }
-                                        }
-                                },
-                                modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
+                    state.showsGroups ->
+                        LibraryGroupGrid(state.groups, state.look, isCompact, groupsState, onOpen = { vm.openGroup(it.name) }, footer)
+                    else ->
+                        Box {
+                            // Remembered here, not above: a reload shows the spinner and
+                            // brings the grid back at the top, as before.
+                            val gridState = rememberLazyGridState()
+                            PosterGrid(
+                                items = displayed,
+                                isCompact = isCompact,
+                                state = gridState,
+                                libraryName = libraryName,
+                                headerText = countText(displayed.size, state.group?.items?.size ?: state.totalCount, state.searchText),
+                                onOpenDetail = open,
+                                footer = footer,
+                                onItemAction = vm::refreshAfterAction,
+                                look = state.look,
                             )
+                            val itemsPerScreen by remember {
+                                derivedStateOf { gridState.layoutInfo.visibleItemsInfo.size }
+                            }
+                            if (state.openGroup == null &&
+                                AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, itemsPerScreen)
+                            ) {
+                                var jump by remember { mutableStateOf<Job?>(null) }
+                                // The count line is the first item of a grid that scrolls down.
+                                val before by rememberUpdatedState(if (state.look.isSideways) 0 else 1)
+                                AlphabetFastScroller(
+                                    gridState = gridState,
+                                    letters = AlphabetIndex.letters(state.direction),
+                                    currentLetter = {
+                                        displayed.getOrNull(gridState.firstVisibleItemIndex - before)?.let(AlphabetIndex::letterOf)
+                                    },
+                                    onLetter = { letter ->
+                                        jump?.cancel()
+                                        jump =
+                                            scope.launch {
+                                                vm.indexForLetter(letter, say)?.let {
+                                                    // A touch that stopped a fling may still hold the grid.
+                                                    gridState.stopScroll(MutatePriority.UserInput)
+                                                    gridState.scrollToLoaded(it + before)
+                                                }
+                                            }
+                                    },
+                                    modifier = Modifier.align(Alignment.CenterEnd).padding(top = 8.dp, bottom = 8.dp, end = 2.dp),
+                                    isSideways = state.look.isSideways,
+                                )
+                            }
                         }
-                    }
+                }
             }
         }
     }
@@ -275,6 +297,11 @@ internal fun ViewMenu(
             MenuHeading("Size")
             val current = look.size.takeIf { it in sizes } ?: LibraryPictureSize.MEDIUM
             sizes.forEach { Choice(it.label, it == current, look.copy(size = it)) }
+        }
+        if (!look.mode.isRows) {
+            HorizontalDivider()
+            MenuHeading("Scroll")
+            LibraryScroll.entries.forEach { Choice(it.label, it == look.scroll, look.copy(scroll = it)) }
         }
         HorizontalDivider()
         MenuHeading("Group by")

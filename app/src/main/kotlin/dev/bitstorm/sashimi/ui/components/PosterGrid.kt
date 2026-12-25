@@ -6,17 +6,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.browse.LibraryGroup
@@ -28,7 +34,12 @@ import dev.bitstorm.sashimi.ui.library.LibraryGroupRow
 import dev.bitstorm.sashimi.ui.library.LibraryGroupTile
 import dev.bitstorm.sashimi.ui.library.LibraryRow
 import dev.bitstorm.sashimi.ui.library.libraryColumns
+import dev.bitstorm.sashimi.ui.library.rememberLineHeights
+import dev.bitstorm.sashimi.ui.library.sidewaysRows
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+
+/** The line that says how many titles there are. */
+internal val COUNT_SIZE = 12.sp
 
 /**
  * Adaptive poster grid shared by the library browse, search, and See All
@@ -61,6 +72,7 @@ fun PosterGrid(
     headerText,
     footer,
     metrics = { libraryColumns(look, it, isCompact) },
+    sideways = sideways(look, isCompact, hasCount = headerText != null, hasTitles = true, YouTubeLibrary.matches(libraryName)),
     rowSpacing = if (look.mode.isRows) 0.dp else 16.dp,
 ) { item, width ->
     ContextMenuBox(
@@ -88,6 +100,7 @@ internal fun LibraryGroupGrid(
     state = state,
     footer = footer,
     metrics = { libraryColumns(look, it, isCompact) },
+    sideways = sideways(look, isCompact, hasCount = false, hasTitles = false),
     rowSpacing = if (look.mode.isRows) 0.dp else 16.dp,
 ) { group, width ->
     Box(Modifier.clickable { onOpen(group) }) {
@@ -125,6 +138,20 @@ internal fun LibraryCell(
     }
 }
 
+/** Rows and picture width in a page of a given size, or null for a [look] that scrolls down. */
+@Composable
+internal fun sideways(
+    look: LibraryLook,
+    isCompact: Boolean,
+    hasCount: Boolean,
+    hasTitles: Boolean,
+    isRound: Boolean = false,
+): ((DpSize) -> GridMetrics)? {
+    if (!look.isSideways) return null
+    val lines = rememberLineHeights()
+    return { sidewaysRows(look, it, isCompact, lines.count.takeIf { hasCount }, lines.title.takeIf { hasTitles }, isRound) }
+}
+
 /** The grid itself, whatever its cells hold. */
 @Composable
 internal fun <T> PosterCells(
@@ -136,10 +163,34 @@ internal fun <T> PosterCells(
     headerText: String? = null,
     footer: (@Composable () -> Unit)? = null,
     metrics: (width: Dp) -> GridMetrics = { gridMetrics(it, isCompact) },
+    /** Scrolls sideways when there is one. The [headerText] then stays above the grid and isn't one of its items. */
+    sideways: ((page: DpSize) -> GridMetrics)? = null,
     rowSpacing: Dp = 16.dp,
     cell: @Composable (item: T, width: Dp) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        if (sideways != null) {
+            val (rows, cardWidth) = sideways(DpSize(maxWidth, maxHeight))
+            Column {
+                if (headerText != null) CountLine(headerText, Modifier.padding(start = 16.dp, top = 16.dp))
+                LazyHorizontalGrid(
+                    rows = GridCells.Fixed(rows),
+                    state = state,
+                    contentPadding = PaddingValues(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(items, key = key) { item -> Column { cell(item, cardWidth) } }
+                    if (footer != null) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxHeight().widthIn(max = 360.dp), Alignment.Center) { footer() }
+                        }
+                    }
+                }
+            }
+            return@BoxWithConstraints
+        }
         val (columns, cardWidth) = metrics(maxWidth)
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
@@ -151,7 +202,7 @@ internal fun <T> PosterCells(
         ) {
             if (headerText != null) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(headerText, color = SashimiTextTertiary, fontSize = 12.sp)
+                    CountLine(headerText)
                 }
             }
             items(items, key = key) { item -> Column { cell(item, cardWidth) } }
@@ -161,3 +212,9 @@ internal fun <T> PosterCells(
         }
     }
 }
+
+@Composable
+private fun CountLine(
+    text: String,
+    modifier: Modifier = Modifier,
+) = Text(text, modifier, color = SashimiTextTertiary, fontSize = COUNT_SIZE, maxLines = 1)
