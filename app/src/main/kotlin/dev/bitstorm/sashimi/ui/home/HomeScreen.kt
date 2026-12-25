@@ -99,6 +99,7 @@ fun HomeScreen(
     /** Opens the Wrapped story: null for the current year, else a past year already in memory. */
     onOpenWrapped: (year: Int?) -> Unit,
     onOpenChannel: (channelId: String) -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val vm: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
@@ -227,7 +228,7 @@ fun HomeScreen(
                         HomeRowConfig.Kind.REQUESTS ->
                             dev.bitstorm.sashimi.ui.requests
                                 .SeerrHomeRow(vm = requestsVm, onOpenTarget = onOpenSeerrTarget)
-                        HomeRowConfig.Kind.CHANNELS -> ChannelsHomeRow(channels, use24Hour, onOpenChannel)
+                        HomeRowConfig.Kind.CHANNELS -> ChannelsHomeRow(channels, use24Hour, onOpenChannel, onOpenGuide)
                         HomeRowConfig.Kind.LISTS,
                         HomeRowConfig.Kind.DASHBOARD,
                         HomeRowConfig.Kind.WATCHLIST,

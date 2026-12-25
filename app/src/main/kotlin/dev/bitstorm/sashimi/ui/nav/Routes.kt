@@ -63,6 +63,10 @@ data class ListDetailRoute(
     val listId: String,
 )
 
+/** The channels' guide for the week. */
+@Serializable
+object ChannelGuideRoute
+
 /** Admin-only server dashboard (phone layout), pushed from Settings. */
 @Serializable
 object ServerDashboardRoute

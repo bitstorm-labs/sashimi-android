@@ -1,0 +1,560 @@
+package dev.bitstorm.sashimi.ui.tv.channels
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.core.channels.ChannelGuide
+import dev.bitstorm.sashimi.core.channels.GuideJump
+import dev.bitstorm.sashimi.core.channels.GuidePage
+import dev.bitstorm.sashimi.core.channels.GuideState
+import dev.bitstorm.sashimi.core.channels.Programme
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
+import dev.bitstorm.sashimi.ui.channels.ChannelLogo
+import dev.bitstorm.sashimi.ui.channels.ChannelTag
+import dev.bitstorm.sashimi.ui.channels.NOT_YET_NOTE
+import dev.bitstorm.sashimi.ui.channels.NewRed
+import dev.bitstorm.sashimi.ui.channels.PickedProgramme
+import dev.bitstorm.sashimi.ui.channels.airs
+import dev.bitstorm.sashimi.ui.channels.dateAndTime
+import dev.bitstorm.sashimi.ui.channels.railColor
+import dev.bitstorm.sashimi.ui.channels.rememberGuide
+import dev.bitstorm.sashimi.ui.channels.rememberNow
+import dev.bitstorm.sashimi.ui.channels.spoken
+import dev.bitstorm.sashimi.ui.channels.times
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiLink
+import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
+import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
+import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
+import dev.bitstorm.sashimi.ui.tv.focus.TvPanelLine
+import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
+import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
+import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
+import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
+import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+private const val CARDS = 3
+private val RowHeight = 62.dp
+private val NameWidth = 168.dp
+private val Gap = 6.dp
+private val TurnWidth = 24.dp
+
+/**
+ * Where a row's first card is. The days begin there too: further left they would be what Left from
+ * a first card finds, before the side menu.
+ */
+private val CardsStart = NameWidth + Gap + TurnWidth + Gap
+private val CardShape = RoundedCornerShape(6.dp)
+
+/** What the guide can do, so it can be tested without a server. */
+internal class TvGuideActions(
+    val onJump: (GuideJump) -> Unit = {},
+    val onTurn: (channelId: String, to: Instant) -> Unit = { _, _ -> },
+    val onWatch: (ChannelGuide) -> Unit = {},
+    val onRetry: () -> Unit = {},
+    val loadItem: suspend (itemId: String) -> BaseItemDto? = { null },
+)
+
+/** The week's guide: a section of its own, or over a channel being watched ([onClose]). */
+@Composable
+internal fun TvGuideScreen(
+    use24Hour: Boolean,
+    onWatch: (ChannelGuide) -> Unit,
+    /** The channel to start at. */
+    startsAt: String? = null,
+    onClose: (() -> Unit)? = null,
+) {
+    val vm = rememberGuide()
+    val state by vm.guide.state.collectAsStateWithLifecycle()
+    val tick = rememberNow(CARD_CLOCK_MS)
+    TvGuide(
+        state = state,
+        time = remember(tick, state) { vm.guide.time() },
+        use24Hour = use24Hour,
+        jump = vm.jump,
+        turnedTo = vm.turnedTo,
+        actions = TvGuideActions(vm::jumpTo, { id, to -> vm.turnedTo[id] = to }, onWatch, vm::load, vm::item),
+        startsAt = startsAt,
+        onClose = onClose,
+    )
+}
+
+/**
+ * Channels down, and three programmes of each across: what is on, then what follows. A row turns its own
+ * pages. The cards stay where they are, so Up and Down keep the viewer in the same place of the next row.
+ */
+@Composable
+internal fun TvGuide(
+    state: GuideState,
+    time: Instant,
+    use24Hour: Boolean,
+    jump: GuideJump?,
+    turnedTo: Map<String, Instant>,
+    actions: TvGuideActions,
+    startsAt: String? = null,
+    onClose: (() -> Unit)? = null,
+) {
+    var picked by remember { mutableStateOf<PickedProgramme?>(null) }
+    val isOverPicture = onClose != null
+    if (onClose != null) {
+        BackHandler(onBack = onClose)
+        // Opened over a channel it is about what is on, not about the day somebody looked at last.
+        DisposableEffect(Unit) { onDispose { actions.onJump(GuideJump.all(time).first()) } }
+    }
+    Box(Modifier.fillMaxSize().then(if (isOverPicture) Modifier.background(Color.Black.copy(alpha = 0.8f)) else Modifier)) {
+        val sides = PaddingValues(start = if (isOverPicture) TvMargins.Side else 20.dp, end = TvMargins.Side)
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(sides).padding(top = TvMargins.Vertical, bottom = 10.dp),
+                Arrangement.SpaceBetween,
+                Alignment.CenterVertically,
+            ) {
+                Text("Guide", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(dateAndTime(time, use24Hour), color = SashimiTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            val failure = state.failure
+            when {
+                state.rows.isNotEmpty() ->
+                    Week(state.rows, time, use24Hour, jump, turnedTo, actions, startsAt, sides, isPaused = picked != null) { picked = it }
+                failure != null ->
+                    TvCannotLoad(failure, "the guide", isTrying = state.isLoading, actions.onRetry, onBack = onClose)
+                state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+                else ->
+                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text("Your server has no channels.", Modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
+                    }
+            }
+        }
+        picked?.let { ProgrammePanel(it, use24Hour, actions.loadItem) { picked = null } }
+    }
+}
+
+@Composable
+private fun Week(
+    rows: List<ChannelGuide>,
+    time: Instant,
+    use24Hour: Boolean,
+    jump: GuideJump?,
+    turnedTo: Map<String, Instant>,
+    actions: TvGuideActions,
+    startsAt: String?,
+    sides: PaddingValues,
+    /** Something has been opened over it. */
+    isPaused: Boolean,
+    onPick: (PickedProgramme) -> Unit,
+) {
+    val pages = rows.map { GuidePage(it.programmes, turnedTo[it.id] ?: jump?.target, time, CARDS) }
+    // Where to begin: the channel that plays, else the first that has anything planned.
+    val startRow =
+        remember {
+            rows
+                .indexOfFirst { startsAt != null && it.channel.isSameAs(startsAt) && it.programmes.isNotEmpty() }
+                .takeIf { it >= 0 }
+                ?: pages.indexOfFirst { it.shown.isNotEmpty() }
+        }
+    // The card the viewer was on last, also after watching from it.
+    var lastRow by rememberSaveable { mutableStateOf("") }
+    var lastSlot by rememberSaveable { mutableIntStateOf(0) }
+    val knownRow = rows.indexOfFirst { it.id == lastRow }.takeIf { it >= 0 && pages[it].shown.isNotEmpty() }
+    val targetRow = knownRow ?: startRow
+    val targetSlot = if (knownRow == null) 0 else lastSlot.coerceAtMost(pages[knownRow].shown.lastIndex)
+    val target = remember { FocusRequester() }
+    val page = remember { FocusRequester() }
+    val list = rememberLazyListState(startRow.coerceAtLeast(0))
+    val scope = rememberCoroutineScope()
+    var hasOpened by remember { mutableStateOf(false) }
+    var hasFocus by remember { mutableStateOf(false) }
+
+    fun isInList() = targetRow < 0 || list.layoutInfo.visibleItemsInfo.any { it.index == targetRow }
+    TvFirstFocus(target)
+    TvLostFocus(page, { hasFocus }, isPaused)
+    LaunchedEffect(isPaused) {
+        if (isPaused) hasOpened = true
+        if (!isPaused && hasOpened) target.requestFocusWhenPlaced()
+    }
+    LaunchedEffect(Unit) {
+        // Laid out first, wherever it was left.
+        withFrameNanos {}
+        if (!isInList()) list.scrollToItem(targetRow)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            // OK in the side menu leads to the programmes, not to the days above them. An arrow goes straight across.
+            .focusProperties {
+                onEnter = {
+                    if (requestedFocusDirection == FocusDirection.Enter) {
+                        if (isInList()) {
+                            target.requestFocus()
+                        } else {
+                            scope.launch {
+                                list.scrollToItem(targetRow)
+                                target.requestFocusWhenPlaced()
+                            }
+                        }
+                    }
+                }
+            }.focusGroup(),
+    ) {
+        Jumps(
+            GuideJump.all(time),
+            jump,
+            actions.onJump,
+            Modifier.padding(sides).padding(start = CardsStart),
+            target.takeIf { targetRow < 0 },
+        )
+        LazyColumn(
+            Modifier.fillMaxSize().focusRequester(page).focusGroup(),
+            state = list,
+            contentPadding = PaddingValues(top = 12.dp, bottom = TvMargins.Vertical),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
+                ChannelRow(row, index, pages[index], Modifier.padding(sides), { actions.onTurn(row.id, it) }) { slot, programme ->
+                    ProgrammeCard(
+                        programme.spoken(row.channel, time, use24Hour),
+                        programme,
+                        programme.airs(time, use24Hour),
+                        isOn = programme.isOnAt(time),
+                        onClick = {
+                            if (programme.isOnAt(time)) {
+                                actions.onWatch(row)
+                            } else {
+                                onPick(PickedProgramme(row.channel, programme))
+                            }
+                        },
+                        Modifier
+                            .then(if (index == targetRow && slot == targetSlot) Modifier.focusRequester(target) else Modifier)
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    lastRow = row.id
+                                    lastSlot = slot
+                                }
+                            },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Now, Tonight, and the next evenings: every row goes there at once. */
+@Composable
+private fun Jumps(
+    places: List<GuideJump>,
+    current: GuideJump?,
+    onJump: (GuideJump) -> Unit,
+    modifier: Modifier,
+    first: FocusRequester?,
+) {
+    val shown = places.firstOrNull { current != null && it.isSameAs(current) } ?: places.first()
+    val entry = remember { FocusRequester() }
+    Row(
+        modifier.focusProperties { onEnter = { entry.requestFocus() } }.focusGroup(),
+        Arrangement.spacedBy(7.dp),
+    ) {
+        for (place in places) {
+            val isSelected = place == shown
+            val interaction = remember { TvInteractionSource() }
+            Box(
+                Modifier
+                    .then(if (isSelected) Modifier.focusRequester(entry) else Modifier)
+                    .then(if (isSelected && first != null) Modifier.focusRequester(first) else Modifier)
+                    .tvFocusRing(interaction.isHighlighted(), CircleShape)
+                    .background(if (isSelected) SashimiAccent else SashimiCard, CircleShape)
+                    .tvClickable(interaction) { onJump(place) }
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        selected = isSelected
+                    }.height(27.dp)
+                    .padding(horizontal = 13.dp),
+                Alignment.Center,
+            ) { Text(place.label, color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun ChannelRow(
+    row: ChannelGuide,
+    index: Int,
+    page: GuidePage,
+    modifier: Modifier,
+    onTurn: (Instant) -> Unit,
+    card: @Composable RowScope.(slot: Int, Programme) -> Unit,
+) {
+    var hasFocus by remember { mutableStateOf(false) }
+    Row(
+        modifier.fillMaxWidth().height(RowHeight).onFocusChanged { hasFocus = it.hasFocus },
+        Arrangement.spacedBy(Gap),
+        Alignment.CenterVertically,
+    ) {
+        ChannelName(row, index)
+        // Reached only from the row's own cards: Left from a first card would otherwise find the one of another row.
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier on ${row.name}", page.earlier, { hasFocus }, onTurn)
+        if (page.shown.isEmpty()) {
+            Text("Nothing planned", Modifier.weight(1f), color = SashimiTextSecondary, fontSize = 13.sp)
+        }
+        page.shown.forEachIndexed { slot, programme -> card(slot, programme) }
+        // The last page's cards are as wide as any.
+        if (page.shown.isNotEmpty()) repeat(CARDS - page.shown.size) { Spacer(Modifier.weight(1f)) }
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later on ${row.name}", page.later, { hasFocus }, onTurn)
+    }
+}
+
+@Composable
+private fun ChannelName(
+    row: ChannelGuide,
+    index: Int,
+) = Row(Modifier.width(NameWidth).padding(end = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+    Box(
+        Modifier
+            .width(3.dp)
+            .fillMaxHeight()
+            .padding(vertical = 3.dp)
+            .background(railColor(index), CircleShape),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(row.channel, 18.dp)
+            Line(row.name.uppercase(), 12.5.sp, SashimiTextPrimary, FontWeight.ExtraBold)
+        }
+        row.description?.takeIf { it.isNotBlank() }?.let {
+            Text(it, color = SashimiTextSecondary, fontSize = 10.sp, lineHeight = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * Turns a row's page, by OK and never by coming past. It keeps its place and the focus where there is
+ * nothing more to turn to: a focus that jumped off it would land where nobody was looking.
+ */
+@Composable
+private fun Turn(
+    icon: ImageVector,
+    description: String,
+    to: Instant?,
+    rowHasFocus: () -> Boolean,
+    onTurn: (Instant) -> Unit,
+) {
+    val interaction = remember { TvInteractionSource() }
+    val highlighted = interaction.isHighlighted()
+    var isFocused by remember { mutableStateOf(false) }
+    Box(
+        Modifier
+            .focusProperties { canFocus = isFocused || (to != null && rowHasFocus()) }
+            .onFocusChanged { isFocused = it.isFocused }
+            .tvFocusRing(highlighted, CardShape)
+            .background(SashimiCard.copy(alpha = if (highlighted) 1f else 0.6f), CardShape)
+            .tvClickable(interaction) { if (to != null) onTurn(to) }
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+                if (to == null) disabled()
+            }.width(TurnWidth)
+            .fillMaxHeight(),
+        Alignment.Center,
+    ) { Icon(icon, contentDescription = null, Modifier.size(20.dp).alpha(if (to == null) 0.25f else 0.9f), tint = Color.White) }
+}
+
+@Composable
+private fun RowScope.ProgrammeCard(
+    spoken: String,
+    programme: Programme,
+    airs: String,
+    isOn: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val interaction = remember { TvInteractionSource() }
+    val highlighted = interaction.isHighlighted()
+    Column(
+        modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .tvFocusRing(highlighted, CardShape)
+            .background(SashimiCard, CardShape)
+            .background(if (isOn) SashimiAccent.copy(alpha = 0.34f) else Color.Transparent, CardShape)
+            .border(0.5.dp, Color.White.copy(alpha = 0.09f), CardShape)
+            .tvClickable(interaction, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = spoken
+            }.padding(horizontal = 9.dp),
+        Arrangement.Center,
+    ) {
+        Row(Modifier.notSpoken(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
+            Line(programme.title, 13.sp, SashimiTextPrimary, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
+            if (programme.isNew) ChannelTag("NEW", NewRed, 8.sp)
+        }
+        programme.detail?.let { Line(it, 10.5.sp, SashimiTextSecondary, modifier = Modifier.notSpoken()) }
+        Line(
+            airs,
+            10.5.sp,
+            if (isOn) SashimiLink else SashimiTextSecondary,
+            if (isOn) FontWeight.SemiBold else FontWeight.Normal,
+            Modifier.notSpoken(),
+        )
+    }
+}
+
+/** What a programme still to come is. */
+@Composable
+private fun ProgrammePanel(
+    picked: PickedProgramme,
+    use24Hour: Boolean,
+    loadItem: suspend (String) -> BaseItemDto?,
+    onDismiss: () -> Unit,
+) = TvSidePanel(onDismiss) {
+    val (channel, programme) = picked
+    val item by produceState<BaseItemDto?>(null, programme.itemId) { value = loadItem(programme.itemId) }
+    val close = remember { FocusRequester() }
+    LaunchedEffect(Unit) { close.requestFocusWhenPlaced() }
+    Column(
+        Modifier.weight(1f).padding(top = TvMargins.Vertical),
+        Arrangement.spacedBy(9.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .clip(CardShape)
+                .background(SashimiCard),
+        ) {
+            item?.let {
+                AsyncImage(
+                    LocalImageUrls.current.continueWatching(it, rememberImageWidth(308.dp)),
+                    contentDescription = null,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+        }
+        Line(
+            channel.name.uppercase(),
+            11.5.sp,
+            SashimiLink,
+            FontWeight.ExtraBold,
+            Modifier.announced(channel.name, programme.title, programme.detail, programme.times(use24Hour), NOT_YET_NOTE),
+        )
+        Text(
+            programme.title,
+            fontSize = 19.sp,
+            lineHeight = 23.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        programme.detail?.let { Line(it, 12.5.sp, SashimiTextSecondary) }
+        Line(programme.times(use24Hour), 12.5.sp, SashimiTextSecondary)
+        item?.overview?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                Modifier.weight(1f, fill = false),
+                color = SashimiTextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 12.sp)
+    }
+    TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.padding(vertical = TvMargins.Vertical).focusRequester(close))
+}
+
+@Composable
+private fun Line(
+    text: String,
+    size: TextUnit,
+    color: Color,
+    weight: FontWeight = FontWeight.Normal,
+    modifier: Modifier = Modifier,
+) = Text(
+    text,
+    modifier,
+    color = color,
+    fontSize = size,
+    lineHeight = size * 1.25f,
+    fontWeight = weight,
+    maxLines = 1,
+    overflow = TextOverflow.Ellipsis,
+)

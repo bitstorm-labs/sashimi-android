@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.shell
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.MusicNote
@@ -10,6 +11,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 
@@ -23,7 +25,7 @@ internal val SideMenuItem.destination: Destination?
             SideMenuItem.Settings -> Destination.SETTINGS
             SideMenuItem.Lists -> Destination.LISTS
             SideMenuItem.Watchlist -> Destination.WATCHLIST
-            is SideMenuItem.Library, SideMenuItem.Requests, SideMenuItem.Dashboard -> null
+            is SideMenuItem.Library, SideMenuItem.Requests, SideMenuItem.Dashboard, SideMenuItem.Channels -> null
         }
 
 internal val SideMenuItem.label: String
@@ -32,6 +34,7 @@ internal val SideMenuItem.label: String
             is SideMenuItem.Library -> name
             SideMenuItem.Requests -> "Requests"
             SideMenuItem.Dashboard -> "Dashboard"
+            SideMenuItem.Channels -> CHANNELS_TITLE
             else -> destination?.label.orEmpty()
         }
 
@@ -41,6 +44,7 @@ internal val SideMenuItem.icon: ImageVector
             is SideMenuItem.Library -> libraryIcon(this)
             SideMenuItem.Requests -> Icons.Filled.MoveToInbox
             SideMenuItem.Dashboard -> Icons.Filled.Speed
+            SideMenuItem.Channels -> Icons.Filled.LiveTv
             else -> destination?.icon ?: Icons.Filled.VideoLibrary
         }
 

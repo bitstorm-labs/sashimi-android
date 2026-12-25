@@ -182,7 +182,7 @@ fun HomeRowOrderScreen(
                             description = "Lists in the side menu",
                             onToggle = { ServiceLocator.appSettings.setShowLists(!showLists) },
                         )
-                    } else if (row.hasMenuSwitch) {
+                    } else if (row.isSideMenuDestination) {
                         ToggleCell(
                             on = row.showInSideMenu,
                             description = "${row.displayName} in the side menu",
