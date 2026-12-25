@@ -74,6 +74,7 @@ fun EditArtworkScreen(
     vm: EditArtworkViewModel = viewModel(factory = EditArtworkViewModel.Factory(itemId)),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.isOver) { if (state.isOver) onBack() }
     EditArtworkPage(
         itemId,
         ArtworkKind.of(type),

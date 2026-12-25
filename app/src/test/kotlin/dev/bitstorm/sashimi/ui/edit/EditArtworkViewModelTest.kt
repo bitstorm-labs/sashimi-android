@@ -150,6 +150,10 @@ class EditArtworkViewModelTest {
             )
             vm.closeOffers()
             assertNull(vm.state.value.offers)
+            vm.choose(ArtworkKind.LOGO)
+            vm.closeOffers()
+            advanceUntilIdle()
+            assertFalse("only the choice is closed", vm.state.value.isOver)
         }
 
     @Test
@@ -160,6 +164,7 @@ class EditArtworkViewModelTest {
             vm.delete(ItemArtwork("Backdrop", 0, "one"))
             advanceUntilIdle()
             assertEquals(emptyList<String>(), changes)
+            assertTrue("the page closes", vm.state.value.isOver)
         }
 
     @Test

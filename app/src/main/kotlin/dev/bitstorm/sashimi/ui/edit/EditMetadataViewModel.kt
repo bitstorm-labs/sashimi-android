@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.edit
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.edit.ItemEdit
 import dev.bitstorm.sashimi.core.network.JellyfinClient
@@ -10,12 +9,10 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 data class EditMetadataState(
     /** As the server has it. Null until it has answered. */
@@ -78,11 +75,7 @@ class EditMetadataViewModel(
         }
     }
 
-    private fun whileSignedIn(work: suspend () -> Unit) {
-        viewModelScope.launch(person) { work() }.invokeOnCompletion { end ->
-            if (end is CancellationException) _state.update { it.copy(isOver = true) }
-        }
-    }
+    private fun whileSignedIn(work: suspend () -> Unit) = launchWhileHere(person, { _state.update { it.copy(isOver = true) } }, work)
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
 

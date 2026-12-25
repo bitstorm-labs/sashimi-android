@@ -2,7 +2,6 @@ package dev.bitstorm.sashimi.ui.edit
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
@@ -17,7 +16,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** What the providers have of one kind. */
 data class ArtworkOffers(
@@ -37,6 +35,8 @@ data class EditArtworkState(
     /** The server is putting one in, or taking one away. */
     val isBusy: Boolean = false,
     val notice: String? = null,
+    /** Somebody else has signed in: this page is nobody's any more. */
+    val isOver: Boolean = false,
 )
 
 /** A title's pictures, for an administrator to change. */
@@ -58,7 +58,7 @@ class EditArtworkViewModel(
 
     fun load() {
         _state.value = EditArtworkState()
-        viewModelScope.launch(person) { readImages() }
+        whileSignedIn { readImages() }
     }
 
     /** One that fails leaves the pictures there are. */
@@ -75,7 +75,7 @@ class EditArtworkViewModel(
         offersJob?.cancel()
         _state.update { it.copy(offers = ArtworkOffers(kind, allLanguages)) }
         offersJob =
-            viewModelScope.launch(person) {
+            whileSignedIn {
                 runCatchingCancellable { client.getOfferedArtwork(itemId, kind, allLanguages).filter { it.url != null } }
                     .onSuccess { found -> _state.update { it.copy(offers = it.offers?.copy(found = found)) } }
                     .onFailure { error -> _state.update { it.copy(offers = it.offers?.copy(failure = failureOf(error))) } }
@@ -104,7 +104,7 @@ class EditArtworkViewModel(
     ) {
         if (_state.value.isBusy) return
         _state.update { it.copy(isBusy = true, notice = null) }
-        viewModelScope.launch(person) {
+        whileSignedIn {
             val result = runCatchingCancellable { work() }
             // Also after a failure: it may have been done, with only the answer lost.
             readImages()
@@ -112,6 +112,8 @@ class EditArtworkViewModel(
             _state.update { it.copy(isBusy = false, notice = notice) }
         }
     }
+
+    private fun whileSignedIn(work: suspend () -> Unit) = launchWhileHere(person, { _state.update { it.copy(isOver = true) } }, work)
 
     fun clearNotice() = _state.update { it.copy(notice = null) }
 
