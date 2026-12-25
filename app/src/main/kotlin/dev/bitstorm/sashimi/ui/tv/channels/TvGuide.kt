@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -227,7 +228,15 @@ private fun Week(
     TvLostFocus(page, { hasFocus }, isPaused)
     LaunchedEffect(isPaused) { if (!isPaused && openedAt != null) opened.requestFocusWhenPlaced() }
 
-    Column(Modifier.fillMaxSize().onFocusChanged { hasFocus = it.hasFocus }) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            // OK in the side menu leads to the programmes, not to the days above them. An arrow goes straight across.
+            .focusProperties {
+                onEnter = { if (requestedFocusDirection == FocusDirection.Enter) (if (openedAt == null) first else opened).requestFocus() }
+            }.focusGroup(),
+    ) {
         Jumps(GuideJump.all(time), jump, actions.onJump, Modifier.padding(sides).padding(start = CardsStart), first.takeIf { startRow < 0 })
         LazyColumn(
             Modifier.fillMaxSize().focusRequester(page).focusGroup(),
