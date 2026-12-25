@@ -95,8 +95,13 @@ internal fun TvLibraryPills(
     modifier
         .onFocusChanged { focus.hasFocus = it.hasFocus }
         .focusProperties {
-            // Up from the posters would take the last one, and OK there starts playing something.
-            onEnter = { if (requestedFocusDirection == FocusDirection.Up) focus.of(TvLibraryPill.SORT).requestFocus() }
+            // Up from the posters would take the last one, and OK there starts playing something. Left from a
+            // button in the middle of the page is on its way to the side menu.
+            onEnter = {
+                if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Left) {
+                    focus.of(TvLibraryPill.SORT).requestFocus()
+                }
+            }
         }.focusGroup(),
     Arrangement.spacedBy(8.dp),
     Alignment.CenterVertically,

@@ -139,7 +139,8 @@ class TvChannelPlayerTest {
                 useUnmergedTree = true,
             ).assertIsDisplayed()
         tv.screenshot("channel-bar")
-        assertTrue(tv.announced().toString(), tv.announced().any { "Late Films. Marrow Bay Radio." in it })
+        val said = tv.announced()
+        assertTrue("$said", said.any { "Late Films. Marrow Bay Radio." in it && it.endsWith("Next: The Paper Regatta.") })
     }
 
     @Test

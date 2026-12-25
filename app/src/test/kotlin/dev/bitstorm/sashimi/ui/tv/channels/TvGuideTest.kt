@@ -185,7 +185,7 @@ class TvGuideTest {
         at("Earlier on Late Films")
         tv.press(KEYCODE_DPAD_CENTER)
         tv.press(KEYCODE_DPAD_RIGHT)
-        at("Now")
+        at("now, 40 minutes left")
         tv.press(KEYCODE_DPAD_LEFT)
         assertEquals("nothing earlier to turn to", "Menu", tv.focusedText())
     }

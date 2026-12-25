@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,7 +52,7 @@ internal fun TvChannelCard(
         shape = RoundedCornerShape(8.dp),
         art = {
             // Its words are in [spoken] already.
-            Box(Modifier.clearAndSetSemantics {}) { ChannelArt(card, WideSize.width, now, textSize = 9.5.sp) }
+            Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { ChannelArt(card, WideSize.width, now, textSize = 9.5.sp) }
         },
         caption = {
             Line(card.current?.title ?: card.channel.name, Color.White, 14.sp, 7, FontWeight.SemiBold)

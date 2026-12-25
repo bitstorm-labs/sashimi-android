@@ -271,11 +271,13 @@ class TvLibraryTest {
     fun `from the side menu, a library that can't be reached is entered at Try Again`() {
         show(unreachable)
         tv.press(KEYCODE_DPAD_LEFT)
+        assertEquals("Sort: Name", tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
         assertEquals("Home", tv.focusedText())
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_UP)
-        assertTrue("the buttons stay in reach: ${tv.focusedText()}", tv.focusedText() in listOf("Filter: All", "View: Poster", "Ascending"))
+        assertEquals("the buttons stay in reach", "Sort: Name", tv.focusedText())
         tv.press(KEYCODE_DPAD_DOWN)
         assertEquals("Try Again", tv.focusedText())
     }
