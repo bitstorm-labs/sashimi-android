@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>A native Jellyfin client for Android phones and tablets</strong>
+  <strong>A native Jellyfin client for Android phones, tablets and TVs</strong>
 </p>
 
 <p align="center">
@@ -20,16 +20,18 @@
 ---
 
 Sashimi is a Kotlin and Jetpack Compose (Material 3) client for
-[Jellyfin](https://jellyfin.org/) media servers. It talks only to the Jellyfin
-server you point it at. There is no Sashimi account, no telemetry and no
-third-party network traffic.
+[Jellyfin](https://jellyfin.org/) media servers. One APK runs on phones,
+tablets, and Android TV or Google TV. There is no Sashimi account, no telemetry
+and no advertising. The app talks to your Jellyfin server, and to other services
+only for the few features that need them; [PRIVACY.md](PRIVACY.md) lists each one.
 
 It is the Android member of the Sashimi family. Sibling clients for
 [Apple TV / iPhone / iPad / Mac](https://github.com/bitstorm-labs/sashimi-apple)
 and [Roku](https://github.com/bitstorm-labs/sashimi-roku) live in their own
-repositories. The shared `:core` module has no UI code so a TV layout could
-reuse it, but **no Android TV layout ships yet**: the app does not declare
-Leanback and the UI is touch-first.
+repositories.
+
+**Android TV is new and early.** It has screens of its own for a remote. It has
+been tested on emulators, not yet on a real TV.
 
 ## Screenshots
 
@@ -40,17 +42,32 @@ No screenshots yet.
 ### Browsing
 
 - **Home.** **Continue Watching** plus a **Recently Added** row per library.
-  Reorder or hide rows in *Settings → Home rows*, with drag-to-reorder.
-  Continue Watching cards show remaining time, progress and S#:E#; Recently
-  Added rows dedupe by series, show "X new", watched and quality badges, a See
-  All grid past six items, and circular YouTube-channel styling.
-  Pull-to-refresh.
-- **Libraries.** Adaptive poster grid with sort (Name, Date Added, Release
-  Date, Rating, Runtime — each with direction), filters (All, Unwatched,
-  Watched, Favorites), shuffle, and in-library search.
-- **Search** across your libraries, with a debounced query, result counts and
-  year/type captions, and your last ten searches as chips with a Clear button.
+  Reorder or hide rows in *Settings → Home & Side Menu*. Continue Watching cards
+  show remaining time, progress and S#:E#; Recently Added rows show one card per
+  series, "X new", watched and quality badges, and a See All page. On phones and
+  tablets, **Shuffle** picks a random title from the library you choose.
+- **Libraries.** Four views (Poster, Thumbnails, Info List and List) and three
+  picture sizes, grouping by decade, genre, parental rating or studio, ten ways
+  to sort, filters (All, Unwatched, Watched, Favorites), shuffle, and a search
+  inside the library. Each library keeps its own choice.
+- **Search** across every server you have saved. A title on another server says
+  which one, and opens there. Your last ten searches are kept, with a Clear
+  button.
 - **Quality and rating badges** on artwork.
+
+### Lists, Watchlist and Requests
+
+- **Lists.** Make lists, share them with the people on your server, and
+  subscribe to theirs.
+- **Watchlist.** One private Watchlist per person. It can hold titles the server
+  doesn't have yet, and stay in step with your Plex watchlist. Needs the
+  [Sashimi Lists plugin](#get-more-out-of-sashimi).
+- **Requests.** Connect a Seerr or Overseerr server to discover titles, request
+  them, ask for missing seasons and follow what is on its way. Admins approve and
+  decline from the app.
+- **Wrapped.** Your year in review as a full-screen story, which phones and
+  tablets can share as a picture. Needs the
+  [Sashimi Lists plugin](#get-more-out-of-sashimi).
 
 ### Detail screens
 
@@ -62,14 +79,15 @@ No screenshots yet.
   [Trailarr](https://github.com/nandyalu/trailarr). The trailer plays behind
   the detail page. Turn it off with *Settings → Play trailers on detail
   screens*; it never plays on mobile data.
-- **Theme songs.** A show's theme music plays while you browse its page. Turn
+- **Theme songs.** A title's theme music plays while you browse its page. Turn
   it off with *Settings → Play theme songs*. It stays quiet when other audio is
   playing.
 - **Seasons and episodes.** Season tabs and an episode list, with next-up
   logic for series, cast, ratings and media badges.
-- **Mark Watched** with an optimistic toggle, and the Favorite toggle.
-- **Downloads.** Single downloads and bulk-season downloads with a quality
-  picker. See [Offline](#offline).
+- **Mark Watched**, Favorite and Add to List.
+- **Downloads** of a title or a whole season, on phones and tablets. See
+  [Offline](#offline).
+- **For admins,** on phones and tablets: Edit Metadata and Edit Artwork.
 
 ### Playback
 
@@ -80,19 +98,22 @@ No screenshots yet.
   Wi-Fi or metered mobile data) and steps up when throughput allows. It never
   steps up on a metered connection. A **quality menu** re-negotiates from your
   current position, and an OSD chip shows the streams in force.
-- **Audio and subtitle tracks.** External VTT subtitles are side-loaded and
-  rendered by the app.
+- **Audio and subtitle tracks.** What you pick is remembered for the next
+  episode.
+- **Preview pictures** while you scrub, when the server has them.
 - **Skip Intro / Skip Credits** pill with auto-skip (needs
   [Intro Skipper](https://github.com/intro-skipper/intro-skipper)).
 - **Up Next.** A full-screen card at the end of an episode counts down to the
   next one, with auto-play and season rollover.
 - **Resume threshold** and progress reporting to Jellyfin, so resume works
   across all your clients.
-- **Picture-in-Picture**, and playback speed from 0.5× to 2×.
+- **Playback speed** from 0.5× to 2×, and **Picture-in-Picture** on phones and
+  tablets.
 
 ### Offline
 
-Download movies and episodes and watch them without a connection:
+On phones and tablets, download movies and episodes and watch them without a
+connection:
 
 - A download queue with a progress notification, and a downloads screen with
   active / completed / failed sections, retry, delete-all and a storage bar.
@@ -114,9 +135,10 @@ Download movies and episodes and watch them without a connection:
 
 ### Connecting
 
-- **Multi-server.** Two-step connect (server URL → credentials), a servers
-  list with switch / remove / add, per-server tokens, and prefilled re-auth
-  when a session expires.
+- **Several servers and accounts.** Switch between them, each with its own
+  sign-in and library settings.
+- **Quick Connect.** Sign in with a code instead of a password. The phone app can
+  also approve the code a TV shows.
 - **Deep links.** `sashimi://item/{id}` opens a detail screen and
   `sashimi://play/{id}` starts playback, including after sign-in on a cold
   start.
@@ -124,15 +146,14 @@ Download movies and episodes and watch them without a connection:
 ## Get more out of Sashimi
 
 Sashimi works against a plain Jellyfin server. These server add-ons make it
-better. None are required. The first three are made by Bitstorm Labs. The last
-two are separate projects by other people; see
-[Acknowledgments](#acknowledgments).
+better. None are required. The first three are made by Bitstorm Labs. The last two
+are separate projects by other people; see [Acknowledgments](#acknowledgments).
 
 | Add-on | What you get in Sashimi for Android | Without it |
 |--------|-------------------------------------|------------|
+| [Sashimi Lists plugin](https://github.com/bitstorm-labs/jellyfin-plugin-sashimi-lists) | Shared lists name who made them. 0.2.0 and later adds the Watchlist, 0.4.0 and later Wrapped. | Shared lists read "Shared list" instead of the creator's name, and there is no Watchlist and no Wrapped. |
 | [Continue Watching plugin](https://github.com/bitstorm-labs/jellyfin-plugin-continue-watching) | The server merges Resume and Next Up into one ranked row (`GET /ContinueWatching`), and Home shows it as Continue Watching. | The app builds the same row itself from Resume, Next Up and your recent plays when the server answers 404. |
-| [Channels plugin](https://github.com/bitstorm-labs/jellyfin-plugin-channels) | Not supported yet. The Android app has no channels row or guide. | Nothing changes. |
-| [Theme Songs plugin](https://github.com/bitstorm-labs/jellyfin-theme-songs) (manifest: `https://raw.githubusercontent.com/bitstorm-labs/jellyfin-theme-songs/main/manifest.json`) | Theme music plays on series pages. Toggle: Settings, Play theme songs. | Series pages are silent. |
+| [Theme Songs plugin](https://github.com/bitstorm-labs/jellyfin-theme-songs) (manifest: `https://raw.githubusercontent.com/bitstorm-labs/jellyfin-theme-songs/main/manifest.json`) | Theme music plays on movie and series pages. Toggle: Settings, Play theme songs. | Those pages are silent. |
 | [Intro Skipper](https://github.com/intro-skipper/intro-skipper), by the Intro Skipper team (not Bitstorm Labs) | Skip Intro and Skip Credits buttons in the player. Sashimi reads Jellyfin's native `/MediaSegments`, and falls back to the plugin's own endpoint on older servers. | No skip buttons. |
 | [Trailarr](https://github.com/nandyalu/trailarr) by nandyalu (separate app, not a plugin, not Bitstorm Labs) | Downloads trailers next to your media. Sashimi plays them from the Trailer button and behind detail pages. Toggle: Settings, Play trailers on detail screens. | The Trailer button and hero trailers only appear for titles that have a local trailer. |
 
@@ -140,9 +161,11 @@ Hardware transcoding on the server also helps Auto quality. When Auto has to
 transcode, a GPU keeps it fast, and the admin Health screen shows whether it is
 on.
 
+*Settings → Server Plugins* shows which of the plugins your server has.
+
 ## Requirements
 
-- An Android phone or tablet on Android 8.0 or newer (min SDK 26).
+- An Android phone, tablet or TV on Android 8.0 or newer (min SDK 26).
 - A Jellyfin server, version 10.10 or newer.
 - To build it yourself: JDK 21 and the Android SDK (platform 37).
 
@@ -160,17 +183,20 @@ Download the signed APK from the
 install it directly. Android will ask you to allow installs from your browser
 or file manager the first time.
 
+This is also the way to install it on Android TV or Google TV: the Play Store
+doesn't offer Sashimi on TVs yet.
+
 ## Development
 
 ### Module layout
 
 | Module   | Contents |
 |----------|----------|
-| `:core`  | Jellyfin API client (`JellyfinClient`), models, multi-server `SessionManager`, playback negotiation, downloads engine (Room + WorkManager + OkHttp), settings, and the deep-link resolver. **Zero Compose/UI imports** — the TV-readiness discipline: a future `:tv` module reuses `:core` wholesale. |
-| `:app`   | Phone/tablet Compose UI. Layout adapts by `WindowSizeClass`: compact = bottom navigation bar, expanded = navigation rail; grids and detail reflow to the wider width. |
+| `:core`  | Jellyfin API client (`JellyfinClient`), models, multi-server `SessionManager`, playback negotiation, downloads engine (Room + WorkManager + OkHttp), settings, and the deep-link resolver. **Zero Compose/UI imports**, so the phone and the TV share it. |
+| `:app`   | Compose UI. The phone and tablet layout adapts by `WindowSizeClass`: compact = bottom navigation bar, expanded = navigation rail; grids and detail reflow to the wider width. The TV has screens of its own in `ui/tv`, on the same view models. |
 
 Package base: `dev.bitstorm.sashimi`. Min SDK 26, target SDK 36, compile SDK
-37. Built with AGP 9.4.1, Gradle 9.8.1 and Kotlin 2.4.21.
+37. The versions of Gradle, Kotlin and the libraries are in `gradle/`.
 
 ### Build Commands
 
@@ -219,15 +245,28 @@ secrets.
 
 `.github/workflows/ci.yml` runs on every PR and push to `main`: JDK 21,
 ktlint, `:core` and `:app` unit tests, `lintRelease`, `assembleDebug` and the
-minified `assembleRelease`.
+minified `assembleRelease`, whose APK is checked for phones and TVs
+(`.github/scripts/check-release-apk.sh`).
 
-Pushing a `v*` tag runs the release job after the build: it builds a signed
-AAB and APK, checks the APK signature, publishes a GitHub Release with the
-APK, and deploys the AAB to the Play internal-testing track with fastlane
-(`fastlane internal`). The Play step is skipped when the `PLAY_STORE_JSON_KEY`
-secret is not set. Merging to `main` never releases; the tag does. To ship,
-bump `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge
-it, then tag the merge commit.
+Pushing a `v*` tag then builds a signed AAB and APK and checks their signature.
+Next, that very APK is used with a remote on an Android TV emulator with a made-up
+server (`.github/tv-check`). Only if that passes are the APK published as a GitHub
+Release and the AAB deployed to the Play internal-testing track with fastlane
+(`fastlane internal`). If it fails, nothing is published. The Play step is
+skipped when the `PLAY_STORE_JSON_KEY` secret is not set. Merging to `main` never releases; the tag does. To ship,
+set `versionCode` and `versionName` in `app/build.gradle.kts` in a PR, merge it,
+then tag the merge commit with `v` and the `versionName`. The same PR
+adds what is new in plain words: `release-notes/<versionName>.md` for the GitHub
+Release, and up to 500 characters in
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` for Play. Without
+them, CI warns, GitHub lists the pull requests and Play shows nothing. Correct
+notes in the file as well: publishing again replaces what was edited on GitHub.
+
+One version covers a round of work. The middle number goes up for a round with
+new features, the last one for a round of only fixes. Test builds count up inside
+it: `0.38.0-beta1`, tagged `v0.38.0-beta1`, then `-beta2`, and `0.38.0` when the
+round is finished. `versionCode` goes up by one every time. A beta is marked as a
+pre-release on GitHub, and the notes cover the whole version, newest build first.
 
 ## Contributing
 
@@ -244,9 +283,9 @@ plan something large, open an issue first.
 ## Security and privacy
 
 Sashimi collects nothing: no analytics, telemetry, crash reporting or ads.
-Your access token for each server is kept in encrypted preferences whose key
-lives in the Android Keystore. Your password is never stored; it is sent once,
-at sign-in, to your server.
+Your access token for each server, and your Requests sign-in, are kept in
+encrypted preferences whose key lives in the Android Keystore. Your password is
+never stored; it is sent once, at sign-in, to the server you sign in to.
 
 - **[PRIVACY.md](PRIVACY.md)**: what is stored and what leaves the device.
 
