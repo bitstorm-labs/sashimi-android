@@ -112,6 +112,8 @@ fun <T> TvGrid(
     contentPadding: PaddingValues = PaddingValues(),
     columnSpacing: Dp,
     rowSpacing: Dp,
+    /** Changes with the size or the shape of the cards. */
+    layout: Any = columns,
     /** After the last card, across the whole width. */
     footer: (@Composable () -> Unit)? = null,
     card: @Composable (item: T, modifier: Modifier) -> Unit,
@@ -131,6 +133,12 @@ fun <T> TvGrid(
             state.lazy.bringIntoView(found)
         }
         if (lostItsCard) state.target.requestFocusWhenPlaced()
+    }
+    // Laid out another way, the card can be further down than the grid now shows.
+    var shownLayout by remember { mutableStateOf(layout) }
+    LaunchedEffect(layout) {
+        if (layout != shownLayout && targetIndex >= 0) state.lazy.bringIntoView(targetIndex)
+        shownLayout = layout
     }
     CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
         LazyVerticalGrid(

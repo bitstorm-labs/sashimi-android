@@ -31,6 +31,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,19 +83,29 @@ fun TvPosterCard(
     isHeld: Boolean = false,
     /** A second line under the title. */
     note: String? = null,
+    width: Dp = PosterSize.width,
+    /** A 16:9 picture instead of the cover. */
+    isWide: Boolean = false,
 ) {
     val item = card.item
+    val height =
+        when {
+            isWide -> width * 9 / 16
+            card.isCircular -> width
+            else -> width * 3 / 2
+        }
     TvCard(
         onClick = onClick,
-        artSize = if (card.isCircular) DpSize(PosterSize.width, PosterSize.width) else PosterSize,
+        artSize = DpSize(width, height),
         modifier = modifier,
         shape = if (card.isCircular) CircleShape else RoundedCornerShape(6.dp),
         onLongClick = onLongClick,
         onLongClickLabel = "More options",
         isHeld = isHeld,
         art = {
+            val pixels = rememberImageWidth(width)
             AsyncImage(
-                model = LocalImageUrls.current.cardPoster(item, rememberImageWidth(PosterSize.width)),
+                model = LocalImageUrls.current.let { if (isWide) it.wide(item, pixels) else it.cardPoster(item, pixels) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

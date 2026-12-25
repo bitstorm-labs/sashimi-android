@@ -17,8 +17,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
+import dev.bitstorm.sashimi.ui.library.LibraryRow
+import dev.bitstorm.sashimi.ui.library.libraryColumns
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
 /**
@@ -42,20 +46,49 @@ fun PosterGrid(
     onItemAction: (BaseItemDto) -> Unit = {},
     /** A full-width section after the items (Search's "Not in your library" row). */
     footer: (@Composable () -> Unit)? = null,
-) = PosterCells(items, key = { it.id }, isCompact, modifier, state, headerText, footer) { item, width ->
+    look: LibraryLook = LibraryLook(),
+) = PosterCells(
+    items,
+    key = { it.id },
+    isCompact,
+    modifier,
+    state,
+    headerText,
+    footer,
+    metrics = { libraryColumns(look, it, isCompact) },
+    rowSpacing = if (look.mode.isRows) 0.dp else 16.dp,
+) { item, width ->
     ContextMenuBox(
         item = item,
         onClick = { onOpenDetail(item.id, libraryName) },
         onAction = { onItemAction(item) },
     ) {
+        LibraryCell(item, width, look.mode, libraryName, badgeCounts[item.seriesId ?: item.id])
+    }
+}
+
+@Composable
+internal fun LibraryCell(
+    item: BaseItemDto,
+    width: Dp,
+    mode: LibraryViewMode,
+    libraryName: String?,
+    badgeCount: Int? = null,
+) {
+    // Per card, so a media path can say YouTube too, as on the detail
+    // page; only inside a library (not Search), see gridCardMatches.
+    val isChannel = YouTubeLibrary.gridCardMatches(libraryName, item.path)
+    if (mode.isRows) {
+        LibraryRow(item, isDetailed = mode == LibraryViewMode.INFO_LIST, isCircular = isChannel)
+    } else {
+        val isWide = mode == LibraryViewMode.THUMBNAILS
         PosterCard(
             item = item,
             width = width,
             libraryName = libraryName,
-            // Per card, so a media path can say YouTube too, as on the detail
-            // page; only inside a library (not Search), see gridCardMatches.
-            isCircular = YouTubeLibrary.gridCardMatches(libraryName, item.path),
-            badgeCount = badgeCounts[item.seriesId ?: item.id],
+            isCircular = isChannel && !isWide,
+            isWide = isWide,
+            badgeCount = badgeCount,
         )
     }
 }
@@ -70,16 +103,18 @@ internal fun <T> PosterCells(
     state: LazyGridState = rememberLazyGridState(),
     headerText: String? = null,
     footer: (@Composable () -> Unit)? = null,
+    metrics: (width: Dp) -> GridMetrics = { gridMetrics(it, isCompact) },
+    rowSpacing: Dp = 16.dp,
     cell: @Composable (item: T, width: Dp) -> Unit,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val metrics = gridMetrics(maxWidth, isCompact)
+        val (columns, cardWidth) = metrics(maxWidth)
         LazyVerticalGrid(
-            columns = GridCells.Fixed(metrics.columns),
+            columns = GridCells.Fixed(columns),
             state = state,
             contentPadding = PaddingValues(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(rowSpacing),
             modifier = Modifier.fillMaxSize(),
         ) {
             if (headerText != null) {
@@ -87,7 +122,7 @@ internal fun <T> PosterCells(
                     Text(headerText, color = SashimiTextTertiary, fontSize = 12.sp)
                 }
             }
-            items(items, key = key) { item -> Column { cell(item, metrics.cardWidth) } }
+            items(items, key = key) { item -> Column { cell(item, cardWidth) } }
             if (footer != null) {
                 item(span = { GridItemSpan(maxLineSpan) }) { footer() }
             }

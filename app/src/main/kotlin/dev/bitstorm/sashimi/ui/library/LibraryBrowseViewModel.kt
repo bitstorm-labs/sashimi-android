@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryItemPager
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibraryPage
 import dev.bitstorm.sashimi.core.browse.LibraryQuery
 import dev.bitstorm.sashimi.core.browse.LibrarySort
@@ -43,6 +45,7 @@ data class LibraryBrowseUiState(
     /** The genre filter, or null for any genre. */
     val genre: String? = null,
     val searchText: String = "",
+    val look: LibraryLook = LibraryLook(),
     /**
      * Set when the server did not answer the item pages. Without it a failed
      * load ended as a finished load with no items: the library looked empty.
@@ -80,6 +83,7 @@ class LibraryBrowseViewModel(
     private val libraryId: String,
     private val collectionType: String?,
     private val sortStore: LibrarySortStore,
+    private val lookStore: LibraryLookStore,
     private val tvShuffleMode: () -> TvShuffleMode,
 ) : ViewModel() {
     private val _state = MutableStateFlow(initialState())
@@ -122,7 +126,7 @@ class LibraryBrowseViewModel(
         val saved = sortStore.load(libraryId)
         // A sort this library does not offer (e.g. saved before its type changed) reads as Name.
         val sort = saved.sort.takeIf { it in options } ?: LibrarySort.NAME
-        return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options)
+        return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options, look = lookStore.load(libraryId))
     }
 
     /** Picks a sort. Picking Random again draws a new order. */
@@ -150,6 +154,12 @@ class LibraryBrowseViewModel(
         if (genre == _state.value.genre) return
         _state.update { it.copy(genre = genre) }
         reload()
+    }
+
+    /** The same titles laid out another way: nothing is asked for again. */
+    fun setLook(look: LibraryLook) {
+        _state.update { it.copy(look = look) }
+        lookStore.save(libraryId, look)
     }
 
     fun setSearchText(text: String) = _state.update { it.copy(searchText = text) }
@@ -332,6 +342,7 @@ class LibraryBrowseViewModel(
                 libraryId,
                 collectionType,
                 sortStore = ServiceLocator.appSettings.librarySorts,
+                lookStore = ServiceLocator.appSettings.libraryLooks,
                 tvShuffleMode = { ServiceLocator.appSettings.tvShuffleMode.value },
             ) as T
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.library.icon
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
@@ -55,7 +56,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 
 /** The buttons above a library's posters. */
-internal enum class TvLibraryPill { SORT, DIRECTION, FILTER, SHUFFLE }
+internal enum class TvLibraryPill { SORT, DIRECTION, FILTER, VIEW, SHUFFLE }
 
 /** Finds each pill: for focus, and to open its menu under it. */
 @Stable
@@ -144,6 +145,7 @@ internal fun TvLibraryPills(
     }
     val filter = filterLabel(state.filter, state.genre)
     Pill(TvLibraryPill.FILTER, filter, "Filter: $filter", Icons.Filled.FilterList, opensMenu = true)
+    Pill(TvLibraryPill.VIEW, state.look.mode.label, "View: ${state.look.mode.label}", state.look.mode.icon, opensMenu = true)
     if (hasShuffle) Pill(TvLibraryPill.SHUFFLE, "Shuffle", "Shuffle", Icons.Filled.Shuffle)
 }
 

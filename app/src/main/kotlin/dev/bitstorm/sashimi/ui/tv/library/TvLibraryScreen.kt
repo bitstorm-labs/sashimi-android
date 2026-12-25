@@ -7,6 +7,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
@@ -48,6 +49,7 @@ fun TvLibraryScreen(
                 onToggleDirection = vm::toggleDirection,
                 onFilter = vm::setFilter,
                 onGenre = vm::setGenre,
+                onLook = vm::setLook,
                 // The phone's rule: a channel list has nothing to pick a title from.
                 onShuffle =
                     if (YouTubeLibrary.matches(route.libraryName)) {
@@ -69,6 +71,7 @@ class TvLibraryActions(
     val onToggleDirection: () -> Unit = {},
     val onFilter: (LibraryFilter) -> Unit = {},
     val onGenre: (String?) -> Unit = {},
+    val onLook: (LibraryLook) -> Unit = {},
     /** Null leaves the button out. */
     val onShuffle: (() -> Unit)? = {},
     val onRetry: () -> Unit = {},

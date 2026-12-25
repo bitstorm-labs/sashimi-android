@@ -21,6 +21,7 @@ object ItemImages {
     const val BACKDROP = "Backdrop"
     const val LOGO = "Logo"
     const val BANNER = "Banner"
+    const val THUMB = "Thumb"
 
     fun primary(item: BaseItemDto): ImageRef = ImageRef(item.id, PRIMARY, item.imageTags?.get(PRIMARY))
 
@@ -57,6 +58,16 @@ object ItemImages {
             ImageRef(seriesId, PRIMARY, item.seriesPrimaryImageTag)
         } else {
             primary(item)
+        }
+    }
+
+    /** For a 16:9 card in a library: the backdrop, else another wide picture, else the cover cropped to it. */
+    fun wide(item: BaseItemDto): ImageRef {
+        val thumb = item.imageTags?.get(THUMB)
+        return when {
+            item.backdropImageTags?.isNotEmpty() == true -> backdrop(item)
+            thumb != null -> ImageRef(item.id, THUMB, thumb)
+            else -> primary(item)
         }
     }
 

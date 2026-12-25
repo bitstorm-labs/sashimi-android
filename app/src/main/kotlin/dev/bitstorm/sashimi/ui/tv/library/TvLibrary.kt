@@ -35,10 +35,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
+import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.library.columnsAt
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -56,15 +60,34 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private const val COLUMNS = 6
+private const val POSTERS = 6
+private const val THUMBNAILS = 4
+private val ColumnSpacing = 21.dp
 
 /** Two rows and the top of a third. */
-private const val ON_SCREEN = 3 * COLUMNS
+private const val ROWS_ON_SCREEN = 3
+private const val INFO_ROWS_ON_SCREEN = 6
+private const val LINES_ON_SCREEN = 13
 private val PageStart = 20.dp
 
 /** The posters' right edge; the letters stand in the margin beyond it. */
 private val GridWidth = 765.dp
 private val GridTop = 57.dp
+
+private fun columnsFor(look: LibraryLook): Int =
+    when (look.mode) {
+        LibraryViewMode.POSTER -> columnsAt(look.size, POSTERS, atLeast = 1)
+        LibraryViewMode.THUMBNAILS -> columnsAt(look.size, THUMBNAILS, atLeast = 1)
+        LibraryViewMode.INFO_LIST, LibraryViewMode.LIST -> 1
+    }
+
+/** About how many titles fit a page. */
+private fun onScreen(look: LibraryLook): Int =
+    when (look.mode) {
+        LibraryViewMode.POSTER, LibraryViewMode.THUMBNAILS -> ROWS_ON_SCREEN * columnsFor(look)
+        LibraryViewMode.INFO_LIST -> INFO_ROWS_ON_SCREEN
+        LibraryViewMode.LIST -> LINES_ON_SCREEN
+    }
 
 private class HeldCard(
     val item: BaseItemDto,
@@ -117,13 +140,15 @@ internal fun TvLibrary(
                 }
             }.focusGroup(),
     ) {
-        val showsLetters = AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, ON_SCREEN)
+        val showsLetters = AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, onScreen(state.look))
+        val mode = state.look.mode
+        val columns = columnsFor(state.look)
         when {
             hasItems ->
                 TvGrid(
                     items = state.items,
                     key = { it.id },
-                    columns = COLUMNS,
+                    columns = columns,
                     state = grid,
                     modifier =
                         Modifier
@@ -134,8 +159,9 @@ internal fun TvLibrary(
                                 if (it.hasFocus) lastPill = null
                             },
                     contentPadding = PaddingValues(start = PageStart, end = 12.dp, top = 14.dp, bottom = 27.dp),
-                    columnSpacing = 21.dp,
-                    rowSpacing = 20.dp,
+                    columnSpacing = ColumnSpacing,
+                    rowSpacing = if (mode.isRows) 6.dp else 20.dp,
+                    layout = state.look,
                     footer =
                         state.incompleteNotice?.let { notice ->
                             // It goes on from here, so focus stays among the posters: the button is about to go.
@@ -147,18 +173,33 @@ internal fun TvLibrary(
                         },
                 ) { item, modifier ->
                     val place = remember { arrayOf(Rect.Zero) }
-                    TvPosterCard(
-                        card =
-                            TvCardItem(
-                                item,
-                                libraryName,
-                                isCircular = YouTubeLibrary.gridCardMatches(libraryName, item.path),
-                            ),
-                        onClick = { actions.onOpen(item) },
-                        modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
-                        onLongClick = { held = HeldCard(item, place[0]) },
-                        isHeld = held?.item?.id == item.id,
-                    )
+                    val isChannel = YouTubeLibrary.gridCardMatches(libraryName, item.path)
+                    val placed = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() }
+                    val onClick = { actions.onOpen(item) }
+                    val onLongClick = { held = HeldCard(item, place[0]) }
+                    val isHeld = held?.item?.id == item.id
+                    if (mode.isRows) {
+                        TvLibraryRow(
+                            item,
+                            isDetailed = mode == LibraryViewMode.INFO_LIST,
+                            isCircular = isChannel,
+                            onClick,
+                            onLongClick,
+                            isHeld,
+                            placed,
+                        )
+                    } else {
+                        val isWide = mode == LibraryViewMode.THUMBNAILS
+                        TvPosterCard(
+                            card = TvCardItem(item, libraryName, isCircular = isChannel && !isWide),
+                            onClick = onClick,
+                            modifier = placed,
+                            onLongClick = onLongClick,
+                            isHeld = isHeld,
+                            width = (GridWidth - ColumnSpacing * (columns - 1)) / columns,
+                            isWide = isWide,
+                        )
+                    }
                 }
             state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else -> Empty(state, actions, ::reloadFromPage, Modifier.align(Alignment.Center))
@@ -172,7 +213,7 @@ internal fun TvLibrary(
             onUse = { lastPill = it },
             onPress = { pill ->
                 when (pill) {
-                    TvLibraryPill.SORT, TvLibraryPill.FILTER -> openPill = pill
+                    TvLibraryPill.SORT, TvLibraryPill.FILTER, TvLibraryPill.VIEW -> openPill = pill
                     TvLibraryPill.DIRECTION -> actions.onToggleDirection()
                     TvLibraryPill.SHUFFLE -> actions.onShuffle?.invoke()
                 }
@@ -250,6 +291,26 @@ private fun pillMenu(
                 onSorted(sort)
             }
         }
+    }
+    if (pill == TvLibraryPill.VIEW) {
+        val look = state.look
+        val modes =
+            LibraryViewMode.entries.map {
+                TvMenuRow(
+                    it.label,
+                    isCurrent = it == look.mode,
+                ) { actions.onLook(look.copy(mode = it)) }
+            }
+        if (look.mode.isRows) return modes
+        return modes +
+            LibraryPictureSize.entries.map {
+                TvMenuRow(
+                    it.label,
+                    isCurrent = it == look.size,
+                    startsGroup = it == LibraryPictureSize.SMALL,
+                    groupTitle = "Size".takeIf { _ -> it == LibraryPictureSize.SMALL },
+                ) { actions.onLook(look.copy(size = it)) }
+            }
     }
     val filters = LibraryFilter.entries.map { TvMenuRow(it.label, isCurrent = it == state.filter) { actions.onFilter(it) } }
     if (state.genres.isEmpty()) return filters

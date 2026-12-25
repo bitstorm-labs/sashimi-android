@@ -14,7 +14,10 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
+import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -91,6 +94,7 @@ class TvLibraryTest {
                 state = state.copy(filter = it, isLoading = true, items = emptyList())
             },
             onGenre = { done += "genre $it" },
+            onLook = { state = state.copy(look = it) },
             onShuffle = { done += "shuffle" },
             onRetry = {
                 done += "retry"
@@ -117,11 +121,11 @@ class TvLibraryTest {
         assertFocused("Aa")
         tv.press(KEYCODE_DPAD_UP)
         val seen = mutableListOf(tv.focusedText())
-        repeat(3) {
+        repeat(4) {
             tv.press(KEYCODE_DPAD_RIGHT)
             seen += tv.focusedText()
         }
-        assertEquals(listOf("Sort: Name", "Ascending", "Filter: All", "Shuffle"), seen)
+        assertEquals(listOf("Sort: Name", "Ascending", "Filter: All", "View: Poster", "Shuffle"), seen)
         tv.press(KEYCODE_DPAD_DOWN)
         assertFocused("Aa")
     }
@@ -299,6 +303,80 @@ class TvLibraryTest {
         assertTrue(tv.focusIsOnScreen())
     }
 
+    /** From a title to the View button's menu. */
+    private fun openViewMenu() {
+        tv.press(KEYCODE_DPAD_UP)
+        while (tv.focusedText()?.startsWith("Sort") != true) tv.press(KEYCODE_DPAD_UP)
+        while (tv.focusedText()?.startsWith("View") != true) tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+    }
+
+    private fun choose(label: String) {
+        while (tv.focusedText() != label) tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+    }
+
+    @Test
+    fun `another layout keeps the title the viewer was on, and in view`() {
+        for (look in LibraryViewMode.entries.map { LibraryLook(it) } + LibraryLook(size = LibraryPictureSize.LARGE)) {
+            show(loaded.copy(look = LibraryLook(size = LibraryPictureSize.SMALL)))
+            tv.press(KEYCODE_DPAD_DOWN, times = 4)
+            tv.press(KEYCODE_DPAD_RIGHT, times = 7)
+            assertFocused("Jd")
+            state = state.copy(look = look)
+            idle()
+            assertFocused("Jd")
+            assertTrue("$look", tv.focusIsOnScreen())
+        }
+    }
+
+    @Test
+    fun `the View menu ends on its button, and offers sizes for pictures only`() {
+        show()
+        openViewMenu()
+        assertEquals("Poster", tv.focusedText())
+        choose("Large")
+        assertEquals(LibraryLook(size = LibraryPictureSize.LARGE), state.look)
+        assertEquals("View: Poster", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        choose("List")
+        assertEquals("View: List", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.text("Large").assertDoesNotExist()
+    }
+
+    @Test
+    fun `in a list, Down goes title by title, Right to the letters, and holding OK opens the menu`() {
+        show(loaded.copy(look = LibraryLook(LibraryViewMode.LIST)))
+        tv.press(KEYCODE_DPAD_DOWN, times = 5)
+        assertFocused("Bb")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Letter B", tv.focusedText())
+        tv.press(KEYCODE_DPAD_LEFT)
+        assertFocused("Bb")
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("watched Bb"), done)
+        assertFocused("Bb")
+    }
+
+    @Test
+    fun `a row of the info list is read out with its facts and whether it was watched`() {
+        val told =
+            films.first().copy(
+                productionYear = 2016,
+                runTimeTicks = 116 * 600_000_000L,
+                overview = "The tide has stopped coming in.",
+                userData = UserItemDataDto(played = true),
+            )
+        show(loaded.copy(items = listOf(told), totalCount = 1, look = LibraryLook(LibraryViewMode.INFO_LIST)))
+        assertEquals(
+            listOf("Aa", "2016, 1 hour 56 minutes, rated 7.1", "The tide has stopped coming in.", "Watched"),
+            tv.focusedSpeech(),
+        )
+    }
+
     @Test
     fun `the button says what is filtered`() {
         assertEquals("All", filterLabel(LibraryFilter.ALL, null))
@@ -321,6 +399,35 @@ class TvLibraryTest {
             .onAllNodesWithContentDescription(description)
             .fetchSemanticsNodes()
             .size
+
+    @Test
+    fun `screenshots of the layouts`() {
+        val told =
+            films.mapIndexed { index, film ->
+                film.copy(
+                    productionYear = 1990 + index % 30,
+                    runTimeTicks = (80L + index) * 600_000_000,
+                    overview =
+                        "A lighthouse keeper finds that the tide has stopped coming in, and that nobody else in the village has noticed. " +
+                            "She writes to the harbour office, and the answer comes back in her own handwriting.",
+                )
+            }
+        show(loaded.copy(items = told))
+        for (look in listOf(
+            LibraryLook(size = LibraryPictureSize.SMALL),
+            LibraryLook(size = LibraryPictureSize.LARGE),
+            LibraryLook(LibraryViewMode.THUMBNAILS),
+            LibraryLook(LibraryViewMode.INFO_LIST),
+            LibraryLook(LibraryViewMode.LIST),
+        )) {
+            state = state.copy(look = look)
+            idle()
+            tv.screenshot("library-${look.mode.wire}-${look.size.wire}")
+        }
+        state = state.copy(look = LibraryLook())
+        openViewMenu()
+        tv.screenshot("library-view-menu")
+    }
 
     @Test
     fun screenshots() {

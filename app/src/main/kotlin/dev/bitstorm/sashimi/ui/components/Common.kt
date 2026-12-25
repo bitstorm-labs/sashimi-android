@@ -49,9 +49,15 @@ fun gridMetrics(
     availableWidth: Dp,
     isCompact: Boolean,
     spacing: Dp = 16.dp,
+): GridMetrics = gridMetrics(availableWidth, target = if (isCompact) 118.dp else 165.dp, spacing)
+
+/** As many columns as fit at about [target] each, and never one alone. */
+internal fun gridMetrics(
+    availableWidth: Dp,
+    target: Dp,
+    spacing: Dp = 16.dp,
 ): GridMetrics {
     val avail = availableWidth - spacing * 2
-    val target = if (isCompact) 118.dp else 165.dp
     val count = max(2, ((avail + spacing) / (target + spacing)).toInt())
     val cardWidth = (avail - spacing * (count - 1)) / count
     return GridMetrics(count, cardWidth)

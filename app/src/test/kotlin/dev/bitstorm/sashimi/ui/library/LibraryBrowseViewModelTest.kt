@@ -3,9 +3,13 @@ package dev.bitstorm.sashimi.ui.library
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryLook
+import dev.bitstorm.sashimi.core.browse.LibraryLookStore
+import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
 import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
+import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -74,6 +78,8 @@ class LibraryBrowseViewModelTest {
         server.fail(itemsPath)
     }
 
+    private val savedLooks = SavedLooks()
+
     private fun viewModel() =
         LibraryBrowseViewModel(
             server.client,
@@ -92,6 +98,7 @@ class LibraryBrowseViewModelTest {
                         }
                     },
                 ),
+            lookStore = LibraryLookStore(savedLooks),
             tvShuffleMode = { TvShuffleMode.entries.first() },
         )
 
@@ -114,6 +121,21 @@ class LibraryBrowseViewModelTest {
 
             assertNull(vm.state.value.error)
             assertEquals(names, vm.ids())
+        }
+
+    @Test
+    fun `another layout keeps the titles, and is there the next time`() =
+        rule.test {
+            val vm = loaded()
+            assertEquals(LibraryLook(), vm.state.value.look)
+            val before = pages.size
+            val look = LibraryLook(LibraryViewMode.THUMBNAILS, LibraryPictureSize.LARGE)
+            vm.setLook(look)
+            advanceUntilIdle()
+            assertEquals(look, vm.state.value.look)
+            assertEquals(names, vm.ids())
+            assertEquals("nothing is asked for again", before, pages.size)
+            assertEquals(look, loaded().state.value.look)
         }
 
     @Test
