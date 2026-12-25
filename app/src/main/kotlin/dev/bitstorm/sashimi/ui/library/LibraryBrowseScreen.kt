@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.library
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -32,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibrarySort
@@ -54,6 +58,7 @@ import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.CannotLoad
+import dev.bitstorm.sashimi.ui.components.LibraryGroupGrid
 import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -95,10 +100,16 @@ fun LibraryBrowseScreen(
 
     var pageWidth by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
+    BackHandler(enabled = state.openGroup != null) { vm.openGroup(null) }
+    // Kept while one of them is open.
+    val groupsState =
+        rememberSaveable(state.sort, state.direction, state.filter, state.genre, state.look.grouping, saver = LazyGridState.Saver) {
+            LazyGridState()
+        }
 
     Scaffold(
         topBar = {
-            BackTopBar(title = libraryName, onBack = onBack) {
+            BackTopBar(title = state.openGroup ?: libraryName, onBack = { if (state.openGroup != null) vm.openGroup(null) else onBack() }) {
                 if (!isYouTube) {
                     IconButton(onClick = {
                         scope.launch { vm.shuffleItem(say)?.let { open(it.id, libraryName) } }
@@ -137,15 +148,28 @@ fun LibraryBrowseScreen(
             OutlinedTextField(
                 value = state.searchText,
                 onValueChange = vm::setSearchText,
-                placeholder = { Text("Search this library") },
+                placeholder = { Text(if (state.openGroup == null) "Search this library" else "Search these titles") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
 
             val displayed = state.displayedItems
+            val footer: (@Composable () -> Unit)? =
+                state.incompleteNotice?.let { notice ->
+                    {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(notice, color = SashimiTextTertiary)
+                            TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
+                        }
+                    }
+                }
             when {
-                state.isLoading && state.items.isEmpty() ->
+                state.isLoading && state.items.isEmpty() || state.awaitsGroups ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 state.error != null && state.items.isEmpty() ->
                     CannotLoad(state.error.orEmpty(), vm::retry)
@@ -159,6 +183,8 @@ fun LibraryBrowseScreen(
                             vm.setGenre(null)
                         },
                     )
+                state.showsGroups ->
+                    LibraryGroupGrid(state.groups, state.look, isCompact, groupsState, onOpen = { vm.openGroup(it.name) }, footer)
                 else ->
                     Box(Modifier.weight(1f)) {
                         // Remembered here, not above: a reload shows the spinner and
@@ -169,28 +195,18 @@ fun LibraryBrowseScreen(
                             isCompact = isCompact,
                             state = gridState,
                             libraryName = libraryName,
-                            headerText = countText(displayed.size, state.totalCount, state.searchText),
+                            headerText = countText(displayed.size, state.group?.items?.size ?: state.totalCount, state.searchText),
                             onOpenDetail = open,
-                            footer =
-                                state.incompleteNotice?.let { notice ->
-                                    {
-                                        Row(
-                                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(notice, color = SashimiTextTertiary)
-                                            TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
-                                        }
-                                    }
-                                },
+                            footer = footer,
                             onItemAction = vm::refreshAfterAction,
                             look = state.look,
                         )
                         val itemsPerScreen by remember {
                             derivedStateOf { gridState.layoutInfo.visibleItemsInfo.size }
                         }
-                        if (AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, itemsPerScreen)) {
+                        if (state.openGroup == null &&
+                            AlphabetIndex.isAvailable(state.sort, state.searchText, state.totalCount, itemsPerScreen)
+                        ) {
                             var jump by remember { mutableStateOf<Job?>(null) }
                             AlphabetFastScroller(
                                 gridState = gridState,
@@ -226,7 +242,7 @@ private fun countText(
         "$total item${if (total == 1) "" else "s"}"
     }
 
-/** The layout, and for a grid how large its pictures are. */
+/** The layout, for a grid how large its pictures are, and what the titles are gathered by. */
 @Composable
 internal fun ViewMenu(
     look: LibraryLook,
@@ -260,6 +276,9 @@ internal fun ViewMenu(
             val current = look.size.takeIf { it in sizes } ?: LibraryPictureSize.MEDIUM
             sizes.forEach { Choice(it.label, it == current, look.copy(size = it)) }
         }
+        HorizontalDivider()
+        MenuHeading("Group by")
+        LibraryGrouping.entries.forEach { Choice(it.label, it == look.grouping, look.copy(grouping = it)) }
     }
 }
 

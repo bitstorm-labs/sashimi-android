@@ -750,7 +750,7 @@ class JellyfinClient(
                 "Recursive" to "true",
                 "Fields" to
                     "Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating," +
-                    "Genres,Taglines,MediaStreams,SortName",
+                    "Genres,Studios,Taglines,MediaStreams,SortName",
                 "EnableImageTypes" to "Primary,Backdrop,Thumb",
                 "Limit" to "$limit",
                 "StartIndex" to "$startIndex",

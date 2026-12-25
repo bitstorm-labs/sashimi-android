@@ -21,7 +21,7 @@ class LibraryLookStoreTest {
 
     @Test
     fun `each library keeps its own layout, and a new one has medium posters`() {
-        val rows = LibraryLook(LibraryViewMode.INFO_LIST, LibraryPictureSize.LARGE)
+        val rows = LibraryLook(LibraryViewMode.INFO_LIST, LibraryPictureSize.LARGE, LibraryGrouping.STUDIO)
         store.save("shows", rows)
         assertEquals(rows, store.load("shows"))
         assertEquals(LibraryLook(LibraryViewMode.POSTER, LibraryPictureSize.MEDIUM), store.load("movies"))
@@ -34,7 +34,8 @@ class LibraryLookStoreTest {
                 store.save("a", LibraryLook(mode, LibraryPictureSize.SMALL))
                 saved["a"]
             }
-        assertEquals(listOf("poster:small", "thumbnails:small", "infoList:small", "list:small"), wires)
+        assertEquals(listOf("poster:small:none", "thumbnails:small:none", "infoList:small:none", "list:small:none"), wires)
+        assertEquals(listOf("none", "decade", "genre", "rating", "studio"), LibraryGrouping.entries.map { it.wire })
     }
 
     @Test
@@ -46,6 +47,8 @@ class LibraryLookStoreTest {
                 "::" to LibraryLook(),
                 "banner:large" to large,
                 "list" to LibraryLook(LibraryViewMode.LIST),
+                "poster:large" to large,
+                "poster:large:mood" to large,
                 "list:huge" to LibraryLook(LibraryViewMode.LIST),
             )
         assertEquals(expected, expected.mapValues { (raw, _) -> store.load(raw.also { saved[raw] = raw }) })
