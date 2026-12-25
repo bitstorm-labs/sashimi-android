@@ -7,6 +7,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_DPAD_UP
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,6 +17,8 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,7 @@ class TvGuideTest {
 
     /** Until then Android gives the focus to the menu, where nobody went. */
     private var isOpen = false
+    private val page = FocusRequester()
     private val done = mutableListOf<String>()
 
     /** Beside a stand-in for the side menu, or over a channel. */
@@ -65,29 +69,31 @@ class TvGuideTest {
                 if (over == null) {
                     Box(
                         Modifier.width(84.dp).onFocusChanged { isInMenu = isOpen && it.hasFocus },
-                    ) { TvButton("Menu", {}, Modifier.fillMaxHeight()) }
+                    ) { TvButton("Menu", { page.requestFocus() }, Modifier.fillMaxHeight()) }
                 }
-                TvPageFocus(isElsewhere = { isInMenu }) {
-                    TvGuide(
-                        state = state,
-                        time = time,
-                        use24Hour = false,
-                        jump = jump,
-                        turnedTo = turnedTo,
-                        actions =
-                            TvGuideActions(
-                                onJump = {
-                                    jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
-                                    turnedTo.clear()
-                                },
-                                onTurn = { id, to -> turnedTo[id] = to },
-                                onWatch = { done += it.name },
-                                onRetry = { done += "retry" },
-                                loadItem = ::aFilm,
-                            ),
-                        startsAt = over,
-                        onClose = if (over == null) null else ({ done += "close" }),
-                    )
+                Box(Modifier.focusRequester(page).focusGroup()) {
+                    TvPageFocus(isElsewhere = { isInMenu }) {
+                        TvGuide(
+                            state = state,
+                            time = time,
+                            use24Hour = false,
+                            jump = jump,
+                            turnedTo = turnedTo,
+                            actions =
+                                TvGuideActions(
+                                    onJump = {
+                                        jump = it.takeIf { place -> place.kind != GuideJump.Kind.NOW }
+                                        turnedTo.clear()
+                                    },
+                                    onTurn = { id, to -> turnedTo[id] = to },
+                                    onWatch = { done += it.name },
+                                    onRetry = { done += "retry" },
+                                    loadItem = ::aFilm,
+                                ),
+                            startsAt = over,
+                            onClose = if (over == null) null else ({ done += "close" }),
+                        )
+                    }
                 }
             }
         }
@@ -161,6 +167,23 @@ class TvGuideTest {
         show()
         tv.press(KEYCODE_DPAD_LEFT)
         assertEquals("Menu", tv.focusedText())
+    }
+
+    @Test
+    fun `OK in the menu leads to the programmes, not to the days above them`() {
+        show()
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        at("Now · 40 min left")
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        val picked = tv.focusedText()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        tv.press(KEYCODE_DPAD_LEFT, 3)
+        assertEquals("Menu", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("the one looked at last", picked, tv.focusedText())
     }
 
     @Test

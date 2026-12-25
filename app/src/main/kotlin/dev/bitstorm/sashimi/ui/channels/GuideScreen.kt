@@ -29,6 +29,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -229,7 +230,12 @@ private fun ProgrammeSheet(
     use24Hour: Boolean,
     loadItem: suspend (String) -> BaseItemDto?,
     onDismiss: () -> Unit,
-) = ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SashimiCard) {
+) = ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    // Half of it would leave out what can be done.
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = SashimiCard,
+) {
     val (channel, programme) = picked
     val item by produceState<BaseItemDto?>(null, programme.itemId) { value = loadItem(programme.itemId) }
     Column(
