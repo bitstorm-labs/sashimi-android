@@ -344,6 +344,7 @@ data class PlaybackInfoResponse(
 @Serializable
 data class PublicSystemInfo(
     @SerialName("ServerName") val serverName: String? = null,
+    @SerialName("Version") val version: String? = null,
 )
 
 // MARK: - Media Segments (skip intro/credits via the intro-skipper plugin)

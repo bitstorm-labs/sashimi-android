@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.tv.settings
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.bitstorm.sashimi.core.plugins.ServerPluginRow
 import dev.bitstorm.sashimi.ui.settings.dropdownLabel
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 
@@ -47,6 +48,13 @@ sealed interface TvSettingRow {
         override val label: String,
         val value: String,
     ) : TvSettingRow
+
+    /** Only to read as well: one of the server's plugins. */
+    data class Plugin(
+        val row: ServerPluginRow,
+    ) : TvSettingRow {
+        override val label get() = row.plugin.title
+    }
 }
 
 /** A question before something that can't be taken back lightly. */

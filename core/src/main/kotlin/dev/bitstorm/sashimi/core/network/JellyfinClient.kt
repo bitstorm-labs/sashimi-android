@@ -31,6 +31,8 @@ import dev.bitstorm.sashimi.core.playback.BandwidthProbeMath
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.NegotiationFlags
 import dev.bitstorm.sashimi.core.playback.PlaybackInfoRequest
+import dev.bitstorm.sashimi.core.plugins.InstalledPlugin
+import dev.bitstorm.sashimi.core.plugins.PluginRoute
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalClient
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectRequest
 import dev.bitstorm.sashimi.core.remote.ClientCapabilitiesDto
@@ -1377,6 +1379,25 @@ class JellyfinClient(
         }
 
     suspend fun getEncodingOptions(): EncodingOptionsDto = decode(execute("GET", "/System/Configuration/encoding"))
+
+    // MARK: - Server plugins (Settings › Server Plugins)
+
+    /** For an administrator: every plugin the server has, in whatever state. */
+    suspend fun getInstalledPlugins(): List<InstalledPlugin> = decode(execute("GET", "/Plugins"))
+
+    /**
+     * Whether something on the server answers [route]. A refusal counts: it is there.
+     * Throws when the server can't be asked, which says nothing about the route.
+     */
+    suspend fun hasRoute(route: PluginRoute): Boolean =
+        try {
+            execute("GET", route.path, route.query)
+            true
+        } catch (e: JellyfinError.Forbidden) {
+            true
+        } catch (e: JellyfinError.HttpError) {
+            if (e.statusCode == 404) false else throw e
+        }
 
     suspend fun stopSession(sessionId: String) {
         execute("POST", "/Sessions/$sessionId/Playing/Stop")
