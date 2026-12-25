@@ -12,18 +12,20 @@ Sashimi is an app for [Jellyfin](https://jellyfin.org) media servers, for Androi
 
 ### What Sashimi stores on your device
 
-All of this stays in the app's private storage, which other apps cannot read:
+This is kept in the app's private storage, which other apps cannot read:
 
 - **Your server list**: each server's address, name, and your Jellyfin user name and user ID.
 - **Your access token** for each server, kept in encrypted preferences whose key lives in the Android Keystore. Sashimi does **not** store your password; it is sent once, at sign-in, to the server you sign in to.
 - **Your Requests sign-in**, if you use Requests: the request server's address, your name there, and a sign-in cookie, which is kept in the same encrypted preferences as the access tokens.
-- **Your settings**, such as playback and home screen preferences.
+- **Your settings**, such as playback and home screen preferences. Playback, display, and Home row settings are also saved in your account on your Jellyfin server, so your other Sashimi apps there use them too.
 - **Recent searches**, so you can repeat them.
+- **What the app remembers for you**: the audio and subtitles you picked for a title, shows you removed from Continue Watching, and reminders you set for a channel's program.
+- **Random IDs** that let your Jellyfin server tell your devices apart, and one for Plex, if you use it.
 - **Downloads**: videos, subtitles, and artwork you choose to download, and the playback progress recorded while you watch them offline. These are saved in the app's own storage, never in shared storage.
 
 Signing out removes that server's token and your Requests sign-in from the device. Uninstalling the app removes everything above.
 
-If backup is turned on in Android, Android may copy your settings, server list, request server address, and recent searches to your Google account or to a new device. Access tokens, the Requests sign-in cookie, and downloads are left out.
+If backup is turned on in Android, Android may copy what is listed above to your Google account or to a new device. Access tokens, the Requests sign-in cookie, downloads, and the IDs for Jellyfin are left out.
 
 ### Data transmission
 
@@ -32,20 +34,24 @@ Sashimi talks to **your Jellyfin server**: the address you enter. Browsing, stre
 Some features also connect to other services, and only when you use them:
 
 - **Requests**: to the request server (Seerr or Overseerr) you connect. It receives your sign-in there, your searches, and your requests.
-- **Signing in to Requests with Plex**: to plex.tv, to get a sign-in code. You enter your Plex password on Plex's own page, never in Sashimi.
-- **Pictures in Requests, the Watchlist, and Lists**: posters and other artwork can come straight from The Movie Database (image.tmdb.org) or Plex. Like any website, those services see your IP address and which picture was loaded.
+- **Signing in with Plex**, for Requests or to connect the Watchlist to Plex: to plex.tv, to get a sign-in code. You enter your Plex password on Plex's own page, never in Sashimi. Plex then gives the app a token for your Plex account. For Requests, the app passes it to your request server. For the Watchlist, it passes it to the Sashimi Lists plugin on your Jellyfin server, which keeps it to sync your Watchlist. After you sign in to Requests with Plex, the app may offer to connect the Watchlist too, and passes the token on only if you say yes. The app itself does not store the token.
+- **Pictures in Requests, the Watchlist, and Lists**: posters and other artwork can come straight from The Movie Database (image.tmdb.org) or Plex.
+- **Choosing a picture in Edit Artwork**, for server admins: the pictures on offer load straight from the providers your Jellyfin server uses, such as The Movie Database.
 - **Trailers in Requests**: open on YouTube, in the YouTube app or your browser.
+
+Like any website, these services see your IP address and what was asked for, such as which picture was loaded.
 
 If you connect over `http://` rather than `https://`, that traffic, including your password at sign-in, is unencrypted on your network. Use HTTPS if your server is reachable from outside your home.
 
 ### Permissions
 
 - **Internet and network state**: to reach your server and the services above, and to know when you are offline.
-- **Notifications and foreground service (data sync)**: to show download progress while a download you started runs in the background.
+- **Notifications and foreground service (data sync)**: to show download progress while a download you started runs in the background. Notifications also show reminders you set.
+- **Run at startup**: to set those reminders again after the device restarts.
 
 ### Third-party content
 
-Artwork, ratings, and descriptions for your own library come from your Jellyfin server. Apart from the features listed under [Data transmission](#data-transmission), Sashimi makes **no network requests to any third party.** Those services have their own privacy policies.
+Artwork, ratings, and descriptions for your own library come from your Jellyfin server. Sashimi contacts other services only for the features listed under [Data transmission](#data-transmission). Those services have their own privacy policies.
 
 ## Your Jellyfin server
 
