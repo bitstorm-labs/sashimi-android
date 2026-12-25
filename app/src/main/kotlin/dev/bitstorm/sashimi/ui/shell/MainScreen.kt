@@ -581,7 +581,7 @@ private fun AppShell(
             LocalItemEditors provides
                 ItemEditors(
                     metadata = { navController.navigate(EditMetadataRoute(it.id)) },
-                    artwork = { navController.navigate(EditArtworkRoute(it.id, it.type.name)) },
+                    artwork = { item -> item.type?.let { navController.navigate(EditArtworkRoute(item.id, it.name)) } },
                 ),
         ) { navHost(hostModifier) }
     }
