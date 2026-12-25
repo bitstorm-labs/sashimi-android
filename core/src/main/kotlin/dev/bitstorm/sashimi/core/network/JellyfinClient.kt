@@ -10,6 +10,9 @@ import dev.bitstorm.sashimi.core.admin.SessionInfoDto
 import dev.bitstorm.sashimi.core.admin.SessionMessage
 import dev.bitstorm.sashimi.core.admin.SystemInfoDto
 import dev.bitstorm.sashimi.core.admin.SystemStorageDto
+import dev.bitstorm.sashimi.core.channels.ChannelGuide
+import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.home.isSpecial
 import dev.bitstorm.sashimi.core.model.AuthenticationResult
@@ -1435,6 +1438,44 @@ class JellyfinClient(
 
     /** Opens session sockets over this client's connection pool. */
     fun remoteSocketConnector(): RemoteSocketConnector = OkHttpRemoteSocketConnector.forSockets(httpClient)
+
+    // MARK: - Channels (the Channels plugin)
+
+    /** In the guide's order. Empty without the plugin. */
+    suspend fun getVirtualChannels(): List<VirtualChannel> = fromChannels(emptyList()) { decode(execute("GET", "/VirtualChannels")) }
+
+    /** Null when the channel is off the air, or gone. */
+    suspend fun getChannelNowPlaying(channelId: String): ChannelNowPlaying? =
+        fromChannels(null) {
+            // Off the air is an answer without content.
+            execute("GET", "/VirtualChannels/$channelId/NowPlaying").ifBlank { null }?.let { decode<ChannelNowPlaying>(it) }
+        }
+
+    /** Every channel's programmes for the next [hours], up to a week. Empty without the plugin. */
+    suspend fun getChannelGuide(hours: Double): List<ChannelGuide> =
+        fromChannels(emptyList()) { decode(execute("GET", "/VirtualChannels/Guide", query = listOf("hours" to hours.toString()))) }
+
+    private inline fun <T> fromChannels(
+        missing: T,
+        ask: () -> T,
+    ): T =
+        try {
+            ask()
+        } catch (e: JellyfinError.HttpError) {
+            if (e.statusCode == 404) missing else throw e
+        }
+
+    /** Null for a channel without one. [inWhite] is the plain shape, to lay over a picture. */
+    fun channelLogoUrl(
+        channel: VirtualChannel,
+        inWhite: Boolean = false,
+    ): String? {
+        val logo = channel.logo?.takeIf { it.isNotEmpty() } ?: return null
+        val now = account.takeIf { it.server != null } ?: return null
+        // The plugin doesn't read "logo": it makes a new picture a new address.
+        val query = listOfNotNull("logo" to logo, if (inWhite) "style" to "mono" else null)
+        return now.buildUrl("/VirtualChannels/${channel.id}/Logo", query)
+    }
 
     /**
      * External VTT subtitle stream URL for app/player-side rendering (never

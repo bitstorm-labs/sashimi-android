@@ -30,10 +30,11 @@ object PipActions {
     fun actionsFor(
         showPlayButton: Boolean,
         sdkInt: Int,
+        canSeek: Boolean = true,
     ): List<PipAction> {
         if (sdkInt >= SESSION_CONTROLS_API) return emptyList()
         val toggle = if (showPlayButton) PipAction.PLAY else PipAction.PAUSE
-        return listOf(PipAction.SEEK_BACK, toggle, PipAction.SEEK_FORWARD)
+        return if (canSeek) listOf(PipAction.SEEK_BACK, toggle, PipAction.SEEK_FORWARD) else listOf(toggle)
     }
 
     /**

@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageRef
 import dev.bitstorm.sashimi.core.model.ImageSizing
@@ -80,6 +81,12 @@ open class ImageUrlBuilder(
         tag: String?,
         widthPx: Int,
     ): String? = client.personImageURL(personId, widthPx, tag)
+
+    /** Null for a channel without a logo. */
+    fun channelLogo(
+        channel: VirtualChannel,
+        inWhite: Boolean,
+    ): String? = client.channelLogoUrl(channel, inWhite)
 
     /** Poster for a card: episodes use the series poster. */
     fun cardPoster(

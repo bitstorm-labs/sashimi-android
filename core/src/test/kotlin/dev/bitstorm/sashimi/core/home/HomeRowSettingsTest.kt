@@ -24,11 +24,53 @@ private fun library(
 
 class HomeRowSettingsTest {
     @Test
+    fun `the channels come after Continue Watching, wherever that is, and stay where they are put`() {
+        val saved = listOf(HomeRowConfig.library("lib1", "Movies"), HomeRowConfig.continueWatching(), HomeRowConfig.requests())
+        val store = FakeHomeRowStore(saved)
+        val settings = HomeRowSettings(store)
+
+        fun homeRows() =
+            settings.rows.value
+                .filterNot { it.isMenuOnly }
+                .map { it.id }
+        assertEquals(listOf("lib1", "continue_watching", "channels", "requests"), homeRows())
+        assertTrue(
+            settings.rows.value
+                .first { it.id == "channels" }
+                .isUnplaced,
+        )
+
+        settings.toggleRow("channels")
+        val hidden = HomeRowSettings(store).rows.value.first { it.id == "channels" }
+        assertFalse("hidden, also after a restart", hidden.isEnabled)
+        assertFalse("somebody has decided", hidden.isUnplaced)
+
+        val at = settings.rows.value.indexOfFirst { it.id == "channels" }
+        settings.moveRow(at, 0)
+        assertEquals(
+            "channels",
+            HomeRowSettings(store)
+                .rows.value
+                .first()
+                .id,
+        )
+    }
+
+    @Test
     fun `first launch defaults to Search, Watchlist, Continue Watching, then the trailing entries`() {
         val settings = HomeRowSettings(FakeHomeRowStore(saved = null))
         val rows = settings.rows.value
         assertEquals(
-            listOf("menu:search", "menu:watchlist", "continue_watching", "menu:lists", "requests", "menu:dashboard", "menu:downloads"),
+            listOf(
+                "menu:search",
+                "menu:watchlist",
+                "continue_watching",
+                "channels",
+                "menu:lists",
+                "requests",
+                "menu:dashboard",
+                "menu:downloads",
+            ),
             rows.map { it.id },
         )
         assertEquals(HomeRowConfig.Kind.CONTINUE_WATCHING, rows[2].kind)
@@ -52,6 +94,7 @@ class HomeRowSettingsTest {
                 "menu:watchlist",
                 "L1",
                 "continue_watching",
+                "channels",
                 "requests",
                 "menu:lists",
                 "menu:dashboard",
@@ -75,6 +118,7 @@ class HomeRowSettingsTest {
                 "menu:search",
                 "menu:watchlist",
                 "continue_watching",
+                "channels",
                 "L1",
                 "L2",
                 "menu:lists",
@@ -100,6 +144,7 @@ class HomeRowSettingsTest {
                 "menu:search",
                 "menu:watchlist",
                 HomeRowConfig.CONTINUE_WATCHING_ID,
+                "channels",
                 "L2",
                 "menu:lists",
                 "requests",
@@ -147,7 +192,7 @@ class HomeRowSettingsTest {
         val settings = HomeRowSettings(FakeHomeRowStore(saved = null))
         settings.updateLibraries(listOf(library("L1", "Movies"), library("L2", "Shows")))
 
-        settings.moveRow(fromIndex = 4, toIndex = 0)
+        settings.moveRow(fromIndex = 5, toIndex = 0)
         assertEquals(
             "L2",
             settings.rows.value
@@ -156,7 +201,7 @@ class HomeRowSettingsTest {
         )
 
         val before = settings.rows.value
-        settings.moveRow(fromIndex = 9, toIndex = 0)
+        settings.moveRow(fromIndex = 10, toIndex = 0)
         assertEquals(before, settings.rows.value)
     }
 }
@@ -196,6 +241,7 @@ class HomeRowSideMenuToggleTest {
                 "continue_watching",
                 "list:a",
                 "list:b",
+                "channels",
                 "requests",
                 "lib2",
                 "menu:lists",
@@ -218,10 +264,10 @@ class HomeRowSideMenuToggleTest {
 
         val row = settings.rows.value.first { it.kind == HomeRowConfig.Kind.LIST }
         assertEquals(
-            listOf("menu:search", "menu:watchlist", "continue_watching", "requests", "lib1", "list:a"),
+            listOf("menu:search", "menu:watchlist", "continue_watching", "channels", "requests", "lib1", "list:a"),
             settings.rows.value
                 .map { it.id }
-                .take(6),
+                .take(7),
         )
         assertFalse(row.isEnabled)
         assertEquals("From Marge: Renamed", row.displayName)
@@ -244,6 +290,7 @@ class HomeRowSideMenuToggleTest {
                 "menu:search",
                 "menu:watchlist",
                 "continue_watching",
+                "channels",
                 "requests",
                 "lib1",
                 "menu:lists",

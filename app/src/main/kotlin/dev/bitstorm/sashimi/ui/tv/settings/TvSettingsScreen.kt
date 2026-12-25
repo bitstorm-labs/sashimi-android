@@ -24,6 +24,7 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsUi
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
@@ -230,7 +231,14 @@ private fun MenuEditor(modifier: Modifier) {
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
     TvMenuEditor(
-        rows = tvEditorRows(rows, showLists, showsRequests = seerr.showsRequestsEntry, isAdmin = isAdmin),
+        rows =
+            tvEditorRows(
+                rows,
+                showLists,
+                showsRequests = seerr.showsRequestsEntry,
+                isAdmin = isAdmin,
+                hasChannels = rememberHasChannels(),
+            ),
         onMove = settings::moveRow,
         onToggleHome = settings::toggleRow,
         onToggleMenu = { id ->
@@ -248,6 +256,7 @@ internal fun tvEditorRows(
     showLists: Boolean,
     showsRequests: Boolean,
     isAdmin: Boolean,
+    hasChannels: Boolean = false,
 ): List<TvEditorRow> =
     rows
         .filter {
@@ -255,6 +264,7 @@ internal fun tvEditorRows(
                 !SideMenu.isOnTelevision(it.kind) -> false
                 it.kind == HomeRowConfig.Kind.REQUESTS -> showsRequests
                 it.kind == HomeRowConfig.Kind.DASHBOARD -> isAdmin
+                it.kind == HomeRowConfig.Kind.CHANNELS -> hasChannels
                 else -> true
             }
         }.map { row ->
@@ -265,7 +275,7 @@ internal fun tvEditorRows(
                 isInMenu =
                     when {
                         row.kind == HomeRowConfig.Kind.LISTS -> showLists
-                        row.isSideMenuDestination -> row.showInSideMenu
+                        row.hasMenuSwitch -> row.showInSideMenu
                         else -> null
                     },
                 note = SideMenu.ONLY_FROM_SEARCH_NOTE.takeIf { row.isOnlyReachableFromSearch },

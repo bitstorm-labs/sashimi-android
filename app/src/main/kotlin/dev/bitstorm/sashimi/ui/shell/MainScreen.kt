@@ -298,6 +298,10 @@ private fun AppShell(
                         onAddServer = { showAddServer = true },
                         onOpenSeerrTarget = openSeerrTarget,
                         onOpenWrapped = { year -> navController.navigate(WrappedRoute(year)) },
+                        onOpenChannel = {
+                            DetailAmbience.stopForPlayback()
+                            navController.navigate(PlayerRoute.channel(it))
+                        },
                     )
                 } else {
                     OfflineHomeScreen(
@@ -536,6 +540,7 @@ private fun AppShell(
                     trailerItemId = route.trailerItemId,
                     serverId = route.serverId,
                     downloadServerId = route.downloadServerId,
+                    channelId = route.channelId,
                     onExit = { navController.popBackStack() },
                 )
             }

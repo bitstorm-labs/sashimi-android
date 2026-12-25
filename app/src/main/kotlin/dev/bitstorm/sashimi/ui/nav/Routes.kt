@@ -162,7 +162,13 @@ data class PlayerRoute(
      * [dev.bitstorm.sashimi.core.downloads.DownloadLookup.playable].
      */
     val downloadServerId: String? = null,
-)
+    /** Watches this channel, whatever it has on: [itemId] is then empty. */
+    val channelId: String? = null,
+) {
+    companion object {
+        fun channel(id: String) = PlayerRoute(itemId = "", channelId = id)
+    }
+}
 
 /** Seerr requests: Discover and the request list (a rail entry, or Libraries on phones). */
 @Serializable

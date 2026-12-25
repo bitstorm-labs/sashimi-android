@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
@@ -180,6 +181,9 @@ object ServiceLocator {
      * sign-out and on a server or user switch, then re-read for the new session.
      */
     val wrapped: WrappedService by lazy { WrappedService(client) }
+
+    /** What the active server's channels have on. */
+    val channels: HomeChannels by lazy { HomeChannels(client) }
 
     /** Which Wrapped years this device hid from the Home row. */
     lateinit var wrappedHomeRow: WrappedHomeRowMemory
@@ -432,6 +436,7 @@ object ServiceLocator {
         // Main, like the Seerr collector above: the clear runs on the thread the UI reads and refreshes from.
         appScope.launch(Dispatchers.Main) {
             sessionSnapshots.collectLatest { (auth) ->
+                channels.clear()
                 wrapped.clear()
                 wrappedHomeRow.accountChanged()
                 if (auth) wrapped.refresh(force = true)

@@ -18,6 +18,7 @@ import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.channels.KeepChannelsCurrent
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
 import dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel
@@ -39,6 +40,7 @@ fun TvHomeScreen(
     onOpenSeerrTarget: (SeerrTarget) -> Unit,
     /** Null is this year's. */
     onOpenWrapped: (year: Int?) -> Unit,
+    onOpenChannel: (channelId: String) -> Unit,
 ) {
     val home: HomeViewModel = viewModel(factory = HomeViewModel.Factory())
     val hero: TvHeroViewModel = viewModel { TvHeroViewModel() }
@@ -100,9 +102,12 @@ fun TvHomeScreen(
     val wrappedNow by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
     val hiddenYears by ServiceLocator.wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
     val wrapped = remember(wrappedNow, hiddenYears) { wrappedNow?.takeIf(ServiceLocator.wrappedHomeRow::showsHomeRow) }
+    KeepChannelsCurrent(rows)
+    val channels by ServiceLocator.channels.cards.collectAsStateWithLifecycle()
+    val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val shownRows =
-        remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped) {
-            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty())
+        remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped, channels) {
+            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty(), channels)
         }
     val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
@@ -138,6 +143,14 @@ fun TvHomeScreen(
             },
             // All years go, until next year's comes.
             onHideWrapped = { wrapped?.let { ServiceLocator.wrappedHomeRow.dismiss(it.year) } },
+            use24Hour = use24Hour,
+            onOpenChannel = { card ->
+                if (card.isOffAir) {
+                    TvToast.show(context, "${card.channel.name} is off the air right now.")
+                } else {
+                    onOpenChannel(card.channel.id)
+                }
+            },
         )
     }
 }
