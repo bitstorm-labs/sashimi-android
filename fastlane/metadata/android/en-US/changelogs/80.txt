@@ -1,0 +1,1 @@
+• Phones and tablets: a library can now scroll sideways. Choose it in the library's View menu, under Scroll.
