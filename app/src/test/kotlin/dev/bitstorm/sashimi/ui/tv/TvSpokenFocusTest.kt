@@ -6,6 +6,7 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -40,6 +41,9 @@ class TvSpokenFocusTest {
 
     /** What each report of a moved focus was about. */
     private val reported = mutableListOf<Int>()
+
+    /** How many of them TalkBack passes over, as it does what has no words yet. */
+    private var passedOver = 0
     private var page by mutableStateOf("Groups")
 
     private fun show() {
@@ -56,7 +60,9 @@ class TvSpokenFocusTest {
                     ): Boolean {
                         if (event.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && event.className == View::class.java.name) {
                             // The half that says which of the things in the view it is.
-                            reported += (ReflectionHelpers.getField<Long>(event, "mSourceNodeId") shr Int.SIZE_BITS).toInt()
+                            val id = (ReflectionHelpers.getField<Long>(event, "mSourceNodeId") shr Int.SIZE_BITS).toInt()
+                            reported += id
+                            if (passedOver-- <= 0) host.post { goTo(id) }
                         }
                         return true
                     }
@@ -76,6 +82,8 @@ class TvSpokenFocusTest {
         }
         pass()
     }
+
+    private fun goTo(id: Int) = page().accessibilityNodeProvider.performAction(id, AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
 
     private fun page(): View {
         val content = tv.compose.activity.findViewById<ViewGroup>(android.R.id.content)
@@ -116,6 +124,22 @@ class TvSpokenFocusTest {
         tv.compose.runOnUiThread { page().sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_FOCUSED) }
         pass()
         assertEquals(listOf(focused()), reported)
+    }
+
+    @Test
+    fun `what TalkBack passed over is reported again, once`() {
+        show()
+        reported.clear()
+        passedOver = 1
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass()
+        assertEquals("one that appeared", listOf(focused(), focused()), reported)
+        reported.clear()
+        passedOver = 5
+        tv.press(KEYCODE_DPAD_DOWN)
+        pass()
+        pass()
+        assertEquals("one that was there, and not for ever", listOf(focused(), focused()), reported)
     }
 
     @Test

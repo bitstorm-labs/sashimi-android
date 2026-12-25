@@ -22,6 +22,9 @@ import androidx.compose.ui.semantics.getOrNull
  * Tells TalkBack where the focus is when Compose doesn't: it reports a move only between things that were
  * on screen before. Of what appears with the focus already on it, such as the first title of a group that
  * was just opened, TalkBack hears nothing, and goes to the first thing on the page, which is the side menu.
+ *
+ * And it tells it a second time when TalkBack hasn't gone there: it passes over what has no words yet, and
+ * those of a card or a menu line can come to be on screen a moment after the focus did.
  */
 internal class TvSpokenFocus(
     private val frame: ViewGroup,
@@ -34,7 +37,12 @@ internal class TvSpokenFocus(
     fun onEvent(event: AccessibilityEvent) {
         when (event.eventType) {
             // The view as a whole has none of the page's words.
-            AccessibilityEvent.TYPE_VIEW_FOCUSED -> if (event.className != ViewGroup::class.java.name) told = focused()
+            AccessibilityEvent.TYPE_VIEW_FOCUSED ->
+                if (event.className != ViewGroup::class.java.name) {
+                    val now = focused()
+                    if (now != told && now != null) frame.postDelayed({ tellAgain(now) }, AGAIN_MS)
+                    told = now
+                }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (isWaiting) return
                 isWaiting = true
@@ -60,8 +68,17 @@ internal class TvSpokenFocus(
         // Turned off meanwhile: Android stops the app for an event sent then.
         if (manager?.isEnabled != true) return
         val now = focused()
-        if (now == told) return
-        told = now ?: return
+        if (now != null && now != told) send(now)
+    }
+
+    private fun tellAgain(id: Int) {
+        // Without touch exploration nothing has a place of its own to be somewhere else.
+        if (manager?.isTouchExplorationEnabled != true || focused() != id) return
+        val isThere = page()?.accessibilityNodeProvider?.createAccessibilityNodeInfo(id)?.isAccessibilityFocused
+        if (isThere == false) send(id)
+    }
+
+    private fun send(id: Int) {
         val page = page() ?: return
 
         @Suppress("DEPRECATION")
@@ -69,12 +86,15 @@ internal class TvSpokenFocus(
         event.className = View::class.java.name
         event.packageName = page.context.packageName
         event.isEnabled = true
-        event.setSource(page, now)
+        event.setSource(page, id)
         frame.requestSendAccessibilityEvent(frame.getChildAt(0), event)
     }
 
     private companion object {
         const val WAIT_MS = 100L
+
+        /** Longer than the side menu takes to open. */
+        const val AGAIN_MS = 600L
     }
 }
 
