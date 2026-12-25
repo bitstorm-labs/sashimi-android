@@ -42,7 +42,7 @@ fun TvCardMenu(
     modifier = Modifier.beside(near),
 )
 
-/** Next to the card it belongs to, on whichever side has room, and inside the screen's margins. */
+/** Next to the card it belongs to, on whichever side has room, or over the end of a row as wide as the page. */
 private fun Modifier.beside(near: Rect): Modifier =
     layout { measurable, constraints ->
         val panel = measurable.measure(Constraints(maxWidth = 235.dp.roundToPx(), maxHeight = constraints.maxHeight))
@@ -52,7 +52,13 @@ private fun Modifier.beside(near: Rect): Modifier =
             val gap = 12.dp.toPx()
             val right = near.right - page.x + gap
             val fits = right + panel.width <= constraints.maxWidth - TvMargins.Side.toPx()
-            val x = if (fits) right else near.left - page.x - gap - panel.width
+            val left = near.left - page.x - gap - panel.width
+            val x =
+                when {
+                    fits -> right
+                    left >= 0 -> left
+                    else -> near.right - page.x - gap - panel.width
+                }
             val top = TvMargins.Vertical.toPx()
             val y = (near.top - page.y + 11.dp.toPx()).coerceIn(top, maxOf(top, constraints.maxHeight - top - panel.height))
             panel.place(x.roundToInt(), y.roundToInt())
