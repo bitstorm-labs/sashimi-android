@@ -137,6 +137,7 @@ class EditArtworkViewModelTest {
             server.routes[offered] = 404 to ""
             vm.choose(ArtworkKind.BANNER, allLanguages = true)
             advanceUntilIdle()
+            server.routes[offered] = 200 to """{"Images":[{"Url":"https://pictures.test/logo.png"}]}"""
             late.release()
             advanceUntilIdle()
             assertEquals(ArtworkOffers(ArtworkKind.BANNER, true, null, ServerFailure.GONE), vm.state.value.offers)
