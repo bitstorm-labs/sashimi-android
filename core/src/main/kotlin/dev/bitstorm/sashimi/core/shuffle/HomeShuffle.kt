@@ -20,24 +20,34 @@ enum class HomeShuffleButton(
     }
 }
 
-/** What Home's Shuffle button picks from: a library chosen in Settings, else it asks each time. */
+/**
+ * What Home's Shuffle button picks from: a library chosen in Settings, else it asks each time. The choices
+ * are kept as "server/library": Jellyfin makes a library's id from its name, so two servers can share one.
+ */
 object HomeShuffle {
-    /** The libraries that have a Shuffle button of their own. */
-    fun offered(libraries: List<JellyfinLibrary>): List<JellyfinLibrary> = libraries.filterNot { YouTubeLibrary.matches(it.name) }
+    /** Those with films or episodes: Shuffle finds nothing in music or home videos. Null is a mixed library. */
+    private val KINDS = setOf(null, "movies", "tvshows", "mixed")
 
-    /**
-     * The one to shuffle without asking, or null. [chosen] has one for each server the viewer chose on: ids
-     * of another server's libraries are simply not among [offered].
-     */
+    /** YouTube libraries have no Shuffle of their own either. */
+    fun offered(libraries: List<JellyfinLibrary>): List<JellyfinLibrary> =
+        libraries.filter { it.collectionType?.lowercase() in KINDS && !YouTubeLibrary.matches(it.name) }
+
+    /** The one to shuffle without asking, or null. */
     fun direct(
         offered: List<JellyfinLibrary>,
-        chosen: Set<String>,
-    ): JellyfinLibrary? = offered.singleOrNull() ?: offered.firstOrNull { it.id in chosen }
+        chosen: String?,
+    ): JellyfinLibrary? = offered.singleOrNull() ?: offered.firstOrNull { it.id == chosen }
 
-    /** [chosen] with [libraryId] (null: ask each time) for the server that has [known] libraries. */
+    /** The library chosen on [serverId]. */
+    fun chosen(
+        choices: Set<String>,
+        serverId: String?,
+    ): String? = choices.firstOrNull { it.startsWith("$serverId/") }?.substringAfter('/')
+
+    /** [choices] with [libraryId] (null: ask each time) for [serverId]. */
     fun choose(
-        chosen: Set<String>,
-        known: Collection<String>,
+        choices: Set<String>,
+        serverId: String,
         libraryId: String?,
-    ): Set<String> = chosen - known.toSet() + setOfNotNull(libraryId)
+    ): Set<String> = choices.filterNot { it.startsWith("$serverId/") }.toSet() + setOfNotNull(libraryId?.let { "$serverId/$it" })
 }

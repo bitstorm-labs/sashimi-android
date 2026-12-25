@@ -652,4 +652,33 @@ class HomeViewModelTest {
             advanceUntilIdle()
             assertEquals(emptyList<String>(), found)
         }
+
+    @Test
+    fun `after a switch the next one can shuffle at once`() =
+        rule.test {
+            home("films")
+            home("films", user = "bob")
+            val vm = loaded()
+            server.json("/Users/bob/Items", StubJellyfin.items(movie("m2")))
+            val late = server.hold()
+            val old = launch { vm.shuffleItem(films, TvShuffleMode.DEFAULT) {} }
+            runCurrent()
+            server.resume()
+            bobSignsIn()
+            homeHears()
+            runCurrent()
+            assertEquals("m2", vm.shuffleItem(films, TvShuffleMode.DEFAULT) {}?.id)
+            assertTrue("the first has no answer yet", old.isActive)
+            val again = server.hold()
+            val found = mutableListOf<String?>()
+            launch { found += vm.shuffleItem(films, TvShuffleMode.DEFAULT) {}?.id }
+            runCurrent()
+            late.release()
+            runCurrent()
+            assertNull("the old one's end doesn't free it", vm.shuffleItem(films, TvShuffleMode.DEFAULT) {})
+            server.resume()
+            again.release()
+            advanceUntilIdle()
+            assertEquals(listOf<String?>("m2"), found)
+        }
 }

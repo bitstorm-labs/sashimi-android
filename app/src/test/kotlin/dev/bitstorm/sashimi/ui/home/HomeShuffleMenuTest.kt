@@ -21,7 +21,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.ui.settings.shuffleLibraries
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
@@ -42,7 +41,7 @@ class HomeShuffleMenuTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private var libraries by mutableStateOf(listOf(JellyfinLibrary("f", "Films", "movies"), JellyfinLibrary("s", "Shows", "tvshows")))
-    private var chosen by mutableStateOf(emptySet<String>())
+    private var chosen by mutableStateOf<String?>(null)
     private val shuffled = mutableListOf<String>()
 
     private fun show() =
@@ -65,7 +64,7 @@ class HomeShuffleMenuTest {
         compose.onNodeWithText("Films").assertDoesNotExist()
         assertEquals(listOf("Shows"), shuffled)
 
-        chosen = setOf("f")
+        chosen = "f"
         compose.onNodeWithContentDescription("Shuffle Films").performClick()
         compose.onNodeWithText("Shows").assertDoesNotExist()
         assertEquals(listOf("Shows", "Films"), shuffled)
@@ -78,10 +77,9 @@ class HomeShuffleMenuTest {
     fun `Settings lists the libraries, two of one name apart`() {
         val rows =
             listOf(
-                HomeRowConfig.continueWatching(),
-                HomeRowConfig.library("a", "Films"),
-                HomeRowConfig.library("b", "Films"),
-                HomeRowConfig.library("y", "YouTube"),
+                JellyfinLibrary("a", "Films", "movies"),
+                JellyfinLibrary("b", "Films", "movies"),
+                JellyfinLibrary("y", "YouTube", "tvshows"),
             )
         assertEquals(mapOf("Films" to "a", "Films (2)" to "b"), shuffleLibraries(rows))
     }

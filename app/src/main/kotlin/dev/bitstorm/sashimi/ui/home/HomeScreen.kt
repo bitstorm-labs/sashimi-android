@@ -203,7 +203,8 @@ fun HomeScreen(
                     val shuffleButton by ServiceLocator.appSettings.homeShuffleButton.collectAsStateWithLifecycle()
                     val shuffleLibraries by ServiceLocator.appSettings.homeShuffleLibraries.collectAsStateWithLifecycle()
                     if (shuffleButton.isShown(LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT)) {
-                        HomeShuffleMenu(HomeShuffle.offered(state.libraries), shuffleLibraries) { library ->
+                        val serverId by session.activeServerId.collectAsStateWithLifecycle()
+                        HomeShuffleMenu(HomeShuffle.offered(state.libraries), HomeShuffle.chosen(shuffleLibraries, serverId)) { library ->
                             val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
                             scope.launch {
                                 vm
@@ -379,7 +380,7 @@ internal fun HomeTopBar(
 @Composable
 internal fun HomeShuffleMenu(
     libraries: List<JellyfinLibrary>,
-    chosen: Set<String>,
+    chosen: String?,
     onShuffle: (JellyfinLibrary) -> Unit,
 ) {
     if (libraries.isEmpty()) return

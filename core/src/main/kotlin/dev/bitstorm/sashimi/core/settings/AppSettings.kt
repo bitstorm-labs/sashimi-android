@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSuppression
+import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
 import dev.bitstorm.sashimi.core.shuffle.HomeShuffleButton
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -130,7 +131,7 @@ class AppSettings(
     private val _tvShuffleMode = MutableStateFlow(TvShuffleMode.fromKey(prefs.getString(KEY_TV_SHUFFLE_MODE, null)))
     val tvShuffleMode: StateFlow<TvShuffleMode> = _tvShuffleMode.asStateFlow()
 
-    /** Home's Shuffle button, and the libraries it picks from without asking. For this device: its shape decides. */
+    /** Home's Shuffle button, and the libraries it picks from without asking ([HomeShuffle]). For this device: its shape decides. */
     private val _homeShuffleButton = MutableStateFlow(HomeShuffleButton.fromKey(prefs.getString(KEY_HOME_SHUFFLE_BUTTON, null)))
     val homeShuffleButton: StateFlow<HomeShuffleButton> = _homeShuffleButton.asStateFlow()
 

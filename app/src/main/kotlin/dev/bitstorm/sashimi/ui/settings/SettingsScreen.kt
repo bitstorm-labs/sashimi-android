@@ -50,7 +50,6 @@ import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
-import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.session.ServerConfig
@@ -494,9 +493,13 @@ private fun PlaybackSettingsSection(settings: AppSettings) {
 @Composable
 private fun HomeShuffleSettings(settings: AppSettings) {
     val button by settings.homeShuffleButton.collectAsStateWithLifecycle()
-    val chosen by settings.homeShuffleLibraries.collectAsStateWithLifecycle()
-    val rows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
-    val libraries = remember(rows) { shuffleLibraries(rows) }
+    val choices by settings.homeShuffleLibraries.collectAsStateWithLifecycle()
+    val serverId by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
+    val server = serverId ?: return
+    val client = ServiceLocator.client
+    val libraries by produceState(emptyMap<String, String>(), server) {
+        value = runCatchingCancellable { client.inThisSession { shuffleLibraries(client.getUserViews()) } }.getOrDefault(emptyMap())
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DropdownRow("Shuffle button on Home", HomeShuffleOptions, button, settings::setHomeShuffleButton)
         // With one library there is nothing to ask.
@@ -504,16 +507,16 @@ private fun HomeShuffleSettings(settings: AppSettings) {
             DropdownRow(
                 "Shuffle from",
                 mapOf<String, String?>("Ask each time" to null) + libraries,
-                libraries.values.firstOrNull { it in chosen },
-            ) { settings.setHomeShuffleLibraries(HomeShuffle.choose(chosen, libraries.values, it)) }
+                HomeShuffle.chosen(choices, server)?.takeIf { it in libraries.values },
+            ) { settings.setHomeShuffleLibraries(HomeShuffle.choose(choices, server, it)) }
         }
     }
 }
 
 /** By name, as [DropdownRow] lists them. Of two with one name, the second says so. */
-internal fun shuffleLibraries(rows: List<HomeRowConfig>): Map<String, String> {
+internal fun shuffleLibraries(libraries: List<JellyfinLibrary>): Map<String, String> {
     val named = linkedMapOf<String, String>()
-    for (library in HomeShuffle.offered(rows.mapNotNull { row -> row.libraryId?.let { JellyfinLibrary(it, row.libraryName.orEmpty()) } })) {
+    for (library in HomeShuffle.offered(libraries)) {
         val name = generateSequence(1) { it + 1 }.map { if (it == 1) library.name else "${library.name} ($it)" }.first { it !in named }
         named[name] = library.id
     }

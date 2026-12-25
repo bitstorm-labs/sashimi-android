@@ -14,24 +14,35 @@ class HomeShuffleTest {
     @Test
     fun `it asks until a library is chosen, and only where there is a choice`() {
         val both = listOf(films, shows)
-        assertNull(HomeShuffle.direct(both, emptySet()))
-        assertEquals(shows, HomeShuffle.direct(both, setOf("s")))
-        assertEquals("the only one", films, HomeShuffle.direct(listOf(films), emptySet()))
-        assertNull("gone from the server", HomeShuffle.direct(both, setOf("old")))
-        assertNull(HomeShuffle.direct(emptyList(), setOf("s")))
+        assertNull(HomeShuffle.direct(both, null))
+        assertEquals(shows, HomeShuffle.direct(both, "s"))
+        assertEquals("the only one", films, HomeShuffle.direct(listOf(films), null))
+        assertNull("gone from the server", HomeShuffle.direct(both, "old"))
+        assertNull(HomeShuffle.direct(emptyList(), "s"))
     }
 
     @Test
-    fun `YouTube has no Shuffle of its own either`() {
-        assertEquals(listOf(films), HomeShuffle.offered(listOf(JellyfinLibrary("y", "YouTube", "tvshows"), films)))
+    fun `only libraries that Shuffle finds something in`() {
+        val mixed = JellyfinLibrary("x", "Attic")
+        val others =
+            listOf(
+                JellyfinLibrary("y", "YouTube", "tvshows"),
+                JellyfinLibrary("m", "Records", "music"),
+                JellyfinLibrary("h", "Holidays", "homevideos"),
+            )
+        assertEquals(listOf(films, mixed, shows), HomeShuffle.offered(listOf(films, mixed) + others + shows))
     }
 
     @Test
-    fun `a choice on one server leaves another server's alone`() {
-        val both = HomeShuffle.choose(setOf("elsewhere"), listOf("f", "s"), "f")
-        assertEquals(setOf("elsewhere", "f"), both)
-        assertEquals(setOf("elsewhere", "s"), HomeShuffle.choose(both, listOf("f", "s"), "s"))
-        assertEquals("ask each time", setOf("elsewhere"), HomeShuffle.choose(both, listOf("f", "s"), null))
+    fun `two servers whose libraries have the same id choose apart`() {
+        val one = HomeShuffle.choose(emptySet(), "one", "movies")
+        assertNull("the other still asks", HomeShuffle.chosen(one, "two"))
+        val both = HomeShuffle.choose(HomeShuffle.choose(one, "two", "shows"), "two", "movies")
+        assertEquals("movies", HomeShuffle.chosen(both, "two"))
+        val asks = HomeShuffle.choose(both, "two", null)
+        assertNull(HomeShuffle.chosen(asks, "two"))
+        assertEquals("movies", HomeShuffle.chosen(asks, "one"))
+        assertNull("signed out", HomeShuffle.chosen(asks, null))
     }
 
     @Test
