@@ -23,15 +23,22 @@ import androidx.compose.ui.semantics.getOrNull
  * on screen before. Of what appears with the focus already on it, such as the first title of a group that
  * was just opened, TalkBack hears nothing, and goes to the first thing on the page, which is the side menu.
  *
- * And it tells it a second time when TalkBack hasn't gone there: it passes over what has no words yet, and
- * those of a card or a menu line can come to be on screen a moment after the focus did.
+ * And it tells it again, twice at most, when TalkBack hasn't gone there. It passes over what has no words yet,
+ * and those of a card or a menu line can come to be on screen a moment after the focus did. And as the app
+ * opens it can be behind, forget what it was told, and choose a place itself.
  */
 internal class TvSpokenFocus(
     private val frame: ViewGroup,
 ) {
     private val manager = frame.context.getSystemService(AccessibilityManager::class.java)
-    private var told: Int? = null
     private var isWaiting = false
+
+    /** What TalkBack was last told has the focus, by Compose or from here. */
+    private var told: Int? = null
+
+    /** It went there. What it does after that is up to it. */
+    private var hasArrived = false
+    private var timesLeft = 0
 
     /** One of the app's own on its way to TalkBack. There are none while nothing listens. */
     fun onEvent(event: AccessibilityEvent) {
@@ -40,9 +47,16 @@ internal class TvSpokenFocus(
             AccessibilityEvent.TYPE_VIEW_FOCUSED ->
                 if (event.className != ViewGroup::class.java.name) {
                     val now = focused()
-                    if (now != told && now != null) frame.postDelayed({ tellAgain(now) }, AGAIN_MS)
+                    if (now == told) return
                     told = now
+                    hasArrived = false
+                    timesLeft = 2
+                    checkSoon()
                 }
+            AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED -> {
+                hasArrived = hasArrived || isAtTold()
+                if (!hasArrived) checkSoon()
+            }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (isWaiting) return
                 isWaiting = true
@@ -64,6 +78,11 @@ internal class TvSpokenFocus(
             ?.lastOrNull { it.config.getOrNull(SemanticsProperties.Focused) == true }
             ?.id
 
+    private fun isAtTold(): Boolean {
+        val id = told ?: return false
+        return page()?.accessibilityNodeProvider?.createAccessibilityNodeInfo(id)?.isAccessibilityFocused == true
+    }
+
     private fun tell() {
         // Turned off meanwhile: Android stops the app for an event sent then.
         if (manager?.isEnabled != true) return
@@ -71,11 +90,16 @@ internal class TvSpokenFocus(
         if (now != null && now != told) send(now)
     }
 
-    private fun tellAgain(id: Int) {
-        // Without touch exploration nothing has a place of its own to be somewhere else.
-        if (manager?.isTouchExplorationEnabled != true || focused() != id) return
-        val isThere = page()?.accessibilityNodeProvider?.createAccessibilityNodeInfo(id)?.isAccessibilityFocused
-        if (isThere == false) send(id)
+    private fun checkSoon() {
+        val id = told ?: return
+        frame.postDelayed({
+            // Without touch exploration nothing has a place of its own to be somewhere else.
+            val isListening = manager?.isEnabled == true && manager.isTouchExplorationEnabled
+            if (isListening && !hasArrived && timesLeft > 0 && id == told && id == focused()) {
+                timesLeft--
+                send(id)
+            }
+        }, AGAIN_MS)
     }
 
     private fun send(id: Int) {

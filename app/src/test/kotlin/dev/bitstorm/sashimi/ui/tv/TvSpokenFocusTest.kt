@@ -19,6 +19,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.onNodeWithText
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
@@ -140,6 +141,27 @@ class TvSpokenFocusTest {
         pass()
         pass()
         assertEquals("one that was there, and not for ever", listOf(focused(), focused()), reported)
+    }
+
+    @Test
+    fun `when TalkBack chooses a place itself it is told again, until it has been there`() {
+        show()
+        reported.clear()
+        passedOver = 2
+        tv.press(KEYCODE_DPAD_CENTER)
+        pass()
+        val menu =
+            tv.compose
+                .onNodeWithText("Menu")
+                .fetchSemanticsNode()
+                .id
+        tv.compose.runOnUiThread { goTo(menu) }
+        pass()
+        assertEquals(List(3) { focused() }, reported)
+        // The viewer has it read out something else.
+        tv.compose.runOnUiThread { goTo(menu) }
+        pass()
+        assertEquals(List(3) { focused() }, reported)
     }
 
     @Test
