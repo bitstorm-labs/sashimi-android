@@ -120,6 +120,7 @@ class ManifestContractTest {
                 "database" to "sashimi_downloads.db-wal",
                 "database" to "sashimi_downloads.db-shm",
                 "sharedpref" to "download_tier_encodes.xml",
+                "sharedpref" to "sashimi_download_folds.xml",
                 "sharedpref" to "sashimi_device.xml",
             )
 
