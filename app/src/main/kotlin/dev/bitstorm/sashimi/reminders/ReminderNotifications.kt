@@ -27,10 +27,39 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 
-/** Has Android call [ReminderReceiver], within ten minutes of the time: calling on the minute is for alarm clocks. */
+/**
+ * When to have Android call for something at [at]. The only alarm that also comes to a phone lying
+ * still, without a permission, may be late by three quarters of the time until it, or an hour. So one
+ * far ahead is set early enough to never miss [at], and set again from there.
+ */
+internal fun callFor(
+    at: Instant,
+    now: Instant,
+): Instant {
+    val left = Duration.between(now, at)
+    if (left <= MAX_LATE.multipliedBy(4).dividedBy(3)) return at
+    return maxOf(now + left.multipliedBy(4).dividedBy(7), at - Duration.ofHours(1))
+}
+
+private val MAX_LATE = ChannelReminders.NOTIFICATION_LEAD
+
+private fun canNotify(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    val isAllowed =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    return isAllowed &&
+        manager.areNotificationsEnabled() &&
+        // Null before the first one.
+        manager.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
+}
+
+/** Has Android call [ReminderReceiver]. */
 internal class AndroidReminderAlarm(
     private val context: Context,
 ) : ReminderAlarm {
+    override fun canNotify() = canNotify(context)
+
     override fun set(at: Instant?) {
         val alarms = context.getSystemService(AlarmManager::class.java) ?: return
         val call =
@@ -43,7 +72,7 @@ internal class AndroidReminderAlarm(
         if (at == null) {
             alarms.cancel(call)
         } else {
-            alarms.setWindow(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), ChannelReminders.NOTIFICATION_LEAD.toMillis(), call)
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, callFor(at, Instant.now()).toEpochMilli(), call)
         }
     }
 }
@@ -86,11 +115,7 @@ internal fun notify(
     reminder: ChannelReminder,
     use24Hour: Boolean,
 ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-    ) {
-        return
-    }
+    if (!canNotify(context)) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     manager.createNotificationChannel(NotificationChannel(CHANNEL, "SashimiTV reminders", NotificationManager.IMPORTANCE_HIGH))
     val id = "${reminder.channelId}-${reminder.start}".hashCode()

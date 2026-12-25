@@ -32,9 +32,20 @@ interface ReminderStore {
     fun save(reminders: List<ChannelReminder>)
 }
 
-/** Has [ChannelReminders.takeForNotification] called at [at], also when the app isn't running. Null takes that back. */
-fun interface ReminderAlarm {
+/** The way to tell somebody while the app isn't open. */
+interface ReminderAlarm {
+    /** Whether a notification would be seen if it came now. */
+    fun canNotify(): Boolean
+
+    /** Has [ChannelReminders.takeForNotification] called by [at], also when the app isn't running. Null takes that back. */
     fun set(at: Instant?)
+
+    /** Where there are no notifications: only the open app tells. */
+    object None : ReminderAlarm {
+        override fun canNotify() = false
+
+        override fun set(at: Instant?) = Unit
+    }
 }
 
 /**
@@ -45,7 +56,7 @@ fun interface ReminderAlarm {
  */
 class ChannelReminders(
     private val store: ReminderStore,
-    private val alarm: ReminderAlarm = ReminderAlarm {},
+    private val alarm: ReminderAlarm = ReminderAlarm.None,
     private val now: () -> Instant = Instant::now,
 ) {
     private var account: String? = null
@@ -61,8 +72,17 @@ class ChannelReminders(
     /** The one to show now. */
     val due: StateFlow<ChannelReminder?> = _due.asStateFlow()
 
-    /** The channel in the player: nobody needs to be told about that one. */
-    private var watching: String? = null
+    /** [due] has been on screen for long enough: the next may follow, and it still waits for an answer. */
+    private var hasPassed = false
+
+    /** Those that have passed, and wait behind [due]. */
+    private var unanswered = emptyList<ChannelReminder>()
+
+    /** The channels in a player, the newest last: one player can still be leaving as the next opens. */
+    private val watching = mutableListOf<String>()
+
+    /** What plays is in a small window over another app. */
+    var isInSmallWindow = false
 
     /** The app is there to say it itself, so a notification isn't needed. */
     var isOnScreen = false
@@ -74,7 +94,7 @@ class ChannelReminders(
 
     /** Null: nobody is signed in. Reminders wait for their own account to come back. */
     fun useAccount(account: String?) {
-        if (account != this.account) _due.value = null
+        if (account != this.account) forget { true }
         this.account = account
         changed()
     }
@@ -93,45 +113,74 @@ class ChannelReminders(
     }
 
     fun remove(reminder: ChannelReminder) {
-        if (_due.value?.isFor(reminder.channelId, reminder.start) == true) _due.value = null
+        forget { it.isFor(reminder.channelId, reminder.start) }
         save(everybodys.filterNot { it.account == reminder.account && it.isFor(reminder.channelId, reminder.start) })
     }
 
     fun clearAll() {
-        _due.value = null
+        forget { true }
         save(everybodys.filterNot { it.account == account })
     }
 
-    fun watches(channelId: String?) {
-        watching = channelId
-        if (_due.value?.let(::isWatched) == true) _due.value = null
+    /** A player opens on [channelId]: nobody needs to be told about that one. */
+    fun watches(channelId: String) {
+        watching += channelId
+        forget(::isWatched)
     }
 
-    private fun isWatched(reminder: ChannelReminder) = watching?.let { channelKey(it) == channelKey(reminder.channelId) } == true
+    fun leaves(channelId: String) {
+        watching -= channelId
+    }
+
+    private fun isWatched(reminder: ChannelReminder) =
+        watching.lastOrNull()?.let { channelKey(it) == channelKey(reminder.channelId) } == true
 
     /** Seen, or answered. It stays in the list until its programme is well under way. */
-    fun dismiss() {
-        _due.value = null
+    fun dismiss() = showNext()
+
+    /** [due] was on screen for a while, but nobody could answer it there. */
+    fun passed() {
+        hasPassed = true
+        tick()
+    }
+
+    private fun showNext() {
+        _due.value = unanswered.firstOrNull()
+        unanswered = unanswered.drop(1)
+        hasPassed = false
+    }
+
+    private fun forget(which: (ChannelReminder) -> Boolean) {
+        unanswered = unanswered.filterNot(which)
+        if (_due.value?.let(which) == true) showNext()
     }
 
     /** Time has passed, with the app on screen. */
     fun tick() {
         val time = now()
-        if (_due.value?.isOverAt(time) == true) _due.value = null
+        forget { it.isOverAt(time) }
         if (everybodys.any { it.isOverAt(time) }) save(everybodys.filterNot { it.isOverAt(time) })
-        if (_due.value != null) return
+        val shown = _due.value
+        if (shown != null && !hasPassed) return
         val next = _reminders.value.firstOrNull { !it.isTold && time >= it.start - LEAD } ?: return
         told(listOf(next))
-        if (!isWatched(next)) _due.value = next
+        if (isWatched(next)) return
+        unanswered = unanswered + listOfNotNull(shown)
+        _due.value = next
+        hasPassed = false
     }
 
-    /** What to say in a notification now, once. Nothing while the app is there. */
+    /** What to say in a notification now, once. Nothing while the app is there, or where it wouldn't be seen. */
     fun takeForNotification(): List<ChannelReminder> {
         if (isOnScreen) return emptyList()
+        if (!alarm.canNotify()) {
+            setAlarm()
+            return emptyList()
+        }
         val time = now()
         val wanted = _reminders.value.filter { !it.isTold && !it.isOverAt(time) && time >= it.start - NOTIFICATION_LEAD }
         told(wanted)
-        return wanted
+        return wanted.filterNot { isInSmallWindow && isWatched(it) }
     }
 
     private fun ChannelReminder.isOverAt(time: Instant) = time >= start + GRACE
@@ -149,15 +198,22 @@ class ChannelReminders(
         setAlarm()
     }
 
-    private fun setAlarm() =
-        alarm.set(_reminders.value.firstOrNull { !it.isTold && !it.isOverAt(now()) }?.let { it.start - NOTIFICATION_LEAD })
+    /** Also where a notification can't be seen yet, as long as that can change until then. */
+    private fun setAlarm() {
+        val time = now()
+        val next =
+            _reminders.value.firstOrNull {
+                !it.isTold && !it.isOverAt(time) && (time < it.start - NOTIFICATION_LEAD || alarm.canNotify())
+            }
+        alarm.set(next?.let { it.start - NOTIFICATION_LEAD })
+    }
 
     companion object {
         /** How long before the start it shows, and how long after it one can still join. */
         val LEAD: Duration = Duration.ofMinutes(5)
         val GRACE: Duration = Duration.ofMinutes(5)
 
-        /** Android only promises to call within ten minutes. */
+        /** Android calls up to ten minutes late. */
         val NOTIFICATION_LEAD: Duration = Duration.ofMinutes(10)
     }
 }

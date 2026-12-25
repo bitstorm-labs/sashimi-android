@@ -464,7 +464,7 @@ object ServiceLocator {
         val isTv =
             dev.bitstorm.sashimi.ui.util
                 .isTelevision(app)
-        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm {} else AndroidReminderAlarm(app))
+        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm.None else AndroidReminderAlarm(app))
         appScope.launch(Dispatchers.Main) { sessionSnapshots.collect { useReminderAccount() } }
     }
 

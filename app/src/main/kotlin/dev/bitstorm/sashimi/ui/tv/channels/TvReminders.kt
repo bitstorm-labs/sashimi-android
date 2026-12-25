@@ -103,7 +103,7 @@ internal fun WithTvReminders(
     val question = remember(asked) { asked?.let { ReminderQuestion { watches -> answer(it, watches) } } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { question?.onKey(it) == true }) {
         page()
-        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now)) } }
+        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), reminders::passed) } }
         if (asked != null && question != null) Asking(asked, asked.status(now), question)
     }
 }
@@ -198,11 +198,13 @@ private fun Answer(
 private fun Passing(
     reminder: ChannelReminder,
     status: String,
+    onPassed: () -> Unit,
 ) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     var isShown by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(REMINDER_SHOWS_MS)
         isShown = false
+        onPassed()
     }
     if (!isShown) return@Box
     val shape = RoundedCornerShape(12.dp)

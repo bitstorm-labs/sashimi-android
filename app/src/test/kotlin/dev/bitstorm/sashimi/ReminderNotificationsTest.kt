@@ -4,14 +4,19 @@ import android.Manifest
 import android.app.AlarmManager
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
+import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.reminders.AndroidReminderAlarm
 import dev.bitstorm.sashimi.reminders.ReminderReceiver
+import dev.bitstorm.sashimi.reminders.callFor
 import dev.bitstorm.sashimi.reminders.notify
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -54,6 +59,45 @@ class ReminderNotificationsTest {
     }
 
     @Test
+    fun `it knows whether a notification would be seen`() {
+        val alarm = AndroidReminderAlarm(app)
+        assertFalse("no permission", alarm.canNotify())
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(alarm.canNotify())
+        shadowOf(manager).setNotificationsEnabled(false)
+        assertFalse("turned off for the app", alarm.canNotify())
+        shadowOf(manager).setNotificationsEnabled(true)
+        manager.createNotificationChannel(NotificationChannel("channel_reminders", "Reminders", NotificationManager.IMPORTANCE_NONE))
+        assertFalse("turned off for reminders", alarm.canNotify())
+    }
+
+    /** As late as Android may be with an alarm that also comes to a phone lying still. */
+    private fun latest(
+        call: Instant,
+        now: Instant,
+    ) = call + minOf(Duration.between(now, call).multipliedBy(3).dividedBy(4), Duration.ofHours(1))
+
+    @Test
+    fun `however late Android calls, it is in time, and it isn't asked often`() {
+        val at = Instant.parse("2026-01-01T20:00:00Z")
+        for (minutes in listOf(1L, 13, 14, 60, 139, 141, 600, 60 * 24 * 7)) {
+            for (isLate in listOf(false, true)) {
+                var now = at - Duration.ofMinutes(minutes)
+                var calls = 0
+                while (now < at) {
+                    val call = callFor(at, now)
+                    assertTrue("$minutes min ahead", call > now && call <= at)
+                    now = if (isLate) latest(call, now) else call
+                    calls++
+                }
+                assertTrue("$minutes min ahead, at $now", now <= at + ChannelReminders.NOTIFICATION_LEAD)
+                assertTrue("$minutes min ahead, $calls calls", calls <= 6)
+            }
+        }
+        assertEquals("already past: now", at, callFor(at, at.plusSeconds(60)))
+    }
+
+    @Test
     fun `there is one alarm, for the next reminder, and none without one`() {
         val alarms = shadowOf(app.getSystemService(AlarmManager::class.java))
         val alarm = AndroidReminderAlarm(app)
@@ -61,6 +105,7 @@ class ReminderNotificationsTest {
         alarm.set(start)
         val set = alarms.scheduledAlarms.single()
         assertEquals(start.toEpochMilli(), set.triggerAtMs)
+        assertTrue("also to a phone lying still", set.isAllowWhileIdle)
         assertEquals(
             ReminderReceiver::class.java.name,
             shadowOf(set.operation)

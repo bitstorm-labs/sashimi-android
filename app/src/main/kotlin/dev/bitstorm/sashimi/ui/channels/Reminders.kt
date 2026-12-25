@@ -146,7 +146,7 @@ internal fun NoRemindersFor(channelId: String?) {
     if (channelId == null) return
     DisposableEffect(channelId) {
         ServiceLocator.reminders.watches(channelId)
-        onDispose { ServiceLocator.reminders.watches(null) }
+        onDispose { ServiceLocator.reminders.leaves(channelId) }
     }
 }
 

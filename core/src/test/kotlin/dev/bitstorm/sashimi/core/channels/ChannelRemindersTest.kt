@@ -10,6 +10,17 @@ class ChannelRemindersTest {
     private var saved = emptyList<ChannelReminder>()
     private val alarms = mutableListOf<Instant?>()
 
+    private var canNotify = true
+
+    private val alarm =
+        object : ReminderAlarm {
+            override fun canNotify() = canNotify
+
+            override fun set(at: Instant?) {
+                alarms += at
+            }
+        }
+
     private val store =
         object : ReminderStore {
             override fun load() = saved
@@ -19,7 +30,7 @@ class ChannelRemindersTest {
             }
         }
 
-    private fun reminders(account: String? = "alice") = ChannelReminders(store, { alarms += it }) { time }.also { it.useAccount(account) }
+    private fun reminders(account: String? = "alice") = ChannelReminders(store, alarm) { time }.also { it.useAccount(account) }
 
     private fun ChannelReminders.set(
         channel: String,
@@ -95,12 +106,115 @@ class ChannelRemindersTest {
         reminders.set("aB-1", 30)
         reminders.watches("ab1")
         assertNull(reminders.dueAt(28))
-        reminders.watches(null)
+        reminders.leaves("ab1")
         assertNull("nor afterwards", reminders.dueAt(29))
         reminders.set("c", 60)
         assertEquals("Film c 60", reminders.dueAt(56))
         reminders.watches("c")
         assertNull("gone there", reminders.due.value)
+    }
+
+    @Test
+    fun `a player that leaves late doesn't take the next one's place`() {
+        val reminders = reminders()
+        reminders.set("b", 30)
+        reminders.watches("a")
+        reminders.watches("b")
+        reminders.leaves("a")
+        assertNull(reminders.dueAt(28))
+        reminders.set("b", 60)
+        reminders.watches("b")
+        reminders.leaves("b")
+        assertNull("the same channel, opened again", reminders.dueAt(56))
+        reminders.leaves("b")
+        reminders.set("b", 90)
+        assertEquals("Film b 90", reminders.dueAt(86))
+    }
+
+    @Test
+    fun `over a film each gets its turn, and both are asked about after it`() {
+        val reminders = reminders()
+        reminders.set("a", 30)
+        reminders.set("b", 30)
+        assertEquals("Film a 30", reminders.dueAt(26))
+        assertEquals("one at a time", "Film a 30", reminders.dueAt(27))
+        reminders.passed()
+        assertEquals("Film b 30", reminders.due.value?.title)
+        reminders.passed()
+        assertEquals("not round and round", "Film b 30", reminders.dueAt(28))
+        reminders.dismiss()
+        assertEquals("Film a 30", reminders.due.value?.title)
+        reminders.dismiss()
+        assertNull(reminders.dueAt(29))
+    }
+
+    @Test
+    fun `one that waits goes with its account, its channel and its time`() {
+        fun waiting() =
+            reminders().also {
+                it.clearAll()
+                it.set("a", 30)
+                it.set("b", 30)
+                it.dueAt(26)
+                it.passed()
+            }
+        waiting().run {
+            useAccount("bob")
+            assertNull(due.value)
+        }
+        waiting().run {
+            watches("a")
+            dismiss()
+            assertNull(due.value)
+        }
+        waiting().run { assertNull(dueAt(35)) }
+    }
+
+    @Test
+    fun `where no notification can be seen, the app still says it`() {
+        val reminders = reminders()
+        reminders.set("a", 30)
+        reminders.set("b", 90)
+        canNotify = false
+        time = Noon.plusMinutes(20)
+        assertEquals(emptyList<ChannelReminder>(), reminders.takeForNotification())
+        assertEquals("not at once again, but for the one after it", Noon.plusMinutes(80), alarms.last())
+        assertEquals("Film a 30", reminders.dueAt(26))
+    }
+
+    @Test
+    fun `it can be allowed until the alarm comes`() {
+        canNotify = false
+        val reminders = reminders()
+        reminders.set("a", 30)
+        assertEquals(Noon.plusMinutes(20), alarms.last())
+        canNotify = true
+        time = Noon.plusMinutes(20)
+        assertEquals(listOf("Film a 30"), reminders.takeForNotification().map { it.title })
+    }
+
+    @Test
+    fun `an alarm that comes early is set again`() {
+        val reminders = reminders()
+        reminders.set("a", 90)
+        alarms.clear()
+        assertEquals(emptyList<ChannelReminder>(), reminders.takeForNotification())
+        assertEquals(Noon.plusMinutes(80), alarms.last())
+    }
+
+    @Test
+    fun `what plays in the small window needs no notification, a player left behind does`() {
+        val reminders = reminders()
+        reminders.set("a", 30)
+        reminders.set("b", 30)
+        reminders.set("a", 60)
+        reminders.watches("a")
+        reminders.isInSmallWindow = true
+        time = Noon.plusMinutes(21)
+        assertEquals(listOf("Film b 30"), reminders.takeForNotification().map { it.title })
+        reminders.isInSmallWindow = false
+        time = Noon.plusMinutes(51)
+        assertEquals(listOf("Film a 60"), reminders.takeForNotification().map { it.title })
     }
 
     @Test

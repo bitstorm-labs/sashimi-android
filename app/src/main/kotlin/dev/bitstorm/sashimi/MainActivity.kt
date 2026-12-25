@@ -84,6 +84,8 @@ class MainActivity : ComponentActivity() {
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         _isInPip.value = isInPictureInPictureMode
+        // Not from the screen: that stands still once the window is closed.
+        ServiceLocator.reminders.isInSmallWindow = isInPictureInPictureMode
     }
 
     // The session socket (#161) is wanted while the app is visible. A PiP window

@@ -117,4 +117,22 @@ class TvReminderTest {
         tv.compose.waitForIdle()
         tv.text("Watch").assertIsDisplayed()
     }
+
+    @Test
+    fun `two for the same start are both said over a film, and both asked after it`() {
+        reminders.set("Salt Road", time.plusSeconds(200))
+        isPlaying = true
+        show()
+        tv.text("Low Tide").assertIsDisplayed()
+        tv.compose.mainClock.advanceTimeBy(46_000)
+        tv.text("Low Tide").assertDoesNotExist()
+        tv.text("Salt Road").assertIsDisplayed()
+        tv.compose.mainClock.advanceTimeBy(46_000)
+        tv.text("Salt Road").assertDoesNotExist()
+        isPlaying = false
+        tv.compose.waitForIdle()
+        tv.text("Salt Road").assertIsDisplayed()
+        tv.press(KEYCODE_BACK)
+        tv.text("Low Tide").assertIsDisplayed()
+    }
 }
