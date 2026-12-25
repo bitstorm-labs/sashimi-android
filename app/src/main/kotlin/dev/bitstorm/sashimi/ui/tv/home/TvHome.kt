@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,12 +44,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -252,13 +257,46 @@ private fun Rows(
         drawn.key = if (rowInUse == place) targetKey else ""
         drawn.index = rowInUse
     }
-    LaunchedEffect(targetKey, rowInUse) {
-        if (keptAt != null) return@LaunchedEffect
+
+    // A pointer's wheel moves the page and not the focus. The page stays there, whatever comes or goes,
+    // and the hero makes way for what is drawn over it.
+    var isMovedByHand by remember { mutableStateOf(false) }
+
+    // Only then it is back: one that is stopped halfway has to be made again.
+    suspend fun scrollToRowInUse() {
         if (rowInUse == 0) listState.animateScrollToItem(0) else listState.animateScrollToItem(rowInUse + 1, -rowTop)
+        isMovedByHand = false
     }
+    LaunchedEffect(targetKey, rowInUse) {
+        if (keptAt == null && (!isMovedByHand || focusIsElsewhere)) scrollToRowInUse()
+    }
+    // The arrows again: back to the row they are in, which can be out of sight by now.
+    var returns by remember { mutableIntStateOf(0) }
+    LaunchedEffect(returns, hasFocus) { if (hasFocus && isMovedByHand) scrollToRowInUse() }
+    val onHand by rememberUpdatedState {
+        hasMoved = true
+        isMovedByHand = true
+    }
+    val byHand =
+        remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput && consumed.y != 0f) onHand()
+                    return Offset.Zero
+                }
+            }
+        }
+    val isAtTop by remember {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < rowTop / 2 }
+    }
+    val showsHero = if (isMovedByHand) isAtTop else rowInUse == 0
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SashimiBackground, Color.Black)))) {
-        val dim by animateFloatAsState(if (rowInUse == 0) 0f else 1f, label = "heroDim")
+        val dim by animateFloatAsState(if (showsHero) 0f else 1f, label = "heroDim")
         TvHero(hero)
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = dim)))
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvNoBringIntoView) {
@@ -266,9 +304,13 @@ private fun Rows(
                 Modifier
                     .fillMaxSize()
                     .onPreviewKeyEvent {
-                        if (it.type == KeyEventType.KeyDown) hasMoved = true
+                        if (it.type == KeyEventType.KeyDown) {
+                            hasMoved = true
+                            if (isMovedByHand) returns++
+                        }
                         false
-                    }.onFocusChanged { hasFocus = it.hasFocus }
+                    }.nestedScroll(byHand)
+                    .onFocusChanged { hasFocus = it.hasFocus }
                     // Back in from the side menu: the row in use, not whichever is nearest the corner.
                     .focusProperties { onEnter = { target.requestFocus() } }
                     .focusGroup(),
@@ -284,6 +326,7 @@ private fun Rows(
                             onFocus = {
                                 // Without a key here: from the side menu while rows still load, or by a screen reader.
                                 if (row.key != opensOn) hasMoved = true
+                                if (row.key != lastKey) isMovedByHand = false
                                 lastKey = row.key
                             },
                             isLoading = isLoading,

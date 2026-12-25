@@ -5,8 +5,11 @@ import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_LEFT
 import android.view.KeyEvent.KEYCODE_DPAD_RIGHT
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
 import dev.bitstorm.sashimi.core.wrapped.BiggestDay
 import dev.bitstorm.sashimi.core.wrapped.MovieOfYear
@@ -132,6 +135,24 @@ class TvWrappedStoryTest {
         press(KEYCODE_DPAD_RIGHT, times = 9)
         assertEquals(0, closed)
         story.performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `a pointer clicks the right half to go on and the left half to go back`() {
+        show()
+
+        fun clickAt(across: Float) {
+            tv.compose.onNode(isFocused()).performMouseInput { click(Offset(width * across, height / 2f)) }
+            pass(500)
+        }
+        clickAt(0.9f)
+        assertShows("789 hours")
+        clickAt(0.1f)
+        assertShows("Your 2026, wrapped")
+        clickAt(0.1f)
+        assertShows("Your 2026, wrapped")
+        repeat(10) { if (closed == 0) clickAt(0.9f) }
         assertEquals(1, closed)
     }
 

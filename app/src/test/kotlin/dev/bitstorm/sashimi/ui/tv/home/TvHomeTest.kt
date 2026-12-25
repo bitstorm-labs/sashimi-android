@@ -15,7 +15,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.requestFocus
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -585,6 +589,105 @@ class TvHomeTest {
                 .captureToImage()
                 .asAndroidBitmap()
         return screen.getPixel(screen.width - 1, 0) != android.graphics.Color.BLACK
+    }
+
+    private fun wheel(
+        by: Float,
+        turns: Int = 12,
+    ) {
+        tv.compose.onRoot().performMouseInput {
+            moveTo(center)
+            repeat(turns) { scroll(by) }
+        }
+        idle()
+    }
+
+    @Test
+    fun `a page moved with the wheel stays there when a row arrives, and still comes back to its row`() {
+        val libraries = (1..5).map { row("Library $it", "A$it", "B$it", "C$it") }
+        rows = listOf(watching) + libraries
+        show()
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("A2")
+        val atRest = top("Library 2")
+        wheel(1f, turns = 2)
+        val moved = top("Library 2")
+        assertTrue("cut off", moved < 0)
+        rows = listOf(watching, row("New", "N")) + libraries
+        idle()
+        assertEquals("still where the wheel left it", moved, top("Library 2"))
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("B2")
+        assertEquals("back at its row", atRest, top("Library 2"))
+
+        // A screen reader goes to another row without a key.
+        wheel(1f, turns = 2)
+        tv.compose
+            .onNode(hasText("A3") and hasClickAction())
+            .requestFocus()
+        idle()
+        assertFocused("A3")
+        assertEquals("at the new row", atRest, top("Library 3"))
+
+        // Out of sight, and a row comes: the page isn't pulled back from under the viewer.
+        wheel(-5f)
+        assertTrue(heroIsLit())
+        rows = listOf(watching, row("New", "N"), row("Newer", "M")) + libraries
+        idle()
+        assertTrue("still at the top", heroIsLit())
+    }
+
+    @Test
+    fun `a way back to the row that is cut short is made again`() {
+        rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
+        show()
+        tv.press(KEYCODE_DPAD_RIGHT)
+        val atRest = top("Continue Watching")
+        wheel(1f, turns = 5)
+        tv.compose.mainClock.autoAdvance = false
+        repeat(2) {
+            tv.press(KEYCODE_DPAD_LEFT)
+            tv.compose.mainClock.advanceTimeByFrame()
+            tv.compose.mainClock.advanceTimeByFrame()
+        }
+        tv.compose.mainClock.autoAdvance = true
+        idle()
+        assertTrue("stopped halfway", top("Continue Watching") < atRest)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Marrow Bay Radio")
+        assertEquals(atRest, top("Continue Watching"))
+    }
+
+    @Test
+    fun `the hero makes way when a pointer's wheel moves the page, and is back at the top`() {
+        rows = listOf(watching) + (1..5).map { row("Library $it", "A$it", "B$it") }
+        show()
+
+        assertTrue("at first", heroIsLit())
+        wheel(1f)
+        assertFocused("Marrow Bay Radio")
+        assertFalse("rows lie over it", heroIsLit())
+        wheel(-5f)
+        assertTrue("at the top again", heroIsLit())
+        wheel(1f)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Night Desk")
+        assertTrue("an arrow goes back to the row it is in", tv.focusIsOnScreen())
+        assertTrue("which is the first", heroIsLit())
+        tv.press(KEYCODE_DPAD_LEFT, times = 2)
+        wheel(1f, turns = 5)
+        assertTrue("the row is cut off", top("Continue Watching") < 0)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Marrow Bay Radio")
+        assertTrue("so does coming in from the side menu", tv.focusIsOnScreen())
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("A2")
+        assertFalse("a lower row is in use", heroIsLit())
+        wheel(-5f)
+        assertTrue("the wheel goes to the top without the focus", heroIsLit())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("A3")
+        assertFalse("the page is back at the row in use", heroIsLit())
     }
 
     @Test
