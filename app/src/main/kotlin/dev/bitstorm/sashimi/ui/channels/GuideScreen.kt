@@ -116,9 +116,10 @@ internal fun Guide(
             Text("Guide", Modifier.padding(16.dp), color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
         }
         if (state.rows.isEmpty()) {
+            val failure = state.failure
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                state.failure != null -> CannotLoad(state.failure.after("Couldn't load the guide."), onRetry)
+                failure != null -> CannotLoad(failure.after("Couldn't load the guide."), onRetry)
                 else ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Your server has no channels.", color = SashimiTextSecondary) }
             }

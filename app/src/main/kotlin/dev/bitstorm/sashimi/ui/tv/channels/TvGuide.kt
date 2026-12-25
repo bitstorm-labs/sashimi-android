@@ -171,11 +171,12 @@ internal fun TvGuide(
                 Text("Guide", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(dateAndTime(time, use24Hour), color = SashimiTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             }
+            val failure = state.failure
             when {
                 state.rows.isNotEmpty() ->
                     Week(state.rows, time, use24Hour, jump, turnedTo, actions, startsAt, sides, isPaused = picked != null) { picked = it }
-                state.failure != null ->
-                    TvCannotLoad(state.failure, "the guide", isTrying = state.isLoading, actions.onRetry, onBack = onClose)
+                failure != null ->
+                    TvCannotLoad(failure, "the guide", isTrying = state.isLoading, actions.onRetry, onBack = onClose)
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 else ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -263,14 +264,14 @@ private fun Jumps(
     modifier: Modifier,
     first: FocusRequester?,
 ) {
-    val selected = places.firstOrNull { current != null && it.isSameAs(current) } ?: places.first()
+    val shown = places.firstOrNull { current != null && it.isSameAs(current) } ?: places.first()
     val entry = remember { FocusRequester() }
     Row(
         modifier.focusProperties { onEnter = { entry.requestFocus() } }.focusGroup(),
         Arrangement.spacedBy(7.dp),
     ) {
         for (place in places) {
-            val isSelected = place == selected
+            val isSelected = place == shown
             val interaction = remember { TvInteractionSource() }
             Box(
                 Modifier
