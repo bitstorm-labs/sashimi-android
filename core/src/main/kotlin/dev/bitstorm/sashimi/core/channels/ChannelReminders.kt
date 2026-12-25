@@ -61,8 +61,16 @@ class ChannelReminders(
     /** The one to show now. */
     val due: StateFlow<ChannelReminder?> = _due.asStateFlow()
 
-    /** The channel on screen: nobody needs to be told about that one. */
-    var watching: String? = null
+    /** The channel in the player: nobody needs to be told about that one. */
+    private var watching: String? = null
+
+    /** The app is there to say it itself, so a notification isn't needed. */
+    var isOnScreen = false
+        set(value) {
+            field = value
+            // An alarm that went off while it was there has done nothing.
+            if (!value) setAlarm()
+        }
 
     /** Null: nobody is signed in. Reminders wait for their own account to come back. */
     fun useAccount(account: String?) {
@@ -77,7 +85,13 @@ class ChannelReminders(
     ) {
         val owner = account ?: return
         val known = _reminders.value.firstOrNull { it.isFor(channel.id, programme.start) }
-        if (known != null) remove(known) else save(everybodys + ChannelReminder(owner, channel.id, channel.name, programme.title, programme.start))
+        if (known !=
+            null
+        ) {
+            remove(known)
+        } else {
+            save(everybodys + ChannelReminder(owner, channel.id, channel.name, programme.title, programme.start))
+        }
     }
 
     fun remove(reminder: ChannelReminder) {
@@ -89,6 +103,13 @@ class ChannelReminders(
         _due.value = null
         save(everybodys.filterNot { it.account == account })
     }
+
+    fun watches(channelId: String?) {
+        watching = channelId
+        if (_due.value?.let(::isWatched) == true) _due.value = null
+    }
+
+    private fun isWatched(reminder: ChannelReminder) = watching?.let { channelKey(it) == channelKey(reminder.channelId) } == true
 
     /** Seen, or answered. It stays in the list until its programme is well under way. */
     fun dismiss() {
@@ -103,11 +124,12 @@ class ChannelReminders(
         if (_due.value != null) return
         val next = _reminders.value.firstOrNull { !it.isTold && time >= it.start - LEAD } ?: return
         told(listOf(next))
-        if (watching?.let { channelKey(it) == channelKey(next.channelId) } != true) _due.value = next
+        if (!isWatched(next)) _due.value = next
     }
 
-    /** What to say in a notification now, once. */
+    /** What to say in a notification now, once. Nothing while the app is there. */
     fun takeForNotification(): List<ChannelReminder> {
+        if (isOnScreen) return emptyList()
         val time = now()
         val wanted = _reminders.value.filter { !it.isTold && !it.isOverAt(time) && time >= it.start - NOTIFICATION_LEAD }
         told(wanted)
@@ -129,8 +151,13 @@ class ChannelReminders(
         setAlarm()
     }
 
-    /** Also when the app leaves the screen: an alarm that went off while it was there has done nothing. */
-    fun setAlarm() = alarm.set(_reminders.value.firstOrNull { !it.isTold && !it.isOverAt(now()) }?.let { it.start - NOTIFICATION_LEAD })
+    private fun setAlarm() =
+        alarm.set(
+            _reminders.value.firstOrNull { !it.isTold && !it.isOverAt(now()) }?.let {
+                it.start -
+                    NOTIFICATION_LEAD
+            },
+        )
 
     companion object {
         /** How long before the start it shows, and how long after it one can still join. */

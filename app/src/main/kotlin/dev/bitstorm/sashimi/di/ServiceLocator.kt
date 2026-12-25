@@ -8,7 +8,9 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.HomeChannels
+import dev.bitstorm.sashimi.core.channels.ReminderAlarm
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
@@ -44,6 +46,7 @@ import dev.bitstorm.sashimi.core.session.PrefsHiddenSeriesStore
 import dev.bitstorm.sashimi.core.session.PrefsHomeRowStore
 import dev.bitstorm.sashimi.core.session.PrefsKeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
+import dev.bitstorm.sashimi.core.session.PrefsReminderStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
 import dev.bitstorm.sashimi.core.session.PrefsTrackMemoryStore
@@ -63,6 +66,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowMemory
 import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
+import dev.bitstorm.sashimi.reminders.AndroidReminderAlarm
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -184,6 +188,16 @@ object ServiceLocator {
 
     /** What the active server's channels have on. */
     val channels: HomeChannels by lazy { HomeChannels(client) }
+
+    /** "Remind Me" in the channels' guide. For the main thread. */
+    lateinit var reminders: ChannelReminders
+        private set
+
+    /** Shows the signed-in account's reminders, once it is known whose that is. */
+    suspend fun useReminderAccount() {
+        session.isRestoring.first { !it }
+        reminders.useAccount(accountKey())
+    }
 
     /** Which Wrapped years this device hid from the Home row. */
     lateinit var wrappedHomeRow: WrappedHomeRowMemory
@@ -367,6 +381,7 @@ object ServiceLocator {
             }
         }
         startWrapped(app)
+        startReminders(app)
         networkMonitor = NetworkMonitor(app)
         startRemoteControl()
         playbackEngine =
@@ -442,6 +457,15 @@ object ServiceLocator {
                 if (auth) wrapped.refresh(force = true)
             }
         }
+    }
+
+    /** A TV has no notifications to look at: there a reminder only shows while the app is open. */
+    private fun startReminders(app: Context) {
+        val isTv =
+            dev.bitstorm.sashimi.ui.util
+                .isTelevision(app)
+        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm {} else AndroidReminderAlarm(app))
+        appScope.launch(Dispatchers.Main) { sessionSnapshots.collect { useReminderAccount() } }
     }
 
     /**

@@ -84,11 +84,13 @@ import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
+import dev.bitstorm.sashimi.ui.shell.openChannel
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.admin.TvDashboardScreen
 import dev.bitstorm.sashimi.ui.tv.auth.TvAddServer
 import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
+import dev.bitstorm.sashimi.ui.tv.channels.TvReminder
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.detail.TvDetailScreen
@@ -164,6 +166,8 @@ fun TvShell(
                 TvWatchlistPrompts(prompt?.takeIf { linker.promptStillValid() }, linker::answer) {
                     TvNavHost(navController, session, onAddServer = { addsServer = true })
                 }
+                val isPlaying by remember(navController) { navController.isPlaying() }.collectAsStateWithLifecycle(false)
+                TvReminder(ServiceLocator.reminders, isPlaying, ::openChannel)
             }
         }
     }
@@ -197,6 +201,7 @@ internal fun TvLinks(
     when (val target = take()) {
         is DeepLinkTarget.Play -> play(PlayerRoute(itemId = target.itemId))
         is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(target.itemId))
+        is DeepLinkTarget.Channel -> play(PlayerRoute.channel(target.itemId))
         null -> Unit
     }
 }
@@ -538,7 +543,8 @@ internal fun NavHostController.openSection(item: SideMenuItem) {
 /** Two players must never decode at once: the theme song and trailer stop first. */
 private fun NavHostController.play(route: PlayerRoute) {
     DetailAmbience.stopForPlayback()
-    navigate(route)
+    // Instead of what plays: under it, that would go on.
+    navigate(route) { popUpTo<PlayerRoute> { inclusive = true } }
 }
 
 private val SideMenuItem.route: Any?

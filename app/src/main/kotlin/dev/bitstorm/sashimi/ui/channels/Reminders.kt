@@ -29,6 +29,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
+import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.remote.MessageBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -115,17 +117,36 @@ private val DayAndDate = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
 internal fun ChannelReminder.airs(use24Hour: Boolean): String =
     "${DayAndDate.format(start.atZone(ZoneId.systemDefault()))} · ${clockTime(start, use24Hour)} · $channelName"
 
-/** Looks for a reminder that is due for as long as the app is on screen. */
+/** Looks for a reminder that is due for as long as the app is on screen, and not in a small window over another. */
 @Composable
-internal fun KeepRemindersCurrent(reminders: ChannelReminders) {
+internal fun KeepRemindersCurrent(
+    reminders: ChannelReminders,
+    isInPip: Boolean = false,
+) {
+    if (isInPip) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(reminders) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                reminders.tick()
-                delay(REMINDER_TICK_MS)
+            reminders.isOnScreen = true
+            try {
+                while (true) {
+                    reminders.tick()
+                    delay(REMINDER_TICK_MS)
+                }
+            } finally {
+                reminders.isOnScreen = false
             }
         }
+    }
+}
+
+/** While [channelId] plays, nobody needs to be told what starts on it. */
+@Composable
+internal fun NoRemindersFor(channelId: String?) {
+    if (channelId == null) return
+    DisposableEffect(channelId) {
+        ServiceLocator.reminders.watches(channelId)
+        onDispose { ServiceLocator.reminders.watches(null) }
     }
 }
 
@@ -135,8 +156,9 @@ internal fun ReminderBanner(
     reminders: ChannelReminders,
     onWatch: (channelId: String) -> Unit,
     modifier: Modifier = Modifier,
+    isInPip: Boolean = false,
 ) {
-    KeepRemindersCurrent(reminders)
+    KeepRemindersCurrent(reminders, isInPip)
     val due by reminders.due.collectAsStateWithLifecycle()
     LaunchedEffect(due) {
         if (due == null) return@LaunchedEffect
@@ -148,7 +170,7 @@ internal fun ReminderBanner(
     due?.let { last[0] = it }
     val now = rememberNow(CARD_CLOCK_MS)
     AnimatedVisibility(
-        due != null,
+        due != null && !isInPip,
         modifier.safeDrawingPadding().padding(16.dp),
         enter = fadeIn() + slideInVertically { -it / 2 },
         exit = fadeOut(),
@@ -211,7 +233,13 @@ internal fun RemindersSheet(
                 IconButton({
                     reminders.onRemove(reminder)
                     if (reminders.all.size == 1) onDismiss()
-                }) { Icon(Icons.Filled.Delete, contentDescription = "Remove the reminder for ${reminder.title}", tint = SashimiTextSecondary) }
+                }) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Remove the reminder for ${reminder.title}",
+                        tint = SashimiTextSecondary,
+                    )
+                }
             }
         }
     }

@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
+import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -109,13 +110,16 @@ fun TvHomeScreen(
         remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped, channels) {
             tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty(), channels)
         }
+    // A row the viewer has hidden stays out of the hero as well.
+    val showsChannels = rows.any { it.kind == HomeRowConfig.Kind.CHANNELS && it.isEnabled }
+    val heroTitles = remember(titles, channels, showsChannels) { if (showsChannels) titles.withChannels(channels) else titles }
     val open = rememberTvSlowOpen()
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = { home.loadContent() })
     Box(Modifier.fillMaxSize()) {
         TvHome(
             account = account,
             rows = shownRows,
-            hero = titles,
+            hero = heroTitles,
             isLoading = state.isLoading,
             failure = state.failure.takeIf { state.libraries.isEmpty() },
             onOpen = { onOpenDetail(it.item.id, it.libraryName) },

@@ -13,8 +13,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.ProcessLifecycleOwner
 import dev.bitstorm.sashimi.MainActivity
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
@@ -60,14 +58,14 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 // Whose reminders these are is read from the disk first.
                 val isKnown = withTimeoutOrNull(RESTORE_TIMEOUT_MS) { ServiceLocator.useReminderAccount() } != null
-                val isOpen =
-                    ProcessLifecycleOwner
-                        .get()
-                        .lifecycle.currentState
-                        .isAtLeast(Lifecycle.State.STARTED)
-                // On screen the app says it itself.
-                if (isKnown && !isOpen) {
-                    ServiceLocator.reminders.takeForNotification().forEach { notify(context, it, ServiceLocator.appSettings.use24HourTime.value) }
+                if (isKnown) {
+                    ServiceLocator.reminders.takeForNotification().forEach {
+                        notify(
+                            context,
+                            it,
+                            ServiceLocator.appSettings.use24HourTime.value,
+                        )
+                    }
                 }
             } finally {
                 result.finish()

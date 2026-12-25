@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.shell
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import dev.bitstorm.sashimi.MainActivity
+import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
@@ -62,6 +65,7 @@ import dev.bitstorm.sashimi.ui.auth.AuthSheet
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
+import dev.bitstorm.sashimi.ui.channels.ReminderBanner
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
@@ -166,6 +170,9 @@ fun MainScreen(
                 var isFullScreen by remember { mutableStateOf(false) }
                 Box(Modifier.fillMaxSize()) {
                     AppShell(session = session, widthSizeClass = widthSizeClass, onFullScreen = { isFullScreen = it })
+                    val activity = LocalActivity.current as? MainActivity
+                    val isInPip = activity?.isInPip?.collectAsStateWithLifecycle()?.value == true
+                    ReminderBanner(ServiceLocator.reminders, ::openChannel, Modifier.align(Alignment.TopCenter), isInPip)
                     RemoteMessageBanner(ServiceLocator.remoteMessages, Modifier.align(Alignment.TopCenter))
                     dev.bitstorm.sashimi.ui.lists.WatchlistLinkPrompts(
                         isFullScreen,
@@ -193,6 +200,9 @@ fun MainScreen(
     }
 }
 
+/** The way a notification goes there too. */
+internal fun openChannel(id: String) = ServiceLocator.setPendingDeepLink(DeepLinkResolver.channelLink(id))
+
 @Composable
 private fun AppShell(
     session: SessionManager,
@@ -217,6 +227,11 @@ private fun AppShell(
                 navController.navigate(PlayerRoute(itemId = target.itemId))
             }
             is DeepLinkTarget.Detail -> navController.navigate(DetailRoute(itemId = target.itemId))
+            is DeepLinkTarget.Channel -> {
+                DetailAmbience.stopForPlayback()
+                // Instead of what plays: under it, that would go on.
+                navController.navigate(PlayerRoute.channel(target.itemId)) { popUpTo<PlayerRoute> { inclusive = true } }
+            }
             null -> Unit
         }
     }

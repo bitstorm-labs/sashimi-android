@@ -2,11 +2,11 @@ package dev.bitstorm.sashimi.ui.tv.channels
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
@@ -58,7 +59,6 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
-import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvPanelLine
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.announced
@@ -70,42 +70,36 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import kotlinx.coroutines.delay
 
 /**
- * [page] with a reminder that is due. Anywhere in the app it asks; over a film it only says so for a
- * while and takes no key, and asks when the viewer comes out in time.
+ * A reminder that is due. Anywhere in the app it asks; over a film it only says so for a while and
+ * takes no key, and asks when the viewer comes out in time.
  */
 @Composable
-internal fun WithTvReminders(
+internal fun TvReminder(
     reminders: ChannelReminders,
     isPlaying: Boolean,
     onWatch: (channelId: String) -> Unit,
-    page: @Composable () -> Unit,
 ) {
     KeepRemindersCurrent(reminders)
     val due by reminders.due.collectAsStateWithLifecycle()
     val now = rememberNow(CARD_CLOCK_MS)
-    val pageFocus = remember { FocusRequester() }
-    val isAsking by rememberUpdatedState(due != null && !isPlaying)
-    Box {
-        Box(Modifier.focusRequester(pageFocus).focusGroup()) { TvPageFocus({ isAsking }, page) }
-        val reminder = due ?: return@Box
-        if (isPlaying) {
-            key(reminder) { Passing(reminder, reminder.status(now), Modifier.align(Alignment.TopCenter)) }
-        } else {
-            TvDialog(
-                title = reminder.title,
-                text = reminder.status(now),
-                dismissLabel = "Not Now",
-                onDismiss = {
-                    reminders.dismiss()
-                    pageFocus.requestFocus()
-                },
-                confirmLabel = "Watch",
-                onConfirm = {
-                    reminders.dismiss()
-                    onWatch(reminder.channelId)
-                },
-            )
-        }
+    val reminder = due ?: return
+    if (isPlaying) {
+        key(reminder) { Passing(reminder, reminder.status(now)) }
+        return
+    }
+    // In a window of its own: whatever is open keeps its focus and has it back afterwards, a panel or the side menu too.
+    Dialog(reminders::dismiss, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        TvDialog(
+            title = reminder.title,
+            text = reminder.status(now),
+            dismissLabel = "Not Now",
+            onDismiss = reminders::dismiss,
+            confirmLabel = "Watch",
+            onConfirm = {
+                reminders.dismiss()
+                onWatch(reminder.channelId)
+            },
+        )
     }
 }
 
@@ -113,17 +107,16 @@ internal fun WithTvReminders(
 private fun Passing(
     reminder: ChannelReminder,
     status: String,
-    modifier: Modifier,
-) {
+) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     var isShown by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) {
         delay(REMINDER_SHOWS_MS)
         isShown = false
     }
-    if (!isShown) return
+    if (!isShown) return@Box
     val shape = RoundedCornerShape(12.dp)
     Row(
-        modifier
+        Modifier
             .padding(TvMargins.Side, TvMargins.Vertical)
             .widthIn(max = 560.dp)
             .background(MessageBackground, shape)
