@@ -131,6 +131,22 @@ class DetailActionsTest {
     }
 
     @Test
+    fun `the editor is for administrators, where there is one`() {
+        fun menu(
+            item: BaseItemDto = movie,
+            isAdmin: Boolean = true,
+            hasEditor: Boolean = true,
+        ) = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin, hasEditor = hasEditor)
+        assertEquals(
+            listOf(DetailMenuItem.FAVORITE, DetailMenuItem.FILE_INFO, DetailMenuItem.EDIT_METADATA, DetailMenuItem.REFRESH_METADATA),
+            menu(),
+        )
+        assertFalse(DetailMenuItem.EDIT_METADATA in menu(isAdmin = false))
+        assertFalse("a TV", DetailMenuItem.EDIT_METADATA in menu(hasEditor = false))
+        assertFalse(DetailMenuItem.EDIT_METADATA in menu(movie.copy(type = ItemType.PLAYLIST)))
+    }
+
+    @Test
     fun `a season plays its next unwatched episode, not the season item`() {
         val season = BaseItemDto(id = "s2", type = ItemType.SEASON, indexNumber = 2)
         val eps =

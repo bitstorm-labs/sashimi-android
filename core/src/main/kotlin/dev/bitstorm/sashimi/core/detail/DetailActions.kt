@@ -12,6 +12,7 @@ enum class DetailMenuItem {
     GO_TO_SEASON,
     FAVORITE,
     FILE_INFO,
+    EDIT_METADATA,
     REFRESH_METADATA,
     DELETE,
     ;
@@ -26,6 +27,9 @@ enum class DetailMenuItem {
  * can reuse them.
  */
 object DetailActions {
+    /** What Jellyfin's metadata editor is for: not people, channels or the libraries themselves. */
+    val EDITABLE = setOf(ItemType.MOVIE, ItemType.SERIES, ItemType.SEASON, ItemType.EPISODE, ItemType.VIDEO, ItemType.BOX_SET)
+
     /** What can go on a list: not seasons, people, channels or music. */
     private val LISTABLE = setOf(ItemType.MOVIE, ItemType.SERIES, ItemType.EPISODE)
 
@@ -72,6 +76,8 @@ object DetailActions {
         item: BaseItemDto,
         online: Boolean,
         isAdmin: Boolean = false,
+        /** The page can open the editor. */
+        hasEditor: Boolean = false,
     ): List<DetailMenuItem> =
         buildList {
             if (!online) return@buildList
@@ -79,6 +85,7 @@ object DetailActions {
             if (item.type == ItemType.EPISODE && item.seasonId != null) add(DetailMenuItem.GO_TO_SEASON)
             add(DetailMenuItem.FAVORITE)
             add(DetailMenuItem.FILE_INFO)
+            if (isAdmin && hasEditor && item.type in EDITABLE) add(DetailMenuItem.EDIT_METADATA)
             if (isAdmin) add(DetailMenuItem.REFRESH_METADATA)
             if (item.canDelete == true) add(DetailMenuItem.DELETE)
         }

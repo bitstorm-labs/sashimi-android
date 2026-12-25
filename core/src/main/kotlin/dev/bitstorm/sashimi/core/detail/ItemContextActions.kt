@@ -19,6 +19,7 @@ enum class ItemContextAction(
     ADD_FAVORITE(Group.STATE),
     REMOVE_FAVORITE(Group.STATE),
     DOWNLOAD(Group.DOWNLOAD),
+    EDIT_METADATA(Group.ADMIN),
     REFRESH_METADATA(Group.ADMIN),
     ;
 
@@ -48,6 +49,8 @@ object ItemContextActions {
         online: Boolean,
         isAdmin: Boolean,
         hasDownload: Boolean,
+        /** The page can open the editor. */
+        hasEditor: Boolean = false,
     ): List<ItemContextAction> =
         buildList {
             if (item.type in PLAYABLE && (online || hasDownload)) add(ItemContextAction.PLAY)
@@ -55,6 +58,7 @@ object ItemContextActions {
             if (online && (item.userData?.playbackPositionTicks ?: 0) > 0) add(ItemContextAction.RESET_PROGRESS)
             add(if (item.userData?.isFavorite == true) ItemContextAction.REMOVE_FAVORITE else ItemContextAction.ADD_FAVORITE)
             if (online && !hasDownload && item.type in DOWNLOADABLE) add(ItemContextAction.DOWNLOAD)
+            if (online && isAdmin && hasEditor && item.type in DetailActions.EDITABLE) add(ItemContextAction.EDIT_METADATA)
             if (online && isAdmin) add(ItemContextAction.REFRESH_METADATA)
         }
 
@@ -124,7 +128,7 @@ object ItemContextActions {
                     ItemContextAction.ADD_FAVORITE -> client.markFavorite(item.id)
                     ItemContextAction.REMOVE_FAVORITE -> client.removeFavorite(item.id)
                     ItemContextAction.REFRESH_METADATA -> refreshMetadata(client, item)
-                    ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> Unit
+                    ItemContextAction.PLAY, ItemContextAction.DOWNLOAD, ItemContextAction.EDIT_METADATA -> Unit
                 }
             }
         if (result.isSuccess) return null
@@ -136,7 +140,7 @@ object ItemContextActions {
                 ItemContextAction.ADD_FAVORITE -> "add ${item.name} to Favorites"
                 ItemContextAction.REMOVE_FAVORITE -> "remove ${item.name} from Favorites"
                 ItemContextAction.REFRESH_METADATA -> "refresh ${item.name}"
-                ItemContextAction.PLAY, ItemContextAction.DOWNLOAD -> "do that"
+                ItemContextAction.PLAY, ItemContextAction.DOWNLOAD, ItemContextAction.EDIT_METADATA -> "do that"
             }
         return ServerFailure.of(result.exceptionOrNull()).after("Couldn't $what.")
     }

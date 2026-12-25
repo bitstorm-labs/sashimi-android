@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -67,6 +68,7 @@ import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.channels.ReminderBanner
 import dev.bitstorm.sashimi.ui.components.LocalItemPlayer
+import dev.bitstorm.sashimi.ui.components.LocalMetadataEditor
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.LocalUseEpisodeRatings
@@ -74,6 +76,7 @@ import dev.bitstorm.sashimi.ui.detail.DetailScreen
 import dev.bitstorm.sashimi.ui.downloads.DownloadsDestinationIcon
 import dev.bitstorm.sashimi.ui.downloads.DownloadsScreen
 import dev.bitstorm.sashimi.ui.downloads.OfflineHomeScreen
+import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
 import dev.bitstorm.sashimi.ui.home.HomeScreen
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedGridScreen
 import dev.bitstorm.sashimi.ui.library.LibrariesScreen
@@ -88,6 +91,7 @@ import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
 import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.DownloadsRoute
+import dev.bitstorm.sashimi.ui.nav.EditMetadataRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRowOrderRoute
 import dev.bitstorm.sashimi.ui.nav.LibrariesRoute
@@ -257,9 +261,9 @@ private fun AppShell(
 
     // The player and the Wrapped story are full-screen destinations: hide the tab
     // bar / nav rail while one is on top.
-    val isFullScreenRoute =
-        currentDestination?.hierarchy?.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) } == true
+    val isFullScreenRoute = currentDestination?.isFullScreen() == true
     LaunchedEffect(isFullScreenRoute) { onFullScreen(isFullScreenRoute) }
+    val hasNavigation = currentDestination?.isWithoutNavigation() != true
 
     val navigateToTab: (Destination) -> Unit = { dest ->
         // This is a flat NavHost: the tab roots and the pushed destinations
@@ -349,6 +353,9 @@ private fun AppShell(
                     onOpenRequests = { navController.navigate(RequestsRoute) },
                     onOpenGuide = { navController.navigate(ChannelGuideRoute) },
                 )
+            }
+            composable<EditMetadataRoute> { entry ->
+                EditMetadataScreen(entry.toRoute<EditMetadataRoute>().itemId, onClose = { navController.popBackStack() })
             }
             composable<ChannelGuideRoute> {
                 GuideScreen(
@@ -577,7 +584,10 @@ private fun AppShell(
     }
 
     val host: @Composable (Modifier) -> Unit = { hostModifier ->
-        CompositionLocalProvider(LocalItemPlayer provides playFromMenu) { navHost(hostModifier) }
+        CompositionLocalProvider(
+            LocalItemPlayer provides playFromMenu,
+            LocalMetadataEditor provides { navController.navigate(EditMetadataRoute(it)) },
+        ) { navHost(hostModifier) }
     }
 
     // One NavHost call site for every layout. It used to be called from three
@@ -587,8 +597,8 @@ private fun AppShell(
     // screen on the back stack, and after an episode Back landed on a detail
     // page, library or search back at the top with its tab reset (#316). Only
     // the chrome around it varies now.
-    val showRail = expanded && !isFullScreenRoute
-    val showBottomBar = !expanded && !isFullScreenRoute
+    val showRail = expanded && hasNavigation
+    val showBottomBar = !expanded && hasNavigation
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
@@ -715,8 +725,13 @@ private fun DestinationIcon(dest: Destination) {
     }
 }
 
+private fun NavDestination.isFullScreen() = hierarchy.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) }
+
+/** Also a page with something to lose: it asks when it is left with Back, and a tap on a tab would not. */
+internal fun NavDestination.isWithoutNavigation() = isFullScreen() || hierarchy.any { it.hasRoute(EditMetadataRoute::class) }
+
 /** True when the current destination belongs to [dest]'s tab (incl. pushed children). */
-private fun androidx.navigation.NavDestination?.isOnTab(dest: Destination): Boolean =
+private fun NavDestination?.isOnTab(dest: Destination): Boolean =
     this?.hierarchy?.any { navDest ->
         when (dest) {
             Destination.HOME -> navDest.hasRoute(HomeRoute::class)

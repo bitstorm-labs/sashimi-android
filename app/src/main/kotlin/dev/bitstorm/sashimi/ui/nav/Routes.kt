@@ -64,6 +64,12 @@ data class ListDetailRoute(
     val listId: String,
 )
 
+/** Admin: a title's metadata, to change it. */
+@Serializable
+data class EditMetadataRoute(
+    val itemId: String,
+)
+
 /** The channels' guide for the week. */
 @Serializable
 object ChannelGuideRoute

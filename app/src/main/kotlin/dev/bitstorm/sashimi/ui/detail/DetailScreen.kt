@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
@@ -123,6 +124,7 @@ import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.ContextMenuBox
+import dev.bitstorm.sashimi.ui.components.LocalMetadataEditor
 import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.SpotlightBottomFade
 import dev.bitstorm.sashimi.ui.components.SpotlightTopScrim
@@ -789,7 +791,8 @@ private fun DetailActionOverflow(
     var showFileInfo by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val entries = DetailActions.moreMenu(item, online, isAdmin)
+    val editor = LocalMetadataEditor.current
+    val entries = DetailActions.moreMenu(item, online, isAdmin, hasEditor = editor != null)
     val requestMissing = LocalMissingSeasons.current
     if (entries.isEmpty() && requestMissing == null) return
 
@@ -818,6 +821,7 @@ private fun DetailActionOverflow(
                         (if (isFavorite) "Remove from Favorites" else "Add to Favorites") to
                             (if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder)
                     DetailMenuItem.FILE_INFO -> "File Info" to Icons.Filled.Info
+                    DetailMenuItem.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
                     DetailMenuItem.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
                     DetailMenuItem.DELETE -> "Delete" to Icons.Filled.Delete
                 }
@@ -831,6 +835,7 @@ private fun DetailActionOverflow(
                         DetailMenuItem.GO_TO_SEASON -> item.seasonId?.let { onOpenDetail(it, libraryName) }
                         DetailMenuItem.FAVORITE -> vm.toggleFavorite()
                         DetailMenuItem.FILE_INFO -> showFileInfo = true
+                        DetailMenuItem.EDIT_METADATA -> editor?.invoke(item.id)
                         DetailMenuItem.REFRESH_METADATA -> vm.refreshMetadata()
                         DetailMenuItem.DELETE -> showDeleteConfirm = true
                     }

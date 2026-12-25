@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
@@ -55,6 +56,9 @@ import kotlinx.coroutines.withContext
  */
 val LocalItemPlayer = staticCompositionLocalOf<((itemId: String, fromBeginning: Boolean) -> Unit)?> { null }
 
+/** Opens "Edit Metadata" for an item id on the active server. Null where there is no such page, as on a TV. */
+val LocalMetadataEditor = staticCompositionLocalOf<((itemId: String) -> Unit)?> { null }
+
 /**
  * Wraps [content] with a tap (navigate) + long-press (context menu) affordance.
  * The entries come from [ItemContextActions.available] (port of the Swift
@@ -86,6 +90,7 @@ fun ContextMenuBox(
     val client = ServiceLocator.client
     val page = LocalLifecycleOwner.current
     val player = LocalItemPlayer.current
+    val editor = LocalMetadataEditor.current
     val appContext = LocalContext.current.applicationContext
     val say: (String) -> Unit = { Toast.makeText(appContext, it, Toast.LENGTH_LONG).show() }
 
@@ -107,7 +112,7 @@ fun ContextMenuBox(
             val hasDownload = downloads.any { it.key == downloadKey }
             val actions =
                 ItemContextActions
-                    .available(item, online, isAdmin, hasDownload)
+                    .available(item, online, isAdmin, hasDownload, hasEditor = editor != null)
                     .filter { it != ItemContextAction.PLAY || player != null }
 
             if (onRemoveFromContinueWatching != null) {
@@ -137,6 +142,10 @@ fun ContextMenuBox(
                                         ?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
+                            ItemContextAction.EDIT_METADATA -> {
+                                page.onReturn(onAction)
+                                editor?.invoke(item.id)
+                            }
                             else ->
                                 scope.launch {
                                     runServerAction(action, item, onAction, say)
@@ -173,6 +182,16 @@ internal fun LifecycleOwner.launchWhileOpen(work: suspend () -> Unit) {
     }
 }
 
+/** Once this page is in front again after another one, which opens now. */
+internal fun LifecycleOwner.onReturn(work: () -> Unit) {
+    val states = lifecycle.currentStateFlow
+    lifecycleScope.launch {
+        states.first { it != Lifecycle.State.RESUMED }
+        states.first { it == Lifecycle.State.RESUMED }
+        work()
+    }
+}
+
 internal fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
     when (this) {
         ItemContextAction.PLAY -> "Play" to Icons.Filled.PlayArrow
@@ -182,6 +201,7 @@ internal fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
         ItemContextAction.ADD_FAVORITE -> "Add to Favorites" to Icons.Filled.FavoriteBorder
         ItemContextAction.REMOVE_FAVORITE -> "Remove from Favorites" to Icons.Filled.Favorite
         ItemContextAction.DOWNLOAD -> "Download" to Icons.Filled.Download
+        ItemContextAction.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
         ItemContextAction.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
     }
 
