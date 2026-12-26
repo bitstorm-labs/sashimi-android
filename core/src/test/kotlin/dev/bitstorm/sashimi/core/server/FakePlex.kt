@@ -56,6 +56,7 @@ class FakePlex(
     override val jellyfin: JellyfinClient? get() = null
     override val currentServerUrl get() = server.url
     override val currentUserId get() = server.userId
+    override val storageKey get() = server.account.key
 
     override fun forThisSession(): CoroutineContext = EmptyCoroutineContext
 
@@ -64,6 +65,10 @@ class FakePlex(
     override suspend fun checkSession() = Unit
 
     override fun pinned() = this
+
+    override fun forThisAccount() = this
+
+    override fun isOn(server: ServerConfig) = super<MediaServerClient>.isOn(server)
 }
 
 /** Makes [FakePlex]es, and keeps them. */

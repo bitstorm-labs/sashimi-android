@@ -129,6 +129,11 @@ class ActiveServerClient(
 
     override fun pinned() = client.pinned()
 
+    override fun forThisAccount() = client.forThisAccount()
+
+    /** Asked of one client: this may move on between two questions. */
+    override fun isOn(server: ServerConfig) = client.isOn(server)
+
     override val kind get() = client.kind
 
     override val capabilities get() = client.capabilities

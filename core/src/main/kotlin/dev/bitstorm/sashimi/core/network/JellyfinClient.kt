@@ -73,6 +73,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -195,7 +196,19 @@ class JellyfinClient(
 
     private val nobody = Account(server = null, token = null, userId = null, deviceId = deviceId)
 
-    @Volatile private var account = nobody
+    @Volatile private var ownAccount = nobody
+
+    /** The last sign-in there was of each person, known to the copies made of this client too. */
+    private var signIns = ConcurrentHashMap<Pair<HttpUrl?, String?>, Account>()
+
+    /** For [forThisAccount]. */
+    private var goesOnWithNewerSignIn = false
+
+    private var account: Account
+        get() = ownAccount.let { own -> if (goesOnWithNewerSignIn) signIns[own.server to own.userId] ?: own else own }
+        set(value) {
+            ownAccount = value
+        }
 
     /**
      * Invoked with the server a non-auth request went to and the token it was sent
@@ -236,7 +249,9 @@ class JellyfinClient(
         credential: Credential?,
         userId: String?,
     ) {
-        account = Account(serverUrl.toHttpUrlOrNull(), credential?.token, userId, credential?.deviceId ?: installId)
+        account =
+            Account(serverUrl.toHttpUrlOrNull(), credential?.token, userId, credential?.deviceId ?: installId)
+                .also { if (it.token != null) signIns[it.server to it.userId] = it }
     }
 
     /** Signed in with the install's own id. The app always says which id a token goes with. */
@@ -978,8 +993,11 @@ class JellyfinClient(
     override fun pinned(): JellyfinClient =
         sibling().also {
             it.account = account
+            it.signIns = signIns
             it.sessionExpiredHandler = sessionExpiredHandler
         }
+
+    override fun forThisAccount(): JellyfinClient = pinned().also { it.goesOnWithNewerSignIn = true }
 
     /**
      * A credential-less client for probing a server the user is about to add.

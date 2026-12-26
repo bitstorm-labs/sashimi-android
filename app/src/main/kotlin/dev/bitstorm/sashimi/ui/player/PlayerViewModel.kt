@@ -167,8 +167,8 @@ data class UpNextUi(
 class PlayerViewModel(
     app: Application,
     /** The item's server: the shared client for the active one, or a dedicated one for a title opened from another. */
-    client: MediaServerClient,
-    engine: PlaybackEngine,
+    openedOn: MediaServerClient,
+    sharedEngine: PlaybackEngine,
     private val settings: AppSettings,
     private val downloads: DownloadManager,
     private val itemId: String,
@@ -197,13 +197,16 @@ class PlayerViewModel(
      * Everything the player asks of a server (the item, PlaybackInfo, stream and subtitle URLs,
      * progress/start/stop, segments, next episode, trickplay) goes here. It stays on the server the
      * player opened on: this can play on in its small window while the viewer switches to another one.
+     *
+     * The constructor's own parameters have other names than this and [engine] on purpose: with the
+     * same one, an initializer below would get the parameter, which follows the viewer.
      */
-    val client: MediaServerClient = client.pinned()
+    val client: MediaServerClient = openedOn.forThisAccount()
 
-    private val engine = engine.withClient(this.client)
+    private val engine = sharedEngine.withClient(client)
 
     /** Jellyfin's ids are unique anywhere. On Plex the same person has another title under this one's id on another server. */
-    private val picksOwner = this.client.run { if (jellyfin != null) currentUserId else storageKey }
+    private val picksOwner = client.run { if (jellyfin != null) currentUserId else storageKey }
 
     /** [viewModelScope], for playback: a film shouldn't stop because the server was away for a moment. */
     private val scope = viewModelScope + KeepsTrying
@@ -2064,8 +2067,8 @@ class PlayerViewModel(
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
             PlayerViewModel(
                 app = app,
-                client = client,
-                engine = ServiceLocator.playbackEngine,
+                openedOn = client,
+                sharedEngine = ServiceLocator.playbackEngine,
                 settings = ServiceLocator.appSettings,
                 downloads = ServiceLocator.downloadManager,
                 itemId = itemId,

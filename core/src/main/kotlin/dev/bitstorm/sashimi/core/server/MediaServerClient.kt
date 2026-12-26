@@ -11,6 +11,8 @@ import dev.bitstorm.sashimi.core.network.Connection
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -38,7 +40,8 @@ interface MediaServerClient {
 
     /**
      * What belongs to this person on this server is stored under this. For a server whose address
-     * changes while it stays the same one, it has to be something else than the address.
+     * changes while it stays the same one, it has to be something else than the address:
+     * the key of its saved entry's [ServerConfig.account].
      */
     val storageKey: String?
         get() {
@@ -74,6 +77,20 @@ interface MediaServerClient {
      * server: for steps that belong together, like a stream, its reports and the end of its encode.
      */
     fun pinned(): MediaServerClient = this
+
+    /**
+     * [pinned], but only to the person: when they sign in again it goes on with their newer token. For
+     * what lasts long enough to see that happen, like a player.
+     */
+    fun forThisAccount(): MediaServerClient = pinned()
+
+    /** Signed in to [server], as the person it was saved for. */
+    fun isOn(server: ServerConfig): Boolean =
+        when {
+            kind != server.kind -> false
+            kind == ServerKind.PLEX -> storageKey.equals(server.account.key, ignoreCase = true)
+            else -> currentUserId == server.userId && currentServerUrl?.toHttpUrlOrNull() == server.url.toHttpUrlOrNull()
+        }
 
     // MARK: - Home and libraries
 

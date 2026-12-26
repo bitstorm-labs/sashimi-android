@@ -10,6 +10,7 @@ import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -19,6 +20,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** The session with Plex servers in it: the real client the screens hold, over a Jellyfin that logs and a Plex that is a fake. */
@@ -26,10 +29,12 @@ class PlexSessionTest {
     private class Servers : ServerStore {
         var saved = emptyList<ServerConfig>()
         var active: String? = null
+        var onSave: () -> Unit = {}
 
         override fun loadServers() = saved
 
         override fun saveServers(servers: List<ServerConfig>) {
+            onSave()
             saved = servers
         }
 
@@ -71,6 +76,10 @@ class PlexSessionTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var ids = 0
     private val gone = mutableListOf<JellyfinAccount>()
+
+    /** Called once the client has moved, and before the session says so. */
+    private var inBetween: () -> Unit = {}
+    private var main: CoroutineContext = EmptyCoroutineContext
     private val home = ServerConfig("home", "Home", "https://home.test", "Ada", "user-ada")
     private val club = FakePlexes.server("club")
 
@@ -81,8 +90,9 @@ class PlexSessionTest {
             serverStore = servers,
             tokenStore = tokens,
             scope = scope,
-            main = EmptyCoroutineContext,
+            main = main,
             idGenerator = { "new-${++ids}" },
+            onAccount = { inBetween() },
             onAccountGone = { account, _ -> gone += account },
             plex = client,
         ).also { runBlocking { it.restoreSession() } }
@@ -344,7 +354,7 @@ class PlexSessionTest {
     fun `the address that answered is remembered, and the client stays`() {
         save(club)
         val session = start()
-        session.updatePlexServer("club") { it.copy(lastGoodUri = "https://quick.plex.test") }
+        runBlocking { session.updatePlexServer("club") { it.copy(lastGoodUri = "https://quick.plex.test") } }
         assertEquals(
             "https://quick.plex.test",
             servers.saved
@@ -361,5 +371,58 @@ class PlexSessionTest {
         assertEquals("plex:machine-club|plex-ada", club.account.key)
         assertEquals(club.account.key, club.copy(url = "https://moved.plex.test").account.key)
         assertEquals("https://home.test|user-ada", home.account.key)
+    }
+
+    @Test
+    fun `in the middle of a switch each server still has its own client`() {
+        val away = ServerConfig("away", "Away", "https://away.test", "Ben", "user-ben")
+        val rink = FakePlexes.server("rink")
+        save(home, away, club, rink)
+        val session = start()
+        val clients =
+            ServerScopedClients(
+                client,
+                { session.activeServerId.value },
+                { session.servers.value },
+                session::credentialFor,
+            ) { server, credential ->
+                when (server.kind) {
+                    ServerKind.JELLYFIN -> jellyfin.forServer(server.url, credential, server.userId)
+                    ServerKind.PLEX -> plexes.create(server, credential, null)
+                }
+            }
+        val seen = mutableListOf<String>()
+        inBetween = {
+            val leaving = session.activeServerId.value
+            seen += "$leaving: ${clients.clientFor(leaving)?.pinned()?.currentServerUrl}"
+        }
+        for (next in listOf("away", "club", "rink", "home")) session.switchServer(next)
+        assertEquals(
+            listOf(
+                "home: https://home.test",
+                "away: https://away.test",
+                "club: https://club.plex.test:32400",
+                "rink: https://rink.plex.test:32400",
+            ),
+            seen,
+        )
+    }
+
+    @Test
+    fun `whatever thread it is called from, a Plex server is added and updated on the main one`() {
+        val executor = Executors.newSingleThreadExecutor { Thread(it, "the main one") }
+        main = executor.asCoroutineDispatcher()
+        try {
+            save(home)
+            val session = start()
+            val threads = mutableListOf<String>()
+            inBetween = { threads += Thread.currentThread().name.substringBefore(" @") }
+            servers.onSave = inBetween
+            session.pick()
+            runBlocking { session.updatePlexServer(session.activeServer!!.id) { it.copy(lastGoodUri = "https://quick.plex.test") } }
+            assertEquals(List(3) { "the main one" }, threads)
+        } finally {
+            executor.shutdown()
+        }
     }
 }

@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.server
 import dev.bitstorm.sashimi.core.model.ItemsResponse
 import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,7 @@ class ActiveServerClientTest {
     @Test
     fun `every call reaches the active server as it was made`() {
         toPlex()
-        val own = setOf("forThisSession", "inThisSession", "checkSession", "pinned")
+        val own = setOf("forThisSession", "inThisSession", "checkSession", "pinned", "forThisAccount", "isOn")
         val calls: List<Method> =
             MediaServerClient::class.java.methods.filter {
                 !it.isSynthetic &&
@@ -68,7 +69,7 @@ class ActiveServerClientTest {
                     '$' !in it.name
             }
         assertTrue("found the interface", calls.size > 40)
-        val answersItself = setOf("getKind", "getCapabilities", "getJellyfin", "getCurrentServerUrl", "getCurrentUserId")
+        val answersItself = setOf("getKind", "getCapabilities", "getJellyfin", "getCurrentServerUrl", "getCurrentUserId", "getStorageKey")
         for (call in calls) {
             plexes.last.asked.clear()
             val with = call.parameterTypes.map { if (it == Continuation::class.java) continuation<Any?>() else something(it) }
@@ -244,6 +245,23 @@ class ActiveServerClientTest {
         toPlex()
         val end = halfway(::toJellyfin) { client.checkSession() }
         assertTrue("$end", end is CancellationException)
+    }
+
+    @Test
+    fun `it says which entry it is on, also as a copy`() {
+        val home = ServerConfig("home", "Home", "http://jellyfin.test/", "Ada", "ada")
+        val rink = FakePlexes.server("rink")
+        toJellyfin()
+        assertEquals(listOf(true, false, false), listOf(home, home.copy(userId = "ben"), rink).map(client::isOn))
+        val before = client.forThisAccount()
+        client.activatePlex(rink, Credential("rink-token", "install")) {}
+        assertEquals("plex:machine-rink|plex-ada", client.storageKey)
+        // The same account on another server, and the same server somewhere else.
+        assertEquals(
+            listOf(false, true, false),
+            listOf(home, rink.copy(url = "https://moved.plex.test"), FakePlexes.server("club")).map(client::isOn),
+        )
+        assertTrue(before.isOn(home))
     }
 
     @Test

@@ -125,7 +125,7 @@ object ServiceLocator {
      * theme song. Other servers get their own client; the shared [client]
      * always follows the active server and is never repointed.
      */
-    lateinit var serverClients: ServerScopedClients<MediaServerClient>
+    lateinit var serverClients: ServerScopedClients
         private set
 
     /**

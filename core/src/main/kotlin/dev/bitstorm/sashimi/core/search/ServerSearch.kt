@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
@@ -118,7 +117,7 @@ class ServerSearch(
         val current = saved.firstOrNull { it.id == active }
         // A copy, which stays on this server if the viewer switches meanwhile. The shared client
         // may be on its way to another one already.
-        val own = if (current == null || shared.isOn(current)) shared.pinned() else null
+        val own = shared.pinned().takeIf { current == null || it.isOn(current) }
         val first = own?.let { Asked(active, current?.name.orEmpty(), it, Long.MAX_VALUE) }
         return listOfNotNull(first) +
             saved.filter { it.id != first?.id && (it.id == active || (current.asksOthers() && it.asksOthers())) }.mapNotNull { server ->
@@ -128,20 +127,6 @@ class ServerSearch(
     }
 
     private fun ServerConfig?.asksOthers() = this == null || ServerCapabilities.of(kind).crossServerDiscovery
-
-    /** Two Plex servers can have the same account, and each has several addresses. */
-    private fun MediaServerClient.isOn(server: ServerConfig) =
-        kind == server.kind &&
-            currentUserId == server.userId &&
-            currentServerUrl?.toHttpUrlOrNull().let { at ->
-                (
-                    listOf(server.url) +
-                        server.plex
-                            ?.addresses
-                            .orEmpty()
-                            .map { it.uri }
-                ).any { it.trimEnd('/').toHttpUrlOrNull() == at }
-            }
 
     companion object {
         private const val LIMIT = 50

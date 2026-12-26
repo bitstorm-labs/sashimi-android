@@ -275,6 +275,8 @@ class SessionManager(
      * As with [login], one that is in use already is a [SessionError.DuplicateServer].
      *
      * The token is only kept, never ended on the server: it belongs to the Plex account, not to this entry.
+     *
+     * May be called from any thread. The account changes on the main one, as always.
      */
     suspend fun addPlexServer(
         name: String,
@@ -285,8 +287,14 @@ class SessionManager(
         credential: Credential,
     ) = accounts.withLock {
         check(plex?.isSupported == true) { "No client for Plex" }
+        withContext(main) { savePlexServer(ServerConfig(idGenerator(), name, url, username, accountId, ServerKind.PLEX, info), credential) }
+    }
+
+    private fun savePlexServer(
+        picked: ServerConfig,
+        credential: Credential,
+    ) {
         loadServers()
-        val picked = ServerConfig(idGenerator(), name, url, username, accountId, ServerKind.PLEX, info)
         val existing = _servers.value.firstOrNull { it.kind == ServerKind.PLEX && it.account.key == picked.account.key }
         if (existing != null && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
         val entry = if (existing == null) picked else picked.copy(id = existing.id)
@@ -302,16 +310,17 @@ class SessionManager(
 
     /**
      * What is known of a Plex server has changed, the address that answers for one. Says nothing about
-     * who is signed in. On the main thread, as every change of account.
+     * who is signed in. May be called from any thread; the change is made on the main one.
      */
-    fun updatePlexServer(
+    suspend fun updatePlexServer(
         serverId: String,
         change: (PlexServerInfo) -> PlexServerInfo,
-    ) {
+    ) = withContext(main) {
         val servers = _servers.value.map { if (it.id == serverId && it.plex != null) it.copy(plex = change(it.plex)) else it }
-        if (servers == _servers.value) return
-        _servers.value = servers
-        serverStore.saveServers(servers)
+        if (servers != _servers.value) {
+            _servers.value = servers
+            serverStore.saveServers(servers)
+        }
     }
 
     /** The Quick Connect code on the sign-in screens. */

@@ -1,21 +1,29 @@
 package dev.bitstorm.sashimi.core.session
 
 import dev.bitstorm.sashimi.core.network.Credential
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.server.ServerKind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ServerScopedClientsTest {
-    /** Stand-in client: records which server and token it was built for. */
-    private data class FakeClient(
-        val url: String,
-        val token: String,
-    )
+    private fun client(
+        url: String,
+        token: String,
+        user: String,
+    ) = JellyfinClient("install").apply { configure(url, Credential(token, "id"), user) }
 
-    private val shared = FakeClient("https://active.example", "active-token")
+    /** Which server a client is for, and with which token. */
+    private fun MediaServerClient?.isFor() = this?.connection()?.let { it.serverUrl to it.authorization.substringAfter("Token=").trim('"') }
+
+    private val onActive = "https://active.example" to "active-token"
+    private val onOther = "https://other.example" to "other-token"
+    private val shared = client("https://active.example", "active-token", "ua")
     private val a = ServerConfig("a", "Active", "https://active.example", "u", "ua")
     private val b = ServerConfig("b", "Other", "https://other.example", "u", "ub")
     private var active: String? = "a"
@@ -28,18 +36,25 @@ class ServerScopedClientsTest {
             activeServerId = { active },
             servers = { servers },
             credentialFor = { id -> tokens[id]?.let { Credential(it, "id-$id") } },
-        ) { server, credential -> FakeClient(server.url, credential.token) }
+        ) { server, credential -> client(server.url, credential.token, server.userId) }
 
     @Test
     fun `the active server and a null id use the shared client`() {
-        assertSame(shared, clients.clientFor(null))
-        assertSame(shared, clients.clientFor("a"))
+        var expired = 0
+        shared.sessionExpiredHandler = { _, _ -> expired++ }
+        for (client in listOf(clients.clientFor(null), clients.clientFor("a"))) {
+            assertEquals(onActive, client.isFor())
+            // It is the session's own: only that hears of a refused token.
+            client?.jellyfin?.sessionExpiredHandler?.invoke("", null)
+        }
+        assertEquals(2, expired)
     }
 
     @Test
     fun `another server gets its own client with its own url and token`() {
         val other = clients.clientFor("b")
-        assertEquals(FakeClient("https://other.example", "other-token"), other)
+        assertEquals(onOther, other.isFor())
+        assertNull(other?.jellyfin?.sessionExpiredHandler)
         assertNotSame(shared, other)
         assertSame(other, clients.clientFor("b"))
     }
@@ -47,9 +62,15 @@ class ServerScopedClientsTest {
     @Test
     fun `switching servers moves the shared client, not a pinned one`() {
         val pinnedA = clients.dedicated("a")
+        val opened = clients.clientFor("a")
+        shared.configure(b.url, Credential("other-token", "id"), b.userId)
+        // The session doesn't say so yet.
+        assertEquals(onActive, clients.clientFor("a").isFor())
+        assertEquals(onOther, clients.clientFor("b").isFor())
         active = "b"
-        assertSame(shared, clients.clientFor("b"))
-        assertEquals(FakeClient("https://active.example", "active-token"), clients.clientFor("a"))
+        assertEquals(onOther, clients.clientFor("b").isFor())
+        assertEquals(onActive, clients.clientFor("a").isFor())
+        assertEquals(onActive, opened.isFor())
         assertSame(pinnedA, clients.dedicated("a"))
     }
 
@@ -57,7 +78,7 @@ class ServerScopedClientsTest {
     fun `dedicated never returns the shared client, even for the active server`() {
         val pinned = clients.dedicated("a")
         assertNotSame(shared, pinned)
-        assertEquals(FakeClient("https://active.example", "active-token"), pinned)
+        assertEquals(onActive, pinned.isFor())
     }
 
     @Test
@@ -71,11 +92,22 @@ class ServerScopedClientsTest {
     }
 
     @Test
+    fun `signed in to nothing, the active server still has a client for what is on this device`() {
+        tokens.clear()
+        shared.clearCredentials()
+        assertFalse(clients.clientFor("a")!!.isConfigured)
+        assertNull(clients.clientFor("b"))
+        // Signed in to somebody else's meanwhile, before the session says so.
+        shared.configure(b.url, Credential("other-token", "id"), b.userId)
+        assertNull(clients.clientFor("a"))
+    }
+
+    @Test
     fun `records resolve by their own server, legacy records by the shared client`() {
         assertSame(shared, clients.forRecord(null))
         // Migration 3 to 4 stamps a server-less row with "" when no server was saved.
         assertSame(shared, clients.forRecord(""))
-        assertEquals(FakeClient("https://other.example", "other-token"), clients.forRecord("b"))
+        assertEquals(onOther, clients.forRecord("b").isFor())
         // A record from the active server keeps its own client, so a later
         // switch cannot redirect it.
         assertNotSame(shared, clients.forRecord("a"))
@@ -83,16 +115,16 @@ class ServerScopedClientsTest {
 
     @Test
     fun `a record that names no server is Jellyfin's, whatever is active`() {
-        val jellyfin = FakeClient("https://jellyfin.test", "home-token")
+        val jellyfin = client("https://jellyfin.test", "home-token", "ada")
         val clients = ServerScopedClients(shared, { "a" }, { servers }, { null }, unattributed = jellyfin) { _, _ -> null }
         assertSame(jellyfin, clients.forRecord(null))
         assertSame(jellyfin, clients.forRecord(""))
-        assertSame(shared, clients.clientFor(null))
+        assertEquals(onActive, clients.clientFor(null).isFor())
     }
 
     @Test
     fun `a server of a kind nothing can talk to has no client`() {
-        val clients = ServerScopedClients(shared, { "a" }, { servers }, { Credential("t", "d") }) { _, _ -> null as FakeClient? }
+        val clients = ServerScopedClients(shared, { "a" }, { servers }, { Credential("t", "d") }) { _, _ -> null }
         assertNull(clients.dedicated("b"))
         assertNull(clients.forRecord("b"))
     }
