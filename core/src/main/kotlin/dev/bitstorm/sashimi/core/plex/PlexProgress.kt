@@ -143,7 +143,7 @@ internal class PlexProgress(
         val (before, isCounted) = synchronized(this) { play?.viewCount to (play?.countedAt != null) }
         if (isCounted && !isEarlier) return
         val current = runCatchingCancellable { server.metadata(itemId).viewCount ?: 0 }.getOrNull()
-        if (before == null || current == null || current <= before) server.write("/:/scrobble", libraryQuery(itemId))
+        if (before == null || current == null || current <= before) server.writeOnce("/:/scrobble", libraryQuery(itemId))
         synchronized(this) {
             when {
                 play == null -> Unit
@@ -183,13 +183,13 @@ internal class PlexProgress(
                 val countedAt = plays.remove(itemId)?.countedAt
                 countedAt != null && now() - countedAt < SAME_END_MS
             }
-        if (!isCounted) server.write("/:/scrobble", libraryQuery(itemId))
+        if (!isCounted) server.writeOnce("/:/scrobble", libraryQuery(itemId))
     }
 
     suspend fun markUnplayed(itemId: String) {
         metadataPath(itemId)
         synchronized(this) { plays.remove(itemId) }
-        server.write("/:/unscrobble", libraryQuery(itemId))
+        server.writeOnce("/:/unscrobble", libraryQuery(itemId))
     }
 
     suspend fun setPosition(
@@ -233,7 +233,13 @@ internal class PlexProgress(
         count: Int,
         offset: Long,
     ) {
-        if (count > 0) repeat(minOf(count, MOST_RESTORED)) { server.write("/:/scrobble", query) } else server.write("/:/unscrobble", query)
+        if (count >
+            0
+        ) {
+            repeat(minOf(count, MOST_RESTORED)) { server.writeOnce("/:/scrobble", query) }
+        } else {
+            server.writeOnce("/:/unscrobble", query)
+        }
         if (offset > 0) server.write("/:/progress", query + position(offset))
     }
 

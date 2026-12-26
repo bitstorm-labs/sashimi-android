@@ -129,6 +129,30 @@ class PlexTransportTest {
         assertEquals(1, plex.sent.size)
     }
 
+    /** On a connection kept from before, OkHttp takes a break for an old connection and sends again by itself. */
+    private fun sentAfterABreak(
+        path: String,
+        write: suspend (PlexClient) -> Unit,
+    ): Int {
+        val client = plex.client()
+        plex.fixture("/library/metadata/7", "metadata-movie")
+        runBlocking { client.getItem("7") }
+        plex.answer(path, MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        runCatching { runBlocking { write(client) } }
+        return plex.sent(path).size
+    }
+
+    @Test
+    fun `a mark goes out once on a connection kept from before too`() {
+        assertEquals(1, sentAfterABreak("/:/scrobble") { it.markPlayed("7") })
+        assertEquals(1, sentAfterABreak("/:/unscrobble") { it.markUnplayed("7") })
+    }
+
+    @Test
+    fun `a stop does get another try there`() {
+        assertTrue(sentAfterABreak("/:/timeline") { it.reportPlaybackStopped("7", 0, "s") } > 1)
+    }
+
     @Test
     fun `the owner hears of a refused token and of no answer, once each`() {
         val heard = mutableListOf<PlexClientFailure>()

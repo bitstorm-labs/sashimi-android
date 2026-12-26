@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -62,6 +63,14 @@ internal class PlexHttp(
             .newBuilder()
             .followRedirects(false)
             .followSslRedirects(false)
+            .build()
+
+    /** Sends nothing again by itself, and keeps no connection that could be dead by the next time. */
+    val once: OkHttpClient =
+        client
+            .newBuilder()
+            .retryOnConnectionFailure(false)
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .build()
 
     fun request(

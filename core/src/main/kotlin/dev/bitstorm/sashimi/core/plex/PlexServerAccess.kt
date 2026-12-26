@@ -18,7 +18,7 @@ sealed interface PlexAccess {
     /** plex.tv no longer lists the server for this account. Signing in again won't bring it back. */
     data object NoLongerShared : PlexAccess
 
-    /** Nobody is signed in with Plex, or plex.tv refused the account. */
+    /** Nobody is signed in with Plex, somebody else is, or plex.tv refused the account; and the server doesn't answer. */
     data object SignInNeeded : PlexAccess
 }
 
@@ -64,6 +64,7 @@ class PlexServerAccess(
         val reached = picker(machineIdentifier).pick(choice?.connections?.ifEmpty { null } ?: saved)
         return when {
             reached != null -> PlexAccess.Reached(reached, choice)
+            listing == Listing.SignInNeeded -> PlexAccess.SignInNeeded
             isListed -> PlexAccess.Unreachable(choice)
             else -> PlexAccess.NoLongerShared
         }

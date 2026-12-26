@@ -215,6 +215,21 @@ class PlexConnectionTest {
         }
 
     @Test
+    fun `a refused account is signed out, not a server out of reach`() =
+        runBlocking {
+            val store = signedIn()
+            assertEquals(PlexAccess.SignInNeeded, access(store, answers = false).find(machine, listOf(home), "somebody-else"))
+            assertTrue(access(store).find(machine, listOf(home), "somebody-else") is PlexAccess.Reached)
+            plex.status("/resources", 401)
+            assertEquals(PlexAccess.SignInNeeded, access(store, answers = false).find(machine, listOf(home), ACCOUNT))
+            assertEquals(
+                "and nobody is by now",
+                PlexAccess.SignInNeeded,
+                access(store, answers = false).find(machine, listOf(home), ACCOUNT),
+            )
+        }
+
+    @Test
     fun `a server that isn't listed may still answer at its saved address`() =
         runBlocking {
             val store = signedIn()

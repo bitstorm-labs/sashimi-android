@@ -126,9 +126,8 @@ internal class PlexServer(
     // Sending
 
     /**
-     * Any request, once. A refusal comes back as it is, but for a 401. Writes and playback go
-     * through here and are never repeated: Plex may have done what it was asked when only the
-     * answer was lost.
+     * Any request. A refusal comes back as it is, but for a 401. Nothing here asks again:
+     * Plex may have done what it was asked when only the answer was lost.
      */
     suspend fun send(
         path: String,
@@ -169,13 +168,28 @@ internal class PlexServer(
         client: OkHttpClient?,
     ): PlexReply = http.send(http.request(url, token, method, headers), client ?: http.client)
 
-    /** [send], where only a success is one. */
+    /**
+     * [send], where only a success is one. OkHttp may send it again by itself when a connection
+     * breaks, so this is for what comes to the same when it arrives twice: a position, a report
+     * of where the player is, a stop.
+     */
     suspend fun write(
         path: String,
         query: List<Pair<String, String>>,
         headers: Map<String, String> = emptyMap(),
     ) {
         succeeded(send(path, query, headers = headers))
+    }
+
+    /**
+     * As [write], and never twice: each "watched" that arrives counts a play. An old connection
+     * is what mostly breaks, so it goes over a new one.
+     */
+    suspend fun writeOnce(
+        path: String,
+        query: List<Pair<String, String>>,
+    ) {
+        succeeded(send(path, query, client = http.once))
     }
 
     fun succeeded(reply: PlexReply): PlexReply =
