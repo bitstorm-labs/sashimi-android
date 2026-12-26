@@ -265,7 +265,7 @@ fun SettingsScreen(
             }
 
             // Settings › Plex: the account this app is signed in to, and the Watchlist's link to Plex; absent without either.
-            item(key = "plex") { PlexSettingSection(sectionHeader = { SectionHeader(it) }) }
+            item(key = "plex") { PlexSettingSection(servers.any { it.id == activeId && it.kind == ServerKind.JELLYFIN }) { SectionHeader(it) } }
 
             item { SectionHeader("HOME SCREEN") }
             item { NavRow("Home & Side Menu", onClick = onOpenRowOrder) }

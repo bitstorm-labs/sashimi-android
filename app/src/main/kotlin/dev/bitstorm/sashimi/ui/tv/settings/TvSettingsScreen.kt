@@ -20,6 +20,7 @@ import dev.bitstorm.sashimi.core.lists.PlexSetting
 import dev.bitstorm.sashimi.core.plex.PlexAccount
 import dev.bitstorm.sashimi.core.plex.PlexSignOutImpact
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -139,6 +140,7 @@ private fun serverRows(
 ): List<TvSettingRow> {
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
+    val hasWatchlist = servers.any { it.id == activeId && it.kind == ServerKind.JELLYFIN }
     return servers.map { server ->
         val isActive = server.id == activeId
         TvSettingRow.Choice(
@@ -161,18 +163,18 @@ private fun serverRows(
                         ),
                 ),
         )
-    } + listOfNotNull(TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer), plexAccountRow())
+    } + listOfNotNull(TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer), plexAccountRow(hasWatchlist))
 }
 
 private const val PLEX_SIGN_OUT = "Sign Out of Plex"
 
 /** The app's Plex account, below the servers it signs in to; null without one. */
 @Composable
-private fun plexAccountRow(): TvSettingRow? {
+private fun plexAccountRow(hasWatchlist: Boolean): TvSettingRow? {
     val vm: PlexAccountViewModel = viewModel()
     val account by vm.account.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val watchlist = rememberWatchlistPlex()
+    val watchlist = rememberWatchlistPlex(hasWatchlist)
     val linkedAs = (watchlist as? PlexSetting.Connected)?.username
     return account?.let { plexAccountRow(it, message, watchlist != null, vm.impact(linkedAs)) { vm.signOut(linkedAs) } }
 }
@@ -193,11 +195,11 @@ internal fun plexAccountRow(
 
 /** Whom the Watchlist is linked to on Plex, read when Settings opens. */
 @Composable
-private fun rememberWatchlistPlex(): PlexSetting? {
+private fun rememberWatchlistPlex(hasWatchlist: Boolean): PlexSetting? {
     val vm: PlexSettingViewModel = viewModel()
-    LaunchedEffect(vm) { vm.refresh() }
+    LaunchedEffect(vm, hasWatchlist) { if (hasWatchlist) vm.refresh() }
     val setting by vm.setting.collectAsStateWithLifecycle()
-    return setting
+    return setting.takeIf { hasWatchlist }
 }
 
 @Composable

@@ -110,14 +110,19 @@ private fun PlexAccountRow(
 
 /** The Plex row: hidden when the server has no Watchlist (404). */
 @Composable
-fun PlexSettingSection(sectionHeader: @Composable (String) -> Unit) {
+fun PlexSettingSection(
+    /** Only Jellyfin has a Watchlist to ask about. */
+    hasWatchlist: Boolean,
+    sectionHeader: @Composable (String) -> Unit,
+) {
     val vm: PlexSettingViewModel = viewModel()
-    val setting by vm.setting.collectAsStateWithLifecycle()
+    val read by vm.setting.collectAsStateWithLifecycle()
+    val setting = read.takeIf { hasWatchlist }
     val message by vm.message.collectAsStateWithLifecycle()
     var connecting by rememberSaveable { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
-    LifecycleResumeEffect(vm) {
-        vm.refresh()
+    LifecycleResumeEffect(vm, hasWatchlist) {
+        if (hasWatchlist) vm.refresh()
         onPauseOrDispose {}
     }
     val accounts: PlexAccountViewModel = viewModel()
