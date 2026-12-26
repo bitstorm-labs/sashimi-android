@@ -135,4 +135,13 @@ class ServerAccentTest {
         assertEquals("a copy of a colour that follows the server", emptyList<String>(), copies)
         assertTrue(PlexGold.toArgb() != JellyfinPurple.toArgb())
     }
+
+    @Test
+    fun `white can be read on what lies under it`() {
+        for (kind in ServerKind.entries) {
+            ServerAccent.kind = kind
+            val contrast = 1.05f / (SashimiAccentUnderWhite.luminance() + 0.05f)
+            assertTrue("$kind: $contrast", contrast >= 4.5f)
+        }
+    }
 }
