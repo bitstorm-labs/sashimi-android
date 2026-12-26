@@ -118,7 +118,7 @@ fun ContextMenuBox(
             val hasDownload = downloads.any { it.key == downloadKey }
             val actions =
                 ItemContextActions
-                    .available(item, online, isAdmin, hasDownload, hasEditor = editors != null)
+                    .available(item, online, isAdmin, hasDownload, hasEditor = editors != null, ServiceLocator.client.capabilities)
                     .filter { it != ItemContextAction.PLAY || player != null }
 
             if (onRemoveFromContinueWatching != null) {

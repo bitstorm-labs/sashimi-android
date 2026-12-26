@@ -11,7 +11,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.core.content.getSystemService
 import coil3.ImageLoader
 import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import dev.bitstorm.sashimi.core.playback.PlaybackMemory
+import dev.bitstorm.sashimi.core.plex.PlexCredential
+import dev.bitstorm.sashimi.core.plex.addPlexPictures
+import dev.bitstorm.sashimi.di.ServiceLocator
+import okhttp3.OkHttpClient
 
 /** Whether this device has too little memory, and with it too little graphics, for decoration. */
 fun Context.isLowOnMemory(): Boolean {
@@ -35,10 +40,24 @@ internal fun Modifier.blurUnless(
 /** What darkens a portrait poster blown up to a page: more where nothing blurs it. */
 internal fun posterScrim(isLowOnMemory: Boolean): Float = if (isLowOnMemory) 0.75f else 0.4f
 
-/** Coil's own loader, with a smaller cache of decoded pictures on a small device. Coil does this only up to 1 GB. */
-internal fun imageLoaderFor(context: Context): ImageLoader =
+/**
+ * Coil's own loader, with a smaller cache of decoded pictures on a small device. Coil does this only up to 1 GB.
+ *
+ * A Plex server's pictures get its token here, on their way out: a picture's address is written to disk with it.
+ */
+internal fun imageLoaderFor(
+    context: Context,
+    isSavedServer: (host: String) -> Boolean = { ServiceLocator.plexConnections.isSavedServer(it) },
+    plexCredentials: () -> List<PlexCredential> = { ServiceLocator.plexConnections.pictureCredentials() },
+): ImageLoader =
     ImageLoader
         .Builder(context)
-        .apply {
+        .components {
+            add(
+                OkHttpNetworkFetcherFactory(
+                    callFactory = { OkHttpClient.Builder().addPlexPictures(isSavedServer, plexCredentials).build() },
+                ),
+            )
+        }.apply {
             if (context.isLowOnMemory()) memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.15).build() }
         }.build()

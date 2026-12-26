@@ -14,12 +14,15 @@ import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.retryWithBackoff
 import dev.bitstorm.sashimi.di.ServiceLocator
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -40,6 +43,7 @@ class SideMenuViewModel(
     isAdmin: StateFlow<Boolean> = ServiceLocator.adminGate.isAdmin,
     private val client: MediaServerClient = ServiceLocator.client,
     channels: HomeChannels = ServiceLocator.channels,
+    hasDownloads: Flow<Boolean> = ServiceLocator.downloadManagerOrNull?.downloads?.map { it.isNotEmpty() } ?: flowOf(false),
 ) : ViewModel() {
     /** Null until the server has answered for the current server/user. */
     private val serverLibraries = MutableStateFlow<List<JellyfinLibrary>?>(null)
@@ -70,7 +74,7 @@ class SideMenuViewModel(
             combine(activeServerId, currentUser, isOnline) { server, user, online ->
                 (server to user?.id).takeIf { online && user != null }
             }.distinctUntilChanged().collectLatest { somebody ->
-                if (somebody != null) retryWithBackoff { check(channels.load()) }
+                if (somebody != null && client.capabilities.channels) retryWithBackoff { check(channels.load()) }
             }
         }
     }
@@ -81,15 +85,28 @@ class SideMenuViewModel(
             Triple(seerr.showsRequestsEntry, admin, cards.isNotEmpty())
         }
 
+    /** Of the active server, whose client is there before it says which one it is. */
+    private val offered = combine(activeServerId, hasDownloads.distinctUntilChanged()) { _, has -> client.capabilities to has }
+
     val items: StateFlow<List<SideMenuItem>> =
         combine(
-            rowSettings.rows,
-            serverLibraries,
+            combine(rowSettings.rows, serverLibraries, ::Pair),
             isOnline,
             showLists,
             conditional,
-        ) { rows, libraries, online, lists, (showRequests, showDashboard, showChannels) ->
-            SideMenu.items(rows, libraries ?: provisional(rows), online, lists, showRequests, showDashboard, showChannels)
+            offered,
+        ) { (rows, libraries), online, lists, (showRequests, showDashboard, showChannels), (capabilities, hasDownloads) ->
+            SideMenu.items(
+                rows,
+                libraries ?: provisional(rows),
+                online,
+                lists,
+                showRequests,
+                showDashboard,
+                showChannels,
+                capabilities,
+                hasDownloads,
+            )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, SideMenu.ALWAYS_SHOWN)
 
     private fun provisional(rows: List<HomeRowConfig>): List<JellyfinLibrary> =

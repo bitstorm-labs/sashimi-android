@@ -23,6 +23,7 @@ import dev.bitstorm.sashimi.core.themesong.ThemeTarget
 import dev.bitstorm.sashimi.core.themesong.ThemeVisitAction
 import dev.bitstorm.sashimi.core.themesong.ThemeVisitState
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import dev.bitstorm.sashimi.ui.player.serverMediaSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -108,6 +109,9 @@ class ThemeSongService(
     private val targets = mutableMapOf<String, ThemeTarget>()
 
     private var player: ExoPlayer? = null
+
+    /** Whose theme it plays. Read on the player's own thread. */
+    @Volatile private var playingFrom: MediaServerClient? = null
 
     private val _isPlaying = MutableStateFlow(false)
 
@@ -273,6 +277,7 @@ class ThemeSongService(
 
         val active = obtainPlayer()
         active.volume = 0f
+        playingFrom = client
         active.setMediaItem(MediaItem.fromUri(url))
         active.prepare()
         active.play()
@@ -402,6 +407,7 @@ class ThemeSongService(
         val created =
             ExoPlayer
                 .Builder(appContext)
+                .setMediaSourceFactory(serverMediaSources(appContext) { playingFrom?.awaitAddress(it) })
                 .build()
                 .apply {
                     setAudioAttributes(

@@ -191,7 +191,10 @@ class HomeViewModel(
         loaded: Map<String, RecentlyAddedData>,
     ) = rows.filter {
         // Menu-only entries (Search, Watchlist, Lists, Dashboard, Downloads) hold a place in the order, not a row.
-        it.isEnabled && !it.isMenuOnly && (it.kind != HomeRowConfig.Kind.LIBRARY || state.failure == null || it.libraryId in loaded)
+        it.isEnabled &&
+            !it.isMenuOnly &&
+            SideMenu.isOffered(it.kind, client.capabilities) &&
+            (it.kind != HomeRowConfig.Kind.LIBRARY || state.failure == null || it.libraryId in loaded)
     }
 
     /**
@@ -437,6 +440,7 @@ class HomeViewModel(
      */
     private fun loadListRows() {
         listsJob?.cancel()
+        if (!client.capabilities.lists) return
         listsJob =
             viewModelScope.launch(client.forThisSession()) {
                 val service = sharedLists()

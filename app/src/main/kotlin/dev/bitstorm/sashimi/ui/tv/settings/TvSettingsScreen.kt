@@ -16,6 +16,7 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -51,7 +52,9 @@ internal fun TvSettingsScreen(
     val servers = serverRows(session, onAddServer)
     val playback = playbackRows(ServiceLocator.appSettings)
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
-    val general = generalRows(ServiceLocator.appSettings) + listOfNotNull(wrappedSettingRow(wrapped, onOpenWrapped))
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val general =
+        generalRows(ServiceLocator.appSettings, capabilities.settingsSync) + listOfNotNull(wrappedSettingRow(wrapped, onOpenWrapped))
     // A read that failed at launch is tried again here, as on the phone. Without it an admin has no Dashboard.
     val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
     LaunchedEffect(isSignedIn) {
@@ -88,7 +91,8 @@ internal fun TvSettingsScreen(
             section = shown
             if (shown == TvSettingsSection.REQUESTS) ServiceLocator.checkRequestsAddress()
         },
-        editor = { MenuEditor(it) },
+        sections = TvSettingsSection.entries.filter { it != TvSettingsSection.PLUGINS || capabilities.serverPlugins },
+        editor = { MenuEditor(it, capabilities) },
     )
 }
 
@@ -189,7 +193,10 @@ private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
 }
 
 @Composable
-private fun generalRows(settings: AppSettings): List<TvSettingRow> {
+private fun generalRows(
+    settings: AppSettings,
+    canSync: Boolean,
+): List<TvSettingRow> {
     val syncs by ServiceLocator.settingsSync.enabled.collectAsStateWithLifecycle()
     val badges by settings.showQualityBadges.collectAsStateWithLifecycle()
     val ratings by settings.showReviewRatings.collectAsStateWithLifecycle()
@@ -197,13 +204,14 @@ private fun generalRows(settings: AppSettings): List<TvSettingRow> {
     val themeSongs by settings.themeSongsEnabled.collectAsStateWithLifecycle()
     val trailers by settings.heroTrailers.collectAsStateWithLifecycle()
     val use24Hour by settings.use24HourTime.collectAsStateWithLifecycle()
-    return listOf(
-        TvSettingRow.Switch(
-            "Sync settings across devices",
-            syncs,
-            "Playback, display and Home rows follow you to every Sashimi app on this server",
-            ServiceLocator.settingsSync::setEnabled,
-        ),
+    return listOfNotNull(
+        TvSettingRow
+            .Switch(
+                "Sync settings across devices",
+                syncs,
+                "Playback, display and Home rows follow you to every Sashimi app on this server",
+                ServiceLocator.settingsSync::setEnabled,
+            ).takeIf { canSync },
         TvSettingRow.Switch("Show quality badges", badges, onChange = settings::setShowQualityBadges),
         TvSettingRow.Switch("Show Review Ratings", ratings, onChange = settings::setShowReviewRatings),
         TvSettingRow.Switch("Use Episode Ratings", episodeRatings, onChange = settings::setUseEpisodeRatings),
@@ -224,7 +232,10 @@ private fun generalRows(settings: AppSettings): List<TvSettingRow> {
 }
 
 @Composable
-private fun MenuEditor(modifier: Modifier) {
+private fun MenuEditor(
+    modifier: Modifier,
+    capabilities: ServerCapabilities,
+) {
     val settings = ServiceLocator.homeRowSettings
     val rows by settings.rows.collectAsStateWithLifecycle()
     val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
@@ -238,6 +249,7 @@ private fun MenuEditor(modifier: Modifier) {
                 showsRequests = seerr.showsRequestsEntry,
                 isAdmin = isAdmin,
                 hasChannels = rememberHasChannels(),
+                capabilities = capabilities,
             ),
         onMove = settings::moveRow,
         onToggleHome = settings::toggleRow,
@@ -257,11 +269,12 @@ internal fun tvEditorRows(
     showsRequests: Boolean,
     isAdmin: Boolean,
     hasChannels: Boolean = false,
+    capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
 ): List<TvEditorRow> =
     rows
         .filter {
             when {
-                !SideMenu.isOnTelevision(it.kind) -> false
+                !SideMenu.isOnTelevision(it.kind) || !SideMenu.isOffered(it.kind, capabilities) -> false
                 it.kind == HomeRowConfig.Kind.REQUESTS -> showsRequests
                 it.kind == HomeRowConfig.Kind.DASHBOARD -> isAdmin
                 it.kind == HomeRowConfig.Kind.CHANNELS -> hasChannels

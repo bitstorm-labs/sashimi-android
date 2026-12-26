@@ -22,6 +22,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.MediaSession
 import dev.bitstorm.sashimi.core.channels.ChannelTuner
 import dev.bitstorm.sashimi.core.channels.TunedChannel
@@ -81,8 +82,10 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.UpNextEvent
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.core.playback.UpgradeDecision
+import dev.bitstorm.sashimi.core.plex.PlexError
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.time.Ticks
@@ -206,7 +209,10 @@ class PlayerViewModel(
     private val engine = sharedEngine.withClient(client)
 
     /** Jellyfin's ids are unique anywhere. On Plex the same person has another title under this one's id on another server. */
-    private val picksOwner = client.run { if (jellyfin != null) currentUserId else storageKey }
+    private val picksOwner = client.run { if (kind == ServerKind.JELLYFIN) currentUserId else storageKey }
+
+    /** For the same reason, whose subtitles the cached ones are. */
+    private val subtitlesOwner: String? get() = if (client.kind == ServerKind.JELLYFIN) activeServerId() else client.storageKey
 
     /** [viewModelScope], for playback: a film shouldn't stop because the server was away for a moment. */
     private val scope = viewModelScope + KeepsTrying
@@ -231,6 +237,7 @@ class PlayerViewModel(
                     scope.launch(Dispatchers.Main) { onThroughputReading(reading) }
                 },
             ).setLoadControl(PauseObservingLoadControl(app, throughputMeter::loadingPaused))
+            .apply { if (client.kind == ServerKind.PLEX) setMediaSourceFactory(serverMediaSources(app, client::awaitAddress)) }
             .setHandleAudioBecomingNoisy(true)
             // The chrome's seek icons are Replay10/Forward10, and the same
             // increments back the PiP actions and the MediaSession's seek
@@ -276,6 +283,8 @@ class PlayerViewModel(
                     UnseekablePlayer(player)
                 },
             ).setId("sashimi-player-${sessionCounter.incrementAndGet()}")
+            // A Plex server's pictures take its token, which only the app's own image loader adds.
+            .apply { if (client.kind == ServerKind.PLEX) setBitmapLoader(CacheBitmapLoader(AppBitmapLoader(app))) }
             .build()
 
     /** Lets go of each stream before the next is negotiated; see [StreamHandoff]. */
@@ -371,8 +380,8 @@ class PlayerViewModel(
      */
     private var forceTranscodeActive = false
 
-    /** The user picked an image subtitle on a transcode: the server burns it in. */
-    private var burnInSubtitle = false
+    /** The subtitle that is on only comes with the stream: an image one on a transcode, and on Plex any inside the file. */
+    private var serverSubtitle = false
 
     private val recovery = RecoveryState { android.os.SystemClock.elapsedRealtime() }
 
@@ -534,7 +543,15 @@ class PlayerViewModel(
                     _state.update {
                         it.copy(
                             isLoading = false,
-                            error = if (offersDownloads && channelId == null) CONNECT_FAILED_OFFER_MESSAGE else CONNECT_FAILED_MESSAGE,
+                            error =
+                                if (offersDownloads &&
+                                    client.capabilities.downloads &&
+                                    channelId == null
+                                ) {
+                                    CONNECT_FAILED_OFFER_MESSAGE
+                                } else {
+                                    CONNECT_FAILED_MESSAGE
+                                },
                             errorRetryable = true,
                         )
                     }
@@ -732,8 +749,9 @@ class PlayerViewModel(
 
         // An image subtitle can only be shown on a transcode by burning it in,
         // and a burn-in must defeat Force Direct Play (the Roku lesson).
+        // One that only comes with the stream doesn't force one: a direct play has it too.
         val wantsBurnIn =
-            burnInSubtitle && desiredSubtitleTrack()?.delivery == SubtitleDelivery.BURN_IN
+            serverSubtitle && desiredSubtitleTrack()?.delivery == SubtitleDelivery.BURN_IN
         val transcodeForced = forceTranscode || wantsBurnIn
         forceTranscodeActive = forceTranscode
 
@@ -757,6 +775,7 @@ class PlayerViewModel(
                     // language: on a transcode it, not ExoPlayer, picks the track.
                     preferredAudioLanguage = desiredAudioLanguage,
                     picks = if (hasChosenTracks) TrackPicks() else picks,
+                    defaultSubtitle = ::subtitleToAskFor,
                 )
             }.getOrElse { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
@@ -765,9 +784,7 @@ class PlayerViewModel(
                         isLoading = false,
                         switchingTo = null,
                         errorRetryable = true,
-                        // A fixed message: the exception text is a resolved
-                        // host name or an OkHttp internal, not for the screen.
-                        error = NEGOTIATION_FAILED_MESSAGE,
+                        error = negotiationFailed(e),
                     )
                 }
                 return
@@ -776,6 +793,9 @@ class PlayerViewModel(
 
         // Once per item: a quality change must not take the viewer's choice back.
         if (!hasChosenTracks) chooseTracks(source)
+        checkAppliedSubtitle(source)
+        // Each version of a title has its own scrubbing pictures.
+        _trickplay.value = TrickplayMath.select(item.id, item.trickplay, preferredMediaSourceId = source.mediaSourceId)
 
         val mediaItem = buildMediaItem(item, source)
         // A progressive direct play holds one transfer open and stops reading
@@ -853,7 +873,7 @@ class PlayerViewModel(
         desiredAudioIndex = null
         desiredAudioLanguage = settings.preferredAudioLanguage.value.takeIf { it.isNotEmpty() }
         desiredSubtitleIndex = PlayerUiState.OFF_SUBTITLE
-        burnInSubtitle = false
+        serverSubtitle = false
     }
 
     /** The viewer's picks among this item's tracks, else what the settings say. */
@@ -863,10 +883,40 @@ class PlayerViewModel(
             desiredAudioIndex = it.index
             desiredAudioLanguage = it.languageCode
         }
-        val subtitle = picks.subtitle?.findIn(source.subtitleTracks)
-        desiredSubtitleIndex = subtitle?.index ?: initialSubtitleSelection(source)
-        burnInSubtitle = SubtitleDecisions.needsBurnIn(subtitle, source.carriesEmbeddedSubtitles)
+        val subtitle = picks.subtitle?.findIn(source.subtitleTracks) ?: initialSubtitleSelection(source.subtitleTracks)
+        desiredSubtitleIndex = subtitle?.index ?: PlayerUiState.OFF_SUBTITLE
+        serverSubtitle = SubtitleDecisions.needsServer(subtitle, source.carriesEmbeddedSubtitles)
     }
+
+    /** For the engine: what a stream has to be asked for with, before its tracks are known here. */
+    private fun subtitleToAskFor(tracks: List<SubtitleTrack>): SubtitleTrack? {
+        if (!hasChosenTracks) return initialSubtitleSelection(tracks)
+        // It was in the file that played. Should this be a conversion, it has to come with it.
+        return tracks.firstOrNull { it.index == desiredSubtitleIndex && it.delivery == SubtitleDelivery.WITH_STREAM }
+    }
+
+    /**
+     * The server may not have put the subtitle in the stream (on Plex somebody it is shared with may not be allowed to
+     * have it chosen): then none is on, and the menu mustn't say otherwise.
+     */
+    private fun checkAppliedSubtitle(source: PlaybackSource) {
+        val applied = source.appliedSubtitleIndex ?: return
+        val wanted = source.subtitleTracks.firstOrNull { !it.isOff && it.index == desiredSubtitleIndex }
+        serverSubtitle = SubtitleDecisions.needsServer(wanted, source.carriesEmbeddedSubtitles)
+        if (!serverSubtitle || applied == desiredSubtitleIndex) return
+        desiredSubtitleIndex = PlayerUiState.OFF_SUBTITLE
+        serverSubtitle = false
+        showNotice("Couldn't load these subtitles.")
+    }
+
+    /** Never an exception's own text: that is a resolved host name or an OkHttp internal. Plex's refusal is written for the viewer. */
+    private fun negotiationFailed(error: Throwable): String =
+        when (error) {
+            is PlexError.PlaybackRefused -> error.userMessage
+            is PlexError.Network -> NEGOTIATION_FAILED_MESSAGE
+            is PlexError -> failed(ServerFailure.of(error), "Couldn't play this title.")
+            else -> NEGOTIATION_FAILED_MESSAGE
+        }
 
     private fun pick(change: (TrackPicks) -> TrackPicks) {
         picks = change(picks)
@@ -886,14 +936,13 @@ class PlayerViewModel(
      * tracks. An image track is never auto-selected: showing one on a
      * transcode means a burn-in the user did not ask for.
      */
-    private fun initialSubtitleSelection(source: PlaybackSource): Int =
-        SubtitleDecisions
-            .initialSelection(
-                tracks = source.subtitleTracks,
-                subtitlesEnabled = settings.subtitlesEnabled.value,
-                preferredLanguage = settings.preferredSubtitleLanguage.value,
-                matches = LanguageMatcher::matches,
-            )?.index ?: PlayerUiState.OFF_SUBTITLE
+    private fun initialSubtitleSelection(tracks: List<SubtitleTrack>): SubtitleTrack? =
+        SubtitleDecisions.initialSelection(
+            tracks = tracks,
+            subtitlesEnabled = settings.subtitlesEnabled.value,
+            preferredLanguage = settings.preferredSubtitleLanguage.value,
+            matches = LanguageMatcher::matches,
+        )
 
     private fun desiredSubtitleTrack(): SubtitleTrack? =
         _state.value.subtitleTracks.firstOrNull { !it.isOff && it.index == desiredSubtitleIndex }
@@ -906,7 +955,7 @@ class PlayerViewModel(
     ): java.io.File =
         java.io.File(
             getApplication<Application>().cacheDir,
-            EmbeddedSubtitleCache.path(activeServerId(), itemId, source.mediaSourceId, index, source.sourceSize),
+            EmbeddedSubtitleCache.path(subtitlesOwner, itemId, source.mediaSourceId, index, source.sourceSize),
         )
 
     private fun embeddedSubtitleFile(
@@ -964,7 +1013,8 @@ class PlayerViewModel(
     /**
      * Side-loads, as selectable VTT tracks (id "sub-<index>"), every external
      * subtitle file plus the selected embedded text track when the stream does
-     * not carry it (see [SubtitleDecisions.sideLoaded]).
+     * not carry it (see [SubtitleDecisions.sideLoaded]). From Plex only the
+     * selected one: it isn't VTT until it has been fetched.
      */
     private fun buildMediaItem(
         item: BaseItemDto,
@@ -974,9 +1024,10 @@ class PlayerViewModel(
         val subConfigs =
             SubtitleDecisions
                 .sideLoaded(source.subtitleTracks, desiredSubtitleIndex, source.carriesEmbeddedSubtitles)
+                .filter { engine.servesSubtitleFilesAsVtt || it.index == desiredSubtitleIndex }
                 .mapNotNull { track ->
                     val uri =
-                        if (track.delivery == SubtitleDelivery.EMBEDDED_TEXT) {
+                        if (track.delivery == SubtitleDelivery.EMBEDDED_TEXT || !engine.servesSubtitleFilesAsVtt) {
                             // Only from a local copy; see fetchEmbeddedSubtitle.
                             embeddedSubtitleFile(item.id, source, track.index)?.let(android.net.Uri::fromFile) ?: run {
                                 fetchEmbeddedSubtitle(item, source, track.index)
@@ -1057,6 +1108,7 @@ class PlayerViewModel(
                             .map { PlayerTracks.Listed(it.index, it.languageCode) }
                     PlayerTracks.inFile(tracks, C.TRACK_TYPE_TEXT, listed, wanted.index)
                 }
+                source?.appliedSubtitleIndex == wanted.index -> PlayerTracks.inStream(tracks)
                 else -> PlayerTracks.addedSubtitle(tracks, wanted.index)
             }
         if (group != null) builder.addOverride(TrackSelectionOverride(group.mediaTrackGroup, 0))
@@ -1272,7 +1324,7 @@ class PlayerViewModel(
      * holding the stream needlessly low.
      */
     private fun onThroughputReading(reading: ThroughputMeter.Reading) {
-        if (isLocalPlayback || currentSource == null) return
+        if (isLocalPlayback || currentSource == null || !client.capabilities.adaptiveQuality) return
         engine.recordThroughput(reading.bitsPerSecond, reading.bytes)
         considerSustainedUpgrade()
     }
@@ -1370,6 +1422,7 @@ class PlayerViewModel(
         // index and override on it.
         desiredAudioIndex = track.index
         pick { it.copy(audio = AudioPick(track)) }
+        tellServer(audio = track.index)
         _state.update { it.copy(selectedAudioIndex = track.index) }
         val source = currentSource
         val item = currentItem
@@ -1392,12 +1445,16 @@ class PlayerViewModel(
         val item = currentItem
         desiredSubtitleIndex = index
         pick { it.copy(subtitle = SubtitlePick(to ?: SubtitleTrack.OFF)) }
+        tellServer(subtitle = index)
         _state.update { it.copy(selectedSubtitleIndex = index) }
         val change =
             if (source == null || isLocalPlayback) {
                 SubtitleChange.IN_PLAYER
             } else {
-                SubtitleDecisions.change(from, to, source.carriesEmbeddedSubtitles)
+                SubtitleDecisions.change(from, to, source.carriesEmbeddedSubtitles).let {
+                    val isStillToFetch = to?.delivery == SubtitleDelivery.EXTERNAL_FILE && !engine.servesSubtitleFilesAsVtt
+                    if (it == SubtitleChange.IN_PLAYER && isStillToFetch) SubtitleChange.RELOAD else it
+                }
             }
         when (change) {
             SubtitleChange.IN_PLAYER -> applyTrackSelections()
@@ -1418,15 +1475,24 @@ class PlayerViewModel(
                 }
             }
             SubtitleChange.RENEGOTIATE -> {
-                // Into or out of a burn-in, which only the server can do.
-                burnInSubtitle = to?.delivery == SubtitleDelivery.BURN_IN
+                // Into or out of the stream, which only the server can do.
+                serverSubtitle = SubtitleDecisions.needsServer(to, source?.carriesEmbeddedSubtitles == true)
                 if (item != null && !waitsForNextStream()) {
                     val posTicks = absolutePositionMs * Ticks.PER_MS
-                    if (burnInSubtitle) showNotice("Adding subtitles to the video…")
+                    if (serverSubtitle) showNotice("Adding subtitles to the video…")
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
                 }
             }
         }
+    }
+
+    /** Where the server's own apps go by what was picked last, it is told: see [MediaServerClient.storeTrackPicks]. */
+    private fun tellServer(
+        audio: Int? = null,
+        subtitle: Int? = null,
+    ) {
+        val source = currentSource?.takeUnless { isLocalPlayback } ?: return
+        if (trailerItemId == null) scope.launch { runCatchingCancellable { client.storeTrackPicks(source.mediaSourceId, audio, subtitle) } }
     }
 
     /** Manual Skip Intro/Credits button. */
@@ -1515,7 +1581,8 @@ class PlayerViewModel(
         segmentsJob?.cancel()
         segmentTracker = null
         _state.update { it.copy(skipSegment = null) }
-        if (item.type != ItemType.EPISODE || channelId != null) return
+        // Jellyfin finds them in episodes only; Plex marks a film's credits too.
+        if (channelId != null || (item.type != ItemType.EPISODE && client.kind == ServerKind.JELLYFIN)) return
         segmentsJob =
             scope.launch {
                 val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())

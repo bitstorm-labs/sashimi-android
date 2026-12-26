@@ -75,6 +75,12 @@ android {
     }
 
     // Robolectric needs the merged resources and manifest.
+    // The answers of a Plex server that :core tests with.
+    sourceSets
+        .getByName("test")
+        .resources.directories
+        .add("../core/src/test/resources")
+
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }

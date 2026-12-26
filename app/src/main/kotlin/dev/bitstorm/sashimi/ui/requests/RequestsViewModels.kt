@@ -156,6 +156,9 @@ class RequestsViewModel(
 class SeerrTitleViewModel(
     target: SeerrTarget,
     session: SeerrSession = ServiceLocator.seerr,
+    private val hasWatchlist: suspend () -> Boolean = {
+        ServiceLocator.client.capabilities.watchlist && ServiceLocator.watchlist.available()
+    },
 ) : ViewModel() {
     val model = SeerrTitle(target, session, ::findInLibrary)
 
@@ -165,7 +168,7 @@ class SeerrTitleViewModel(
 
     init {
         load()
-        viewModelScope.launch { _watchlistAvailable.value = ServiceLocator.watchlist.available() }
+        viewModelScope.launch { _watchlistAvailable.value = hasWatchlist() }
     }
 
     fun load() {

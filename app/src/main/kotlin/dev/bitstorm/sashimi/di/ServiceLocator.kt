@@ -32,6 +32,13 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PrefsThroughputPersistence
 import dev.bitstorm.sashimi.core.playback.SustainedThroughputStore
 import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.plex.PlexAccountStore
+import dev.bitstorm.sashimi.core.plex.PlexConnectionPicker
+import dev.bitstorm.sashimi.core.plex.PlexConnections
+import dev.bitstorm.sashimi.core.plex.PlexIdentity
+import dev.bitstorm.sashimi.core.plex.PlexServerAccess
+import dev.bitstorm.sashimi.core.plex.PlexTvClient
+import dev.bitstorm.sashimi.core.plex.SavedPlexServers
 import dev.bitstorm.sashimi.core.plugins.ServerPlugins
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
@@ -44,9 +51,10 @@ import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
 import dev.bitstorm.sashimi.core.server.MediaServerClient
-import dev.bitstorm.sashimi.core.server.PlexClientFactory
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.EncryptedTokenStore
+import dev.bitstorm.sashimi.core.session.PlexServerInfo
 import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
 import dev.bitstorm.sashimi.core.session.PrefsHiddenSeriesStore
 import dev.bitstorm.sashimi.core.session.PrefsHomeRowStore
@@ -60,6 +68,7 @@ import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.session.SessionSnapshot
+import dev.bitstorm.sashimi.core.session.TokenStore
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.settingssync.AppSyncedSettings
 import dev.bitstorm.sashimi.core.settingssync.JellyfinSettingsSyncTransport
@@ -116,8 +125,13 @@ object ServiceLocator {
     /** Sign-ins, sign-outs, server and user switches; what the account-bound services below follow. */
     private lateinit var sessionSnapshots: Flow<SessionSnapshot>
 
-    /** Null: this app can't talk to a Plex server yet. A saved one is kept, and not opened. */
-    private val plexClients: PlexClientFactory? = null
+    /** The Plex account signed in to, which the saved Plex servers were picked from. */
+    lateinit var plexAccount: PlexAccountStore
+        private set
+
+    /** Makes the clients for saved Plex servers and keeps them reachable. Says when plex.tv has given one up: [PlexConnections.trouble]. */
+    lateinit var plexConnections: PlexConnections
+        private set
 
     /**
      * Clients for work tied to one saved server: the person filmography, a
@@ -321,12 +335,16 @@ object ServiceLocator {
         // The version the server dashboard shows for this device. Without it every
         // session reported the client's placeholder default, 0.1.0 (#163).
         jellyfin = JellyfinClient(deviceId = stableDeviceId(app), clientVersion = AppVersion(BuildConfig.VERSION_NAME).number)
-        val active = ActiveServerClient(jellyfin, plexClients)
-        client = active
         val serverStore = PrefsServerStore(app)
-        // One instance for Jellyfin tokens and the Seerr cookie: two would race to
+        // One instance for every sign-in and the Seerr cookie: two would race to
         // create the same encrypted file's keyset on first launch.
         val tokenStore = EncryptedTokenStore(app)
+        val seerrSettings = PrefsSeerrSettingsStore(app)
+        val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
+        plexSignIn = PlexPinSignIn(seerrSettings, plexFactory)
+        startPlex(tokenStore)
+        val active = ActiveServerClient(jellyfin, plexConnections)
+        client = active
         session =
             SessionManager(
                 gateway = jellyfin,
@@ -350,11 +368,12 @@ object ServiceLocator {
                 servers = { session.servers.value },
                 credentialFor = session::credentialFor,
                 unattributed = jellyfin,
+                nobody = { JellyfinClient(deviceId = stableDeviceId(app), clientVersion = AppVersion(BuildConfig.VERSION_NAME).number) },
             ) { server, credential ->
                 when (server.kind) {
                     ServerKind.JELLYFIN -> jellyfin.forServer(server.url, credential, server.userId)
                     // No handler: this may not be the active server.
-                    ServerKind.PLEX -> plexClients?.create(server, credential, onTokenRefused = null)
+                    ServerKind.PLEX -> plexConnections.create(server, credential, onTokenRefused = null)
                 }
             }
         appScope.launch {
@@ -366,7 +385,7 @@ object ServiceLocator {
         homeRowSettings =
             HomeRowSettings(
                 SyncingHomeRowStore(homeRowStore) { key ->
-                    if (::settingsSync.isInitialized) settingsSync.localChanged(key)
+                    if (::settingsSync.isInitialized && offers { settingsSync }) settingsSync.localChanged(key)
                 },
                 ::accountKey,
             )
@@ -384,34 +403,37 @@ object ServiceLocator {
         trackMemory = TrackMemory(PrefsTrackMemoryStore(app))
         appSettings = AppSettings(app, serverIds = { session.servers.value.map { it.id } })
         startSettingsSync(app, homeRowStore)
-        val seerrSettings = PrefsSeerrSettingsStore(app)
-        val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
-        plexSignIn = PlexPinSignIn(seerrSettings, plexFactory)
         seerr =
             SeerrSession(
                 settings = seerrSettings,
                 cookies = tokenStore,
                 plexFactory = plexFactory,
                 // Requests sign-in offers to link the Watchlist to the same Plex account (asked first: the server keeps the token).
-                onPlexToken = { token -> watchlistLinker.autoLinkInBackground(token) },
+                onPlexToken = { token -> if (offers { watchlist }) watchlistLinker.autoLinkInBackground(token) },
                 savedAccounts = { session.servers.value.map { it.account } },
             )
         // For each server and account: a stored cookie is checked with the request server (without
         // one it stays off the network), and the Requests address the Jellyfin server sets (Sashimi
-        // Lists 0.3.0) is read; none when signed out or the plugin is older. Not before the saved
+        // Lists 0.3.0) is read; none when signed out, on Plex or the plugin is older. Not before the saved
         // accounts are known: a sign-in kept by an earlier version may belong to one of them.
         appScope.launch(Dispatchers.Main) {
             session.isRestoring.first { !it }
             combine(sessionSnapshots, requestsAddressChecks) { session, _ -> session }.collectLatest { (auth) ->
                 coroutineScope {
                     launch { seerr.restore() }
-                    seerr.syncServerSetAddress { if (auth) watchlist.config()?.requestsUrl else null }
+                    seerr.syncServerSetAddress { if (auth && offers { watchlist }) watchlist.config()?.requestsUrl else null }
                 }
             }
         }
         startWrapped(app)
         startReminders(app)
         networkMonitor = NetworkMonitor(app)
+        // Unconfined: known the moment it changes, before the next request goes out.
+        appScope.launch(Dispatchers.Unconfined) {
+            networkMonitor.network.drop(1).collect { network ->
+                plexConnections.networkChanged(session.activeServerId.value.takeIf { network != null })
+            }
+        }
         startRemoteControl()
         playbackEngine =
             PlaybackEngine(
@@ -433,7 +455,9 @@ object ServiceLocator {
         // the network returns, not only when the player opens: otherwise the first
         // remote title started on the unmeasured default.
         appScope.launch {
-            playbackEngine.prewarmOn(session.serverUrl, networkMonitor.isOnline) { appSettings.maxBitrate.value == 0 }
+            playbackEngine.prewarmOn(session.serverUrl, networkMonitor.isOnline) {
+                appSettings.maxBitrate.value == 0 && offers { adaptiveQuality }
+            }
         }
         themeSongs = ThemeSongService(app, serverClients::clientFor, appSettings, appScope)
 
@@ -486,7 +510,7 @@ object ServiceLocator {
                 channels.clear()
                 wrapped.clear()
                 wrappedHomeRow.accountChanged()
-                if (auth) wrapped.refresh(force = true)
+                if (auth && offers { this.wrapped }) wrapped.refresh(force = true)
             }
         }
     }
@@ -516,17 +540,17 @@ object ServiceLocator {
                 scope = appScope,
                 main = Dispatchers.Main,
             )
-        appSettings.onSyncedSettingChanged = { key -> settingsSync.localChanged(key) }
+        appSettings.onSyncedSettingChanged = { key -> if (offers { settingsSync }) settingsSync.localChanged(key) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
-                    if (session.isAuthenticated.value) settingsSync.reconcileInBackground()
+                    if (session.isAuthenticated.value && offers { settingsSync }) settingsSync.reconcileInBackground()
                 }
             },
         )
         appScope.launch {
             sessionSnapshots.collectLatest { (auth) ->
-                if (auth) runCatchingCancellable { settingsSync.reconcile() }
+                if (auth && offers { settingsSync }) runCatchingCancellable { settingsSync.reconcile() }
             }
         }
     }
@@ -541,7 +565,7 @@ object ServiceLocator {
         keepNextSync =
             KeepNextEpisodesSync(
                 store = keepNextEpisodes,
-                clientFor = { serverId -> serverClients.clientFor(serverId) },
+                clientFor = { serverId -> serverClients.clientFor(serverId)?.takeIf { it.capabilities.keepNextEpisodes } },
                 downloads = { downloadManager.downloads.value },
                 enqueue = { items, quality, serverId -> downloadManager.enqueueDownloads(items, quality, serverId) },
                 delete = downloadManager::delete,
@@ -595,8 +619,38 @@ object ServiceLocator {
         appScope.launch { remoteMessages.follow(person, remoteControl.received) }
     }
 
+    /** The Plex account and the clients for its servers. */
+    private fun startPlex(tokenStore: TokenStore) {
+        val version = AppVersion(BuildConfig.VERSION_NAME).number
+        val identity = { PlexIdentity(plexSignIn.clientIdentifier, version) }
+        plexAccount = PlexAccountStore(tokenStore) { token -> PlexTvClient(token, identity()) }
+        val saved =
+            object : SavedPlexServers {
+                override fun all() = session.servers.value
+
+                override fun server(serverId: String) = session.servers.value.firstOrNull { it.id == serverId }
+
+                override suspend fun update(
+                    serverId: String,
+                    change: (PlexServerInfo) -> PlexServerInfo,
+                ) = session.updatePlexServer(serverId, change)
+
+                override suspend fun saveToken(
+                    serverId: String,
+                    token: String,
+                ) = session.savePlexToken(serverId, token)
+            }
+        val access = PlexServerAccess(plexAccount, { id -> PlexConnectionPicker.forServer(id, identity()) })
+        plexConnections = PlexConnections(saved, access, version, appScope, nowMillis = SystemClock::elapsedRealtime)
+    }
+
+    /** Whether the active server is of a kind that has this. Nothing of what it hasn't runs meanwhile. */
+    private inline fun offers(what: ServerCapabilities.() -> Boolean): Boolean = session.capabilities.value.what()
+
     /** Re-reads the admin flag for the active server's user. */
-    suspend fun refreshAdminGate() = adminGate.refresh { jellyfin.getCurrentUser() }
+    suspend fun refreshAdminGate() {
+        if (offers { dashboard }) adminGate.refresh { jellyfin.getCurrentUser() } else adminGate.signedOut()
+    }
 
     /** Asks every saved server, each as its own user. */
     fun serverSearch(): ServerSearch =
@@ -617,9 +671,12 @@ object ServiceLocator {
     /**
      * The client to play a title from [serverId] with: the shared client for
      * the active server (or null), that server's own client otherwise. Null when
-     * that server is no longer saved or has no token.
+     * that server is no longer saved or has no token. A download, from [downloadServerId], always has one.
      */
-    fun playbackClientFor(serverId: String?): MediaServerClient? = serverClients.clientFor(serverId)
+    fun playbackClientFor(
+        serverId: String?,
+        downloadServerId: String? = null,
+    ): MediaServerClient? = serverClients.forPlayback(serverId, downloadServerId)
 
     /** A UUID generated once per install and reused (mirrors the Swift deviceId). */
     private fun stableDeviceId(context: Context): String {

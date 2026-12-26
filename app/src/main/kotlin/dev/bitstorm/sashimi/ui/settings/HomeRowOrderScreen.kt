@@ -93,8 +93,10 @@ fun HomeRowOrderScreen(
     // only for administrators: the same rule as their side-menu entries. The
     // channels only where the server has some.
     val hasChannels = rememberHasChannels()
+    val capabilities by ServiceLocator.session.capabilities.collectAsStateWithLifecycle()
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val rows =
-        allRows.filter {
+        allRows.filter { SideMenu.isOffered(it.kind, capabilities, hasDownloads = downloads.isNotEmpty()) }.filter {
             when (it.kind) {
                 HomeRowConfig.Kind.REQUESTS -> seerr.showsRequestsEntry
                 HomeRowConfig.Kind.DASHBOARD -> isAdmin

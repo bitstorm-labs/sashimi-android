@@ -113,6 +113,7 @@ internal fun TvSettings(
     /** What there is to know about a section, above its rows. */
     intro: (TvSettingsSection) -> String? = { null },
     onShow: (TvSettingsSection) -> Unit = {},
+    sections: List<TvSettingsSection> = TvSettingsSection.entries,
     editor: @Composable (Modifier) -> Unit,
 ) {
     var section by rememberSaveable { mutableStateOf(start ?: TvSettingsSection.SERVERS) }
@@ -151,7 +152,7 @@ internal fun TvSettings(
         ) {
             Title("Settings", Modifier.padding(bottom = 13.dp))
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                TvSettingsSection.entries.forEach { entry ->
+                sections.forEach { entry ->
                     SectionLine(
                         entry,
                         isSelected = entry == section,

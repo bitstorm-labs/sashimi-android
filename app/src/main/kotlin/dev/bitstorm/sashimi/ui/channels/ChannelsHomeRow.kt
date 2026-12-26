@@ -48,7 +48,8 @@ private val CardWidth = 260.dp
 /** Asks what is on for as long as Home is in sight and has the row. */
 @Composable
 internal fun KeepChannelsCurrent(rows: List<HomeRowConfig>) {
-    val isShown = rows.any { it.kind == HomeRowConfig.Kind.CHANNELS && it.isEnabled }
+    val capabilities by ServiceLocator.session.capabilities.collectAsStateWithLifecycle()
+    val isShown = capabilities.channels && rows.any { it.kind == HomeRowConfig.Kind.CHANNELS && it.isEnabled }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val account by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
     LaunchedEffect(isShown, account) {
@@ -59,7 +60,8 @@ internal fun KeepChannelsCurrent(rows: List<HomeRowConfig>) {
 /** For the pages that arrange Home: whether this server has channels at all. Asks, as a hidden row doesn't. */
 @Composable
 internal fun rememberHasChannels(): Boolean {
-    LaunchedEffect(Unit) { ServiceLocator.channels.load() }
+    val capabilities by ServiceLocator.session.capabilities.collectAsStateWithLifecycle()
+    LaunchedEffect(capabilities) { if (capabilities.channels) ServiceLocator.channels.load() }
     val cards by ServiceLocator.channels.cards.collectAsStateWithLifecycle()
     return cards.isNotEmpty()
 }

@@ -1,0 +1,297 @@
+package dev.bitstorm.sashimi.ui.player
+
+import android.app.Application
+import androidx.lifecycle.ViewModelStore
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import dev.bitstorm.sashimi.PlexHouse
+import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
+import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
+import dev.bitstorm.sashimi.core.downloads.DownloadManager
+import dev.bitstorm.sashimi.core.downloads.DownloadRepository
+import dev.bitstorm.sashimi.core.downloads.InMemoryKeepNextEpisodesPersistence
+import dev.bitstorm.sashimi.core.downloads.InMemoryTierEncodeLedger
+import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
+import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
+import dev.bitstorm.sashimi.core.downloads.NetworkMonitor
+import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
+import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
+import dev.bitstorm.sashimi.core.playback.CodecCapabilities
+import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
+import dev.bitstorm.sashimi.core.playback.InMemoryTrackMemoryStore
+import dev.bitstorm.sashimi.core.playback.PlaybackEngine
+import dev.bitstorm.sashimi.core.playback.QualityOption
+import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
+import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.untilOnMain
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.MockResponse
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+private const val PICTURES = 1442534
+private const val TEXT = 442532
+private const val OWN_FILE = 1442535
+
+/** The player on a Plex server, phone's and TV's: the real view model, ExoPlayer, negotiation and client. No media is served. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class PlexPlayerTest {
+    @get:Rule val plex = PlexHouse()
+
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val store = ViewModelStore()
+    private val memory = TrackMemory(InMemoryTrackMemoryStore())
+    private lateinit var db: DownloadDatabase
+
+    @Before
+    fun setUp() {
+        runCatching {
+            WorkManager.initialize(app, Configuration.Builder().setExecutor(Executors.newSingleThreadExecutor()).build())
+        }
+        db = Room.inMemoryDatabaseBuilder(app, DownloadDatabase::class.java).allowMainThreadQueries().build()
+        film()
+        plex.fixture(PlexHouse.DECISION, "decision-transcode")
+        plex.json("/library/parts/${PlexHouse.PART}", "")
+        plex.json("/:/timeline", "{}")
+        plex.json("/video/:/transcode/universal/stop", "")
+        // The playlist never comes: the stream neither plays nor fails.
+        plex.answer("/video/:/transcode/universal/start.m3u8") { MockResponse().setHeadersDelay(20, TimeUnit.SECONDS) }
+    }
+
+    @After
+    fun tearDown() {
+        store.clear()
+        runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
+        db.close()
+    }
+
+    /** Ten minutes into it. */
+    private fun film() =
+        plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
+            it.replace("\"viewCount\": 1,", "\"viewCount\": 1, \"viewOffset\": 600000,")
+        }
+
+    private fun playing(itemId: String = PlexHouse.FILM): PlayerViewModel {
+        val client = plex.client
+        val nothing =
+            object : CodecCapabilities {
+                override fun canDecode(mimeType: String) = false
+            }
+        return PlayerViewModel(
+            app = app,
+            openedOn = client,
+            sharedEngine = PlaybackEngine(client, DeviceProfileBuilder(nothing)),
+            settings = AppSettings(app),
+            downloads =
+                DownloadManager(
+                    context = app,
+                    repository = DownloadRepository(db.downloadDao()),
+                    fileManager = DownloadFileManager(app),
+                    clientFor = { client },
+                    networkMonitor = NetworkMonitor(app),
+                    authenticated = MutableStateFlow(false),
+                    scope = scope,
+                    tierEncodes = InMemoryTierEncodeLedger(),
+                ),
+            itemId = itemId,
+            startFromBeginning = false,
+            trailerItemId = null,
+            downloadServerId = null,
+            activeServerId = { "club" },
+            remotePresence = RemoteControlPresence(),
+            keepNextSync =
+                KeepNextEpisodesSync(
+                    store = KeepNextEpisodesStore(InMemoryKeepNextEpisodesPersistence()),
+                    clientFor = { null },
+                    downloads = { emptyList() },
+                    enqueue = { _, _, _ -> },
+                    delete = { },
+                    isOnline = { false },
+                    scope = scope,
+                ),
+            continueWatchingHides = ContinueWatchingHides(InMemoryHiddenSeriesStore()),
+            trackMemory = memory,
+        ).also {
+            store.put("player", it)
+            untilOnMain("it was asked for") { !it.state.value.isLoading }
+        }
+    }
+
+    private fun decisions() = plex.asked(PlexHouse.DECISION)
+
+    private fun reports() = plex.asked("/:/timeline")
+
+    private fun asks(
+        count: Int,
+        what: String,
+    ) = untilOnMain(what) { decisions().size >= count }
+
+    @Test
+    fun `a conversion is resumed by winding to where it was left, and winding needs no new one`() {
+        val vm = playing()
+        assertNull(vm.state.value.error)
+        assertEquals("the whole film is on the player's clock", 600_000, vm.player.currentPosition)
+        assertEquals(600_000, vm.absolutePositionMs)
+        vm.seekToAbsolute(1_200_000)
+        assertEquals(1_200_000, vm.player.currentPosition)
+        assertEquals(1, decisions().size)
+    }
+
+    @Test
+    fun `the server is told where the film is, and when it stops`() {
+        playing()
+        untilOnMain("it began") { reports().isNotEmpty() }
+        assertEquals("600000", reports().first().query("time"))
+        store.clear()
+        untilOnMain("it ended") { reports().any { it.query("state") == "stopped" } }
+        assertEquals("600000", reports().last { it.query("state") == "stopped" }.query("time"))
+        untilOnMain("the conversion too") { plex.asked("/video/:/transcode/universal/stop").isNotEmpty() }
+    }
+
+    @Test
+    fun `when Plex won't play it, its own words say why, and it isn't asked again`() {
+        plex.fixture(PlexHouse.DECISION, "decision-remote-refused")
+        val vm = playing()
+        assertEquals("Remote playback requires a Plex Pass or Remote Watch Pass.", vm.state.value.error)
+        repeat(50) { untilOnMain("time passes") { true } }
+        assertEquals(1, decisions().size)
+    }
+
+    @Test
+    fun `a film the server is away for can be asked for again`() {
+        plex.status(PlexHouse.DECISION, 503)
+        val vm = playing()
+        assertTrue(
+            vm.state.value.error
+                .orEmpty()
+                .isNotBlank(),
+        )
+        assertTrue(vm.state.value.errorRetryable)
+        plex.fixture(PlexHouse.DECISION, "decision-transcode")
+        vm.retryPlayback()
+        untilOnMain("it is on") { vm.state.value.error == null && !vm.state.value.isLoading }
+        assertEquals(600_000, vm.absolutePositionMs)
+    }
+
+    @Test
+    fun `a subtitle made of pictures comes with a new stream, at the same place`() {
+        val vm = playing()
+        vm.selectSubtitle(PICTURES)
+        asks(2, "it was asked for with it")
+        untilOnMain("it is on") { !vm.state.value.isLoading }
+        assertEquals("burn", decisions().last().query("subtitles"))
+        assertEquals(PICTURES, vm.state.value.selectedSubtitleIndex)
+        assertEquals(600_000, vm.absolutePositionMs)
+    }
+
+    @Test
+    fun `one the server wouldn't add isn't shown as on`() {
+        plex.status("/library/parts/${PlexHouse.PART}", 403)
+        val vm = playing()
+        vm.selectSubtitle(PICTURES)
+        asks(2, "it was asked for with it")
+        untilOnMain("it says so") { !vm.state.value.isLoading && vm.state.value.selectedSubtitleIndex < 0 }
+    }
+
+    @Test
+    fun `text inside the file comes with the stream as well, and off is off again`() {
+        val vm = playing()
+        vm.selectSubtitle(TEXT)
+        asks(2, "it was asked for with it")
+        untilOnMain("it is on") { !vm.state.value.isLoading }
+        assertEquals("segmented", decisions().last().query("subtitles"))
+        assertEquals(TEXT, vm.state.value.selectedSubtitleIndex)
+        assertEquals(600_000, vm.absolutePositionMs)
+    }
+
+    @Test
+    fun `text in a file of its own is fetched, and the stream stays`() {
+        plex.json("/library/streams/$OWN_FILE", "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n")
+        val vm = playing()
+        vm.selectSubtitle(OWN_FILE)
+        untilOnMain("it is fetched") { plex.asked("/library/streams/$OWN_FILE").isNotEmpty() }
+        untilOnMain("it is on") { vm.state.value.selectedSubtitleIndex == OWN_FILE && !vm.state.value.isLoading }
+        assertEquals(1, decisions().size)
+    }
+
+    @Test
+    fun `another sound is another stream`() {
+        val vm = playing()
+        vm.selectAudioTrack(
+            vm.state.value.audioTracks
+                .first { it.index == 442531 },
+        )
+        asks(2, "it was asked for with it")
+        assertEquals("442531", decisions().last().query("audioStreamID"))
+    }
+
+    @Test
+    fun `a picked quality goes to the server as its size and bitrate`() {
+        val vm = playing()
+        val picked = QualityOption.entries.first { it.maxWidth == 1280 }
+        vm.selectQuality(picked)
+        asks(2, "it was asked for in it")
+        assertEquals("${checkNotNull(picked.maxBitrate) / 1000}", decisions().last().query("maxVideoBitrate"))
+        assertTrue(
+            decisions()
+                .last()
+                .query("videoResolution")
+                .orEmpty()
+                .startsWith("1280x"),
+        )
+    }
+
+    @Test
+    fun `a film's intro can be skipped, as an episode's`() {
+        val film = checkNotNull(javaClass.getResourceAsStream("/two-english.mkv")).readBytes()
+        plex.answer("/library/parts/${PlexHouse.PART}/1700000000/file.mkv") { MockResponse().setBody(Buffer().write(film)) }
+        plex.fixture(PlexHouse.DECISION, "decision-directplay")
+        // The file is a few seconds long, and the marker as long as the film.
+        plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
+            it
+                .replace(
+                    "\"startTimeOffset\": 60000",
+                    "\"startTimeOffset\": 0",
+                ).replace("\"endTimeOffset\": 180000", "\"endTimeOffset\": 7000000")
+        }
+        AppSettings(app).setForceDirectPlay(true)
+        val vm = playing()
+        untilOnMain("in the intro") { vm.state.value.skipSegment != null }
+    }
+
+    @Test
+    fun `an episode ends with the one after it`() {
+        plex.fixture("/library/metadata/47783", "metadata-episode-dv")
+        plex.fixture("/library/metadata/47782/children", "children-episodes")
+        plex.fixture("/library/metadata/47781/allLeaves", "children-episodes")
+        plex.json("/:/scrobble", "")
+        val vm = playing("47783")
+        vm.onPlaybackEnded()
+        untilOnMain("the next is offered") { vm.state.value.upNext != null }
+        untilOnMain("the first is watched") { plex.asked("/:/scrobble").isNotEmpty() }
+        assertEquals("47783", plex.asked("/:/scrobble").first().query("key"))
+    }
+}

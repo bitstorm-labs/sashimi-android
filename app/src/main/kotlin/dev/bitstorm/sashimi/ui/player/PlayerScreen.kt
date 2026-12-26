@@ -140,7 +140,7 @@ fun PlayerScreen(
 ) {
     // Resolved once per route: a title from another server plays through that
     // server's own client and never repoints the shared one or switches servers.
-    val client = remember(serverId) { ServiceLocator.playbackClientFor(serverId) }
+    val client = remember(serverId, downloadServerId) { ServiceLocator.playbackClientFor(serverId, downloadServerId) }
     if (client == null) {
         PlayerServerUnavailable(onExit)
         return

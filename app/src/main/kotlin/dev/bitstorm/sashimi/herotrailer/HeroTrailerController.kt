@@ -29,6 +29,7 @@ import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.player.SashimiRenderersFactory
 import dev.bitstorm.sashimi.ui.player.SparingLoadControl
+import dev.bitstorm.sashimi.ui.player.serverMediaSources
 import dev.bitstorm.sashimi.ui.util.isLowOnMemory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -260,10 +261,12 @@ class HeroTrailerController(
         clip: HeroTrailerClip,
         streamEngine: PlaybackEngine,
     ) {
+        val server = client().pinned()
         val created =
             ExoPlayer
                 .Builder(appContext, SashimiRenderersFactory(appContext))
                 .setLoadControl(SparingLoadControl(appContext))
+                .setMediaSourceFactory(serverMediaSources(appContext, server::awaitAddress))
                 .build()
                 .apply {
                     setAudioAttributes(

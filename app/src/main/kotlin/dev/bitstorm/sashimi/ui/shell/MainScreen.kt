@@ -255,10 +255,16 @@ private fun AppShell(
         .collectAsStateWithLifecycle(initialValue = isOnline)
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
     val homeRows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val destinations =
         dev.bitstorm.sashimi.core.home.PrimaryTab
-            .phoneTabs(isOnline, showLists, SideMenu.showsWatchlist(homeRows))
-            .map(Destination::of)
+            .phoneTabs(
+                isOnline,
+                showLists = showLists && capabilities.lists,
+                showWatchlist = SideMenu.showsWatchlist(homeRows) && capabilities.watchlist,
+                showDownloads = capabilities.downloads || downloads.isNotEmpty(),
+            ).map(Destination::of)
 
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentDestination = currentEntry?.destination
