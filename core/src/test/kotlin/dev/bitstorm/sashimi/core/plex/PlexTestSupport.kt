@@ -190,3 +190,42 @@ object Devices {
         ).build(cap)
     }
 }
+
+/** Runs each step where it is asked for, and lets something else happen once, right before or after one of them. */
+class Steps : kotlinx.coroutines.CoroutineDispatcher() {
+    private var taken = 0
+    private var before: Pair<Int, () -> Unit>? = null
+    private var after: Pair<Int, () -> Unit>? = null
+
+    fun before(
+        step: Int,
+        what: () -> Unit,
+    ) {
+        taken = 0
+        before = step to what
+    }
+
+    fun after(
+        step: Int,
+        what: () -> Unit,
+    ) {
+        taken = 0
+        after = step to what
+    }
+
+    override fun dispatch(
+        context: kotlin.coroutines.CoroutineContext,
+        block: Runnable,
+    ) {
+        val step = ++taken
+        before?.takeIf { it.first == step }?.let {
+            before = null
+            it.second()
+        }
+        block.run()
+        after?.takeIf { it.first == step }?.let {
+            after = null
+            it.second()
+        }
+    }
+}

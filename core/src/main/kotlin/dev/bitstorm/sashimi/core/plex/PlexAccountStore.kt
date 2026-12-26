@@ -29,10 +29,12 @@ enum class PlexAccountCheck {
     CANCELLED,
 }
 
-/** A sign-in plex.tv has taken, and whose it is. */
+/** A sign-in plex.tv has taken, and whose it is. Good until somebody signs out of Plex. */
 class PlexGrant internal constructor(
     internal val token: String,
     val account: PlexAccount,
+    /** How many times this device had signed out by then: see [PlexAccountStore.isCurrent]. */
+    internal val signOuts: Int,
 )
 
 /**
@@ -50,6 +52,9 @@ class PlexAccountStore(
     private val plexTv: (accountToken: String) -> PlexTvClient,
 ) {
     private val _account = MutableStateFlow<PlexAccount?>(null)
+
+    /** Goes up with each [signOut], so that nothing begun before it is saved after it. */
+    private var signOuts = 0
 
     /** Who is signed in; null for nobody, and until [saved] has read the store. */
     val account: StateFlow<PlexAccount?> = _account.asStateFlow()
@@ -79,32 +84,51 @@ class PlexAccountStore(
             } catch (_: PlexError) {
                 return PlexAccountCheck.UNREACHABLE
             }
-        return when {
-            !isWanted() -> PlexAccountCheck.CANCELLED
-            keep(grant) -> PlexAccountCheck.SIGNED_IN
-            else -> PlexAccountCheck.NOT_SAVED
-        }
+        return keep(grant, isWanted)
     }
 
     /** Asks plex.tv whose [token] is, and keeps nothing. */
     @Throws(PlexError::class)
     suspend fun ask(token: String): PlexGrant {
         if (token.isEmpty()) throw PlexError.Unauthorized
-        return PlexGrant(token, plexTv(token).user())
+        val before = signOutsSoFar()
+        return PlexGrant(token, plexTv(token).user(), before)
     }
 
-    /** Makes [grant] the account of the app. False when the store refused. */
-    suspend fun keep(grant: PlexGrant): Boolean = withContext(io) { save(grant.token, grant.account) }
+    @Synchronized
+    private fun signOutsSoFar() = signOuts
+
+    /** Makes [grant] the account of the app, unless somebody has signed out since or [isWanted] no longer holds. */
+    suspend fun keep(
+        grant: PlexGrant,
+        isWanted: () -> Boolean = { true },
+    ): PlexAccountCheck = withContext(io) { saveIf(grant) { isWanted() } }
+
+    /** Looking and saving are one step: a sign-out in between would be undone. */
+    @Synchronized
+    private fun saveIf(
+        grant: PlexGrant,
+        isWanted: () -> Boolean,
+    ): PlexAccountCheck =
+        when {
+            grant.signOuts != signOuts || !isWanted() -> PlexAccountCheck.CANCELLED
+            save(grant.token, grant.account) -> PlexAccountCheck.SIGNED_IN
+            else -> PlexAccountCheck.NOT_SAVED
+        }
+
+    /** Whether [grant] is still whom the app is signed in to Plex as. Never waits, for right before something is saved for it. */
+    @Synchronized
+    fun isCurrent(grant: PlexGrant): Boolean = grant.signOuts == signOuts && _account.value?.uuid == grant.account.uuid
 
     /** Asks plex.tv whether the saved token still works. */
     suspend fun revalidate(): PlexAccountCheck {
         val token = token() ?: return if (isSignedOut()) PlexAccountCheck.REJECTED else PlexAccountCheck.UNREACHABLE
         return try {
-            val account = plexTv(token).user()
-            // Signed out while plex.tv answered: that stands.
-            if (token() != token) return PlexAccountCheck.CANCELLED
-            keep(PlexGrant(token, account))
-            PlexAccountCheck.SIGNED_IN
+            val grant = ask(token)
+            // Signed out, or somebody else in, while plex.tv answered: that stands.
+            val check = withContext(io) { saveIf(grant) { read()?.token == token } }
+            // One that couldn't be written again is still there from before.
+            if (check == PlexAccountCheck.NOT_SAVED) PlexAccountCheck.SIGNED_IN else check
         } catch (_: PlexError.Unauthorized) {
             forget(token)
             PlexAccountCheck.REJECTED
@@ -129,16 +153,25 @@ class PlexAccountStore(
     /** Forgets the account on this device. Saved Plex servers keep their own tokens. False when the store refused. */
     @Synchronized
     fun signOut(): Boolean {
+        if (!clear()) return false
+        signOuts++
+        return true
+    }
+
+    @Synchronized
+    private fun clear(): Boolean {
         if (!tokens.deleteAll(KEYS)) return false
         _account.value = null
         return true
     }
 
     /** Somebody may have signed in again while plex.tv refused the old token. */
-    private suspend fun forget(refused: String) =
-        withContext(io) {
-            if (read()?.token == refused) signOut()
-        }
+    private suspend fun forget(refused: String) = withContext(io) { clearIf(refused) }
+
+    @Synchronized
+    private fun clearIf(token: String) {
+        if (read()?.token == token) clear()
+    }
 
     @Synchronized
     private fun read(): PlexGrant? {
@@ -153,7 +186,7 @@ class PlexAccountStore(
             return null
         }
         _account.value = account
-        return PlexGrant(token, account)
+        return PlexGrant(token, account, signOuts)
     }
 
     @Synchronized

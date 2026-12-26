@@ -75,7 +75,8 @@ class PlexServerAccess(
         val signedIn = accounts.saved()
         if (signedIn != null && signedIn.account.uuid != accountUuid) return Listing.SignInNeeded
         return try {
-            withTimeoutOrNull(plexTvWaitMillis) { Listing.Servers(accounts.servers()) } ?: Listing.NoAnswer
+            withTimeoutOrNull(plexTvWaitMillis) { Listing.Servers(signedIn?.let { accounts.servers(it) } ?: throw PlexError.NotSignedIn) }
+                ?: Listing.NoAnswer
         } catch (_: PlexError.Unauthorized) {
             Listing.SignInNeeded
         } catch (_: PlexError.NotSignedIn) {

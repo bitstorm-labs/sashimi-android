@@ -22,6 +22,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 class MemoryServers(
@@ -74,6 +75,7 @@ class PlexConnectTest {
         PlexAccountStore(tokens) { PlexTvClient(it, TEST_IDENTITY, plex.http, "https://plex.test/user", "https://plex.test/resources") }
     private lateinit var session: SessionManager
     private var ids = 0
+    private var main: CoroutineContext = EmptyCoroutineContext
 
     private fun TestScope.startSession() {
         val jellyfin = RequestLog().client()
@@ -83,7 +85,7 @@ class PlexConnectTest {
                 servers,
                 tokens,
                 backgroundScope,
-                EmptyCoroutineContext,
+                main,
                 { "new-${++ids}" },
                 plex = ActiveServerClient(jellyfin, plexes),
             )
@@ -599,4 +601,27 @@ class PlexConnectTest {
             signInElsewhere("sam-token")
             assertTrue("the app's account isn't the server's", isForAnother(connect(saved).also { it.start() }))
         }
+
+    @Test
+    fun `signed out right before the servers are saved, none is`() {
+        for (target in listOf(null, saved)) {
+            test {
+                val steps = Steps()
+                main = steps
+                if (target != null) expired() else startSession()
+                signsIn()
+                answer(*three)
+                if (target != null) steps.before(1) { accounts.signOut() }
+                val connect = connect(target).also { it.start() }
+                if (target == null) {
+                    connect.settle(this)
+                    steps.before(1) { accounts.signOut() }
+                    connect.add()
+                }
+                assertEquals(PlexConnectState.Failed(PlexConnectProblem.SignedOut), connect.settle(this))
+                assertFalse(session.isAuthenticated.value)
+                assertTrue(tokens.values.isEmpty())
+            }
+        }
+    }
 }

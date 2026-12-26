@@ -49,9 +49,10 @@ class PlexAccountStoreTest {
     @get:Rule val plex = FakePlex()
 
     private val tokens = TestTokens()
+    private val steps = Steps()
 
     private fun store() =
-        PlexAccountStore(tokens) { token ->
+        PlexAccountStore(tokens, steps) { token ->
             PlexTvClient(token, TEST_IDENTITY, userUrl = plex.url + "user", resourcesUrl = plex.url + "resources?includeHttps=1")
         }
 
@@ -197,4 +198,29 @@ class PlexAccountStoreTest {
         assertEquals(0, tokens.reads)
         assertNull(store.account.value)
     }
+
+    @Test
+    fun `signing out stands whenever it comes between the steps of a check or a sign-in`() =
+        runBlocking {
+            for (step in 1..6) {
+                for (work in listOf<suspend (PlexAccountStore) -> Unit>({ it.revalidate() }, { it.adopt("another") })) {
+                    val store = signedIn()
+                    var isOut = false
+                    steps.before(step) { isOut = store.signOut() }
+                    work(store)
+                    if (isOut) assertTrue("before step $step: ${tokens.values.keys}", tokens.values.isEmpty())
+                    store.signOut()
+                }
+            }
+        }
+
+    @Test
+    fun `a sign-in that is given up right before it is saved is not saved`() =
+        runBlocking {
+            val store = signedIn()
+            var isWanted = true
+            steps.before(1) { isWanted = false }
+            assertEquals(PlexAccountCheck.CANCELLED, store.adopt("another") { isWanted })
+            assertEquals("account-token", store.token())
+        }
 }

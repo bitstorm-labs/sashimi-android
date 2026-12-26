@@ -454,8 +454,13 @@ class SeerrSession(
 
     /** False when the address or the account just changed. */
     @Synchronized
-    private fun signInBegins(place: Place): Boolean {
+    private fun signInBegins(
+        place: Place,
+        /** For a sign-in with Plex: [SeerrSession.plexTurn] as it began. */
+        plexTurn: Int? = null,
+    ): Boolean {
         if (!isInUse(place)) return false
+        if (plexTurn != null && plexTurn != this.plexTurn) return false
         _state.value = SeerrAuthState.SigningIn
         return true
     }
@@ -558,12 +563,15 @@ class SeerrSession(
 
     /** True when that is the end of it, for better or worse. False when Plex has to be asked. */
     private suspend fun signInWithSharedPlex(expectedServer: String?): Boolean {
-        val token = plexAccount?.token().takeUnless { sharedPlexRefused } ?: return false
+        // First: reading the token takes a while, and they may sign out of Plex meanwhile.
+        val turn = plexTurn
+        val token = plexAccount?.token().takeUnless { sharedPlexRefused }
+        if (turn != plexTurn) return true
+        if (token == null) return false
         _errorMessage.value = null
         val place = place() ?: return false
         if (awaitingConfirmation(expectedServer)) return true
-        val turn = plexTurn
-        exchangePlexToken(token, place)
+        exchangePlexToken(token, place, turn)
         // Signed out of Plex meanwhile: that is the end of this too.
         if (turn != plexTurn) return true
         if (isActive || !isSameAccount(place)) return true
@@ -589,13 +597,14 @@ class SeerrSession(
      */
     suspend fun completePlexSignIn(pin: PlexPin) {
         val began = plexPlace
+        val turn = plexTurn
         try {
             val waiting = SeerrAuthState.AwaitingPlex(pin.code)
             val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
             if (token != null) {
                 // First, and whatever comes of it: Requests turning it down doesn't make it any less their account.
                 if (_state.value == waiting) plexAccount?.adopt(token) { _state.value == waiting }
-                if (_state.value == waiting) exchangePlexToken(token, began)
+                if (_state.value == waiting) exchangePlexToken(token, began, turn)
                 return
             }
             if (_state.value == waiting) {
@@ -621,6 +630,8 @@ class SeerrSession(
     private suspend fun exchangePlexToken(
         token: String,
         began: Place?,
+        /** [plexTurn] from before the token was there. */
+        turn: Int,
     ) {
         // The address may have changed while Plex's page was open: the token only goes where sign-in began.
         if (began == null || awaitingConfirmation(began.server)) {
@@ -628,8 +639,7 @@ class SeerrSession(
             return
         }
         // Somebody else has signed in to Jellyfin: the token isn't theirs.
-        val turn = plexTurn
-        if (!signInBegins(began)) return
+        if (!signInBegins(began, turn)) return
         try {
             val client = clientFactory(began.server, null)
             val result = client.signInWithPlex(token)
@@ -660,7 +670,7 @@ class SeerrSession(
             return
         }
         // The Watchlist it would be linked to is somebody else's by now.
-        if (!isSameAccount(began)) return
+        if (!isSameAccount(began) || turn != plexTurn) return
         onPlexToken?.let { handOff -> runCatchingCancellable { handOff(token) } }
     }
 

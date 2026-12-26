@@ -343,11 +343,16 @@ class SessionManager(
      * The tokens are only kept, never ended on the server: they belong to the Plex account, not to these entries.
      *
      * May be called from any thread. The account changes on the main one, as always.
+     *
+     * [isWanted] is asked there, with nothing in between: false saves nothing and is the answer.
      */
-    suspend fun addPlexServers(picked: List<PlexSignIn>) =
+    suspend fun addPlexServers(
+        picked: List<PlexSignIn>,
+        isWanted: () -> Boolean = { true },
+    ): Boolean =
         accounts.withLock {
             check(canUsePlex) { "No client for Plex" }
-            withContext(main) { savePlexServers(picked) }
+            withContext(main) { isWanted().also { if (it) savePlexServers(picked) } }
         }
 
     suspend fun addPlexServer(

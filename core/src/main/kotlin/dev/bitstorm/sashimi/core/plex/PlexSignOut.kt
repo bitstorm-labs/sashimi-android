@@ -61,8 +61,10 @@ class PlexSignOut(
             serverIds = servers().map { it.id }.toSet(),
         )
 
-    private fun servers(): List<ServerConfig> {
-        val account = accounts.account.value ?: return emptyList()
+    private fun servers(): List<ServerConfig> = serversOf(accounts.account.value)
+
+    private fun serversOf(account: PlexAccount?): List<ServerConfig> {
+        if (account == null) return emptyList()
         return session.servers.value.filter { it.kind == ServerKind.PLEX && it.userId == account.uuid }
     }
 
@@ -77,13 +79,15 @@ class PlexSignOut(
         if (isThisAccount(linkedAs) && runCatchingCancellable { watchlist.disconnect() }.isFailure) {
             return PlexSignOutResult.WATCHLIST_STILL_LINKED
         }
-        val servers = servers()
+        val account = accounts.account.value
         if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
+        // What is under way with its token ends too.
         seerr.endPlexSignIn()
+        watchlist.endPlexSignIn()
         if (seerr.isSignedInWithPlex) seerr.signOut()
         // The active one last, or each one removed would hand over to the next.
         val active = session.activeServerId.value
-        for (server in servers.sortedBy { it.id == active }) session.removeServer(server.id)
+        for (server in serversOf(account).sortedBy { it.id == active }) session.removeServer(server.id)
         return PlexSignOutResult.SIGNED_OUT
     }
 }

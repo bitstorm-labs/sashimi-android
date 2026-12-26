@@ -40,8 +40,12 @@ class PlexSharedAccountTest {
     private val tokens = TestTokens()
     private val settings = MemorySeerrSettings()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val steps = Steps()
     private val accounts =
-        PlexAccountStore(tokens) { PlexTvClient(it, TEST_IDENTITY, web.http, "https://plex.test/user", "https://plex.test/resources") }
+        PlexAccountStore(
+            tokens,
+            steps,
+        ) { PlexTvClient(it, TEST_IDENTITY, web.http, "https://plex.test/user", "https://plex.test/resources") }
     private val pins = mutableListOf<PlexPin>()
 
     private fun plexPins(id: String) = PlexPinClient(id, "1", web.http, "https://plex.test/pins")
@@ -253,5 +257,70 @@ class PlexSharedAccountTest {
             assertEquals(SeerrAuthState.NotConfigured, seerr.state.value)
             assertNull(seerr.errorMessage.value)
             assertEquals("its session there isn't left open", 1, web.requests("POST", "/api/v1/auth/logout").size)
+        }
+
+    private fun signOut() {
+        runBlocking { PlexSignOut(accounts, session, seerr, linker).run(null) }
+    }
+
+    @Test
+    fun `signed out just as its token was read, Requests gets nothing`() =
+        runBlocking {
+            plexTv()
+            accounts.adopt("account-token")
+            requestsTake()
+            steps.after(1, ::signOut)
+            signInToRequests()
+            assertFalse(seerr.isActive)
+            assertTrue(sentToRequests().isEmpty())
+            assertTrue("and nobody is asked to sign in again", pins.isEmpty())
+        }
+
+    @Test
+    fun `nor does the Watchlist, and a link that was on its way is undone`() =
+        runBlocking {
+            plexTv()
+            val link = "POST /SashimiLists/Watchlist/Plex"
+            jellyfin.routes[link] = 200 to """{"username":"moviefan"}"""
+            jellyfin.routes["DELETE /SashimiLists/Watchlist/Plex"] = 200 to "{}"
+            accounts.adopt("account-token")
+            steps.after(1, ::signOut)
+            assertEquals(ConnectPlexOutcome.Abandoned, linkWatchlist())
+            assertTrue(jellyfin.calls(link).isEmpty())
+
+            accounts.adopt("account-token")
+            jellyfin.meanwhile = {
+                if (it == link) {
+                    jellyfin.meanwhile = {}
+                    signOut()
+                }
+            }
+            assertEquals(ConnectPlexOutcome.Abandoned, linkWatchlist())
+            assertEquals(1, jellyfin.calls("DELETE /SashimiLists/Watchlist/Plex").size)
+        }
+
+    @Test
+    fun `an open question about the Watchlist goes with the account`() =
+        runBlocking {
+            plexTv()
+            accounts.adopt("account-token")
+            jellyfin.routes["GET /SashimiLists/Watchlist"] = 200 to """{"items":[]}"""
+            linker.autoLink("account-token")
+            assertTrue(linker.prompt.value != null)
+            signOut()
+            assertNull(linker.prompt.value)
+        }
+
+    /** While Requests is told, the picker saves what it had begun. */
+    @Test
+    fun `a server that was added while signing out goes too`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            web.on("POST", "/api/v1/auth/logout")
+            web.meanwhile = "/api/v1/auth/logout" to { runBlocking { session.addPlexServers(listOf(server("a", "moviefan"))) } }
+            signOut()
+            assertTrue(session.servers.value.isEmpty())
         }
 }

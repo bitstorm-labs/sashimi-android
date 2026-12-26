@@ -267,7 +267,7 @@ class PlexConnect(
             }
         granted = null
         val isWanted = target == null || target.userId == grant.account.uuid
-        if (isWanted && !accounts.keep(grant)) return fail(PlexConnectProblem.NotSaved)
+        if (isWanted) accounts.keep(grant).problem?.let { return fail(it) }
         loadServers(grant)
     }
 
@@ -289,7 +289,7 @@ class PlexConnect(
                 return fail(PlexConnectProblem.PlexUnreachable)
             }
         listedFor = grant
-        if (target != null) signInAgain(target, grant.account) else offer(grant.account, says)
+        if (target != null) signInAgain(target, grant) else offer(grant.account, says)
     }
 
     /**
@@ -365,12 +365,18 @@ class PlexConnect(
         }
         // They may have signed out, or somebody else in, while the servers were tried.
         if (isKept && !isStillFor(grant)) return
-        if (!isKept && !accounts.keep(grant)) {
-            _state.value = otherwise(PlexConnectProblem.NotSaved)
+        val problem = if (isKept) null else accounts.keep(grant).problem
+        if (problem != null) {
+            _state.value = if (problem == PlexConnectProblem.NotSaved) otherwise(problem) else PlexConnectState.Failed(problem)
             return
         }
         try {
-            session.addPlexServers(reached.map { (choice, uri) -> entry(choice, uri, grant.account) })
+            val entries = reached.map { (choice, uri) -> entry(choice, uri, grant.account) }
+            // Asked once more as they are saved: signing out can come right before.
+            if (!session.addPlexServers(entries) { accounts.isCurrent(grant) }) {
+                isStillFor(grant)
+                return
+            }
         } catch (_: SessionError.CredentialStorageFailed) {
             _state.value = otherwise(PlexConnectProblem.NotSaved)
             return
@@ -396,8 +402,9 @@ class PlexConnect(
 
     private suspend fun signInAgain(
         server: ServerConfig,
-        account: PlexAccount,
+        grant: PlexGrant,
     ) {
+        val account = grant.account
         val choice = choices.firstOrNull { it.id == server.plex?.machineIdentifier }
         if (account.uuid != server.userId) {
             val canAdd = choice != null && saved(choice.id, account) == null
@@ -411,17 +418,29 @@ class PlexConnect(
         }
         // Also when it doesn't answer now: the sign-in is good, and the app says what else is wrong.
         val uri = picker(choice.id).pick(choice.connections)?.uri ?: server.url
-        val now = accounts.saved()
-        if (now?.account?.uuid != account.uuid) return if (now == null) fail(PlexConnectProblem.SignedOut) else askPlex(isForAnother = true)
         try {
-            session.addPlexServers(listOf(entry(choice, uri, account)))
-            _state.value = PlexConnectState.Done
+            val isAdded = session.addPlexServers(listOf(entry(choice, uri, account))) { accounts.isCurrent(grant) }
+            if (isAdded) {
+                _state.value = PlexConnectState.Done
+            } else {
+                // Signed out meanwhile, or somebody else in.
+                if (accounts.saved() == null) fail(PlexConnectProblem.SignedOut) else askPlex(isForAnother = true)
+            }
         } catch (_: SessionError.CredentialStorageFailed) {
             fail(PlexConnectProblem.NotSaved)
         } catch (_: SessionError.DuplicateServer) {
             _state.value = PlexConnectState.Done
         }
     }
+
+    /** What to say when a sign-in wasn't kept. */
+    private val PlexAccountCheck.problem: PlexConnectProblem?
+        get() =
+            when (this) {
+                PlexAccountCheck.SIGNED_IN -> null
+                PlexAccountCheck.CANCELLED -> PlexConnectProblem.SignedOut
+                else -> PlexConnectProblem.NotSaved
+            }
 
     /** The answer to [PlexConnectState.OtherAccount]: this account's own entry, beside the other's. */
     fun addForOtherAccount() {
