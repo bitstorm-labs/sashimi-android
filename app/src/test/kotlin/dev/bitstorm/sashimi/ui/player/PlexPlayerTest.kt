@@ -18,12 +18,16 @@ import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.NetworkMonitor
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
+import dev.bitstorm.sashimi.core.playback.AudioOutput
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
+import dev.bitstorm.sashimi.core.playback.FixedCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.InMemoryTrackMemoryStore
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.playback.VideoDecodeSupport
+import dev.bitstorm.sashimi.core.playback.VideoRanges
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.untilOnMain
@@ -39,6 +43,7 @@ import okhttp3.mockwebserver.MockResponse
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -94,16 +99,26 @@ class PlexPlayerTest {
             it.replace("\"viewCount\": 1,", "\"viewCount\": 1, \"viewOffset\": 600000,")
         }
 
-    private fun playing(itemId: String = PlexHouse.FILM): PlayerViewModel {
+    private fun playing(
+        itemId: String = PlexHouse.FILM,
+        plays: Boolean = false,
+    ): PlayerViewModel {
         val client = plex.client
         val nothing =
             object : CodecCapabilities {
                 override fun canDecode(mimeType: String) = false
             }
+        val fourK = VideoDecodeSupport(4096, 2304, tenBit = true, rangeTypes = VideoRanges.playable(true, true, true, false))
+        val everything =
+            FixedCodecCapabilities(
+                emptySet(),
+                mapOf(CodecCapabilities.MimeTypes.HEVC to fourK),
+                AudioOutput(passthrough = setOf("ac3", "truehd"), maxChannels = 8),
+            )
         return PlayerViewModel(
             app = app,
             openedOn = client,
-            sharedEngine = PlaybackEngine(client, DeviceProfileBuilder(nothing)),
+            sharedEngine = PlaybackEngine(client, DeviceProfileBuilder(if (plays) everything else nothing)),
             settings = AppSettings(app),
             downloads =
                 DownloadManager(
@@ -176,6 +191,7 @@ class PlexPlayerTest {
         plex.fixture(PlexHouse.DECISION, "decision-remote-refused")
         val vm = playing()
         assertEquals("Remote playback requires a Plex Pass or Remote Watch Pass.", vm.state.value.error)
+        assertFalse("and there is no Retry", vm.state.value.errorRetryable)
         repeat(50) { untilOnMain("time passes") { true } }
         assertEquals(1, decisions().size)
     }
@@ -225,6 +241,69 @@ class PlexPlayerTest {
         assertEquals("segmented", decisions().last().query("subtitles"))
         assertEquals(TEXT, vm.state.value.selectedSubtitleIndex)
         assertEquals(600_000, vm.absolutePositionMs)
+    }
+
+    /** The film with its first subtitle styled, whose picture needn't be converted. */
+    private fun styled(change: (String) -> String = { it }) {
+        plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
+            change(it.replaceFirst("\"codec\": \"srt\"", "\"codec\": \"ass\""))
+        }
+        plex.fixture(PlexHouse.DECISION, "decision-transcode") {
+            it.replace("(\"width\": 1280,\\s+\"decision\": )\"transcode\"".toRegex(), "$1\"copy\"")
+        }
+        AppSettings(app).run {
+            setSubtitlesEnabled(true)
+            setPreferredSubtitleLanguage("en")
+        }
+    }
+
+    private fun subtitles() = decisions().map { it.query("subtitles") }
+
+    @Test
+    fun `a styled subtitle nobody picked leaves the picture alone, and another text is on`() {
+        styled()
+        val vm = playing()
+        assertEquals(listOf("none", "segmented"), subtitles())
+        assertEquals(TEXT + 1, vm.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
+    fun `with nothing but styled ones none is on until one is picked`() {
+        styled { it.replace("\"codec\": \"srt\"", "\"codec\": \"ass\"").replace("\"key\": \"/library/streams/", "\"was\": \"") }
+        val vm = playing()
+        assertEquals(listOf("none"), subtitles())
+        assertEquals(-1, vm.state.value.selectedSubtitleIndex)
+        vm.selectSubtitle(TEXT)
+        asks(2, "it was asked for with it")
+        untilOnMain("it is on") { !vm.state.value.isLoading }
+        assertEquals("burn", subtitles().last())
+        assertEquals(TEXT, vm.state.value.selectedSubtitleIndex)
+    }
+
+    @Test
+    fun `a picture that is converted anyway has the styled one in it`() {
+        styled()
+        plex.fixture(PlexHouse.DECISION, "decision-transcode")
+        assertEquals(TEXT, playing().state.value.selectedSubtitleIndex)
+        assertEquals("burn", subtitles().last())
+    }
+
+    @Test
+    fun `a file that plays as it is has it too, and loses it when it has to be converted`() {
+        styled()
+        plex.fixture(PlexHouse.DECISION, "decision-directplay")
+        val vm = playing(plays = true)
+        assertEquals(TEXT, vm.state.value.selectedSubtitleIndex)
+        assertEquals(1, decisions().size)
+        styled()
+        vm.selectQuality(QualityOption.entries.first { it.maxWidth == 1920 })
+        untilOnMain("it is converted") { vm.state.value.selectedSubtitleIndex == TEXT + 1 && !vm.state.value.isLoading }
+        assertFalse("burn" in subtitles())
+        assertNull(
+            "nothing went wrong",
+            vm.state.value.notice
+                ?.takeIf { "subtitles" in it },
+        )
     }
 
     @Test

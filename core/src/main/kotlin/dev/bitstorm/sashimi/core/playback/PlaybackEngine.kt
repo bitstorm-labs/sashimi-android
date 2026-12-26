@@ -69,8 +69,11 @@ class PlaybackEngine(
         preferredAudioLanguage: String? = null,
         /** For a title just opened, whose stream indices aren't known yet; [audioStreamIndex] wins. */
         picks: TrackPicks = TrackPicks(),
-        /** Which subtitle to show when [picks] name none: one that only comes with the stream is asked for at once. */
-        defaultSubtitle: (List<SubtitleTrack>) -> SubtitleTrack? = { null },
+        /**
+         * Which subtitle to show when [picks] name none: one that only comes with the stream is asked for at once.
+         * Also gets [PlaybackSource.mayBurnIn] as it is without any.
+         */
+        defaultSubtitle: (tracks: List<SubtitleTrack>, mayBurnIn: Boolean) -> SubtitleTrack? = { _, _ -> null },
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
@@ -116,9 +119,11 @@ class PlaybackEngine(
             val audio = wantedAudio(answer)
             val tracks = subtitleTracks(answer, asking.extractsSubtitles)
             val burnedIn =
-                (picks.subtitle?.findIn(tracks) ?: defaultSubtitle(tracks))?.takeUnless { transcode && it.index == subtitleIndex }?.takeIf {
-                    SubtitleDecisions.needsServer(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
-                }
+                (picks.subtitle?.findIn(tracks) ?: defaultSubtitle(tracks, mayBurnIn(asking, answer, first.first.playSessionId)))
+                    ?.takeUnless { transcode && it.index == subtitleIndex }
+                    ?.takeIf {
+                        SubtitleDecisions.needsServer(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
+                    }
             if (audio != null || burnedIn != null) {
                 audioIndex = audio ?: audioIndex
                 if (burnedIn != null) {
@@ -164,6 +169,15 @@ class PlaybackEngine(
             withContext(NonCancellable) { sessions.filter { it != used }.forEach { asking.dropPlayback(it) } }
         }
     }
+
+    /** See [PlaybackSource.mayBurnIn]. */
+    private fun mayBurnIn(
+        asking: MediaServerClient,
+        source: MediaSourceInfo,
+        playSessionId: String?,
+    ): Boolean =
+        SourceSelector.choose(source) == SourceChoice.DirectPlay ||
+            playSessionId?.let(asking::playDetails)?.reencodesVideo != false
 
     private suspend fun post(
         asking: MediaServerClient,
@@ -373,6 +387,7 @@ class PlaybackEngine(
             negotiatedCap = negotiatedCap,
             sourceBitrate = sourceBitrate(source)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             sourceSize = source.size,
+            mayBurnIn = mayBurnIn(asking, source, playSessionId),
             appliedSubtitleIndex = details?.appliedSubtitleStreamIndex?.takeIf { isTranscoding },
         )
     }
@@ -430,6 +445,7 @@ class PlaybackEngine(
                         languageCode = stream.language,
                         isExternal = stream.isExternal == true,
                         delivery = SubtitleDelivery.of(stream.codec, stream.isExternal == true, areExtracted),
+                        isBurnedInWhenConverted = !areExtracted && stream.isExternal != true && SubtitleCodecs.isStyled(stream.codec),
                     ),
                 )
             }

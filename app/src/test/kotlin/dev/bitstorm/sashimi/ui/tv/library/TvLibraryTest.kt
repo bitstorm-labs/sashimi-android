@@ -10,7 +10,9 @@ import android.view.KeyEvent.KEYCODE_DPAD_UP
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -27,6 +29,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
@@ -287,6 +290,17 @@ class TvLibraryTest {
             tv.press(KEYCODE_BACK)
             assertEquals("Sort: Name", tv.focusedText())
         }
+    }
+
+    @Test
+    fun `a server without favorites has no filter for them`() {
+        show(loaded.copy(filterOptions = LibraryFilter.optionsFor(ServerCapabilities.PLEX)))
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 2)
+        assertEquals("Filter: All", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.compose.onAllNodesWithText("Watched").assertCountEquals(1)
+        tv.compose.onAllNodesWithText("Favorites").assertCountEquals(0)
     }
 
     @Test

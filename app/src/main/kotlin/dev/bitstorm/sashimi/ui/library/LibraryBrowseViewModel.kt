@@ -41,6 +41,7 @@ data class LibraryBrowseUiState(
     val sort: LibrarySort = LibrarySort.NAME,
     val direction: SortDirection = SortDirection.ASCENDING,
     val filter: LibraryFilter = LibraryFilter.ALL,
+    val filterOptions: List<LibraryFilter> = LibraryFilter.entries,
     val sortOptions: List<LibrarySort> = LibrarySort.entries,
     /** The library's genres for the Filter menu; empty hides the section. */
     val genres: List<String> = emptyList(),
@@ -141,6 +142,13 @@ class LibraryBrowseViewModel(
         // A sort this library does not offer (e.g. saved before its type changed) reads as Name.
         val sort = saved.sort.takeIf { it in options } ?: LibrarySort.NAME
         return LibraryBrowseUiState(sort = sort, direction = saved.direction, sortOptions = options, look = lookStore.load(library))
+            .withFiltersOfServer()
+    }
+
+    /** Another server may be active by now, and have nothing for the filter that is on. */
+    private fun LibraryBrowseUiState.withFiltersOfServer(): LibraryBrowseUiState {
+        val options = LibraryFilter.optionsFor(client.capabilities)
+        return copy(filterOptions = options, filter = filter.takeIf { it in options } ?: LibraryFilter.ALL)
     }
 
     /** Picks a sort. Picking Random again draws a new order. */
@@ -159,7 +167,7 @@ class LibraryBrowseViewModel(
     }
 
     fun setFilter(filter: LibraryFilter) {
-        if (filter == _state.value.filter) return
+        if (filter == _state.value.filter || filter !in _state.value.filterOptions) return
         _state.update { it.copy(filter = filter) }
         reload()
     }
@@ -237,7 +245,8 @@ class LibraryBrowseViewModel(
     /** Try Again: from the page that failed, keeping what is on screen. A random order can't be taken up again. */
     fun retry() {
         val page = lastPage
-        if (page == null || _state.value.items.isEmpty() || _state.value.sort == LibrarySort.RANDOM) {
+        val isOffered = _state.value.filter in LibraryFilter.optionsFor(client.capabilities)
+        if (page == null || !isOffered || _state.value.items.isEmpty() || _state.value.sort == LibrarySort.RANDOM) {
             reload()
             return
         }
@@ -315,7 +324,7 @@ class LibraryBrowseViewModel(
         val generation = loadGeneration
         loadJob?.cancel()
         reach = 0
-        _state.update { it.copy(isLoading = true, items = emptyList(), totalCount = 0, failure = null) }
+        _state.update { it.withFiltersOfServer().copy(isLoading = true, items = emptyList(), totalCount = 0, failure = null) }
         loadJob = viewModelScope.launch { loadItems(generation) }
     }
 

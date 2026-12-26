@@ -41,11 +41,12 @@ class PlexClient(
     retryDelaysMillis: List<Long> = listOf(500, 1_000),
     /** Whether any saved server is at a host. */
     private val isSavedServer: (host: String) -> Boolean = { false },
+    storedSubtitles: PlexStoredSubtitles? = null,
 ) : MediaServerClient {
     private val server =
         PlexServer(machineIdentifier, baseUrl, token, PlexHttp(identity, http ?: PlexHttp.defaultClient), retryDelaysMillis)
     private val browse = PlexBrowse(server, random)
-    private val playback = PlexPlayback(server, now)
+    private val playback = PlexPlayback(server, now, storedSubtitles ?: PlexStoredSubtitles(accountUuid, store = null))
     private val progress = PlexProgress(server, now)
     private val bandwidth = PlexBandwidth(server)
 
@@ -62,7 +63,7 @@ class PlexClient(
     override val isConfigured: Boolean get() = true
 
     /** What is kept on this device for this person on this server goes by this: a Plex server's address changes. */
-    override val storageKey: String? get() = JellyfinAccount("plex:$machineIdentifier", accountUuid).key
+    override val storageKey: String? get() = storageKey(machineIdentifier, accountUuid)
 
     /** The server is at home, whatever its address looks like: see [PlexAddress]. */
     override val isLocalServer: Boolean get() = PlexAddress.isLocal(server.baseUrl)
@@ -89,6 +90,9 @@ class PlexClient(
 
     /** The device is on another network: see [PlexServer.forgetWhoIsThere]. */
     fun networkChanged() = server.forgetWhoIsThere()
+
+    /** Puts back the subtitles that were stored for streams that are over, should any be left; see [PlexPutBackStore]. */
+    suspend fun putBackSubtitles() = playback.putBackSubtitles()
 
     /** plex.tv gave out a new token for this server. */
     fun refresh(token: String) = server.refresh(token)
@@ -386,5 +390,12 @@ class PlexClient(
         if (sheetIndex < 0) return null
         val moment = sheetIndex.toLong() * PlexTranslator.PICTURE_INTERVAL_MS
         return PlexArtwork.scrubbingUrl(server.baseUrl, mediaSourceId, moment, pictureMark)
+    }
+
+    companion object {
+        internal fun storageKey(
+            machineIdentifier: String,
+            accountUuid: String,
+        ): String = JellyfinAccount("plex:$machineIdentifier", accountUuid).key
     }
 }

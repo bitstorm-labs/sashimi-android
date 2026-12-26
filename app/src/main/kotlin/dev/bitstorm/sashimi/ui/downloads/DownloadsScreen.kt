@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.downloads
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.downloads.ActiveDownloadText
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
@@ -66,7 +69,10 @@ import kotlinx.coroutines.withContext
  * the Swift `DownloadsListView`.
  */
 @Composable
-fun DownloadsScreen(modifier: Modifier = Modifier) {
+fun DownloadsScreen(
+    onPlay: (key: DownloadKey) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val manager = ServiceLocator.downloadManager
     val downloads by manager.downloads.collectAsStateWithLifecycle()
     val needingRedownload by manager.needingRedownload.collectAsStateWithLifecycle()
@@ -147,6 +153,7 @@ fun DownloadsScreen(modifier: Modifier = Modifier) {
                     // re-download un-completes the row, and the file could
                     // not be fetched again until the network returns.
                     onRedownload = if (online) ({ manager.redownload(it.key) }) else null,
+                    onPlay = { onPlay(it.key) },
                     onDelete = { pendingRemove = it },
                     posterOf = ::posterOf,
                 )
@@ -282,12 +289,14 @@ internal fun RowScaffold(
     trailing: @Composable () -> Unit,
     subtitle: @Composable () -> Unit,
     poster: Any? = posterOf(row),
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(SashimiCard)
+            .plays(onClick)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -307,6 +316,10 @@ internal fun RowScaffold(
         trailing()
     }
 }
+
+/** A finished download plays when its row is tapped. */
+internal fun Modifier.plays(onClick: (() -> Unit)?): Modifier =
+    if (onClick == null) this else clickable(onClickLabel = "Play", role = Role.Button, onClick = onClick)
 
 @Composable
 private fun ActiveRow(

@@ -145,6 +145,7 @@ fun LibraryBrowseScreen(
                     onToggleDirection = vm::toggleDirection,
                 )
                 FilterMenu(
+                    options = state.filterOptions,
                     filter = state.filter,
                     onFilter = vm::setFilter,
                     genres = state.genres,
@@ -357,6 +358,7 @@ private fun SortMenu(
 
 @Composable
 private fun FilterMenu(
+    options: List<LibraryFilter>,
     filter: LibraryFilter,
     onFilter: (LibraryFilter) -> Unit,
     genres: List<String>,
@@ -368,7 +370,7 @@ private fun FilterMenu(
         Icon(Icons.Filled.FilterList, contentDescription = "Filter")
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        LibraryFilter.entries.forEach { option ->
+        options.forEach { option ->
             DropdownMenuItem(
                 text = { Text(option.label) },
                 leadingIcon = { if (option == filter) Icon(Icons.Filled.Check, contentDescription = null) },

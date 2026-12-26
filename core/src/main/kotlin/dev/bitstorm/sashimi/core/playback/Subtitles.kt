@@ -6,6 +6,11 @@ object SubtitleCodecs {
     val IMAGE_CODECS =
         setOf("pgssub", "hdmv_pgs_subtitle", "pgs", "dvbsub", "dvb_subtitle", "dvdsub", "dvd_subtitle", "vobsub", "xsub")
 
+    private val STYLED_CODECS = setOf("ass", "ssa")
+
+    /** Text with its own look, which Plex can't hand on beside a converted stream. */
+    fun isStyled(codec: String?): Boolean = codec?.lowercase()?.trim() in STYLED_CODECS
+
     /** True for a text codec; an unknown or missing codec is assumed text (the server will VTT it). */
     fun isText(codec: String?): Boolean = codec?.lowercase()?.trim() !in IMAGE_CODECS
 }
@@ -157,16 +162,22 @@ object SubtitleDecisions {
      * The track to pre-select when playback starts, or null for none: the
      * user's preferred language among the TEXT tracks, else the first text
      * track. An image track is never auto-selected, because showing it means
-     * a full transcode the user did not ask for; they can still pick it.
+     * a full transcode the user did not ask for; they can still pick it. So is a text track that a converted
+     * stream only has in its picture ([SubtitleTrack.isBurnedInWhenConverted]), unless [mayBurnIn]: the picture isn't
+     * converted at all, or it is anyway.
      */
     fun initialSelection(
         tracks: List<SubtitleTrack>,
         subtitlesEnabled: Boolean,
         preferredLanguage: String,
         matches: (trackLanguage: String?, preferred: String) -> Boolean,
+        mayBurnIn: Boolean = true,
     ): SubtitleTrack? {
         if (!subtitlesEnabled) return null
-        val text = tracks.filter { !it.isOff && it.delivery != SubtitleDelivery.BURN_IN }
+        val text =
+            tracks.filter {
+                !it.isOff && it.delivery != SubtitleDelivery.BURN_IN && (mayBurnIn || !it.isBurnedInWhenConverted)
+            }
         if (text.isEmpty()) return null
         if (preferredLanguage.isNotEmpty()) {
             text.firstOrNull { matches(it.languageCode, preferredLanguage) }?.let { return it }

@@ -111,6 +111,8 @@ class PlexConnectionsTest {
         }
     }
 
+    private val putBacks = MemoryPutBacks()
+
     @After
     fun tearDown() = scope.cancel()
 
@@ -146,7 +148,7 @@ class PlexConnectionsTest {
         if (isSignedIn) runBlocking { account.adopt("account-token") }
         // As the real one, without its rule that an address has to be safe to send a token to.
         val access = PlexServerAccess(account, { PlexConnectionPicker { it.trimEnd('/') == (home ?: plex).url.trimEnd('/') } })
-        return PlexConnections(saved, access, "1.2.3", scope) { now }
+        return PlexConnections(saved, { access }, "1.2.3", scope, putBacks = putBacks) { now }
     }
 
     private fun PlexConnections.open(
@@ -362,7 +364,29 @@ class PlexConnectionsTest {
         for (host in listOf("club.test:32400", "club.test", "away.test", "films.test", "films.test.")) {
             assertNull(host, client.personImageURL("5", tag = "https://$host/a.jpg"))
         }
-        assertEquals("https://pictures.test/a.jpg", client.personImageURL("5", tag = "https://pictures.test/a.jpg"))
+        assertEquals("https://pictures.test/a.jpg#elsewhere", client.personImageURL("5", tag = "https://pictures.test/a.jpg"))
+    }
+
+    @Test
+    fun `a subtitle left over from the last run is put back when the server is active again`() {
+        plex.film()
+        lists(plex.url)
+        val saved = Saved(lastGood = plex.url)
+        val account = PlexClient.storageKey("machine", ACCOUNT)
+        putBacks.save(account, listOf(PlexPutBack("47673", "83566", before = 442533, stored = setOf(1442534))))
+        plex.subtitle = 1442534
+        val connections = connections(saved)
+        connections.open(saved, isActive = false)
+        settle()
+        assertEquals("nobody uses it", 1442534, plex.subtitle)
+        connections.open(saved)
+        settle()
+        assertEquals(442533, plex.subtitle)
+        assertTrue(putBacks.kept.isEmpty())
+        plex.forget()
+        connections.open(saved)
+        settle()
+        assertEquals("nothing left to do", emptyList<Sent>(), plex.sent)
     }
 
     @Test

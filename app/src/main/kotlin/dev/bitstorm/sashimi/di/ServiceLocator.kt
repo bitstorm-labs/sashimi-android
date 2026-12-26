@@ -59,6 +59,7 @@ import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
 import dev.bitstorm.sashimi.core.session.PrefsHiddenSeriesStore
 import dev.bitstorm.sashimi.core.session.PrefsHomeRowStore
 import dev.bitstorm.sashimi.core.session.PrefsKeepNextEpisodesStore
+import dev.bitstorm.sashimi.core.session.PrefsPlexPutBackStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
 import dev.bitstorm.sashimi.core.session.PrefsReminderStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
@@ -126,8 +127,10 @@ object ServiceLocator {
     private lateinit var sessionSnapshots: Flow<SessionSnapshot>
 
     /** The Plex account signed in to, which the saved Plex servers were picked from. */
-    lateinit var plexAccount: PlexAccountStore
-        private set
+    val plexAccount: PlexAccountStore by lazy { plexAccountStore() }
+
+    /** Not made at launch: it opens the store of the tokens, and most people have no Plex account. */
+    private lateinit var plexAccountStore: () -> PlexAccountStore
 
     /** Makes the clients for saved Plex servers and keeps them reachable. Says when plex.tv has given one up: [PlexConnections.trouble]. */
     lateinit var plexConnections: PlexConnections
@@ -342,7 +345,7 @@ object ServiceLocator {
         val seerrSettings = PrefsSeerrSettingsStore(app)
         val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
         plexSignIn = PlexPinSignIn(seerrSettings, plexFactory)
-        startPlex(tokenStore)
+        startPlex(app, tokenStore)
         val active = ActiveServerClient(jellyfin, plexConnections)
         client = active
         session =
@@ -620,10 +623,13 @@ object ServiceLocator {
     }
 
     /** The Plex account and the clients for its servers. */
-    private fun startPlex(tokenStore: TokenStore) {
+    private fun startPlex(
+        app: Context,
+        tokenStore: TokenStore,
+    ) {
         val version = AppVersion(BuildConfig.VERSION_NAME).number
         val identity = { PlexIdentity(plexSignIn.clientIdentifier, version) }
-        plexAccount = PlexAccountStore(tokenStore) { token -> PlexTvClient(token, identity()) }
+        plexAccountStore = { PlexAccountStore(tokenStore) { token -> PlexTvClient(token, identity()) } }
         val saved =
             object : SavedPlexServers {
                 override fun all() = session.servers.value
@@ -640,8 +646,16 @@ object ServiceLocator {
                     token: String,
                 ) = session.savePlexToken(serverId, token)
             }
-        val access = PlexServerAccess(plexAccount, { id -> PlexConnectionPicker.forServer(id, identity()) })
-        plexConnections = PlexConnections(saved, access, version, appScope, nowMillis = SystemClock::elapsedRealtime)
+        val access = { PlexServerAccess(plexAccount, { id -> PlexConnectionPicker.forServer(id, identity()) }) }
+        plexConnections =
+            PlexConnections(
+                saved,
+                access,
+                version,
+                appScope,
+                putBacks = PrefsPlexPutBackStore(app),
+                nowMillis = SystemClock::elapsedRealtime,
+            )
     }
 
     /** Whether the active server is of a kind that has this. Nothing of what it hasn't runs meanwhile. */

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.plex
 
+import dev.bitstorm.sashimi.core.model.ItemImages
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -22,6 +23,8 @@ class PictureRedirectTest {
     @get:Rule val web = MockWebServer()
 
     private val asked = CopyOnWriteArrayList<String>()
+
+    private val signedIn = CopyOnWriteArrayList<String>()
 
     @Volatile private var leadsTo = emptyList<String>()
 
@@ -60,6 +63,9 @@ class PictureRedirectTest {
                             .first()
                             .toInt()
                     asked += request.getHeader("Host")!!.substringBefore(':')
+                    if (request.headers.any { (name, _) -> name.equals("X-Plex-Token", true) || name.equals("Authorization", true) }) {
+                        signedIn += request.path.orEmpty()
+                    }
                     val next = leadsTo.getOrNull(step) ?: return MockResponse().setBody("picture")
                     return MockResponse().setResponseCode(302).setHeader("Location", next)
                 }
@@ -77,13 +83,17 @@ class PictureRedirectTest {
         vararg hops: String,
     ): Int {
         asked.clear()
+        signedIn.clear()
         leadsTo = hops.mapIndexed { i, host -> if ("://" in host) host else at(host, i + 1) }
-        return images.newCall(Request.Builder().url(at(first, 0)).build()).execute().use { it.code }
+        return images.newCall(Request.Builder().url(first).build()).execute().use { it.code }
     }
+
+    /** The address the app has for the picture of somebody in a Plex server's cast. */
+    private fun person(host: String) = checkNotNull(plex.imageURL("1", ItemImages.PRIMARY, 100, at(host, 0)))
 
     @Test
     fun `it may be moved elsewhere on the internet`() {
-        assertEquals(200, load("pictures.test", "cdn.test", "pictures.test"))
+        assertEquals(200, load(person("pictures.test"), "cdn.test", "pictures.test"))
         assertEquals(listOf("pictures.test", "cdn.test", "pictures.test"), asked)
     }
 
@@ -97,16 +107,26 @@ class PictureRedirectTest {
             "http://pictures.test:${web.port}/1",
             "https://a@cdn.test/1",
         )) {
-            assertEquals(bad, 302, load("pictures.test", bad))
+            assertEquals(bad, 302, load(person("pictures.test"), bad))
             assertEquals("nobody there hears of it", listOf("pictures.test"), asked)
-            assertEquals("nor two steps on", 302, load("pictures.test", "cdn.test", bad.replace("/1", "/2")))
+            assertEquals("nor two steps on", 302, load(person("pictures.test"), "cdn.test", bad.replace("/1", "/2")))
             assertEquals(listOf("pictures.test", "cdn.test"), asked)
         }
     }
 
     @Test
     fun `a saved server's own pictures go where it says`() {
-        assertEquals(200, load("saved.test", "nas.local"))
+        assertEquals(200, load(at("saved.test", 0), "nas.local"))
         assertEquals(listOf("saved.test", "nas.local"), asked)
+    }
+
+    @Test
+    fun `any other picture goes where it always went, and nobody there gets a sign-in`() {
+        // Somebody's picture on a request server that has it from the media server's own address.
+        for (home in listOf("saved.test", "plex.test", "nas.local")) {
+            assertEquals(home, 200, load(at("pictures.test", 0), "cdn.test", home))
+            assertEquals(listOf("pictures.test", "cdn.test", home), asked)
+            assertEquals(emptyList<String>(), signedIn)
+        }
     }
 }

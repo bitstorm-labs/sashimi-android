@@ -40,9 +40,8 @@ class PlexEngineTest {
 
     @Before
     fun film() {
-        plex.fixture("/library/metadata/$FILM", "metadata-movie")
+        plex.film()
         plex.fixture(DECISION, "decision-transcode")
-        plex.json(PART, "")
     }
 
     private fun converted(
@@ -56,7 +55,7 @@ class PlexEngineTest {
             maxWidth = 1920,
             forceTranscode = true,
             subtitleStreamIndex = subtitle,
-            defaultSubtitle = { tracks -> tracks.firstOrNull { it.index == shown } },
+            defaultSubtitle = { tracks, _ -> tracks.firstOrNull { it.index == shown } },
         )
     }
 

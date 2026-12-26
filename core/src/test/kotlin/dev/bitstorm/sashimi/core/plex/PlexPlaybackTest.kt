@@ -34,9 +34,8 @@ class PlexPlaybackTest {
 
     @Before
     fun film() {
-        plex.fixture("/library/metadata/$film", "metadata-movie")
+        plex.film()
         plex.fixture(decision, "decision-transcode")
-        plex.json(part, "")
     }
 
     private fun asked(): Sent = plex.sent(decision).last()
@@ -330,10 +329,82 @@ class PlexPlaybackTest {
             client.storeTrackPicks("83566", subtitleStreamIndex = 1442534)
             client.stopActiveEncoding(picked)
             assertEquals(listOf(stored, stored), puts())
+            plex.subtitle = 0
             val soundPicked = session()
             client.storeTrackPicks("83566", audioStreamIndex = 442531)
             client.stopActiveEncoding(soundPicked)
             assertEquals("a sound says nothing of subtitles", putBack, puts().last())
+        }
+
+    @Test
+    fun `one picked in another Plex app while the film runs stays`() =
+        runBlocking {
+            plex.json("/video/:/transcode/universal/stop", "")
+            val playing = session()
+            plex.subtitle = 442533
+            client.stopActiveEncoding(playing)
+            assertEquals(listOf(stored), puts())
+            val again = session()
+            plex.subtitle = 0
+            client.stopActiveEncoding(again)
+            assertEquals("off is a pick too", listOf(stored, stored), puts())
+            val replaced = session()
+            plex.subtitle = 442533
+            val last = session()
+            client.stopActiveEncoding(replaced)
+            client.stopActiveEncoding(last)
+            assertEquals("and is what comes back after a stream that replaced this one", "PUT subtitleStreamID=442533", puts().last())
+        }
+
+    @Test
+    fun `an app that is killed puts it back the next time`() =
+        runBlocking {
+            val device = MemoryPutBacks()
+
+            fun started() = plex.client(storedSubtitles = PlexStoredSubtitles("somebody", device))
+            started().postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = 1442534)
+            assertEquals(mapOf("somebody" to listOf(PlexPutBack(film, "83566", 0, setOf(1442534)))), device.kept)
+            plex.status("/library/metadata/$film", 503)
+            started().putBackSubtitles()
+            assertEquals("the server is away", listOf(stored), puts())
+            assertEquals(1, device.kept.size)
+            plex.film()
+            val next = started()
+            next.putBackSubtitles()
+            assertEquals(listOf(stored, putBack), puts())
+            assertTrue("$device", device.kept.isEmpty())
+            next.putBackSubtitles()
+            assertEquals("once", listOf(stored, putBack), puts())
+        }
+
+    @Test
+    fun `also with another stream, and not over what somebody picked since`() =
+        runBlocking {
+            val device = MemoryPutBacks()
+
+            fun started() = plex.client(storedSubtitles = PlexStoredSubtitles("somebody", device))
+            started().postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = 1442534)
+            started().postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = -1)
+            assertEquals(listOf(stored, putBack), puts())
+            started().postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = 1442534)
+            plex.subtitle = 442533
+            started().putBackSubtitles()
+            assertEquals(listOf(stored, putBack, stored), puts())
+            assertTrue(device.kept.isEmpty())
+        }
+
+    @Test
+    fun `a second client of the account leaves the first one's stream its subtitle`() =
+        runBlocking {
+            plex.json("/video/:/transcode/universal/stop", "")
+            val shared = PlexStoredSubtitles("somebody", MemoryPutBacks())
+            val playing = plex.client(storedSubtitles = shared)
+            val session =
+                playing.postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = 1442534).playSessionId!!
+            plex.client(storedSubtitles = shared).putBackSubtitles()
+            assertEquals(listOf(stored), puts())
+            playing.stopActiveEncoding(session)
+            assertEquals(listOf(stored, putBack), puts())
         }
 
     /** A lookup whose answer is what the account has now, and takes its time to arrive. */
@@ -375,7 +446,7 @@ class PlexPlaybackTest {
         runBlocking {
             plex.json("/video/:/transcode/universal/stop", "")
             client.stopActiveEncoding(session())
-            slowLookup(selected = 442533)
+            plex.subtitle = 442533
             client.stopActiveEncoding(session())
             assertEquals("PUT subtitleStreamID=442533", puts().last())
         }

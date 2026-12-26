@@ -51,6 +51,7 @@ import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.MainActivity
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
@@ -313,6 +314,16 @@ private fun AppShell(
             }
         }
 
+    // No serverId: these are local files, which need no server to play. The download's own server says WHICH copy
+    // plays, and is the one that hears how far it got.
+    val playDownload: (DownloadKey) -> Unit =
+        remember(navController) {
+            { key ->
+                DetailAmbience.stopForPlayback()
+                navController.navigate(PlayerRoute(itemId = key.itemId, downloadServerId = key.serverId))
+            }
+        }
+
     val navHost: @Composable (Modifier) -> Unit = { hostModifier ->
         NavHost(
             navController = navController,
@@ -337,14 +348,7 @@ private fun AppShell(
                     )
                 } else {
                     OfflineHomeScreen(
-                        // No serverId: these are local files, which need no server
-                        // to play, and their progress syncs to the server each
-                        // download came from (DownloadedItemEntity.serverId). The
-                        // download's server still picks WHICH copy to play.
-                        onPlay = { key ->
-                            DetailAmbience.stopForPlayback()
-                            navController.navigate(PlayerRoute(itemId = key.itemId, downloadServerId = key.serverId))
-                        },
+                        onPlay = playDownload,
                         // A series from another server is pinned to it, so its page
                         // lists that server's episodes and not the active server's
                         // (none, or a same-id show). A server that is gone has no
@@ -472,7 +476,7 @@ private fun AppShell(
                 )
             }
             composable<DownloadsRoute> {
-                DownloadsScreen()
+                DownloadsScreen(onPlay = playDownload)
             }
             composable<SettingsRoute> {
                 SettingsScreen(

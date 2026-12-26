@@ -14,4 +14,5 @@
     <exclude domain="sharedpref" path="download_tier_encodes.xml" />
     <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
     <exclude domain="sharedpref" path="sashimi_device.xml" />
+    <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
 </full-backup-content>

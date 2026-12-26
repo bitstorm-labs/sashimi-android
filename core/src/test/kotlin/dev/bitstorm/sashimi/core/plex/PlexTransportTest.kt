@@ -285,8 +285,10 @@ class PlexTransportTest {
     @Test
     fun `somebody's picture is where plex_tv says`() {
         val thumb = "https://metadata-static.plex.tv/people/one.jpg"
-        assertEquals(thumb, plex.client().personImageURL("5", tag = thumb))
-        assertEquals(thumb, plex.client().imageURL("5", "Primary", 100, thumb))
+        val marked = "$thumb#elsewhere"
+        assertEquals(marked, plex.client().personImageURL("5", tag = thumb))
+        assertEquals("and not with a mark of its own", marked, plex.client().personImageURL("5", tag = "$thumb#abcd1234"))
+        assertEquals(marked, plex.client().imageURL("5", "Primary", 100, thumb))
         assertNull(plex.client().personImageURL("5", tag = "17"))
         assertNull(plex.client().personImageURL("5"))
     }
@@ -379,7 +381,7 @@ class PlexTransportTest {
                 "https://8.8.8.8/a.jpg",
                 "https://[2001:4860::1]/a.jpg",
             )
-        for (address in pictures) assertEquals(address, client.personImageURL("5", tag = address))
+        for (address in pictures) assertEquals("$address#elsewhere", client.personImageURL("5", tag = address))
     }
 
     @Test
@@ -403,7 +405,7 @@ class PlexTransportTest {
         }
         assertEquals(secure.substringBefore('#'), RemoteImageUrl.sanitized(secure))
         val elsewhere = "https://pictures.test/a.jpg"
-        assertEquals(elsewhere, client.personImageURL("5", tag = "$elsewhere#${own.substringAfter('#')}"))
+        assertEquals("$elsewhere#elsewhere", client.personImageURL("5", tag = "$elsewhere#${own.substringAfter('#')}"))
     }
 
     @Test

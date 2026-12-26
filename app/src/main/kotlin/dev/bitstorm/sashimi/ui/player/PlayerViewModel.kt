@@ -383,6 +383,9 @@ class PlayerViewModel(
     /** The subtitle that is on only comes with the stream: an image one on a transcode, and on Plex any inside the file. */
     private var serverSubtitle = false
 
+    /** Nobody picked [desiredSubtitleIndex]: the settings did. */
+    private var isSubtitleAutomatic = false
+
     private val recovery = RecoveryState { android.os.SystemClock.elapsedRealtime() }
 
     /** Adaptive Auto's step-down mark, cool-down and failed-upgrade count, for the player's whole life (Up Next included). */
@@ -770,7 +773,11 @@ class PlayerViewModel(
                     // Always explicit: -1 unless the user asked for an image
                     // track to be burned in. A null let the server apply its
                     // own default and burn in a track the app showed as "Off".
-                    subtitleStreamIndex = SubtitleDecisions.serverIndex(desiredSubtitleTrack(), transcoding = transcodeForced),
+                    subtitleStreamIndex =
+                        SubtitleDecisions.serverIndex(
+                            desiredSubtitleTrack()?.takeUnless(::isUnaskedBurnIn),
+                            transcoding = transcodeForced,
+                        ),
                     // Without an explicit pick, the server is told the preferred
                     // language: on a transcode it, not ExoPlayer, picks the track.
                     preferredAudioLanguage = desiredAudioLanguage,
@@ -783,7 +790,8 @@ class PlayerViewModel(
                     s.copy(
                         isLoading = false,
                         switchingTo = null,
-                        errorRetryable = true,
+                        // Its answer wouldn't change.
+                        errorRetryable = e !is PlexError.PlaybackRefused,
                         error = negotiationFailed(e),
                     )
                 }
@@ -792,7 +800,11 @@ class PlayerViewModel(
         currentSource = source
 
         // Once per item: a quality change must not take the viewer's choice back.
-        if (!hasChosenTracks) chooseTracks(source)
+        if (!hasChosenTracks) {
+            chooseTracks(source)
+        } else if (isSubtitleAutomatic && !source.mayBurnIn && source.subtitleTracks.any(::isUnaskedBurnIn)) {
+            chooseSubtitle(source)
+        }
         checkAppliedSubtitle(source)
         // Each version of a title has its own scrubbing pictures.
         _trickplay.value = TrickplayMath.select(item.id, item.trickplay, preferredMediaSourceId = source.mediaSourceId)
@@ -883,17 +895,30 @@ class PlayerViewModel(
             desiredAudioIndex = it.index
             desiredAudioLanguage = it.languageCode
         }
-        val subtitle = picks.subtitle?.findIn(source.subtitleTracks) ?: initialSubtitleSelection(source.subtitleTracks)
+        chooseSubtitle(source)
+    }
+
+    private fun chooseSubtitle(source: PlaybackSource) {
+        val picked = picks.subtitle?.findIn(source.subtitleTracks)
+        isSubtitleAutomatic = picked == null
+        val subtitle = picked ?: initialSubtitleSelection(source.subtitleTracks, source.mayBurnIn)
         desiredSubtitleIndex = subtitle?.index ?: PlayerUiState.OFF_SUBTITLE
         serverSubtitle = SubtitleDecisions.needsServer(subtitle, source.carriesEmbeddedSubtitles)
     }
 
     /** For the engine: what a stream has to be asked for with, before its tracks are known here. */
-    private fun subtitleToAskFor(tracks: List<SubtitleTrack>): SubtitleTrack? {
-        if (!hasChosenTracks) return initialSubtitleSelection(tracks)
+    private fun subtitleToAskFor(
+        tracks: List<SubtitleTrack>,
+        mayBurnIn: Boolean,
+    ): SubtitleTrack? {
+        if (!hasChosenTracks || (!mayBurnIn && tracks.any(::isUnaskedBurnIn))) return initialSubtitleSelection(tracks, mayBurnIn)
         // It was in the file that played. Should this be a conversion, it has to come with it.
         return tracks.firstOrNull { it.index == desiredSubtitleIndex && it.delivery == SubtitleDelivery.WITH_STREAM }
     }
+
+    /** The one that is on, should it convert the picture without anybody having picked it. */
+    private fun isUnaskedBurnIn(track: SubtitleTrack): Boolean =
+        isSubtitleAutomatic && track.isBurnedInWhenConverted && track.index == desiredSubtitleIndex
 
     /**
      * The server may not have put the subtitle in the stream (on Plex somebody it is shared with may not be allowed to
@@ -936,11 +961,15 @@ class PlayerViewModel(
      * tracks. An image track is never auto-selected: showing one on a
      * transcode means a burn-in the user did not ask for.
      */
-    private fun initialSubtitleSelection(tracks: List<SubtitleTrack>): SubtitleTrack? =
+    private fun initialSubtitleSelection(
+        tracks: List<SubtitleTrack>,
+        mayBurnIn: Boolean,
+    ): SubtitleTrack? =
         SubtitleDecisions.initialSelection(
             tracks = tracks,
             subtitlesEnabled = settings.subtitlesEnabled.value,
             preferredLanguage = settings.preferredSubtitleLanguage.value,
+            mayBurnIn = mayBurnIn,
             matches = LanguageMatcher::matches,
         )
 
@@ -1444,6 +1473,7 @@ class PlayerViewModel(
         val source = currentSource
         val item = currentItem
         desiredSubtitleIndex = index
+        isSubtitleAutomatic = false
         pick { it.copy(subtitle = SubtitlePick(to ?: SubtitleTrack.OFF)) }
         tellServer(subtitle = index)
         _state.update { it.copy(selectedSubtitleIndex = index) }

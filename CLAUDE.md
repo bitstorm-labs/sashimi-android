@@ -148,6 +148,7 @@ first. A Plex conversion covers the whole film, so the player seeks to the resum
 (`conversionStartsAtResume`), unlike the Jellyfin rule above. A subtitle inside the file comes
 only with the stream, and Plex stores it on the account for that: a negotiated playback that
 isn't used has to be dropped (`dropPlayback`), or it holds that subtitle for five minutes.
+What was stored before is put back afterwards, also by the next launch (`PlexStoredSubtitles`).
 
 The sign-in goes to the address in use only. Over plain http the server first has to say who it is
 (`/identity`, without a token), after a launch and after every change of network: every request takes

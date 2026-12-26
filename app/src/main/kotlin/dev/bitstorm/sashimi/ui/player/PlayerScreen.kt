@@ -270,9 +270,9 @@ fun PlayerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(err, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
-                if (state.errorRetryable && !inPip) {
+                if (!inPip) {
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(onClick = vm::retryPlayback) { Text("Retry") }
+                        if (state.errorRetryable) Button(onClick = vm::retryPlayback) { Text("Retry") }
                         OutlinedButton(onClick = onExit) { Text("Close", color = Color.White) }
                     }
                 }

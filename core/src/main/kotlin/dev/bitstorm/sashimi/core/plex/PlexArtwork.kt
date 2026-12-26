@@ -16,6 +16,8 @@ import java.security.MessageDigest
  * addresses, which end up as keys in the image cache: [PlexImageAuthInterceptor] adds it.
  */
 internal object PlexArtwork {
+    /** After the `#` of an address a Plex server gave for a picture elsewhere: no account's [mark]. */
+    const val ELSEWHERE = "elsewhere"
     private const val SIZED = "/photo/:/transcode"
     private val SIZED_QUERY = setOf("width", "height", "minSize", "upscale", "url")
     private val ID = Regex("[A-Za-z0-9]+")
@@ -81,15 +83,15 @@ internal object PlexArtwork {
     /**
      * Plex has no pictures of people under an id of its own; the cast comes with whole addresses, on plex.tv or
      * wherever the server found them. The server names them, and it may be somebody else's: only one on the
-     * internet is taken, not one at home nor on a server saved here ([isServer]). Without a `#`, so never with a
-     * sign-in: see [mark].
+     * internet is taken, not one at home nor on a server saved here ([isServer]). It ends in [ELSEWHERE] and
+     * not in an account's [mark], so it is never asked for with a sign-in.
      */
     fun externalUrl(
         tag: String?,
         isServer: (host: String) -> Boolean,
     ): String? {
         val url = tag?.toHttpUrlOrNull() ?: return null
-        return if (isElsewhere(url, isServer)) tag.substringBefore('#') else null
+        return if (isElsewhere(url, isServer)) tag.substringBefore('#') + "#$ELSEWHERE" else null
     }
 
     /**
@@ -141,7 +143,8 @@ class PlexCredential internal constructor(
 
 /**
  * Lets an image loader have a Plex server's own pictures: from where the server is now, and with its token. And one
- * from elsewhere on the internet ends as no picture when a redirect leads it home, or to a server saved here.
+ * the server names elsewhere on the internet ends as no picture when a redirect leads it home, or to a server saved
+ * here. Other pictures, a Jellyfin server's among them, are left as they are.
  */
 fun OkHttpClient.Builder.addPlexPictures(
     isSavedServer: (host: String) -> Boolean = { false },
@@ -152,18 +155,18 @@ fun OkHttpClient.Builder.addPlexPictures(
         .addNetworkInterceptor(PictureRedirectInterceptor { host -> isSavedServer(host) || servers().any { it.server.isAt(host) } })
 
 /**
- * A redirect of a picture that began somewhere [PlexArtwork.isElsewhere] has to stay there, at every step. One that
- * doesn't is answered without its address, so OkHttp can't follow it: nothing is sent there. A server's own pictures
- * go where the server says, as ever.
+ * A redirect of a picture marked [PlexArtwork.ELSEWHERE] has to stay [PlexArtwork.isElsewhere], at every step. One
+ * that doesn't is answered without its address, so OkHttp can't follow it: nothing is sent there.
  */
 internal class PictureRedirectInterceptor(
     private val isServer: (host: String) -> Boolean,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val response = chain.proceed(chain.request())
+        val asked = chain.call().request().url
+        if (asked.fragment != PlexArtwork.ELSEWHERE) return response
         val leadsTo = response.header(LOCATION)?.let { response.request.url.resolve(it) } ?: return response
-        val stays = !PlexArtwork.isElsewhere(chain.call().request().url, isServer) || PlexArtwork.isElsewhere(leadsTo, isServer)
-        return if (stays) response else response.newBuilder().removeHeader(LOCATION).build()
+        return if (PlexArtwork.isElsewhere(leadsTo, isServer)) response else response.newBuilder().removeHeader(LOCATION).build()
     }
 
     private companion object {

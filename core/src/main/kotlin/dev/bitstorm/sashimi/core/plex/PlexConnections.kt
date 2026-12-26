@@ -67,11 +67,13 @@ interface SavedPlexServers {
  */
 class PlexConnections(
     private val saved: SavedPlexServers,
-    private val access: PlexServerAccess,
+    /** Made when it is first needed, and not on the thread that starts the app: it opens the store of the tokens. */
+    access: () -> PlexServerAccess,
     /** The app's. */
     private val version: String,
     private val scope: CoroutineScope,
     private val http: OkHttpClient? = null,
+    private val putBacks: PlexPutBackStore? = null,
     /** Of any clock that only goes forward. */
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : PlexClientFactory {
@@ -85,7 +87,10 @@ class PlexConnections(
         val job: Job,
     )
 
-    // Both guarded by this.
+    private val access by lazy(access)
+
+    // All guarded by this.
+    private val storedSubtitles = mutableMapOf<String, PlexStoredSubtitles>()
     private val clients = mutableMapOf<String, List<Live>>()
     private val lookups = mutableMapOf<Pair<String, PlexClientFailure>, Lookup>()
 
@@ -114,6 +119,7 @@ class PlexConnections(
                 identity = PlexIdentity(credential.deviceId, version),
                 http = http,
                 isSavedServer = ::isSavedServer,
+                storedSubtitles = storedSubtitles(info.machineIdentifier, server.userId),
             )
         client.setOnFailure { failure -> onFailure(server.id, failure) }
         synchronized(this) {
@@ -123,8 +129,17 @@ class PlexConnections(
         if (onTokenRefused != null) {
             _trouble.update { it.takeIf { trouble -> trouble?.serverId != server.id } }
             look(server.id, PlexClientFailure.NETWORK, isUrgent = true)
+            scope.launch { client.putBackSubtitles() }
         }
         return client
+    }
+
+    private fun storedSubtitles(
+        machineIdentifier: String,
+        accountUuid: String,
+    ): PlexStoredSubtitles {
+        val key = PlexClient.storageKey(machineIdentifier, accountUuid)
+        return synchronized(this) { storedSubtitles.getOrPut(key) { PlexStoredSubtitles(key, putBacks) } }
     }
 
     /**

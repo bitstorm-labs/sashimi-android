@@ -4,6 +4,11 @@ import android.app.Application
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import coil3.request.SuccessResult
+import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.core.browse.LibraryKey
+import dev.bitstorm.sashimi.core.browse.LibraryLookStore
+import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
+import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
@@ -13,13 +18,23 @@ import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.UserDto
+import dev.bitstorm.sashimi.core.network.Credential
+import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrUser
+import dev.bitstorm.sashimi.core.server.ActiveServerClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
+import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.session.PlexServerInfo
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.ui.detail.DetailViewModel
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
+import dev.bitstorm.sashimi.ui.library.LibraryBrowseViewModel
+import dev.bitstorm.sashimi.ui.library.SavedLooks
 import dev.bitstorm.sashimi.ui.player.trickplayRequest
 import dev.bitstorm.sashimi.ui.player.trickplaySheetRequest
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
@@ -183,6 +198,64 @@ class PlexScreensTest {
         assertTrue("and Jellyfin's owner still has the rest: ${jellyfin.map { it.label }}", jellyfin.size > 2)
     }
 
+    private fun library(client: MediaServerClient = plex.client) =
+        LibraryBrowseViewModel(
+            client,
+            LibraryKey("club", MOVIES),
+            "movies",
+            LibrarySortStore(
+                object : LibrarySortPersistence {
+                    override fun load(key: String): String? = null
+
+                    override fun save(
+                        key: String,
+                        value: String,
+                    ) = Unit
+                },
+            ),
+            LibraryLookStore(SavedLooks()),
+            tvShuffleMode = { TvShuffleMode.entries.first() },
+        ).also { store.put("library", it) }
+
+    @Test
+    fun `every filter and sort of a library is one Plex has`() {
+        plex.fixture("/library/sections/1/all", "section-movies-all")
+        val vm = library()
+        val sorts = vm.state.value.sortOptions
+        for (sort in sorts) {
+            vm.setSort(sort)
+            untilOnMain("sorted by $sort") { !vm.state.value.isLoading }
+            assertNull("$sort", vm.state.value.failure)
+        }
+        for (filter in LibraryFilter.entries) {
+            vm.setFilter(filter)
+            untilOnMain("filtered by $filter") { !vm.state.value.isLoading }
+            assertNull("$filter", vm.state.value.failure)
+        }
+        assertEquals("the last one Plex has", LibraryFilter.WATCHED, vm.state.value.filter)
+    }
+
+    @Test
+    fun `Favorites chosen on Jellyfin is gone on Plex`() {
+        plex.fixture("/library/sections/1/all", "section-movies-all")
+        val jellyfin = JellyfinClient(deviceId = "this-device", clientVersion = "1.2.3")
+        val active = ActiveServerClient(jellyfin) { _, _, _ -> plex.client }
+        val vm = library(active)
+        vm.setFilter(LibraryFilter.FAVORITES)
+        untilOnMain("nobody is signed in there") { !vm.state.value.isLoading }
+        assertEquals(LibraryFilter.FAVORITES, vm.state.value.filter)
+        val club = ServerConfig("club", "Club", "http://club.test", "Ada", "account", ServerKind.PLEX, PlexServerInfo("machine"))
+        active.activatePlex(club, Credential("t", "this-device")) {}
+        vm.retry()
+        untilOnMain("it loaded") { !vm.state.value.isLoading }
+        assertNull(vm.state.value.failure)
+        assertEquals(LibraryFilter.ALL, vm.state.value.filter)
+        assertTrue(
+            vm.state.value.items
+                .isNotEmpty(),
+        )
+    }
+
     @Test
     fun `the side menu has the libraries, and none of the pages Plex has nothing for`() {
         libraries()
@@ -241,6 +314,7 @@ class PlexScreensTest {
     }
 
     private companion object {
+        const val MOVIES = "plex-section-1"
         val PNG_1X1: ByteArray =
             Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
