@@ -277,7 +277,8 @@ internal object PlexTranslator {
                     2 -> VideoRanges.DOVI_WITH_SDR
                     4 -> VideoRanges.DOVI_WITH_HLG
                     0 -> VideoRanges.DOVI
-                    else -> underneath
+                    // Without a word on what kind it is, it may have nothing underneath: then only a decoder for it will do.
+                    else -> if (s.doviProfile == null) VideoRanges.DOVI else underneath
                 }
         }
     }

@@ -14,7 +14,7 @@ internal object PlexSubtitles {
         bytes: ByteArray,
         codec: String?,
     ): String? {
-        val text = decode(bytes).removePrefix("").replace("\r\n", "\n").replace('\r', '\n')
+        val text = decode(bytes).removePrefix(BYTE_ORDER_MARK).replace("\r\n", "\n").replace('\r', '\n')
         if (text.startsWith("WEBVTT")) return text
         val cues = if (codec?.lowercase() in STYLED || "\n[Events]" in "\n$text") styled(text) else srt(text)
         if (cues.isEmpty()) return null
@@ -27,9 +27,9 @@ internal object PlexSubtitles {
         val text: String,
     )
 
-    /** Old files are often in Windows' Western alphabet. */
+    /** Old files are often in Windows' Western alphabet, and some are in UTF-16. */
     private fun decode(bytes: ByteArray): String =
-        try {
+        utf16(bytes)?.let { String(bytes, it) } ?: try {
             Charsets.UTF_8
                 .newDecoder()
                 .decode(ByteBuffer.wrap(bytes))
@@ -37,6 +37,18 @@ internal object PlexSubtitles {
         } catch (_: CharacterCodingException) {
             String(bytes, Charset.forName("windows-1252"))
         }
+
+    /** By its mark, or by the zero beside the first letter, which every one of these files begins with. */
+    private fun utf16(bytes: ByteArray): Charset? {
+        if (bytes.size < 2) return null
+        val first = bytes[0].toInt() and 0xFF
+        val second = bytes[1].toInt() and 0xFF
+        return when {
+            first == 0xFF && second == 0xFE || first != 0 && second == 0 -> Charsets.UTF_16LE
+            first == 0xFE && second == 0xFF || first == 0 && second != 0 -> Charsets.UTF_16BE
+            else -> null
+        }
+    }
 
     private fun srt(text: String): List<Cue> {
         val lines = text.split('\n')
@@ -99,6 +111,7 @@ internal object PlexSubtitles {
         return "${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}:${seconds.padStart(2, '0')}.$fraction"
     }
 
+    private const val BYTE_ORDER_MARK = "\uFEFF"
     private val STYLED = setOf("ass", "ssa")
     private val SRT_TIMING = Regex("""(\d{1,3}:\d{1,2}:\d{1,2}(?:[,.]\d{1,3})?)\s*-->\s*(\d{1,3}:\d{1,2}:\d{1,2}(?:[,.]\d{1,3})?)""")
     private val OVERRIDES = Regex("""\{[^}]*\}""")

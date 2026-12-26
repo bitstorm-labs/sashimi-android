@@ -52,6 +52,23 @@ class PlexSubtitlesTest {
     }
 
     @Test
+    fun `a mark at the beginning of the file is not part of it`() {
+        assertEquals("WEBVTT\n\nx", vtt("\uFEFFWEBVTT\r\n\r\nx"))
+        val ass = "\uFEFF[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi"
+        assertEquals("WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi\n", vtt(ass, null))
+    }
+
+    @Test
+    fun `UTF-16, either way round and with or without its mark`() {
+        val srt = "1\n00:00:01,000 --> 00:00:02,000\nПривет\n"
+        val expected = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nПривет\n"
+        for (text in listOf(srt, "\uFEFF" + srt)) {
+            assertEquals(expected, PlexSubtitles.toVtt(text.toByteArray(Charsets.UTF_16LE), "srt"))
+            assertEquals(expected, PlexSubtitles.toVtt(text.toByteArray(Charsets.UTF_16BE), "srt"))
+        }
+    }
+
+    @Test
     fun `WebVTT stays, and what is no subtitle is nothing`() {
         assertEquals("WEBVTT\n\nx", vtt("WEBVTT\n\nx"))
         assertNull(vtt("<html>not found</html>"))

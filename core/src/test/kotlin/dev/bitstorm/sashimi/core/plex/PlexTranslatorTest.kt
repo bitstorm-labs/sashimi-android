@@ -233,7 +233,7 @@ class PlexTranslatorTest {
     @Test
     fun `Dolby Vision by what is underneath it`() {
         fun range(
-            profile: Int,
+            profile: Int?,
             compatibility: Int?,
             trc: String? = "smpte2084",
         ) = PlexTranslator
@@ -253,6 +253,45 @@ class PlexTranslatorTest {
         assertEquals(VideoRanges.DOVI_WITH_HLG, range(8, 4))
         assertEquals(VideoRanges.DOVI_WITH_SDR, range(8, 2))
         assertEquals(VideoRanges.HDR10, range(8, null))
+        assertEquals("which kind isn't said, so only a decoder for it will do", VideoRanges.DOVI, range(null, null))
+        assertEquals(VideoRanges.DOVI, range(null, null, trc = null))
+        assertEquals(VideoRanges.DOVI_WITH_HDR10, range(null, 1))
+    }
+
+    @Test
+    fun `a number that can't be is no number, and costs nothing else`() {
+        val huge = Long.MAX_VALUE
+        for (number in listOf("$huge", "1e300", "-5", "\"$huge\"")) {
+            val container =
+                PlexJson.container(
+                    """{"MediaContainer":{"size":2,"Metadata":[
+                    {"ratingKey":"1","type":"movie","title":"Odd","duration":$number,"viewOffset":$number,"viewCount":$number,
+                    "lastViewedAt":$number,"leafCount":$number,"viewedLeafCount":$number,"year":$number,
+                    "Chapter":[{"tag":"One","startTimeOffset":$number}],
+                    "Marker":[{"type":"intro","startTimeOffset":$number,"endTimeOffset":$number}],
+                    "Media":[{"bitrate":$number,"width":$number,"height":$number,"duration":$number,
+                    "Part":[{"id":3,"size":$number,"indexes":"sd","duration":$number,
+                    "Stream":[{"streamType":1,"id":4,"bitrate":$number,"height":$number,"width":$number,"frameRate":$number}]}]}]},
+                    {"ratingKey":"2","type":"movie","title":"Fine","lastViewedAt":1700000000}]}}""",
+                )
+            val (odd, fine) = container.metadata.map(PlexTranslator::item)
+            assertEquals("Odd", odd.name)
+            assertNull(number, odd.runTimeTicks)
+            assertNull(number, odd.userData?.lastPlayedDate)
+            assertEquals(number, 0L, odd.userData?.playbackPositionTicks)
+            assertEquals(number, 0, odd.userData?.playCount)
+            assertNull(number, odd.userData?.unplayedItemCount)
+            assertNull(number, odd.chapters)
+            assertNull(number, odd.trickplay)
+            assertNull(number, odd.productionYear)
+            assertTrue(PlexTranslator.segments(container.metadata[0].markers).isEmpty())
+            val source = PlexTranslator.mediaSources(container.metadata[0]).single()
+            assertNull(number, source.bitrate)
+            assertNull(number, source.size?.takeIf { it < 0 })
+            val video = source.mediaStreams!!.single()
+            assertEquals(number, listOf(null, null, null, null), listOf(video.width, video.height, video.bitRate, video.realFrameRate))
+            assertEquals("2023-11-14T22:13:20Z", fine.userData?.lastPlayedDate)
+        }
     }
 
     @Test

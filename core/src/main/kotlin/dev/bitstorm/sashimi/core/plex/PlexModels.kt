@@ -7,12 +7,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlin.math.abs
 
 // What a Plex Media Server and plex.tv answer, as far as Sashimi reads it.
 //
 // Every field may be missing, and reading is lenient: Plex sends some ids as a number in one
 // answer and as text in another ("ratingKey", "librarySectionID"), and booleans as true, 1 or
-// "1". A field of an unexpected kind reads as null instead of losing the whole answer. That is
+// "1". A field of an unexpected kind, or a number that can't be, reads as null instead of losing the whole answer. That is
 // why these are read by hand from the JSON rather than with @Serializable, which gives up on
 // the first field it doesn't like. PlexTranslator turns them into Sashimi's own models; nothing
 // outside the Plex package should use them.
@@ -31,8 +32,8 @@ internal data class PlexContainer(
     companion object {
         fun from(o: JsonObject) =
             PlexContainer(
-                size = o.int("size"),
-                totalSize = o.int("totalSize"),
+                size = o.count("size"),
+                totalSize = o.count("totalSize"),
                 librarySectionId = o.int("librarySectionID"),
                 librarySectionTitle = o.text("librarySectionTitle"),
                 machineIdentifier = o.text("machineIdentifier"),
@@ -103,17 +104,17 @@ internal data class PlexMetadata(
                 title = o.text("title"),
                 titleSort = o.text("titleSort"),
                 summary = o.text("summary"),
-                year = o.int("year"),
+                year = o.int("year", 1..9_999),
                 contentRating = o.text("contentRating"),
                 audienceRating = o.double("audienceRating"),
                 rating = o.double("rating"),
-                duration = o.long("duration"),
-                viewOffset = o.long("viewOffset"),
-                viewCount = o.int("viewCount"),
-                lastViewedAt = o.long("lastViewedAt"),
-                leafCount = o.int("leafCount"),
-                viewedLeafCount = o.int("viewedLeafCount"),
-                childCount = o.int("childCount"),
+                duration = o.milliseconds("duration"),
+                viewOffset = o.milliseconds("viewOffset"),
+                viewCount = o.count("viewCount"),
+                lastViewedAt = o.long("lastViewedAt", 0..LAST_SECOND),
+                leafCount = o.count("leafCount"),
+                viewedLeafCount = o.count("viewedLeafCount"),
+                childCount = o.count("childCount"),
                 index = o.int("index"),
                 parentIndex = o.int("parentIndex"),
                 parentRatingKey = o.text("parentRatingKey"),
@@ -166,10 +167,10 @@ internal data class PlexMedia(
     companion object {
         fun from(o: JsonObject) =
             PlexMedia(
-                duration = o.long("duration"),
-                bitrate = o.int("bitrate"),
-                width = o.int("width"),
-                height = o.int("height"),
+                duration = o.milliseconds("duration"),
+                bitrate = o.int("bitrate", 0..MOST_KILOBITS),
+                width = o.int("width", 0..MOST_PIXELS),
+                height = o.int("height", 0..MOST_PIXELS),
                 container = o.text("container"),
                 videoCodec = o.text("videoCodec"),
                 audioCodec = o.text("audioCodec"),
@@ -199,8 +200,8 @@ internal data class PlexPart(
                 id = o.text("id"),
                 key = o.text("key"),
                 container = o.text("container"),
-                duration = o.long("duration"),
-                size = o.long("size"),
+                duration = o.milliseconds("duration"),
+                size = o.long("size", 0..Long.MAX_VALUE),
                 indexes = o.text("indexes"),
                 decision = o.text("decision"),
                 streams = o.list("Stream", PlexStream::from),
@@ -256,12 +257,12 @@ internal data class PlexStream(
                 isDefault = o.bool("default"),
                 selected = o.bool("selected"),
                 channels = o.int("channels"),
-                height = o.int("height"),
-                width = o.int("width"),
-                bitrate = o.int("bitrate"),
+                height = o.int("height", 0..MOST_PIXELS),
+                width = o.int("width", 0..MOST_PIXELS),
+                bitrate = o.int("bitrate", 0..MOST_KILOBITS),
                 bitDepth = o.int("bitDepth"),
                 colorTrc = o.text("colorTrc"),
-                frameRate = o.double("frameRate"),
+                frameRate = o.double("frameRate")?.takeIf { it > 0 && it < MOST_FRAMES },
                 doviPresent = o.bool("DOVIPresent"),
                 doviProfile = o.int("DOVIProfile"),
                 doviBaseLayerCompatibility = o.int("DOVIBLCompatID"),
@@ -276,7 +277,7 @@ internal data class PlexChapter(
     val startTimeOffset: Long?,
 ) {
     companion object {
-        fun from(o: JsonObject) = PlexChapter(o.text("tag"), o.long("startTimeOffset"))
+        fun from(o: JsonObject) = PlexChapter(o.text("tag"), o.milliseconds("startTimeOffset"))
     }
 }
 
@@ -287,7 +288,7 @@ internal data class PlexMarker(
     val endTimeOffset: Long?,
 ) {
     companion object {
-        fun from(o: JsonObject) = PlexMarker(o.text("type"), o.long("startTimeOffset"), o.long("endTimeOffset"))
+        fun from(o: JsonObject) = PlexMarker(o.text("type"), o.milliseconds("startTimeOffset"), o.milliseconds("endTimeOffset"))
     }
 }
 
@@ -322,7 +323,7 @@ internal data class PlexDirectory(
     val size: Int?,
 ) {
     companion object {
-        fun from(o: JsonObject) = PlexDirectory(o.text("key"), o.text("fastKey"), o.text("title"), o.text("type"), o.int("size"))
+        fun from(o: JsonObject) = PlexDirectory(o.text("key"), o.text("fastKey"), o.text("title"), o.text("type"), o.count("size"))
     }
 }
 
@@ -421,13 +422,36 @@ private fun JsonObject.text(key: String): String? = primitive(key)?.content
 
 private fun JsonObject.double(key: String): Double? = text(key)?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
-private fun JsonObject.long(key: String): Long? =
-    text(key)?.let {
-        it.toLongOrNull()
-            ?: it.toDoubleOrNull()?.takeIf { d -> d % 1.0 == 0.0 }?.toLong()
-    }
+/** Null outside [range] too: one number that can't be must not lose a whole list, or come out as another. */
+private fun JsonObject.long(
+    key: String,
+    range: LongRange = Long.MIN_VALUE..Long.MAX_VALUE,
+): Long? =
+    text(key)
+        ?.let { it.toLongOrNull() ?: it.toDoubleOrNull()?.takeIf { d -> d % 1.0 == 0.0 && abs(d) <= EXACT_IN_DOUBLE }?.toLong() }
+        ?.takeIf { it in range }
 
-private fun JsonObject.int(key: String): Int? = long(key)?.takeIf { it in Int.MIN_VALUE..Int.MAX_VALUE }?.toInt()
+private fun JsonObject.int(
+    key: String,
+    range: IntRange = Int.MIN_VALUE..Int.MAX_VALUE,
+): Int? = long(key, range.first.toLong()..range.last)?.toInt()
+
+private fun JsonObject.count(key: String): Int? = int(key, 0..Int.MAX_VALUE)
+
+private fun JsonObject.milliseconds(key: String): Long? = long(key, 0..LONGEST_MS)
+
+private const val EXACT_IN_DOUBLE = 9_007_199_254_740_992.0
+
+/** The end of the year 9999. */
+private const val LAST_SECOND = 253_402_300_799L
+
+/** A year. */
+private const val LONGEST_MS = 366L * 24 * 60 * 60 * 1_000
+private const val MOST_PIXELS = 65_535
+
+/** Two gigabits: what fits in an Int as bits. */
+private const val MOST_KILOBITS = 2_000_000
+private const val MOST_FRAMES = 1_000
 
 private fun JsonObject.bool(key: String): Boolean? =
     when (text(key)?.lowercase()) {

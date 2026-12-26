@@ -113,7 +113,9 @@ internal class PlexBrowse(
             .fetch("/library/sections/$section/firstCharacter", filters)
             .directories
             .filter { letter -> letter.title == "#" || (letter.title?.uppercase() ?: return@filter false) < limit }
-            .sumOf { it.size ?: 0 }
+            .sumOf { (it.size ?: 0).toLong() }
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
     }
 
     suspend fun genres(
