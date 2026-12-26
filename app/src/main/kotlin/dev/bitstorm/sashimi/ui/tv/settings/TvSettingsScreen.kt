@@ -11,11 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.BuildConfig
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.core.lists.PlexSetting
+import dev.bitstorm.sashimi.core.plex.PlexAccount
+import dev.bitstorm.sashimi.core.plex.PlexSignOutImpact
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -25,12 +30,17 @@ import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
+import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
+import dev.bitstorm.sashimi.ui.plex.plexAccountText
+import dev.bitstorm.sashimi.ui.plex.plexSignOutText
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsUi
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.settings.PlexSettingViewModel
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
 import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
 import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
+import dev.bitstorm.sashimi.ui.settings.serverRowDetail
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
@@ -130,12 +140,13 @@ private fun serverRows(
 ): List<TvSettingRow> {
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
+    val hasWatchlist = servers.any { it.id == activeId && it.kind == ServerKind.JELLYFIN }
     return servers.map { server ->
         val isActive = server.id == activeId
         TvSettingRow.Choice(
             label = serverRowLabel(server, servers),
             value = null,
-            subtitle = "${server.username} · ${server.url}",
+            subtitle = serverRowDetail(server),
             isCurrent = isActive,
             choices =
                 listOfNotNull(
@@ -152,7 +163,49 @@ private fun serverRows(
                         ),
                 ),
         )
-    } + TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer)
+    } + listOfNotNull(TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer), plexAccountRow(hasWatchlist))
+}
+
+private const val PLEX_SIGN_OUT = "Sign Out of Plex"
+
+/** The app's Plex account, below the servers it signs in to; null without one. */
+@Composable
+internal fun plexAccountRow(
+    hasWatchlist: Boolean,
+    vm: PlexAccountViewModel = viewModel(),
+    /** Asks the Watchlist's server. */
+    readWatchlist: @Composable (hasWatchlist: Boolean) -> PlexSetting? = { rememberWatchlistPlex(it) },
+): TvSettingRow? {
+    val account by vm.account.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
+    // Without an account there is nothing to say about the Watchlist, and so nothing to ask.
+    val current = account ?: return null
+    val watchlist = readWatchlist(hasWatchlist)
+    val linkedAs = (watchlist as? PlexSetting.Connected)?.username
+    return plexAccountRow(current, message, watchlist != null, vm.impact(watchlist)) { vm.signOut(linkedAs) }
+}
+
+internal fun plexAccountRow(
+    account: PlexAccount,
+    message: String?,
+    hasWatchlist: Boolean,
+    impact: PlexSignOutImpact,
+    onSignOut: () -> Unit,
+) = TvSettingRow.Choice(
+    label = "Plex account",
+    value = account.username,
+    subtitle = message ?: plexAccountText(hasWatchlist),
+    choices = listOf(TvMenuRow(PLEX_SIGN_OUT, onClick = onSignOut)),
+    confirms = mapOf(PLEX_SIGN_OUT to TvConfirm("Sign out of Plex?", plexSignOutText(impact), "Sign Out")),
+)
+
+/** Whom the Watchlist is linked to on Plex, read when Settings opens. */
+@Composable
+private fun rememberWatchlistPlex(hasWatchlist: Boolean): PlexSetting? {
+    val vm: PlexSettingViewModel = viewModel()
+    LaunchedEffect(vm, hasWatchlist) { if (hasWatchlist) vm.refresh() }
+    val setting by vm.setting.collectAsStateWithLifecycle()
+    return setting.takeIf { hasWatchlist }
 }
 
 @Composable

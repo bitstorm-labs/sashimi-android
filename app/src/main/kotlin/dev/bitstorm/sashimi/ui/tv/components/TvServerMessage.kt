@@ -30,6 +30,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
 import dev.bitstorm.sashimi.ui.remote.MessageBackground
 import dev.bitstorm.sashimi.ui.remote.PassingMessage
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 
 /**
@@ -82,4 +83,4 @@ internal fun WithServerMessages(
 }
 
 /** The accent, light enough to read on a dark panel. */
-private val HeaderColor = Color(0xFFB28EDE)
+private val HeaderColor get() = accentShade(Color(0xFFB28EDE))

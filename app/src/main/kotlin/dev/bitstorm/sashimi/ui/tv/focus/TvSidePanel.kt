@@ -46,11 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 
 private val PanelColor = Color(0xFF1C1B21)
 private val RowColor = Color(0xFF27272D)
-private val CurrentTick = Color(0xFFB08AE0)
+private val CurrentTick get() = accentShade(Color(0xFFB08AE0))
 
 /** How a wide row shows it has focus: a ring around a tinted fill. */
 @Composable

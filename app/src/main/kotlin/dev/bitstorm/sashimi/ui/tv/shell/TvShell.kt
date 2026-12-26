@@ -389,6 +389,7 @@ private fun ServerMenu(
                 label = server.label,
                 isCurrent = server.id == account.activeServerId,
                 address = addresses[server.id],
+                detail = server.originAmong(account.servers),
                 onClick = {
                     onClose()
                     account.onSwitch(server.id)

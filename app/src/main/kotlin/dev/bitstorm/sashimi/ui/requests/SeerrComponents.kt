@@ -46,6 +46,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
@@ -76,7 +77,7 @@ fun StatusPill(
     val color = label.tone.color()
     Text(
         label.label,
-        color = Color.White,
+        color = if (label.tone == SeerrBadge.REQUEST) SashimiOnAccent else Color.White,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
         maxLines = 1,

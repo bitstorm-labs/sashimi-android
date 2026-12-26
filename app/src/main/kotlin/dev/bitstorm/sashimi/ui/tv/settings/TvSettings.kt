@@ -67,6 +67,7 @@ import dev.bitstorm.sashimi.ui.plugins.PluginMarkIcon
 import dev.bitstorm.sashimi.ui.plugins.badgeColor
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.theme.SashimiSelected
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -95,7 +96,6 @@ internal enum class TvSettingsSection(
     SIGN_OUT("Sign Out", Icons.AutoMirrored.Filled.Logout),
 }
 
-private val SelectedColor = Color(0xFF475973)
 private val SignOutColor = Color(0xFFFF6961)
 private val RowsStart = 266.dp
 private val RowsWidth = 562.dp
@@ -284,7 +284,7 @@ private fun SectionLine(
     Row(
         modifier
             .onFocusChanged { if (it.isFocused) onFocus() }
-            .tvRowHighlight(highlighted, if (isSelected && !highlighted) SelectedColor else Color.Transparent)
+            .tvRowHighlight(highlighted, if (isSelected && !highlighted) SashimiSelected else Color.Transparent)
             .tvClickable(interaction, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.Tab

@@ -372,6 +372,7 @@ class PlexPinClient(
     companion object {
         const val PRODUCT = "Sashimi"
         const val PINS_URL = "https://plex.tv/api/v2/pins"
+        const val SIGN_IN_PAGE = "https://app.plex.tv/auth/"
 
         /**
          * Plex's own sign-in page for a strong PIN, the way Seerr's website opens it.
@@ -381,6 +382,7 @@ class PlexPinClient(
         fun webSignInUrl(
             clientIdentifier: String,
             code: String,
+            page: String = SIGN_IN_PAGE,
         ): String {
             val params =
                 listOf(
@@ -389,7 +391,7 @@ class PlexPinClient(
                     "context[device][product]" to PRODUCT,
                 )
             val query = params.joinToString("&") { (k, v) -> "${SeerrClient.encodeQuery(k)}=${SeerrClient.encodeQuery(v)}" }
-            return "https://app.plex.tv/auth/#!?$query"
+            return "$page#!?$query"
         }
     }
 }

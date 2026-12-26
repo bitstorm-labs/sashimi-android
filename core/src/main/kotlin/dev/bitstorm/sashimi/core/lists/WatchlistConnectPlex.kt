@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.lists
 
+import dev.bitstorm.sashimi.core.plex.PlexAccountCheck
+import dev.bitstorm.sashimi.core.plex.PlexAccountStore
 import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -39,6 +41,8 @@ sealed interface ConnectPlexOutcome {
 class WatchlistConnectPlex(
     private val signIn: PlexPinSignIn,
     private val linker: WatchlistPlexLinker,
+    /** The Plex account the whole app shares: linking uses it, and a sign-in made here becomes it. Null keeps the two apart. */
+    private val accounts: PlexAccountStore? = null,
 ) {
     /**
      * [resume] is a PIN kept from an earlier run (the activity or process died
@@ -70,6 +74,16 @@ class WatchlistConnectPlex(
         stillWaiting: () -> Boolean,
         strong: Boolean,
     ): ConnectPlexOutcome {
+        // First: they may sign out of Plex while its token is read, or Plex asked.
+        val turn = linker.plexTurn
+        if (resume == null) {
+            accounts?.token()?.let { shared ->
+                val outcome = link(shared, turn)
+                // Refused by plex.tv too: it had ended, and only a new sign-in helps.
+                if (outcome != ConnectPlexOutcome.Rejected || accounts.revalidate() != PlexAccountCheck.REJECTED) return outcome
+            }
+            if (!stillWaiting() || turn != linker.plexTurn) return ConnectPlexOutcome.Abandoned
+        }
         // A PIN kept from before the app was killed behind Plex's page: the person
         // may already have signed in there, so poll it rather than starting over.
         val pin =
@@ -80,12 +94,22 @@ class WatchlistConnectPlex(
         if (!stillWaiting()) return ConnectPlexOutcome.Abandoned
         if (token == null) return ConnectPlexOutcome.Expired
         onToken()
-        val result = runCatchingCancellable { linker.connect(token) }.getOrElse { return ConnectPlexOutcome.Failed(it) }
+        // Whatever comes of it, the link has its own answer.
+        accounts?.adopt(token, stillWaiting)
+        return link(token, turn)
+    }
+
+    private suspend fun link(
+        token: String,
+        turn: Int,
+    ): ConnectPlexOutcome {
+        val result = runCatchingCancellable { linker.connect(token, turn) }.getOrElse { return ConnectPlexOutcome.Failed(it) }
         return when (result) {
             is PlexLinkResult.Linked -> ConnectPlexOutcome.Linked
             PlexLinkResult.Rejected -> ConnectPlexOutcome.Rejected
             PlexLinkResult.PlexUnreachable -> ConnectPlexOutcome.PlexUnreachable
             is PlexLinkResult.ConflictsWith -> ConnectPlexOutcome.Conflict
+            null -> ConnectPlexOutcome.Abandoned
         }
     }
 }

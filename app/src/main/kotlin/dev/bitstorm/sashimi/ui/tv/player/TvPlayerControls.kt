@@ -76,7 +76,7 @@ import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
-import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -461,7 +461,7 @@ internal fun BoxScope.TvSkipButton(
             .scale(if (highlighted) 1.05f else 1f)
             .clip(CircleShape)
             .background(SkipBackground)
-            .drawBehind { drawRect(SashimiAccent, size = Size(size.width * fraction, size.height)) }
+            .drawBehind { drawRect(SashimiAccentUnderWhite, size = Size(size.width * fraction, size.height)) }
             .border(if (highlighted) 2.dp else 0.5.dp, Color.White.copy(alpha = if (highlighted) 1f else 0.3f), CircleShape)
             // Not clickable(): that would let the arrows focus it.
             .hoverable(interaction)

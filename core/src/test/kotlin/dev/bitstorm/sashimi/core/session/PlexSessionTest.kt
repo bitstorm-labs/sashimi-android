@@ -48,6 +48,7 @@ class PlexSessionTest {
     private class Tokens : TokenStore {
         val held = mutableMapOf<String, String>()
         var saves = true
+        var refuses: String? = null
 
         override fun get(key: String) = held[key]
 
@@ -57,8 +58,9 @@ class PlexSessionTest {
             value: String,
             key: String,
         ): Boolean {
-            if (saves) held[key] = value
-            return saves
+            if (!saves || value == refuses) return false
+            held[key] = value
+            return true
         }
 
         override fun delete(key: String) {
@@ -267,6 +269,59 @@ class PlexSessionTest {
     }
 
     @Test
+    fun `a server that is no longer shared is asked about once, and stays until the answer`() {
+        save(club, home)
+        val session = start()
+        session.reportUnshared(club)
+        assertEquals("club", session.unsharedServer.value?.id)
+        assertTrue(session.isAuthenticated.value)
+        session.answerUnshared(removes = false)
+        session.reportUnshared(club)
+        assertNull("they said not now", session.unsharedServer.value)
+        assertEquals(2, session.servers.value.size)
+        session.switchServer("home")
+        session.switchServer("club")
+        session.reportUnshared(club)
+        session.answerUnshared(removes = true)
+        assertEquals("home", session.activeServerId.value)
+        assertEquals(listOf(home), servers.saved)
+    }
+
+    /** Its token is refused right after plex.tv has said so. */
+    @Test
+    fun `a server that is no longer shared never also asks for a new sign-in`() {
+        for (answersFirst in listOf(false, true)) {
+            save(club)
+            val session = start()
+            session.reportUnshared(club)
+            if (answersFirst) session.answerUnshared(removes = false)
+            plexes.last.onTokenRefused!!("club-token")
+            assertFalse(session.isAuthenticated.value)
+            assertTrue("answered first: $answersFirst", session.logoutReason.value != LogoutReason.SESSION_EXPIRED)
+            assertEquals("still asked", !answersFirst, session.unsharedServer.value != null)
+        }
+    }
+
+    @Test
+    fun `several are added at once, or none of them`() {
+        save(home)
+        val session = start()
+
+        fun sign(name: String) =
+            PlexSignIn(name, "https://$name.plex.test", "Ada", "plex-ada", PlexServerInfo(name), Credential("$name-token", "plex-device"))
+        tokens.refuses = "b-token"
+        val failed = runCatching { runBlocking { session.addPlexServers(listOf(sign("a"), sign("b"))) } }
+        assertSame(SessionError.CredentialStorageFailed, failed.exceptionOrNull())
+        assertEquals(listOf(home), servers.saved)
+        assertEquals(setOf("accessToken.home", "deviceId.home"), tokens.held.keys)
+        tokens.refuses = null
+        runBlocking { session.addPlexServers(listOf(sign("a"), sign("b"), sign("a"))) }
+        assertEquals(listOf("Home", "a", "b"), servers.saved.map { it.name })
+        assertEquals("a", session.activeServer?.name)
+        assertEquals("one client, for the one that is opened", 1, plexes.made.size)
+    }
+
+    @Test
     fun `a refusal of an old token, or of a server that was left, ends nothing`() {
         save(club, home)
         val session = start()
@@ -424,5 +479,40 @@ class PlexSessionTest {
         } finally {
             executor.shutdown()
         }
+    }
+
+    @Test
+    fun `keeping a server that is gone goes on with another one that is signed in`() {
+        for (other in listOf(home, FakePlexes.server("attic", machine = "attic"))) {
+            save(club, other)
+            val session = start()
+            session.reportUnshared(club)
+            plexes.last.onTokenRefused!!("club-token")
+            assertFalse("the question comes first", session.isAuthenticated.value)
+            session.answerUnshared(removes = false)
+            assertTrue(session.isAuthenticated.value)
+            assertEquals(other.id, session.activeServerId.value)
+            assertEquals(other.id, servers.active)
+            assertEquals("kept", 2, session.servers.value.size)
+        }
+    }
+
+    @Test
+    fun `a server that was kept and refuses again hands over too, or says why it can't`() {
+        save(club, home)
+        val session = start()
+        session.reportUnshared(club)
+        session.answerUnshared(removes = false)
+        plexes.last.onTokenRefused!!("club-token")
+        assertEquals("home", session.activeServerId.value)
+        assertTrue(session.isAuthenticated.value)
+
+        save(club)
+        val alone = start()
+        alone.reportUnshared(club)
+        alone.answerUnshared(removes = false)
+        plexes.last.onTokenRefused!!("club-token")
+        assertFalse(alone.isAuthenticated.value)
+        assertEquals("NO_LONGER_SHARED", alone.logoutReason.value?.name)
     }
 }

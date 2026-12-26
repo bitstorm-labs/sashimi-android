@@ -8,6 +8,7 @@ import dev.bitstorm.sashimi.core.network.signInFailureMessage
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInService
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CancellationException
@@ -91,7 +92,7 @@ class AuthViewModel(
         if (session.logoutReason.value != LogoutReason.SESSION_EXPIRED) return
         // Only an untouched form: this runs again whenever the screen is rebuilt.
         if (_state.value != AuthUiState()) return
-        session.activeServer?.let { prefill(serverUrl = it.url, username = it.username) }
+        session.activeServer?.takeIf { it.kind == ServerKind.JELLYFIN }?.let { prefill(serverUrl = it.url, username = it.username) }
     }
 
     /** Jump straight to the password step for a re-auth (prefilled server + user). */

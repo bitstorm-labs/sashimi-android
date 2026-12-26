@@ -76,6 +76,8 @@ data class TvMenuRow(
     val groupTitle: String? = null,
     /** Under the label, where another row has the same one. */
     val address: ShownAddress? = null,
+    /** Under the label too: what kind of thing it is. */
+    val detail: String? = null,
     val onClick: () -> Unit,
 )
 
@@ -148,6 +150,7 @@ private fun MenuRow(
 ) {
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
+    val isOneLine = row.address == null && row.detail == null
     Row(
         modifier
             .padding(RowMargin)
@@ -164,7 +167,7 @@ private fun MenuRow(
                 if (hasTicks) selected = row.isCurrent
                 // "Group by: None". Its name above it can't have the focus, and so is never read out.
                 if (row.groupTitle != null) contentDescription = "${row.groupTitle}: ${row.label}"
-            }.then(if (row.address == null) Modifier.height(30.dp) else Modifier.heightIn(min = 44.dp).padding(vertical = 5.dp))
+            }.then(if (isOneLine) Modifier.height(30.dp) else Modifier.heightIn(min = 44.dp).padding(vertical = 5.dp))
             .padding(horizontal = RowPadding),
         horizontalArrangement = Arrangement.spacedBy(IconGap),
         verticalAlignment = Alignment.CenterVertically,
@@ -181,11 +184,14 @@ private fun MenuRow(
                 row.label,
                 if (row.groupTitle == null) Modifier else Modifier.notSpoken(),
                 fontSize = 14.sp,
-                lineHeight = if (row.address == null) TextUnit.Unspecified else 17.sp,
+                lineHeight = if (isOneLine) TextUnit.Unspecified else 17.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            row.detail?.let {
+                Text(it, color = SashimiTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, style = TvMenuAddressStyle)
+            }
             row.address?.let { ServerAddress(it, TvMenuAddressStyle) }
         }
     }

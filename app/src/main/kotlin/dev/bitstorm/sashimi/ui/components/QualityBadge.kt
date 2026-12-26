@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiBadge
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 
 /**
  * Resolution chip on cover art. Top tier ("4K") glows Jellyfin purple; "HD"/"SD"
@@ -33,7 +34,7 @@ fun QualityBadge(
     val isTopTier = label == "4K"
     Text(
         text = label,
-        color = Color.White,
+        color = if (isTopTier) SashimiOnAccent else Color.White,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         modifier =

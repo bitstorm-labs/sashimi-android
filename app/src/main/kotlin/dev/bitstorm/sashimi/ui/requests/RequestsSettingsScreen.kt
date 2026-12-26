@@ -186,11 +186,15 @@ fun RequestsSettingsScreen(
                                 signIn { expected ->
                                     // App scope: the poll outlives this screen while the Custom Tab covers it.
                                     ServiceLocator.appScope.launch(Dispatchers.Main) {
-                                        val pin = session.beginPlexSignIn(strong = true, expectedServer = expected) ?: return@launch
-                                        openPlexSignIn(context, session.plexWebSignInUrl(pin))
-                                        session.completePlexSignIn(pin)
+                                        // Not opened for somebody the app is signed in to Plex as.
+                                        var hasOpened = false
+                                        val asAnother = session.needsAnotherPlexAccount
+                                        session.signInWithPlex(strong = true, expectedServer = expected) { pin ->
+                                            hasOpened = true
+                                            openPlexSignIn(context, session.plexWebSignInUrl(pin), asAnother)
+                                        }
                                         // Plex's page has no way back to the app, so close it from here.
-                                        if (session.state.value is SeerrAuthState.SignedIn) returnToApp(context)
+                                        if (hasOpened && session.state.value is SeerrAuthState.SignedIn) returnToApp(context)
                                     }
                                 }
                             },

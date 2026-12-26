@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.lists
 
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -14,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A question the app asks about the Watchlist's Plex link. Carries only what it shows. */
 sealed interface LinkPrompt {
@@ -92,11 +95,66 @@ class WatchlistPlexLinker(
     /** Whether the Watchlist had no Plex link when [LinkPrompt.Offer] was asked (a first link is announced). */
     @Volatile private var offeredUnlinked = false
 
-    /** Connect / Reconnect Plex from the Watchlist. Errors reach the caller, which shows them. */
-    suspend fun connect(token: String): PlexLinkResult {
+    /** Goes up as the app signs out of Plex. */
+    @Volatile internal var plexTurn = 0
+        private set
+
+    /** Held while the server is asked to link, and by [signingOut]. */
+    private val linking = Mutex()
+
+    /** Whom the last link was asked for, unless the server said that it made none. The answer may have been lost. */
+    @Volatile private var mayBeLinkedFor: String? = null
+
+    /** What was to be linked with the account's token isn't any more, and the open question goes. */
+    @Synchronized
+    private fun endPlexSignIn() {
+        plexTurn++
+        drop()
+    }
+
+    /** Does [work] once a link on its way has had its answer. None begun before this is done is made any more. */
+    internal suspend fun <T> signingOut(work: suspend () -> T): T {
+        endPlexSignIn()
+        return linking.withLock {
+            try {
+                work()
+            } finally {
+                endPlexSignIn()
+            }
+        }
+    }
+
+    /** Whom the Watchlist is linked to: [known], unless something was linked, or may have been. Errors reach the caller. */
+    internal suspend fun linkedAs(known: String?): String? =
+        if (mayBeLinkedFor == service.sessionKey()) service.view()?.plex?.username else known
+
+    /** Links with [token], from [turn]. Null when they signed out of Plex meanwhile, which sees to a link that was made. */
+    private suspend fun link(
+        token: String,
+        replace: Boolean,
+        turn: Int,
+    ): PlexLinkResult? =
+        linking.withLock {
+            if (turn != plexTurn) return null
+            mayBeLinkedFor = service.sessionKey()
+            val result =
+                runCatchingCancellable { service.linkPlex(token, replace) }
+                    .getOrElse { if (turn == plexTurn) throw it else return null }
+            if (result is PlexLinkResult.Rejected || result is PlexLinkResult.ConflictsWith) mayBeLinkedFor = null
+            result.takeIf { turn == plexTurn }
+        }
+
+    /**
+     * Connect / Reconnect Plex from the Watchlist. Errors reach the caller, which shows them.
+     * [turn]: [plexTurn] from before [token] was read. Null when they signed out of Plex since.
+     */
+    suspend fun connect(
+        token: String,
+        turn: Int = plexTurn,
+    ): PlexLinkResult? {
         val person = service.sessionKey()
-        val result = service.linkPlex(token, replace = false)
-        if (result is PlexLinkResult.ConflictsWith) ask(token, result, person)
+        val result = link(token, replace = false, turn) ?: return null
+        if (result is PlexLinkResult.ConflictsWith) ask(token, result, person, turn)
         if (result is PlexLinkResult.Linked) _changes.tryEmit(Unit)
         return result
     }
@@ -113,6 +171,7 @@ class WatchlistPlexLinker(
     /** Disconnect Plex. Errors reach the caller, which shows them. */
     suspend fun disconnect() {
         service.unlinkPlex()
+        mayBeLinkedFor = null
         _changes.tryEmit(Unit)
     }
 
@@ -120,7 +179,10 @@ class WatchlistPlexLinker(
      * [autoLink] without holding up the caller: Requests sign-in finishes (and
      * Plex's page closes) while the Watchlist link runs on its own.
      */
-    fun autoLinkInBackground(token: String): Job = scope.launch(service.forThisSession()) { autoLink(token) }
+    fun autoLinkInBackground(token: String): Job {
+        val turn = plexTurn
+        return scope.launch(service.forThisSession()) { autoLink(token, turn) }
+    }
 
     /**
      * Requests sign-in just got [token]. Asks first ([LinkPrompt.Offer]): the
@@ -129,22 +191,36 @@ class WatchlistPlexLinker(
      * asking; no plugin, an error, or someone who disconnected Plex
      * ([WatchlistView.plexOptedOut]) are all silent and drop the token.
      */
-    internal suspend fun autoLink(token: String) {
+    internal suspend fun autoLink(
+        token: String,
+        turn: Int = plexTurn,
+    ) {
         if (!isAdmin()) return
         val person = service.sessionKey()
         try {
             val view = service.view() ?: return
             // They disconnected Plex: only their own Connect links it again.
             if (view.plexOptedOut) return
-            heldToken = token
-            heldFor = person
-            offeredUnlinked = view.plex == null
-            _prompt.value = LinkPrompt.Offer
+            offer(token, person, isUnlinked = view.plex == null, turn)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             // Jellyfin unreachable or signed out: Requests sign-in carries on, the token is dropped.
         }
+    }
+
+    @Synchronized
+    private fun offer(
+        token: String,
+        person: String,
+        isUnlinked: Boolean,
+        turn: Int,
+    ) {
+        if (turn != plexTurn) return
+        heldToken = token
+        heldFor = person
+        offeredUnlinked = isUnlinked
+        _prompt.value = LinkPrompt.Offer
     }
 
     /**
@@ -161,16 +237,17 @@ class WatchlistPlexLinker(
         drop()
         if (!yes || token == null || asked == null) return null
         val replace = asked is LinkPrompt.Replace
+        val turn = plexTurn
         return scope.launch(session) {
             try {
-                when (val result = service.linkPlex(token, replace = replace)) {
+                when (val result = link(token, replace, turn)) {
                     is PlexLinkResult.Linked -> {
                         if (replace || wasUnlinked) say(LINKED_NOTICE, person)
                         // Even a quiet relink of the same account can clear "Plex stopped syncing".
                         _changes.tryEmit(Unit)
                     }
-                    is PlexLinkResult.ConflictsWith -> if (!replace) ask(token, result, person)
-                    PlexLinkResult.Rejected, PlexLinkResult.PlexUnreachable -> Unit
+                    is PlexLinkResult.ConflictsWith -> if (!replace) ask(token, result, person, turn)
+                    PlexLinkResult.Rejected, PlexLinkResult.PlexUnreachable, null -> Unit
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -199,11 +276,14 @@ class WatchlistPlexLinker(
         _prompt.value = null
     }
 
+    @Synchronized
     private fun ask(
         token: String,
         conflict: PlexLinkResult.ConflictsWith,
         person: String,
+        turn: Int,
     ) {
+        if (turn != plexTurn) return
         heldToken = token
         heldFor = person
         _prompt.value = LinkPrompt.Replace(conflict.newUsername.ifBlank { conflict.username })

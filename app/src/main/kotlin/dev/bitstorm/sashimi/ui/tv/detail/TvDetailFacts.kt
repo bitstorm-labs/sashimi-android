@@ -37,6 +37,7 @@ import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.detail.MediaBadge
 import dev.bitstorm.sashimi.ui.detail.StatusBadge
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -50,7 +51,7 @@ data class TvDetailSettings(
 )
 
 private val HeaderWidth = 500.dp
-private val EndsColor = Color(0xFFB28EDE)
+private val EndsColor get() = accentShade(Color(0xFFB28EDE))
 
 /** Title, facts and overview, over the dark left side of the picture. */
 @Composable

@@ -54,7 +54,7 @@ import dev.bitstorm.sashimi.core.browse.AlphabetStripLayout
 import dev.bitstorm.sashimi.core.browse.FastScrollDetector
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
-import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -140,7 +140,7 @@ fun AlphabetFastScroller(
                                 .size(BUBBLE_SIZE)
                                 .background(SashimiAccent, CircleShape),
                     ) {
-                        Text(shown.toString(), color = SashimiTextPrimary, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text(shown.toString(), color = SashimiOnAccent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
