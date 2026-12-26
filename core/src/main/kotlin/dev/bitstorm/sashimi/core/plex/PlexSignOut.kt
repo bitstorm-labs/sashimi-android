@@ -73,21 +73,24 @@ class PlexSignOut(
         return linkedAs != null && (linkedAs.isBlank() || linkedAs.equals(name, ignoreCase = true))
     }
 
-    /** The step that can fail for want of a network comes first: signed out half-way is no use to anybody. */
     suspend fun run(linkedAs: String?): PlexSignOutResult {
-        accounts.saved()
-        if (isThisAccount(linkedAs) && runCatchingCancellable { watchlist.disconnect() }.isFailure) {
-            return PlexSignOutResult.WATCHLIST_STILL_LINKED
-        }
-        val account = accounts.account.value
-        if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
-        // What is under way with its token ends too.
-        seerr.endPlexSignIn()
-        watchlist.endPlexSignIn()
+        val account = accounts.saved()?.account
+        val result = watchlist.signingOut { signOut(linkedAs) }
+        if (result != PlexSignOutResult.SIGNED_OUT) return result
         if (seerr.isSignedInWithPlex) seerr.signOut()
         // The active one last, or each one removed would hand over to the next.
         val active = session.activeServerId.value
         for (server in serversOf(account).sortedBy { it.id == active }) session.removeServer(server.id)
+        return result
+    }
+
+    /** The step that can fail for want of a network comes first: signed out half-way is no use to anybody. */
+    private suspend fun signOut(linkedAs: String?): PlexSignOutResult {
+        val isUnlinked = runCatchingCancellable { if (isThisAccount(watchlist.linkedAs(linkedAs))) watchlist.disconnect() }.isSuccess
+        if (!isUnlinked) return PlexSignOutResult.WATCHLIST_STILL_LINKED
+        if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
+        // A sign-in to Requests on its way with the token ends too.
+        seerr.endPlexSignIn()
         return PlexSignOutResult.SIGNED_OUT
     }
 }

@@ -22,8 +22,12 @@ import dev.bitstorm.sashimi.core.server.RequestLog
 import dev.bitstorm.sashimi.core.session.PlexServerInfo
 import dev.bitstorm.sashimi.core.session.PlexSignIn
 import dev.bitstorm.sashimi.core.session.SessionManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -31,6 +35,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** One Plex account for servers, Requests and the Watchlist: whoever signs in at one is signed in at the others. */
@@ -276,28 +281,92 @@ class PlexSharedAccountTest {
             assertTrue("and nobody is asked to sign in again", pins.isEmpty())
         }
 
+    private val linkCall = "POST /SashimiLists/Watchlist/Plex"
+    private val unlinkCall = "DELETE /SashimiLists/Watchlist/Plex"
+
     @Test
-    fun `nor does the Watchlist, and a link that was on its way is undone`() =
+    fun `nor does the Watchlist`() =
         runBlocking {
             plexTv()
-            val link = "POST /SashimiLists/Watchlist/Plex"
-            jellyfin.routes[link] = 200 to """{"username":"moviefan"}"""
-            jellyfin.routes["DELETE /SashimiLists/Watchlist/Plex"] = 200 to "{}"
+            jellyfin.routes[linkCall] = 200 to """{"username":"moviefan"}"""
             accounts.adopt("account-token")
             steps.after(1, ::signOut)
             assertEquals(ConnectPlexOutcome.Abandoned, linkWatchlist())
-            assertTrue(jellyfin.calls(link).isEmpty())
-
-            accounts.adopt("account-token")
-            jellyfin.meanwhile = {
-                if (it == link) {
-                    jellyfin.meanwhile = {}
-                    signOut()
-                }
-            }
-            assertEquals(ConnectPlexOutcome.Abandoned, linkWatchlist())
-            assertEquals(1, jellyfin.calls("DELETE /SashimiLists/Watchlist/Plex").size)
+            assertTrue(jellyfin.calls(linkCall).isEmpty())
         }
+
+    /**
+     * Signs out while the Watchlist is being linked. [cut]: the one linking is gone before there is an answer.
+     * Settings didn't know of a link.
+     */
+    private fun signOutWhileLinking(
+        linkedNow: String?,
+        cut: Boolean = false,
+    ): PlexSignOutResult =
+        runBlocking {
+            plexTv()
+            accounts.adopt("account-token")
+            val plex = linkedNow?.let { """{"username":"$it"}""" }
+            jellyfin.routes["GET /SashimiLists/Watchlist"] = 200 to """{"plex":$plex,"entries":[]}"""
+            val isAsked = CompletableDeferred<Unit>()
+            val answer = CountDownLatch(1)
+            jellyfin.held[linkCall] = answer
+            val link =
+                launch(Dispatchers.IO) {
+                    launch { while (jellyfin.calls(linkCall).isEmpty()) delay(5) }.invokeOnCompletion { isAsked.complete(Unit) }
+                    linkWatchlist()
+                }
+            isAsked.await()
+            if (cut) {
+                link.cancel()
+                answer.countDown()
+                link.join()
+            }
+            val out = async(Dispatchers.IO) { PlexSignOut(accounts, session, seerr, linker).run(null) }
+            delay(100)
+            answer.countDown()
+            link.join()
+            out.await()
+        }
+
+    @Test
+    fun `a link on its way while signing out is undone, whether or not its answer arrives`() {
+        jellyfin.routes[unlinkCall] = 200 to "{}"
+        jellyfin.routes[linkCall] = 200 to """{"username":"moviefan"}"""
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking("moviefan"))
+        assertEquals(1, jellyfin.calls(unlinkCall).size)
+
+        jellyfin.seen.clear()
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking("moviefan", cut = true))
+        assertEquals("nobody waited for it", 1, jellyfin.calls(unlinkCall).size)
+
+        jellyfin.seen.clear()
+        jellyfin.unreachable += linkCall
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking("moviefan"))
+        assertEquals("the answer was lost", 1, jellyfin.calls(unlinkCall).size)
+    }
+
+    @Test
+    fun `one that came to nothing, or is somebody else's, is left alone`() {
+        jellyfin.routes[unlinkCall] = 200 to "{}"
+        jellyfin.unreachable += linkCall
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking("sam"))
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking(null))
+        jellyfin.unreachable.clear()
+        jellyfin.routes[linkCall] = 422 to "{}"
+        assertEquals(PlexSignOutResult.SIGNED_OUT, signOutWhileLinking("moviefan"))
+        assertTrue(jellyfin.calls(unlinkCall).isEmpty())
+    }
+
+    @Test
+    fun `one that can't be undone is said, and they are still signed in`() {
+        jellyfin.routes[unlinkCall] = 500 to "{}"
+        jellyfin.unreachable += linkCall
+        assertEquals(PlexSignOutResult.WATCHLIST_STILL_LINKED, signOutWhileLinking("moviefan"))
+        assertEquals("moviefan", accounts.account.value?.username)
+        jellyfin.unreachable += "GET /SashimiLists/Watchlist"
+        assertEquals("nor can it be looked at", PlexSignOutResult.WATCHLIST_STILL_LINKED, signOutWhileLinking("moviefan"))
+    }
 
     @Test
     fun `an open question about the Watchlist goes with the account`() =

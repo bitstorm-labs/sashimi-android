@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A question the app asks about the Watchlist's Plex link. Carries only what it shows. */
 sealed interface LinkPrompt {
@@ -97,28 +99,50 @@ class WatchlistPlexLinker(
     @Volatile internal var plexTurn = 0
         private set
 
-    /** Signed out of Plex: what was to be linked with its token isn't any more, and the open question goes. */
+    /** Held while the server is asked to link, and by [signingOut]. */
+    private val linking = Mutex()
+
+    /** Whom the last link was asked for, unless the server said that it made none. The answer may have been lost. */
+    @Volatile private var mayBeLinkedFor: String? = null
+
+    /** What was to be linked with the account's token isn't any more, and the open question goes. */
     @Synchronized
-    fun endPlexSignIn() {
+    private fun endPlexSignIn() {
         plexTurn++
         drop()
     }
 
-    /** Links with [token], from [turn]. Null when they signed out of Plex meanwhile: a link made after that is undone. */
+    /** Does [work] once a link on its way has had its answer. None begun before this is done is made any more. */
+    internal suspend fun <T> signingOut(work: suspend () -> T): T {
+        endPlexSignIn()
+        return linking.withLock {
+            try {
+                work()
+            } finally {
+                endPlexSignIn()
+            }
+        }
+    }
+
+    /** Whom the Watchlist is linked to: [known], unless something was linked, or may have been. Errors reach the caller. */
+    internal suspend fun linkedAs(known: String?): String? =
+        if (mayBeLinkedFor == service.sessionKey()) service.view()?.plex?.username else known
+
+    /** Links with [token], from [turn]. Null when they signed out of Plex meanwhile, which sees to a link that was made. */
     private suspend fun link(
         token: String,
         replace: Boolean,
         turn: Int,
-    ): PlexLinkResult? {
-        if (turn != plexTurn) return null
-        val result = service.linkPlex(token, replace)
-        if (turn == plexTurn) return result
-        if (result is PlexLinkResult.Linked) {
-            runCatchingCancellable { service.unlinkPlex() }
-            _changes.tryEmit(Unit)
+    ): PlexLinkResult? =
+        linking.withLock {
+            if (turn != plexTurn) return null
+            mayBeLinkedFor = service.sessionKey()
+            val result =
+                runCatchingCancellable { service.linkPlex(token, replace) }
+                    .getOrElse { if (turn == plexTurn) throw it else return null }
+            if (result is PlexLinkResult.Rejected || result is PlexLinkResult.ConflictsWith) mayBeLinkedFor = null
+            result.takeIf { turn == plexTurn }
         }
-        return null
-    }
 
     /**
      * Connect / Reconnect Plex from the Watchlist. Errors reach the caller, which shows them.
@@ -147,6 +171,7 @@ class WatchlistPlexLinker(
     /** Disconnect Plex. Errors reach the caller, which shows them. */
     suspend fun disconnect() {
         service.unlinkPlex()
+        mayBeLinkedFor = null
         _changes.tryEmit(Unit)
     }
 
