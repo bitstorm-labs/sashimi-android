@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -52,10 +53,12 @@ class ServerAccentTest {
     fun `a switch recolours what shows, there and back`() {
         var primary = Color.Unspecified
         var onPrimary = Color.Unspecified
+        var selected = Color.Unspecified
         compose.setContent {
             SashimiTheme {
                 primary = MaterialTheme.colorScheme.primary
                 onPrimary = MaterialTheme.colorScheme.onPrimary
+                selected = MaterialTheme.colorScheme.secondaryContainer
                 Box(Modifier.size(40.dp).background(SashimiAccent))
             }
         }
@@ -70,8 +73,10 @@ class ServerAccentTest {
         }
         assertEquals(0xFF8C5CC7.toInt(), shown())
         assertEquals(Color(0xFF8C5CC7) to Color.White, primary to onPrimary)
+        assertEquals("Material's own", darkColorScheme().secondaryContainer, selected)
         ServerAccent.kind = ServerKind.PLEX
         assertEquals(0xFFE5A00D.toInt(), shown())
+        assertEquals(PlexSelected, selected)
         assertEquals(Color(0xFFE5A00D), primary)
         assertEquals(OnPlexGold, onPrimary)
         ServerAccent.kind = ServerKind.JELLYFIN

@@ -35,3 +35,6 @@ val PlexGoldLight = Color(0xFFEEC264)
 
 /** The gold, dark enough for white words. */
 val PlexGoldDeep = Color(0xFFA87C22)
+
+/** Behind the tab that is selected. */
+internal val PlexSelected = Color(0xFF4F4531)

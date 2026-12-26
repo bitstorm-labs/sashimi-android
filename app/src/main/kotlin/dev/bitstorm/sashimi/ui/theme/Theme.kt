@@ -24,7 +24,10 @@ private fun sashimiColorScheme() =
         onSurfaceVariant = SashimiTextSecondary,
         outline = SashimiTextTertiary,
         error = Color(0xFFCF6679),
-    )
+    ).run {
+        // Material's own tint of a selected tab goes with the purple, and not with the gold.
+        if (ServerAccent.isPlex) copy(secondaryContainer = PlexSelected, onSecondaryContainer = SashimiTextPrimary) else this
+    }
 
 @Composable
 fun SashimiTheme(content: @Composable () -> Unit) {
