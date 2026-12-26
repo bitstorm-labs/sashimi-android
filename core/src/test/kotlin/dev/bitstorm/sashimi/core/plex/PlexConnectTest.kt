@@ -315,6 +315,39 @@ class PlexConnectTest {
         }
 
     @Test
+    fun `an approval Plex gave is kept when plex tv drops out right after`() =
+        test {
+            signsIn()
+            plex.on("GET", "/user", status = 503)
+            val connect = connect().also { it.start() }
+            assertEquals(PlexConnectState.Failed(PlexConnectProblem.PlexUnreachable), connect.settle(this))
+            plex.reset()
+            answer(*three)
+            connect.tryAgain()
+            assertTrue("${connect.state.value}", connect.settle(this) is PlexConnectState.Choosing)
+            assertEquals("no second sign-in", 0, plex.requests("POST", "/pins").size)
+        }
+
+    @Test
+    fun `coming back to the app looks again after a failure behind another one, and leaves the rest alone`() =
+        test {
+            signsIn()
+            plex.on("GET", "/user", body = PlexTvAnswers.user())
+            plex.on("GET", "/resources", status = 503)
+            val connect = connect().also { it.start() }
+            assertEquals(PlexConnectState.Failed(PlexConnectProblem.PlexUnreachable), connect.settle(this))
+            plex.reset()
+            answer(*three)
+            connect.appReturned()
+            val choosing = connect.settle(this)
+            assertTrue("$choosing", choosing is PlexConnectState.Choosing)
+            connect.toggle("living-room")
+            val picked = connect.state.value
+            connect.appReturned()
+            assertEquals(picked, connect.settle(this))
+        }
+
+    @Test
     fun `a sign-in that ended on plex tv is asked for again`() =
         test {
             signsIn()

@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.plex.PlexConnectProblem
 import dev.bitstorm.sashimi.core.plex.PlexConnectState
@@ -142,6 +144,7 @@ internal fun TvPlexConnect(
             if (now == PlexConnectState.Cancelled) currentOnCancel()
         }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { connect.appReturned() }
     BackHandler(onBack = connect::cancel)
     TvPlexConnectContent(
         state,

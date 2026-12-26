@@ -121,6 +121,9 @@ class PlexConnect(
 
     private var work: Job? = null
     private var closing: Job? = null
+
+    /** What Plex gave for a sign-in while plex.tv couldn't yet say whose it is. Never logged. */
+    private var granted: String? = null
     private var choices = emptyList<PlexServerChoice>()
 
     /** What comes of anything before counts for nothing. */
@@ -134,7 +137,9 @@ class PlexConnect(
     fun start(resume: PlexPin? = null) {
         if (_state.value != PlexConnectState.Idle) return
         run {
+            val token = granted
             when {
+                token != null -> adopt(token)
                 resume != null -> awaitPin(resume)
                 // Whoever is signed in is not who the entry is for: only a new sign-in helps.
                 target != null && accounts.token() != null && accounts.account.value?.uuid != target.userId -> askPlex()
@@ -150,12 +155,18 @@ class PlexConnect(
         start()
     }
 
+    /** Android cuts off what an app asks behind another one: a failure from then is no answer. */
+    fun appReturned() {
+        if (_state.value == PlexConnectState.Failed(PlexConnectProblem.PlexUnreachable)) tryAgain()
+    }
+
     /** Signs in with Plex anew, whoever is signed in. They stay that until somebody else is. */
     fun useAnotherAccount() = run { askPlex() }
 
     fun cancel() {
         work?.cancel()
         closing?.cancel()
+        granted = null
         _state.value = PlexConnectState.Cancelled
     }
 
@@ -177,6 +188,7 @@ class PlexConnect(
     }
 
     private suspend fun askPlex() {
+        granted = null
         _state.value = PlexConnectState.SigningIn(null)
         val pin = runCatchingCancellable { signIn.begin(strongPin) }.getOrElse { return fail(PlexConnectProblem.CouldNotStart) }
         awaitPin(pin)
@@ -186,8 +198,15 @@ class PlexConnect(
         _state.value = PlexConnectState.SigningIn(pin)
         val token = signIn.awaitToken(pin) { true } ?: return fail(PlexConnectProblem.CodeExpired)
         closing?.cancel()
+        adopt(token)
+    }
+
+    private suspend fun adopt(token: String) {
         _state.value = PlexConnectState.LoadingServers
-        when (accounts.adopt(token)) {
+        granted = token
+        val check = accounts.adopt(token)
+        if (check != PlexAccountCheck.UNREACHABLE) granted = null
+        when (check) {
             PlexAccountCheck.SIGNED_IN -> loadServers()
             PlexAccountCheck.REJECTED -> fail(PlexConnectProblem.Rejected)
             PlexAccountCheck.NOT_SAVED -> fail(PlexConnectProblem.NotSaved)

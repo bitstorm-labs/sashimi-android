@@ -146,6 +146,7 @@ internal fun PlexConnectScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (opened != null) hasLeft = true }
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
         if (hasLeft && page.isPartOfApp) connect.pageClosed()
+        connect.appReturned()
         hasLeft = false
     }
     BackHandler(onBack = connect::cancel)
