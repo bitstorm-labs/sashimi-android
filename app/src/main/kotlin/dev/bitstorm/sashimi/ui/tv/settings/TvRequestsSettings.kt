@@ -154,7 +154,7 @@ private fun PlexSignIn(
             code = null
             job =
                 scope.launch(Dispatchers.Main.immediate) {
-                    session.beginPlexSignIn(strong = false, expectedServer = expectedServer)?.let { session.completePlexSignIn(it) }
+                    session.signInWithPlex(strong = false, expectedServer = expectedServer)
                 }
         }
         hasStarted = true

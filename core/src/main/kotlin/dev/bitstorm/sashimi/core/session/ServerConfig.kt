@@ -54,6 +54,17 @@ data class ServerConfig(
     /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
     fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
 
+    /** "Jellyfin", "Plex", "Plex · Shared by Sam": what kind of server it is. */
+    val origin: String
+        get() =
+            when (kind) {
+                ServerKind.JELLYFIN -> "Jellyfin"
+                ServerKind.PLEX -> listOfNotNull("Plex", plex?.sharedBy?.let { "Shared by $it" }).joinToString(" · ")
+            }
+
+    /** Its [origin], where that tells anything: null while all of [servers] are Jellyfin's. */
+    fun originAmong(servers: List<ServerConfig>): String? = origin.takeIf { servers.any { it.kind != ServerKind.JELLYFIN } }
+
     /**
      * What tells it from others of [servers] with the same [label], and null when there are none: the address,
      * with http:// or https:// only where the rest of it is the same too.

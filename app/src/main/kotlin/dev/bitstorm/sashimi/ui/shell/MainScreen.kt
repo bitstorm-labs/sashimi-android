@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,10 +63,10 @@ import dev.bitstorm.sashimi.ui.admin.AdminActivityScreen
 import dev.bitstorm.sashimi.ui.admin.AdminHealthScreen
 import dev.bitstorm.sashimi.ui.admin.AdminPage
 import dev.bitstorm.sashimi.ui.admin.ServerDashboardScreen
-import dev.bitstorm.sashimi.ui.auth.AuthScreen
-import dev.bitstorm.sashimi.ui.auth.AuthSheet
-import dev.bitstorm.sashimi.ui.auth.AuthViewModel
-import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
+import dev.bitstorm.sashimi.ui.auth.AddServerSheet
+import dev.bitstorm.sashimi.ui.auth.SignInAgainSheet
+import dev.bitstorm.sashimi.ui.auth.SignedOut
+import dev.bitstorm.sashimi.ui.auth.UnsharedServerDialog
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.channels.ReminderBanner
 import dev.bitstorm.sashimi.ui.components.ItemEditors
@@ -161,18 +162,7 @@ fun MainScreen(
                     CircularProgressIndicator(color = SashimiAccent)
                 }
             } else if (!isAuthenticated && reauthServer == null) {
-                val vm: AuthViewModel = viewModel(key = "root-auth", factory = AuthViewModelFactory())
-                val logoutReason by session.logoutReason.collectAsStateWithLifecycle()
-                // Session-expired banner on the connect screen (port of the iOS
-                // "Your session has expired…" message).
-                val banner =
-                    if (logoutReason == dev.bitstorm.sashimi.core.session.LogoutReason.SESSION_EXPIRED) {
-                        "Your session has expired. Please sign in again."
-                    } else {
-                        null
-                    }
-                LaunchedEffect(logoutReason) { vm.prefillExpired() }
-                AuthScreen(viewModel = vm, banner = banner, onComplete = { session.consumeLogoutReason() })
+                SignedOut(session)
             } else {
                 // Above the shell, so a server message also shows over the player.
                 val account by session.activeServerId.collectAsStateWithLifecycle()
@@ -193,20 +183,8 @@ fun MainScreen(
         }
     }
 
-    reauthServer?.let { server ->
-        val vm: AuthViewModel =
-            viewModel(key = "reauth-${server.id}", factory = AuthViewModelFactory())
-        LaunchedEffect(server.id) {
-            vm.prefill(serverUrl = server.url, username = server.username)
-        }
-        AuthSheet(
-            viewModel = vm,
-            onCancel = {
-                session.clearReauthServer()
-            },
-            onComplete = { session.clearReauthServer() },
-        )
-    }
+    reauthServer?.let { server -> SignInAgainSheet(server, onClose = { session.clearReauthServer() }) }
+    UnsharedServerDialog(session)
 }
 
 /** The way a notification goes there too. */
@@ -219,7 +197,7 @@ private fun AppShell(
     onFullScreen: (Boolean) -> Unit,
 ) {
     val navController = rememberNavController()
-    var showAddServer by remember { mutableStateOf(false) }
+    var showAddServer by rememberSaveable { mutableStateOf(false) }
     val expanded = widthSizeClass != WindowWidthSizeClass.Compact
     val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
 
@@ -718,16 +696,7 @@ private fun AppShell(
         }
     }
 
-    if (showAddServer) {
-        val vm: AuthViewModel = viewModel(key = "add-server", factory = AuthViewModelFactory())
-        AuthSheet(
-            viewModel = vm,
-            onCancel = {
-                showAddServer = false
-            },
-            onComplete = { showAddServer = false },
-        )
-    }
+    if (showAddServer) AddServerSheet(onClose = { showAddServer = false })
 }
 
 /** A destination's icon; Downloads doubles as the global download indicator. */

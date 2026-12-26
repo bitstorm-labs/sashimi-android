@@ -3,9 +3,6 @@ package dev.bitstorm.sashimi.core.session
 import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.plex.PlexAccess
-import dev.bitstorm.sashimi.core.plex.PlexConnectionInfo
-import dev.bitstorm.sashimi.core.plex.PlexServerChoice
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
 import dev.bitstorm.sashimi.core.server.FakePlexes
 import dev.bitstorm.sashimi.core.server.RequestLog
@@ -80,7 +77,6 @@ class PlexSessionTest {
     private var client = ActiveServerClient(jellyfin, plexes)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private var ids = 0
-    private var renew: (suspend (ServerConfig) -> PlexAccess)? = null
     private val gone = mutableListOf<JellyfinAccount>()
 
     /** Called once the client has moved, and before the session says so. */
@@ -101,7 +97,6 @@ class PlexSessionTest {
             onAccount = { inBetween() },
             onAccountGone = { account, _ -> gone += account },
             plex = client,
-            renewPlex = renew,
         ).also { runBlocking { it.restoreSession() } }
     }
 
@@ -273,81 +268,23 @@ class PlexSessionTest {
         assertNull(session.logoutReason.value)
     }
 
-    private fun choice(token: String) =
-        PlexServerChoice(
-            "machine-club",
-            "Club",
-            true,
-            null,
-            token,
-            listOf(PlexConnectionInfo("https://now.plex.test:32400", isLocal = true)),
-        )
-
-    @Test
-    fun `a refused token that plex tv replaces signs nobody out`() {
-        save(club)
-        var asked = 0
-        renew = {
-            asked++
-            PlexAccess.Reached(PlexConnectionInfo("https://now.plex.test:32400"), choice("fresh"))
-        }
-        val session = start()
-        val refuse = plexes.last.onTokenRefused!!
-        refuse("club-token")
-        // What was still on its way with the old one.
-        refuse("club-token")
-        assertEquals(1, asked)
-        assertTrue(session.isAuthenticated.value)
-        assertEquals("fresh", plexes.last.credential.token)
-        assertEquals("https://now.plex.test:32400", plexes.last.server.url)
-        assertEquals("fresh", session.credentialFor("club")?.token)
-        assertEquals(
-            listOf("https://now.plex.test:32400"),
-            servers.saved
-                .single()
-                .plex!!
-                .addresses
-                .map { it.uri },
-        )
-        // The same one again is no help.
-        plexes.last.onTokenRefused!!("fresh")
-        assertFalse(session.isAuthenticated.value)
-    }
-
     @Test
     fun `a server that is no longer shared is asked about once, and stays until the answer`() {
         save(club, home)
-        renew = { PlexAccess.NoLongerShared }
         val session = start()
-        val refuse = plexes.last.onTokenRefused!!
-        refuse("club-token")
+        session.reportUnshared(club)
         assertEquals("club", session.unsharedServer.value?.id)
         assertTrue(session.isAuthenticated.value)
         session.answerUnshared(removes = false)
-        refuse("club-token")
+        session.reportUnshared(club)
         assertNull("they said not now", session.unsharedServer.value)
         assertEquals(2, session.servers.value.size)
         session.switchServer("home")
         session.switchServer("club")
-        plexes.last.onTokenRefused!!("club-token")
+        session.reportUnshared(club)
         session.answerUnshared(removes = true)
         assertEquals("home", session.activeServerId.value)
         assertEquals(listOf(home), servers.saved)
-    }
-
-    @Test
-    fun `with plex tv out of reach a refusal ends nothing, and without an account it is time to sign in`() {
-        save(club)
-        renew = { PlexAccess.Unreachable(null) }
-        val session = start()
-        plexes.last.onTokenRefused!!("club-token")
-        assertTrue(session.isAuthenticated.value)
-        renew = { PlexAccess.SignInNeeded }
-        start().let {
-            plexes.last.onTokenRefused!!("club-token")
-            assertEquals(LogoutReason.SESSION_EXPIRED, it.logoutReason.value)
-            assertEquals("club", it.activeServer?.id)
-        }
     }
 
     @Test

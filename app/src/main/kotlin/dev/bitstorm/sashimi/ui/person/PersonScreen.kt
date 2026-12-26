@@ -67,6 +67,7 @@ import dev.bitstorm.sashimi.ui.components.ReviewRatingBadge
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -322,10 +323,10 @@ private fun ServerPills(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.Filled.Dns, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                Icon(Icons.Filled.Dns, contentDescription = null, tint = SashimiOnAccent, modifier = Modifier.size(12.dp))
                 Text(
                     serverName(source, servers),
-                    color = Color.White,
+                    color = SashimiOnAccent,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,

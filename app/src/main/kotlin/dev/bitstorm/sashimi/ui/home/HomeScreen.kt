@@ -84,6 +84,7 @@ import dev.bitstorm.sashimi.ui.library.libraryIcon
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import dev.bitstorm.sashimi.ui.wrapped.routeTo
@@ -342,12 +343,22 @@ internal fun HomeTopBar(
                     DropdownMenuItem(
                         text = {
                             val address = addresses[server.id]
-                            if (address == null) {
+                            val origin = server.originAmong(servers)
+                            if (address == null && origin == null) {
                                 ServerLabel(server)
                             } else {
                                 Column(Modifier.padding(vertical = 8.dp)) {
                                     ServerLabel(server)
-                                    ServerAddress(address, AddressStyle)
+                                    origin?.let {
+                                        Text(
+                                            it,
+                                            color = SashimiTextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = AddressStyle,
+                                        )
+                                    }
+                                    address?.let { shown -> ServerAddress(shown, AddressStyle) }
                                 }
                             }
                         },

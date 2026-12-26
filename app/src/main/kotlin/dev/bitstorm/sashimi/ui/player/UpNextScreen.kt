@@ -99,8 +99,10 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
@@ -492,7 +494,7 @@ private fun PlayButton(
             colors =
                 ButtonDefaults.buttonColors(
                     containerColor = if (state.hasCountdown) Color.Transparent else SashimiAccent,
-                    contentColor = Color.White,
+                    contentColor = if (state.hasCountdown) Color.White else SashimiOnAccent,
                 ),
             modifier =
                 modifier
@@ -503,8 +505,8 @@ private fun PlayButton(
                         if (state.hasCountdown) {
                             Modifier.drawBehind {
                                 // The track: the accent, dimmed; the fill: the accent.
-                                drawRect(SashimiAccent.copy(alpha = 0.35f))
-                                drawRect(SashimiAccent, size = Size(size.width * progress, size.height))
+                                drawRect(SashimiAccentUnderWhite.copy(alpha = 0.35f))
+                                drawRect(SashimiAccentUnderWhite, size = Size(size.width * progress, size.height))
                             }
                         } else {
                             Modifier

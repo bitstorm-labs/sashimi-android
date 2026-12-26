@@ -107,6 +107,7 @@ import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.NoRemindersFor
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
@@ -644,7 +645,7 @@ private fun SkipCountdownPill(
                 .background(SkipPillBackground)
                 .drawBehind {
                     drawRect(
-                        color = SashimiAccent.copy(alpha = fillAlpha),
+                        color = SashimiAccentUnderWhite.copy(alpha = fillAlpha),
                         size = Size(size.width * fraction, size.height),
                     )
                 }.border(if (active) 3.dp else 1.dp, Color.White.copy(alpha = if (active) 1f else 0.16f), shape)

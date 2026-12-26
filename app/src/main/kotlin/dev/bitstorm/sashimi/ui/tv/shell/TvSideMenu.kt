@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiBadge
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -231,7 +232,13 @@ private fun Account(
         height = 32.dp,
     ) {
         Box(
-            Modifier.size(26.dp).background(Brush.linearGradient(listOf(SashimiAccent, SashimiAccent.copy(alpha = 0.6f))), CircleShape),
+            Modifier
+                .size(
+                    26.dp,
+                ).background(
+                    Brush.linearGradient(listOf(SashimiAccentUnderWhite, SashimiAccentUnderWhite.copy(alpha = 0.6f))),
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.Person, contentDescription = null, Modifier.size(16.dp), tint = Color.White) }
         if (isOpen) {

@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.ui.components.yearText
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
@@ -266,4 +267,4 @@ fun TvProgressBar(
 }
 
 private val RemainingColor = Color(0xFFE4E4E4)
-private val WatchedFill = Brush.horizontalGradient(listOf(SashimiAccent, Color(0xFFB07BE8)))
+private val WatchedFill get() = Brush.horizontalGradient(listOf(SashimiAccent, accentShade(Color(0xFFB07BE8))))

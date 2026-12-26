@@ -296,7 +296,7 @@ class PlexConnect(
             return
         }
         if (choice == null) {
-            session.reportUnshared(server)
+            session.reportUnshared(server, asksAgain = true)
             _state.value = PlexConnectState.Done
             return
         }

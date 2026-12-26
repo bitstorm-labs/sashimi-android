@@ -6,9 +6,6 @@ import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.plex.PlexAccess
-import dev.bitstorm.sashimi.core.plex.PlexServerChoice
-import dev.bitstorm.sashimi.core.plex.addresses
 import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.core.server.PlexSwitch
 import dev.bitstorm.sashimi.core.server.ServerKind
@@ -64,11 +61,6 @@ class SessionManager(
     nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Null where there are no Plex servers. */
     private val plex: PlexSwitch? = null,
-    /**
-     * Asks plex.tv about a server that refused its token: a new token, no longer shared, or time to sign in again.
-     * Null: every refusal is the last.
-     */
-    private val renewPlex: (suspend (ServerConfig) -> PlexAccess)? = null,
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -120,9 +112,6 @@ class SessionManager(
     /** Asked about already, and kept: not again for every picture it refuses. */
     private var keptUnshared: String? = null
 
-    /** Entries plex.tv is being asked about: a page of refused pictures is one question. */
-    private val renewing = mutableSetOf<String>()
-
     /** Whether there is anything to open a Plex server with. */
     val canUsePlex: Boolean get() = plex?.isSupported == true
 
@@ -144,8 +133,14 @@ class SessionManager(
         _reauthServer.value = null
     }
 
-    /** plex.tv doesn't list [server] for its account any more. */
-    fun reportUnshared(server: ServerConfig) {
+    /** plex.tv doesn't list [server] for its account any more. [asksAgain]: also when they chose to keep it. */
+    fun reportUnshared(
+        server: ServerConfig,
+        asksAgain: Boolean = false,
+    ) {
+        if (server.id == keptUnshared && !asksAgain) return
+        // Asked instead of signing in again, which would only end here once more.
+        if (!_isAuthenticated.value) _logoutReason.value = null
         if (_reauthServer.value?.id == server.id) _reauthServer.value = null
         _unsharedServer.value = _servers.value.firstOrNull { it.id == server.id }
     }
@@ -702,74 +697,16 @@ class SessionManager(
         }
     }
 
-    /**
-     * [onSessionExpired] for Plex, by the entry: its address says nothing. A Plex server's token can be
-     * replaced without anybody signing in, and a refusal can mean that it isn't shared any more.
-     */
+    /** [onSessionExpired] for Plex, by the entry: its address says nothing. */
     private fun onPlexTokenRefused(
         serverId: String,
         refusedToken: String,
     ) {
         scope.launch(main) {
-            val server = activeServer?.takeIf { isRefused(serverId, refusedToken) } ?: return@launch
-            val renew = renewPlex ?: return@launch logout(reason = LogoutReason.SESSION_EXPIRED)
-            if (!renewing.add(serverId)) return@launch
-            try {
-                val access = renew(server)
-                // Switched away, removed or signed in again meanwhile.
-                if (isRefused(serverId, refusedToken)) apply(access, server, refusedToken)
-            } finally {
-                renewing -= serverId
-            }
+            if (!_isAuthenticated.value || _activeServerId.value != serverId) return@launch
+            val saved = credentialFor(serverId)?.token
+            if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
         }
-    }
-
-    /** The active server's, and still the one it is used with. */
-    private fun isRefused(
-        serverId: String,
-        token: String,
-    ): Boolean {
-        if (!_isAuthenticated.value || _activeServerId.value != serverId) return false
-        return credentialFor(serverId)?.token.let { it == null || it == token }
-    }
-
-    private fun apply(
-        access: PlexAccess,
-        server: ServerConfig,
-        refusedToken: String,
-    ) {
-        when (access) {
-            is PlexAccess.Reached -> renewed(server, access.choice, access.connection.uri, refusedToken)
-            is PlexAccess.Unreachable -> renewed(server, access.choice, null, refusedToken)
-            PlexAccess.NoLongerShared -> if (keptUnshared != server.id) reportUnshared(server)
-            PlexAccess.SignInNeeded -> logout(reason = LogoutReason.SESSION_EXPIRED)
-        }
-    }
-
-    private fun renewed(
-        server: ServerConfig,
-        choice: PlexServerChoice?,
-        uri: String?,
-        refusedToken: String,
-    ) {
-        // plex.tv didn't answer: nobody is signed out over that.
-        if (choice == null) return
-        // Given out again, and refused already.
-        if (choice.accessToken == refusedToken) return logout(reason = LogoutReason.SESSION_EXPIRED)
-        val credential = Credential(choice.accessToken, credentialFor(server.id)?.deviceId ?: gateway.installId)
-        if (!write(credential, server.id, CredentialKeys.PLEX)) return logout(reason = LogoutReason.SESSION_EXPIRED)
-        val entry =
-            server.copy(
-                url = uri ?: server.url,
-                plex =
-                    server.plex?.copy(
-                        addresses = choice.addresses.ifEmpty { server.plex.addresses },
-                        lastGoodUri = uri ?: server.plex.lastGoodUri,
-                    ),
-            )
-        _servers.value = _servers.value.map { if (it.id == entry.id) entry else it }
-        activate(entry, credential)
-        saveServers()
     }
 
     private fun saveServers() {

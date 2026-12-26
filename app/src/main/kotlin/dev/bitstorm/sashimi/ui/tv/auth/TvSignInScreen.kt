@@ -46,6 +46,7 @@ import dev.bitstorm.sashimi.ui.auth.WhileCodeIsShown
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
@@ -351,4 +352,4 @@ private fun SubmitButton(
 private fun signInTo(state: AuthUiState): String = "Sign in to " + state.normalizedUrl.orEmpty().substringAfter("://")
 
 private val SubtitleColor = Color(0xFFB4B4BA)
-private val ProgressColor = Color(0xFFB28EDE)
+private val ProgressColor get() = accentShade(Color(0xFFB28EDE))

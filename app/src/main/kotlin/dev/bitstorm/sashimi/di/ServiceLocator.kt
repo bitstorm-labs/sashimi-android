@@ -32,6 +32,12 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.PrefsThroughputPersistence
 import dev.bitstorm.sashimi.core.playback.SustainedThroughputStore
 import dev.bitstorm.sashimi.core.playback.TrackMemory
+import dev.bitstorm.sashimi.core.plex.PlexAccountStore
+import dev.bitstorm.sashimi.core.plex.PlexConnect
+import dev.bitstorm.sashimi.core.plex.PlexConnectionPicker
+import dev.bitstorm.sashimi.core.plex.PlexIdentity
+import dev.bitstorm.sashimi.core.plex.PlexSignOut
+import dev.bitstorm.sashimi.core.plex.PlexTvClient
 import dev.bitstorm.sashimi.core.plugins.ServerPlugins
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
@@ -57,6 +63,7 @@ import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
 import dev.bitstorm.sashimi.core.session.PrefsTrackMemoryStore
 import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerScopedClients
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.session.SessionSnapshot
@@ -74,6 +81,8 @@ import dev.bitstorm.sashimi.core.wrapped.WrappedService
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.reminders.AndroidReminderAlarm
 import dev.bitstorm.sashimi.themesong.ThemeSongService
+import dev.bitstorm.sashimi.ui.theme.ServerAccent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -118,6 +127,32 @@ object ServiceLocator {
 
     /** Null: this app can't talk to a Plex server yet. A saved one is kept, and not opened. */
     private val plexClients: PlexClientFactory? = null
+
+    /** The one Plex account of this app: its Plex servers, Requests and the Watchlist share it. */
+    lateinit var plexAccount: PlexAccountStore
+        private set
+
+    /** Whether adding a Plex server is offered, and with it the shared account. Off, everything is as it was without Plex. */
+    val offersPlex: Boolean get() = (OFFERS_PLEX_SERVERS || BuildConfig.DEBUG) && session.canUsePlex
+
+    /** Signing in with Plex and picking servers, or signing in to [target] again. A television has no web page: [strongPin] is false. */
+    fun plexConnect(
+        scope: CoroutineScope,
+        strongPin: Boolean,
+        target: ServerConfig?,
+    ) = PlexConnect(
+        accounts = plexAccount,
+        signIn = plexSignIn,
+        session = session,
+        picker = { id -> PlexConnectionPicker.forServer(id, plexIdentity()) },
+        scope = scope,
+        strongPin = strongPin,
+        target = target,
+    )
+
+    val plexSignOut: PlexSignOut by lazy { PlexSignOut(plexAccount, session, seerr, watchlistLinker) }
+
+    private fun plexIdentity() = PlexIdentity(plexSignIn.clientIdentifier, AppVersion(BuildConfig.VERSION_NAME).number)
 
     /**
      * Clients for work tied to one saved server: the person filmography, a
@@ -231,7 +266,7 @@ object ServiceLocator {
 
     val watchlistConnectPlex: dev.bitstorm.sashimi.core.lists.WatchlistConnectPlex by lazy {
         dev.bitstorm.sashimi.core.lists
-            .WatchlistConnectPlex(plexSignIn, watchlistLinker)
+            .WatchlistConnectPlex(plexSignIn, watchlistLinker, plexAccount.takeIf { offersPlex })
     }
 
     lateinit var playbackEngine: PlaybackEngine
@@ -327,6 +362,12 @@ object ServiceLocator {
         // One instance for Jellyfin tokens and the Seerr cookie: two would race to
         // create the same encrypted file's keyset on first launch.
         val tokenStore = EncryptedTokenStore(app)
+        val seerrSettings = PrefsSeerrSettingsStore(app)
+        val plexTv = plexTvAddresses(app)
+        val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number, pinsUrl = plexTv.pins) }
+        plexSignIn = PlexPinSignIn(seerrSettings, plexFactory, signInPage = plexTv.signInPage)
+        plexAccount =
+            PlexAccountStore(tokenStore) { PlexTvClient(it, plexIdentity(), userUrl = plexTv.user, resourcesUrl = plexTv.resources) }
         session =
             SessionManager(
                 gateway = jellyfin,
@@ -362,6 +403,11 @@ object ServiceLocator {
                 if (auth) refreshAdminGate() else adminGate.signedOut()
             }
         }
+        appScope.launch(Dispatchers.Main.immediate) {
+            combine(session.isAuthenticated, session.activeServerId, session.servers) { isSignedIn, id, servers ->
+                servers.firstOrNull { isSignedIn && it.id == id }?.kind ?: ServerKind.JELLYFIN
+            }.collect { ServerAccent.kind = it }
+        }
         val homeRowStore = PrefsHomeRowStore(app, ::accountKey)
         homeRowSettings =
             HomeRowSettings(
@@ -384,9 +430,6 @@ object ServiceLocator {
         trackMemory = TrackMemory(PrefsTrackMemoryStore(app))
         appSettings = AppSettings(app, serverIds = { session.servers.value.map { it.id } })
         startSettingsSync(app, homeRowStore)
-        val seerrSettings = PrefsSeerrSettingsStore(app)
-        val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number) }
-        plexSignIn = PlexPinSignIn(seerrSettings, plexFactory)
         seerr =
             SeerrSession(
                 settings = seerrSettings,
@@ -395,6 +438,7 @@ object ServiceLocator {
                 // Requests sign-in offers to link the Watchlist to the same Plex account (asked first: the server keeps the token).
                 onPlexToken = { token -> watchlistLinker.autoLinkInBackground(token) },
                 savedAccounts = { session.servers.value.map { it.account } },
+                plexAccount = plexAccount.takeIf { offersPlex },
             )
         // For each server and account: a stored cookie is checked with the request server (without
         // one it stays off the network), and the Requests address the Jellyfin server sets (Sashimi

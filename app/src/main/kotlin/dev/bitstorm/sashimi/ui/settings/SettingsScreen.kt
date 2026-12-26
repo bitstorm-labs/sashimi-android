@@ -52,6 +52,7 @@ import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -125,6 +126,10 @@ private const val UNFINISHED_DOWNLOADS_GO = "Finished downloads stay on your dev
 
 internal fun signOutText(hasUnfinished: Boolean): String =
     "Sign out of this server? " + if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloaded content stays on your device."
+
+/** A Plex server's address says nothing, and changes: what it is and whose says more. */
+internal fun serverRowDetail(server: ServerConfig): String =
+    "${server.username} · ${if (server.kind == ServerKind.PLEX) server.origin else server.url}"
 
 internal fun removeServerText(
     server: ServerConfig,
@@ -259,7 +264,7 @@ fun SettingsScreen(
                 NavRow(label, onClick = onOpenRequestsSettings)
             }
 
-            // Settings › Plex: the Watchlist's Plex link; absent when the server has no Watchlist.
+            // Settings › Plex: the account this app is signed in to, and the Watchlist's link to Plex; absent without either.
             item(key = "plex") { PlexSettingSection(sectionHeader = { SectionHeader(it) }) }
 
             item { SectionHeader("HOME SCREEN") }
@@ -613,7 +618,7 @@ private fun ServerRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${server.username} · ${server.url}",
+                    text = serverRowDetail(server),
                     style = MaterialTheme.typography.bodySmall,
                     color = SashimiTextSecondary,
                     maxLines = 1,

@@ -4,14 +4,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 
 // Dark-only color scheme built from the ported tokens. The iOS app is dark-only,
 // so there is deliberately no light scheme.
-private val SashimiColorScheme =
+private fun sashimiColorScheme() =
     darkColorScheme(
         primary = SashimiAccent,
-        onPrimary = SashimiTextPrimary,
+        onPrimary = SashimiOnAccent,
         secondary = SashimiLink,
         onSecondary = SashimiTextPrimary,
         tertiary = SashimiBadge,
@@ -27,8 +28,9 @@ private val SashimiColorScheme =
 
 @Composable
 fun SashimiTheme(content: @Composable () -> Unit) {
+    val colors = remember(ServerAccent.kind) { sashimiColorScheme() }
     MaterialTheme(
-        colorScheme = SashimiColorScheme,
+        colorScheme = colors,
         typography = Typography(),
         content = content,
     )
