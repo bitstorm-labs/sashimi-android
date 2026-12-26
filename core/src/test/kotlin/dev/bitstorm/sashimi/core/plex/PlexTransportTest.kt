@@ -193,7 +193,7 @@ class PlexTransportTest {
 
     @Test
     fun `somebody's picture is where plex_tv says`() {
-        val thumb = "https://people.test/one.jpg"
+        val thumb = "https://metadata-static.plex.tv/people/one.jpg"
         assertEquals(thumb, plex.client().personImageURL("5", tag = thumb))
         assertEquals(thumb, plex.client().imageURL("5", "Primary", 100, thumb))
         assertNull(plex.client().personImageURL("5", tag = "17"))
@@ -229,5 +229,105 @@ class PlexTransportTest {
         plex.answer("/photo/:/transcode", redirect(elsewhere.url("/away.jpg").toString()))
         assertEquals(200, load(client.imageURL("1")!!))
         assertNull(elsewhere.takeRequest().getHeader("X-Plex-Token"))
+    }
+
+    @Test
+    fun `a person's picture is on plex_tv or is none`() {
+        val client = plex.client()
+        val others =
+            listOf(
+                "https://second.test:32400/:/scrobble?key=1&identifier=com.plexapp.plugins.library",
+                "https://192.168.1.4/a.jpg",
+                "https://127.0.0.1/a.jpg",
+                "https://localhost/a.jpg",
+                "http://metadata-static.plex.tv/a.jpg",
+                "https://metadata-static.plex.tv:32400/a.jpg",
+                "https://plex.tv@second.test/a.jpg",
+                "https://somebody@plex.tv/a.jpg",
+                "https://notplex.tv/a.jpg",
+                "https://plex.tv.second.test/a.jpg",
+                "https://192-168-1-4.0000.plex.direct:32400/a.jpg",
+            )
+        for (address in others) {
+            assertNull(address, client.personImageURL("5", tag = address))
+            assertFalse(
+                address,
+                client
+                    .imageURL("5", "Primary", 100, address)
+                    .orEmpty()
+                    .substringAfter("url=")
+                    .contains("second"),
+            )
+        }
+        assertEquals("https://plex.tv/users/1/avatar", client.personImageURL("5", tag = "https://plex.tv/users/1/avatar"))
+    }
+
+    @Test
+    fun `the token goes with the two kinds of picture address made here, and nothing else on a saved server`() {
+        val first = plex.client()
+        val second =
+            PlexClient("second", "account", elsewhere.url("/").toString(), "second-token", TEST_IDENTITY)
+        val images =
+            OkHttpClient
+                .Builder()
+                .addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(first.credential, second.credential) })
+                .build()
+
+        fun tokenSentTo(
+            url: String,
+            method: String = "GET",
+        ): String? {
+            elsewhere.enqueue(MockResponse())
+            images
+                .newCall(
+                    Request
+                        .Builder()
+                        .url(url)
+                        .method(method, null)
+                        .build(),
+                ).execute()
+                .close()
+            return elsewhere.takeRequest().getHeader("X-Plex-Token")
+        }
+
+        val picture = second.imageURL("7", "Primary", 400, "17")!!
+        val scrubbing = second.trickplayTileURL("7", 2)!!
+        assertEquals("second-token", tokenSentTo(picture))
+        assertEquals("second-token", tokenSentTo(second.imageURL("7", "Logo")!!))
+        assertEquals("second-token", tokenSentTo(scrubbing))
+
+        val home = elsewhere.url("/").toString()
+        val sized = "${home}photo/:/transcode?width=1&height=1&minSize=1&upscale=1&url="
+        val others =
+            listOf(
+                "$home:/scrobble?key=1&identifier=com.plexapp.plugins.library",
+                "$home:/unscrobble?key=1",
+                "${home}library/metadata/7/thumb/17",
+                "${home}photo/:/transcode/../../../:/scrobble?key=1",
+                "${home}photo/:/transcode/%2e%2e/%2e%2e/%2e%2e/:/scrobble?key=1",
+                "${home}photo/:/transcode%2F..%2F..%2F..%2F:%2Fscrobble?key=1",
+                "${home}photo%2F:%2Ftranscode" + picture.substringAfter("transcode"),
+                "${home}library/parts/7/indexes/sd/..%2F..%2F..",
+                "$scrubbing?key=1",
+                sized + "http%3A%2F%2F127.0.0.1%3A32400%2F%3A%2Fscrobble%3Fkey%3D1",
+                sized + "%2F%3A%2Fscrobble%3Fkey%3D1",
+                sized + "%2Flibrary%2Fmetadata%2F7%2Fthumb%2F..%2F..%2F..%2F..%2F%3A%2Fscrobble",
+                "$picture&url=%2F%3A%2Fscrobble",
+                "$picture&key=1",
+            )
+        for (address in others) assertNull(address, tokenSentTo(address))
+        assertNull("only for a GET", tokenSentTo(picture, "HEAD"))
+
+        plex.answer("/photo/:/transcode", redirect(picture))
+        assertNull("sent there by another server", tokenSentTo(first.imageURL("1")!!))
+    }
+
+    @Test
+    fun `a picture's address is made of plain ids`() {
+        val client = plex.client(baseUrl = "https://home.test")
+        assertNull(client.imageURL("1/../../:/scrobble", "Primary", 100, null))
+        assertEquals(client.imageURL("1", "Primary", 100, null), client.imageURL("1", "Primary", 100, "../../../:/scrobble"))
+        assertNull(client.trickplayTileURL("", 1))
+        assertNull(client.trickplayTileURL("1", -1))
     }
 }

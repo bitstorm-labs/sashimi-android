@@ -341,9 +341,8 @@ class PlexClient(
         mediaSourceId: String,
         sheetIndex: Int,
     ): String? {
-        if (sheetIndex < 0 || mediaSourceId.isEmpty() || mediaSourceId.any { !it.isLetterOrDigit() }) return null
-        val moment = sheetIndex.toLong() * PlexTranslator.PICTURE_INTERVAL_MS
-        return server.url("/library/parts/$mediaSourceId/indexes/sd/$moment")?.toString()
+        if (sheetIndex < 0) return null
+        return PlexArtwork.scrubbingUrl(server.baseUrl, mediaSourceId, sheetIndex.toLong() * PlexTranslator.PICTURE_INTERVAL_MS)
     }
 
     companion object {
