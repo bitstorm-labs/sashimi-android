@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,8 @@ class ServerAccentTest {
         assertEquals(Color(0xFF8C5CC7), SashimiAccentUnderWhite)
         assertEquals(Color(0xFFBD3EED), SashimiBadge)
         assertEquals(Color.White, SashimiOnAccent)
+        assertEquals(Color(0xFF5CADE6), SashimiLink)
+        assertEquals(Color(0xFF475973), SashimiSelected)
     }
 
     @Test
@@ -54,10 +57,12 @@ class ServerAccentTest {
         var primary = Color.Unspecified
         var onPrimary = Color.Unspecified
         var selected = Color.Unspecified
+        var label = Color.Unspecified
         compose.setContent {
             SashimiTheme {
                 primary = MaterialTheme.colorScheme.primary
                 onPrimary = MaterialTheme.colorScheme.onPrimary
+                label = NavigationBarItemDefaults.colors().selectedTextColor
                 selected = MaterialTheme.colorScheme.secondaryContainer
                 Box(Modifier.size(40.dp).background(SashimiAccent))
             }
@@ -73,10 +78,14 @@ class ServerAccentTest {
         }
         assertEquals(0xFF8C5CC7.toInt(), shown())
         assertEquals(Color(0xFF8C5CC7) to Color.White, primary to onPrimary)
+        assertEquals("the tab's name", Color(0xFF5CADE6), label)
         assertEquals("Material's own", darkColorScheme().secondaryContainer, selected)
         ServerAccent.kind = ServerKind.PLEX
         assertEquals(0xFFE5A00D.toInt(), shown())
         assertEquals(PlexSelected, selected)
+        assertEquals("the tab's name", PlexGold, label)
+        assertEquals("See All", PlexGold, SashimiLink)
+        assertEquals("behind the side menu", PlexSelected, SashimiSelected)
         assertEquals(Color(0xFFE5A00D), primary)
         assertEquals(OnPlexGold, onPrimary)
         ServerAccent.kind = ServerKind.JELLYFIN
@@ -108,7 +117,7 @@ class ServerAccentTest {
         assertTrue(sources.size > 100)
         val kept =
             Regex(
-                """^(    )?(private |internal )*val \w+(: \w+)? =.*Sashimi(Accent|OnAccent|Badge|AccentUnderWhite)\b""",
+                """^(    )?(private |internal )*val \w+(: \w+)? =.*Sashimi(Accent|OnAccent|Badge|AccentUnderWhite|Link|Selected)\b""",
                 RegexOption.MULTILINE,
             )
         val inComposable = Regex("""^    val""")
@@ -121,9 +130,9 @@ class ServerAccentTest {
                     .map { "${file.name}: $it" }
             }
         assertEquals(emptyList<String>(), found)
-        val purples = Regex("0xFF(8C5CC7|BD3EED)", RegexOption.IGNORE_CASE)
+        val purples = Regex("0xFF(8C5CC7|BD3EED|475973)", RegexOption.IGNORE_CASE)
         val copies = sources.filter { it.parentFile?.name != "theme" && purples.containsMatchIn(it.readText()) }.map { it.name }
-        assertEquals("a copy of the purple", emptyList<String>(), copies)
+        assertEquals("a copy of a colour that follows the server", emptyList<String>(), copies)
         assertTrue(PlexGold.toArgb() != JellyfinPurple.toArgb())
     }
 }

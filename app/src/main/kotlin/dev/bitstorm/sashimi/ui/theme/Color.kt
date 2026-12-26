@@ -16,7 +16,12 @@ val SashimiOnAccent: Color get() = accentShade(Color.White, OnPlexGold)
 /** [SashimiAccent] where the words on it stay white, because it only fills a part. */
 val SashimiAccentUnderWhite: Color get() = accentShade(JellyfinPurple, PlexGoldDeep)
 
-val SashimiLink = Color(0xFF5CADE6)
+/** Words that lead somewhere, and the name of the tab that is open. */
+val SashimiLink: Color get() = accentShade(Color(0xFF5CADE6), PlexGold)
+
+/** Behind what is chosen in a list, while the focus is elsewhere. */
+val SashimiSelected: Color get() = accentShade(Color(0xFF475973), PlexSelected)
+
 val SashimiTextPrimary = Color(0xFFFFFFFF)
 val SashimiTextSecondary = Color(0xFFBFBFBF)
 val SashimiTextTertiary = Color(0xFF8C8C8C)
