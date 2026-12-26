@@ -13,6 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** How this app names itself to Plex: the same "Sashimi" device the PIN sign-in made. None of it is a secret. */
@@ -211,7 +212,16 @@ internal suspend fun <T> Call.await(read: (Response) -> T): T =
                 override fun onResponse(
                     call: Call,
                     response: Response,
-                ) = waiting.resumeWith(runCatching { response.use(read) })
+                ) {
+                    val answer =
+                        try {
+                            response.use(read)
+                        } catch (e: Exception) {
+                            // Any at all: thrown on OkHttp's thread, it would end the app and leave the caller waiting.
+                            return waiting.resumeWithException(e)
+                        }
+                    waiting.resume(answer)
+                }
             },
         )
     }
