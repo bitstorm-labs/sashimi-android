@@ -12,7 +12,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
  * Pictures the Lists plugin points at (TMDB posters, Plex thumbnails) are
  * fetched straight from the URL it sends. Only an https URL with a host and no
  * user info is fetched: plain http would go in the clear, and could point the
- * phone at any address on its own network.
+ * phone at any address on its own network. What follows a `#` is left off: with
+ * it the app marks the pictures of a server that takes its sign-in.
  */
 object RemoteImageUrl {
     fun sanitized(url: String?): String? {
@@ -21,7 +22,7 @@ object RemoteImageUrl {
         val parsed = text.toHttpUrlOrNull() ?: return null
         if (!parsed.isHttps || parsed.host.isEmpty()) return null
         if (parsed.username.isNotEmpty() || parsed.password.isNotEmpty()) return null
-        return text
+        return text.substringBefore('#')
     }
 }
 

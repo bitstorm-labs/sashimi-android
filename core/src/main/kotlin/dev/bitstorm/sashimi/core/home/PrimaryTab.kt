@@ -21,11 +21,12 @@ enum class PrimaryTab {
             online: Boolean,
             showLists: Boolean,
             showWatchlist: Boolean,
+            showDownloads: Boolean = true,
         ): List<PrimaryTab> =
             if (!online) {
                 listOf(HOME, DOWNLOADS, SETTINGS)
             } else {
-                entries.filter { (it != LISTS || showLists) && (it != WATCHLIST || showWatchlist) }
+                entries.filter { (it != LISTS || showLists) && (it != WATCHLIST || showWatchlist) && (it != DOWNLOADS || showDownloads) }
             }
     }
 }

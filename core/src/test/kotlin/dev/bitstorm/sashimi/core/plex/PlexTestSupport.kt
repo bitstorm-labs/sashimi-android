@@ -47,6 +47,9 @@ class Sent(
     override fun toString(): String = "$method $path"
 }
 
+/** What `/identity` says, which is asked first over plain http. */
+fun whoItIs(machine: String = "machine") = MockResponse().setBody("""{"MediaContainer":{"machineIdentifier":"$machine"}}""")
+
 /** A server that answers what a test tells it to, by path, and remembers what it was asked. */
 class FakePlex : ExternalResource() {
     val web = MockWebServer()
@@ -56,6 +59,12 @@ class FakePlex : ExternalResource() {
     val sent: List<Sent> get() = synchronized(received) { received.toList() }
 
     fun sent(path: String): List<Sent> = sent.filter { it.path == path }
+
+    /** Which server it says it is, to anybody. Being asked that isn't in [sent]. */
+    @Volatile var machine = "machine"
+    private val identityAsked = mutableListOf<Sent>()
+
+    val askedWhoItIs: List<Sent> get() = synchronized(received) { identityAsked.toList() }
 
     /** Several answers go out one after another, and the last one from then on. */
     fun answer(
@@ -107,7 +116,12 @@ class FakePlex : ExternalResource() {
                 override fun dispatch(request: RecordedRequest): MockResponse =
                     synchronized(received) {
                         val url = checkNotNull(request.requestUrl)
-                        received += Sent(request.method.orEmpty(), url, request.headers.toMap())
+                        val asked = Sent(request.method.orEmpty(), url, request.headers.toMap())
+                        if (url.encodedPath.endsWith("/identity") && url.encodedPath !in answers) {
+                            identityAsked += asked
+                            return whoItIs(machine)
+                        }
+                        received += asked
                         val waiting = answers[url.encodedPath] ?: return MockResponse().setResponseCode(404)
                         (if (waiting.size > 1) waiting.removeFirst() else waiting.first()).clone()
                     }

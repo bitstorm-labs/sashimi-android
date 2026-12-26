@@ -73,12 +73,14 @@ internal class PlexBrowse(
                         filters + listOfNotNull(sort?.let { "sort" to it }),
                         start,
                         IDS_AT_ONCE,
-                    ).metadata
+                    )
             val before = ids.size
-            part.mapNotNullTo(ids) { it.ratingKey }
+            part.metadata.mapNotNullTo(ids) { it.ratingKey }
+            start += part.metadata.size
+            // It may give fewer at a time than asked for, so a short part is only the last one when it doesn't say how many there are.
+            val isLast = part.totalSize?.let { start >= it } ?: (part.metadata.size < IDS_AT_ONCE)
             // A server that takes no notice of the start would go on for ever.
-            if (part.size < IDS_AT_ONCE || ids.size == before) break
-            start += part.size
+            if (isLast || ids.size == before) break
         }
         return if (isRandom) ids.shuffled(random) else ids.toList()
     }

@@ -37,16 +37,26 @@ enum class SubtitleDelivery {
      */
     BURN_IN,
 
+    /**
+     * A text track muxed in the container, on a server that doesn't hand it out by itself (Plex). A
+     * converted stream has it only when it was asked for with it; the player then finds it in the stream,
+     * unless the server had to burn it in.
+     */
+    WITH_STREAM,
+
     ;
 
     companion object {
         fun of(
             codec: String?,
             isExternal: Boolean,
+            /** See [dev.bitstorm.sashimi.core.server.MediaServerClient.extractsSubtitles]. */
+            isExtracted: Boolean = true,
         ): SubtitleDelivery =
             when {
                 !SubtitleCodecs.isText(codec) -> BURN_IN
                 isExternal -> EXTERNAL_FILE
+                !isExtracted -> WITH_STREAM
                 else -> EMBEDDED_TEXT
             }
     }
@@ -78,8 +88,8 @@ object SubtitleDecisions {
     const val NO_SERVER_SUBTITLE = -1
 
     /**
-     * The `SubtitleStreamIndex` to negotiate with: the selected image track
-     * when the stream will be a transcode (the only way to show one there),
+     * The `SubtitleStreamIndex` to negotiate with: the selected image track, or one that only comes
+     * with the stream, when the stream will be a transcode (the only way to show one there),
      * else [NO_SERVER_SUBTITLE]. Sending an image index without forcing a
      * transcode would itself turn a direct play into a burn-in transcode.
      */
@@ -87,7 +97,7 @@ object SubtitleDecisions {
         selected: SubtitleTrack?,
         transcoding: Boolean,
     ): Int =
-        if (transcoding && selected != null && !selected.isOff && selected.delivery == SubtitleDelivery.BURN_IN) {
+        if (transcoding && selected != null && !selected.isOff && selected.isFromServer) {
             selected.index
         } else {
             NO_SERVER_SUBTITLE
@@ -113,18 +123,21 @@ object SubtitleDecisions {
                 )
         }
 
+    private val SubtitleTrack.isFromServer
+        get() = delivery == SubtitleDelivery.BURN_IN || delivery == SubtitleDelivery.WITH_STREAM
+
     /**
-     * Whether only the server can show [track]. A direct play carries the image tracks
+     * Whether only the server can show [track], as a part of the stream. A direct play carries the image tracks
      * inside the file too, and Media3 renders PGS, VobSub and DVB from the container
      * itself: no transcode needed. One in a file of its own always needs the server.
      */
-    fun needsBurnIn(
+    fun needsServer(
         track: SubtitleTrack?,
         streamCarriesEmbedded: Boolean,
     ): Boolean =
         track != null &&
             !track.isOff &&
-            track.delivery == SubtitleDelivery.BURN_IN &&
+            track.isFromServer &&
             (track.isExternal || !streamCarriesEmbedded)
 
     /** What switching from [from] to [to] (either may be Off/null) requires. */
@@ -134,7 +147,7 @@ object SubtitleDecisions {
         streamCarriesEmbedded: Boolean,
     ): SubtitleChange =
         when {
-            needsBurnIn(from, streamCarriesEmbedded) || needsBurnIn(to, streamCarriesEmbedded) -> SubtitleChange.RENEGOTIATE
+            needsServer(from, streamCarriesEmbedded) || needsServer(to, streamCarriesEmbedded) -> SubtitleChange.RENEGOTIATE
             streamCarriesEmbedded -> SubtitleChange.IN_PLAYER
             to != null && !to.isOff && to.delivery == SubtitleDelivery.EMBEDDED_TEXT -> SubtitleChange.RELOAD
             else -> SubtitleChange.IN_PLAYER

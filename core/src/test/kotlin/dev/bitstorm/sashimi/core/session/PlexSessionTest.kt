@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
 import dev.bitstorm.sashimi.core.server.FakePlexes
 import dev.bitstorm.sashimi.core.server.RequestLog
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -425,4 +427,33 @@ class PlexSessionTest {
             executor.shutdown()
         }
     }
+
+    @Test
+    fun `what the active server can do changes before its id does`() =
+        runBlocking {
+            save(home, club)
+            val session = start()
+            assertEquals(ServerCapabilities.JELLYFIN, session.capabilities.value)
+            val seen = mutableListOf<Pair<String?, Boolean>>()
+            val watching =
+                scope.launch { session.activeServerId.collect { seen += it to session.capabilities.value.favorites } }
+            session.switchServer("club")
+            session.switchServer("home")
+            watching.cancel()
+            assertEquals(listOf("home" to true, "club" to false, "home" to true), seen)
+        }
+
+    @Test
+    fun `a renewed token is kept, for a Plex server that is still signed in`() =
+        runBlocking {
+            save(home, club)
+            val session = start()
+            assertTrue(session.savePlexToken("club", "renewed"))
+            assertEquals(Credential("renewed", "club-device"), session.credentialFor("club"))
+            assertFalse("not Jellyfin's", session.savePlexToken("home", "renewed"))
+            assertEquals("home-token", session.credentialFor("home")?.token)
+            tokens.held -= CredentialKeys.PLEX.token("club")
+            assertFalse("signed out meanwhile", session.savePlexToken("club", "late"))
+            assertNull(session.credentialFor("club"))
+        }
 }

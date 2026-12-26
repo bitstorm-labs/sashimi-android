@@ -21,6 +21,8 @@ class ServerScopedClients(
     private val credentialFor: (serverId: String) -> Credential?,
     /** Gets the records that name no server, which are Jellyfin's: they are older than any other kind. */
     private val unattributed: MediaServerClient = shared,
+    /** Signed in to nothing, for a download whose server is gone. */
+    private val nobody: () -> MediaServerClient = { unattributed },
     factory: (server: ServerConfig, credential: Credential) -> MediaServerClient?,
 ) {
     private val registry = ServerClientRegistry(factory)
@@ -63,6 +65,21 @@ class ServerScopedClients(
      * behaviour: the shared Jellyfin client.
      */
     fun forRecord(serverId: String?): MediaServerClient? = if (serverId.isNullOrEmpty()) unattributed else dedicated(serverId)
+
+    /**
+     * For watching a title. [serverId] as in [clientFor]. Without one, a download goes with the server
+     * it came from, whichever is active now. It also plays when that server is gone: its client then
+     * just answers nothing, where the active server's would answer for another title with the same id.
+     */
+    fun forPlayback(
+        serverId: String?,
+        downloadServerId: String?,
+    ): MediaServerClient? =
+        when {
+            serverId != null || downloadServerId == null -> clientFor(serverId)
+            downloadServerId.isEmpty() -> unattributed
+            else -> clientFor(downloadServerId) ?: nobody()
+        }
 
     /** The dedicated client for a server whose config and credential the caller already holds. Null when there is none for its kind. */
     fun dedicated(

@@ -3,8 +3,12 @@ package dev.bitstorm.sashimi.core.playback
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
+import dev.bitstorm.sashimi.core.model.resolutionLabel
+import dev.bitstorm.sashimi.core.plex.PlexPlayDetails
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
 
@@ -65,6 +69,8 @@ class PlaybackEngine(
         preferredAudioLanguage: String? = null,
         /** For a title just opened, whose stream indices aren't known yet; [audioStreamIndex] wins. */
         picks: TrackPicks = TrackPicks(),
+        /** Which subtitle to show when [picks] name none: one that only comes with the stream is asked for at once. */
+        defaultSubtitle: (List<SubtitleTrack>) -> SubtitleTrack? = { null },
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
@@ -72,6 +78,8 @@ class PlaybackEngine(
         var audioIndex = audioStreamIndex
         var subtitleIndex = subtitleStreamIndex
         var transcode = forceTranscode
+
+        val sessions = mutableListOf<String>()
 
         suspend fun post(width: Int?) =
             post(
@@ -85,68 +93,76 @@ class PlaybackEngine(
                 transcode,
                 audioIndex,
                 subtitleIndex,
-            )
-        var first = post(maxWidth)
-        // The server picks the one audio track a transcode or remux carries.
-        // When that is not the preferred language, ask again naming the
-        // matching track; like the width retry below, a PlaybackInfo answer
-        // starts nothing on the server, so the first one costs nothing to drop.
-        // Likewise for what the viewer picked, and an image subtitle the player
-        // can't get at has to be burned in, which takes a transcode.
-        val answer = first.second
+            ).also { (response, _) -> response.playSessionId?.let(sessions::add) }
+        var used: String? = null
+        try {
+            var first = post(maxWidth)
+            // The server picks the one audio track a transcode or remux carries.
+            // When that is not the preferred language, ask again naming the
+            // matching track; like the width retry below, a PlaybackInfo answer
+            // starts nothing on the server, so the first one costs nothing to drop.
+            // Likewise for what the viewer picked, and an image subtitle the player
+            // can't get at has to be burned in, which takes a transcode.
+            val answer = first.second
 
-        fun wantedAudio(answer: MediaSourceInfo): Int? {
-            val picked = picks.audio?.findIn(audioTracks(answer))?.index
-            return when {
-                audioIndex != null -> null
-                picked != null -> PreferredAudioTrack.unlessCarried(answer, picked)
-                else -> PreferredAudioTrack.indexToRequest(answer, preferredAudioLanguage)
+            fun wantedAudio(answer: MediaSourceInfo): Int? {
+                val picked = picks.audio?.findIn(audioTracks(answer))?.index
+                return when {
+                    audioIndex != null -> null
+                    picked != null -> PreferredAudioTrack.unlessCarried(answer, picked)
+                    else -> PreferredAudioTrack.indexToRequest(answer, preferredAudioLanguage)
+                }
             }
-        }
-        val audio = wantedAudio(answer)
-        val burnedIn =
-            picks.subtitle?.findIn(subtitleTracks(answer))?.takeIf {
-                SubtitleDecisions.needsBurnIn(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
-            }
-        if (audio != null || burnedIn != null) {
-            audioIndex = audio ?: audioIndex
-            if (burnedIn != null) {
-                subtitleIndex = burnedIn.index
-                transcode = true
-            }
-            first = post(maxWidth)
-            // A direct play had every audio track; the transcode it became has one.
-            wantedAudio(first.second)?.let {
-                audioIndex = it
+            val audio = wantedAudio(answer)
+            val tracks = subtitleTracks(answer, asking.extractsSubtitles)
+            val burnedIn =
+                (picks.subtitle?.findIn(tracks) ?: defaultSubtitle(tracks))?.takeUnless { transcode && it.index == subtitleIndex }?.takeIf {
+                    SubtitleDecisions.needsServer(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
+                }
+            if (audio != null || burnedIn != null) {
+                audioIndex = audio ?: audioIndex
+                if (burnedIn != null) {
+                    subtitleIndex = burnedIn.index
+                    transcode = true
+                }
                 first = post(maxWidth)
+                // A direct play had every audio track; the transcode it became has one.
+                wantedAudio(first.second)?.let {
+                    audioIndex = it
+                    first = post(maxWidth)
+                }
             }
-        }
-        // Auto's first request carries no width: Jellyfin applies a Width
-        // condition to direct play too, and would push a 4K source that fits
-        // under the cap down to 1080p. When the answer is a video re-encode,
-        // ask again with the width the cap can carry, or the server encodes at
-        // the source resolution (a 4K encode at a remote link's few Mbps).
-        // PlaybackInfo starts no ffmpeg; the transcode starts when the
-        // playlist is fetched, so the first answer costs nothing to discard.
-        val (response, source) =
-            if (maxBitrate == null && maxWidth == null) {
-                val reencodeWidth =
-                    AutoBitrate.reencodeWidth(
-                        streamingBitrate,
-                        first.second.mediaStreams
-                            ?.firstOrNull { it.type == "Video" }
-                            ?.width,
-                        TranscodeReasons.of(first.second),
-                    )
-                if (reencodeWidth != null) {
-                    post(reencodeWidth)
+            // Auto's first request carries no width: Jellyfin applies a Width
+            // condition to direct play too, and would push a 4K source that fits
+            // under the cap down to 1080p. When the answer is a video re-encode,
+            // ask again with the width the cap can carry, or the server encodes at
+            // the source resolution (a 4K encode at a remote link's few Mbps).
+            // PlaybackInfo starts no ffmpeg; the transcode starts when the
+            // playlist is fetched, so the first answer costs nothing to discard.
+            val (response, source) =
+                if (maxBitrate == null && maxWidth == null) {
+                    val reencodeWidth =
+                        AutoBitrate.reencodeWidth(
+                            streamingBitrate,
+                            first.second.mediaStreams
+                                ?.firstOrNull { it.type == "Video" }
+                                ?.width,
+                            TranscodeReasons.of(first.second),
+                        )
+                    if (reencodeWidth != null) {
+                        post(reencodeWidth)
+                    } else {
+                        first
+                    }
                 } else {
                     first
                 }
-            } else {
-                first
-            }
-        return buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
+            used = response.playSessionId
+            return buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
+        } finally {
+            // Plex holds the subtitle of each stream it has answered for until that ends.
+            withContext(NonCancellable) { sessions.filter { it != used }.forEach { asking.dropPlayback(it) } }
+        }
     }
 
     private suspend fun post(
@@ -221,7 +237,7 @@ class PlaybackEngine(
     suspend fun autoCap(): Int {
         val metered = linkKind() == LinkKind.METERED
         val server = client.currentServerUrl ?: return AutoBitrate.UNMEASURED_METERED_CAP
-        val local = ServerLocality.isLocal(server)
+        val local = client.isLocalServer
         val measured =
             bandwidth.measureOrWait(bandwidthKey(server), if (local) 0 else BandwidthMonitor.PROBE_WAIT_MS) { client.measureBandwidth() }
         return AutoBitrate.cap(measured, local, metered)
@@ -244,7 +260,7 @@ class PlaybackEngine(
         val cap =
             AutoBitrate.cap(
                 server?.let { bandwidth.measured(bandwidthKey(it)) },
-                ServerLocality.isLocal(server),
+                client.isLocalServer,
                 kind == LinkKind.METERED,
             )
         return AutoStatus(cap = cap, linkKind = kind, sustainedBitrate = throughput?.sustainedBitrate(server, kind))
@@ -324,16 +340,18 @@ class PlaybackEngine(
             }
 
         val isTranscoding = method == PlayMethod.TRANSCODE
+        val startsAtResume = isTranscoding && asking.conversionStartsAtResume
+        val details = playSessionId?.let(asking::playDetails)
         if (isTranscoding && playSessionId != null) encodes[playSessionId] = asking
         // A transcode bakes StartTimeTicks into its TranscodingUrl, so the stream
         // itself starts at the resume point → player starts at 0. Direct play /
-        // stream serve from the top, so the player seeks.
+        // stream serve from the top, so the player seeks. So does a Plex conversion.
         // The two halves of the same fact, kept together in ResumeTimeline: a
         // resumed transcode's stream already starts at the resume point, so the
         // player starts at 0 AND callers need that offset back to recover an
         // absolute position. See PlaybackSource.timelineOffsetMs.
-        val playerStartMs = ResumeTimeline.playerStartMs(isTranscoding, resumeTicks)
-        val timelineOffsetMs = ResumeTimeline.timelineOffsetMs(isTranscoding, resumeTicks)
+        val playerStartMs = ResumeTimeline.playerStartMs(startsAtResume, resumeTicks)
+        val timelineOffsetMs = ResumeTimeline.timelineOffsetMs(startsAtResume, resumeTicks)
 
         return PlaybackSource(
             streamUrl = url,
@@ -344,15 +362,18 @@ class PlaybackEngine(
             playerStartPositionMs = playerStartMs,
             timelineOffsetMs = timelineOffsetMs,
             isTranscoding = isTranscoding,
-            streamInfo = streamInfo(method, source, url),
+            streamInfo = details?.takeIf { isTranscoding }?.let(::streamInfo) ?: streamInfo(method, source, url),
             audioTracks = audioTracks(source),
             defaultAudioIndex = source.defaultAudioStreamIndex,
-            subtitleTracks = subtitleTracks(source),
+            subtitleTracks = subtitleTracks(source, asking.extractsSubtitles),
             transcodeReasons = TranscodeReasons.of(source).orEmpty().map(::humanTranscodeReason),
-            deliveredBitrate = deliveredBitrate(method, source, url)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
+            deliveredBitrate =
+                details?.bitrate?.takeIf { isTranscoding }
+                    ?: deliveredBitrate(method, source, url)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             negotiatedCap = negotiatedCap,
             sourceBitrate = sourceBitrate(source)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             sourceSize = source.size,
+            appliedSubtitleIndex = details?.appliedSubtitleStreamIndex?.takeIf { isTranscoding },
         )
     }
 
@@ -377,6 +398,9 @@ class PlaybackEngine(
         mediaSourceId: String?,
     ): ByteArray? = client.fetchSubtitleVtt(itemId, subtitleStreamIndex, mediaSourceId)
 
+    /** A subtitle's own file is WebVTT at its address. Otherwise it has to be fetched first ([fetchSubtitleVtt]). */
+    val servesSubtitleFilesAsVtt: Boolean get() = client.extractsSubtitles
+
     /** Ends an encode on the server it was started on, as whoever started it. */
     suspend fun stopTranscode(playSessionId: String) {
         val startedBy = encodes.remove(playSessionId) ?: client
@@ -392,7 +416,10 @@ class PlaybackEngine(
             )
         }
 
-    private fun subtitleTracks(source: MediaSourceInfo): List<SubtitleTrack> =
+    private fun subtitleTracks(
+        source: MediaSourceInfo,
+        areExtracted: Boolean,
+    ): List<SubtitleTrack> =
         buildList {
             add(SubtitleTrack.OFF)
             source.subtitleStreams.forEachIndexed { i, stream ->
@@ -402,7 +429,7 @@ class PlaybackEngine(
                         displayName = stream.displayTitle ?: stream.language ?: "Subtitle ${i + 1}",
                         languageCode = stream.language,
                         isExternal = stream.isExternal == true,
-                        delivery = SubtitleDelivery.of(stream.codec, stream.isExternal == true),
+                        delivery = SubtitleDelivery.of(stream.codec, stream.isExternal == true, areExtracted),
                     ),
                 )
             }
@@ -441,6 +468,18 @@ class PlaybackEngine(
                 bitrate
             }
         return StreamInfo(method = streamMethod, label = StreamInfo.label(streamMethod), detail = detail)
+    }
+
+    /** From a server that says what it made of it: a conversion can leave the picture as it is. */
+    private fun streamInfo(details: PlexPlayDetails): StreamInfo {
+        val method = if (details.reencodesVideo) StreamMethod.TRANSCODE else StreamMethod.DIRECT_STREAM
+        val detail =
+            listOfNotNull(
+                resolutionLabel(details.width, details.height),
+                details.videoCodec?.uppercase(),
+                bitrateDetail(details.bitrate?.toLong()),
+            ).joinToString(" ").ifEmpty { null }
+        return StreamInfo(method, StreamInfo.label(method), detail)
     }
 
     /** Source total bitrate (or its video stream's) in bps, else null. */

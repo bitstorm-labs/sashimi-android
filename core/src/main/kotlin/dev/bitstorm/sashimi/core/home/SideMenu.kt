@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.home
 
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 
 /**
  * What the side menu (the nav rail on wide layouts) lists, in order (#187,
@@ -111,7 +112,11 @@ object SideMenu {
         showRequests: Boolean = false,
         showDashboard: Boolean = false,
         showChannels: Boolean = false,
+        /** Of the active server. What it can't do isn't listed, whatever the switches say. */
+        capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
+        hasDownloads: Boolean = true,
     ): List<SideMenuItem> {
+        val offered = { kind: HomeRowConfig.Kind -> isOffered(kind, capabilities, hasDownloads) }
         if (!online) return listOf(SideMenuItem.Home, SideMenuItem.Downloads, SideMenuItem.Settings)
         val byId = libraries.associateBy { it.id }
         val placedLibraries = mutableSetOf<String>()
@@ -119,6 +124,7 @@ object SideMenu {
         val shown = mutableListOf<SideMenuItem>()
         var afterLastLibrary = 0
         for (row in rows) {
+            if (!offered(row.kind)) continue
             when (row.kind) {
                 HomeRowConfig.Kind.LIBRARY -> {
                     val library = byId[row.libraryId] ?: continue
@@ -145,15 +151,43 @@ object SideMenu {
         }
         val added = libraries.filter { placedLibraries.add(it.id) }.map { it.asItem() }
         shown.addAll(afterLastLibrary, added)
-        if (HomeRowConfig.Kind.LISTS !in placedKinds && showLists) shown += SideMenuItem.Lists
+        if (offered(HomeRowConfig.Kind.LISTS) && HomeRowConfig.Kind.LISTS !in placedKinds && showLists) shown += SideMenuItem.Lists
         if (HomeRowConfig.Kind.REQUESTS !in placedKinds && showRequests) shown += SideMenuItem.Requests
-        if (HomeRowConfig.Kind.DASHBOARD !in placedKinds && showDashboard) shown += SideMenuItem.Dashboard
-        if (HomeRowConfig.Kind.DOWNLOADS !in placedKinds) shown += SideMenuItem.Downloads
-        if (HomeRowConfig.Kind.CHANNELS !in placedKinds && showChannels) shown.add(0, SideMenuItem.Channels)
-        if (HomeRowConfig.Kind.WATCHLIST !in placedKinds) shown.add(0, SideMenuItem.Watchlist)
+        if (offered(HomeRowConfig.Kind.DASHBOARD) &&
+            HomeRowConfig.Kind.DASHBOARD !in placedKinds &&
+            showDashboard
+        ) {
+            shown += SideMenuItem.Dashboard
+        }
+        if (offered(HomeRowConfig.Kind.DOWNLOADS) && HomeRowConfig.Kind.DOWNLOADS !in placedKinds) shown += SideMenuItem.Downloads
+        if (offered(HomeRowConfig.Kind.CHANNELS) &&
+            HomeRowConfig.Kind.CHANNELS !in placedKinds &&
+            showChannels
+        ) {
+            shown.add(0, SideMenuItem.Channels)
+        }
+        if (offered(HomeRowConfig.Kind.WATCHLIST) && HomeRowConfig.Kind.WATCHLIST !in placedKinds) shown.add(0, SideMenuItem.Watchlist)
         if (HomeRowConfig.Kind.SEARCH !in placedKinds) shown.add(0, SideMenuItem.Search)
         return listOf(SideMenuItem.Home) + shown + listOf(SideMenuItem.Settings)
     }
+
+    /**
+     * Whether a server with [capabilities] has anything for a row of this [kind], in the menu, on Home or in the page
+     * that orders them. Downloads stay in reach while the device holds any, whichever server they are from.
+     */
+    fun isOffered(
+        kind: HomeRowConfig.Kind,
+        capabilities: ServerCapabilities,
+        hasDownloads: Boolean = true,
+    ): Boolean =
+        when (kind) {
+            HomeRowConfig.Kind.WATCHLIST -> capabilities.watchlist
+            HomeRowConfig.Kind.LISTS, HomeRowConfig.Kind.LIST -> capabilities.lists
+            HomeRowConfig.Kind.CHANNELS -> capabilities.channels
+            HomeRowConfig.Kind.DASHBOARD -> capabilities.dashboard
+            HomeRowConfig.Kind.DOWNLOADS -> capabilities.downloads || hasDownloads
+            HomeRowConfig.Kind.CONTINUE_WATCHING, HomeRowConfig.Kind.LIBRARY, HomeRowConfig.Kind.REQUESTS, HomeRowConfig.Kind.SEARCH -> true
+        }
 
     /** A TV downloads nothing. */
     private val NOT_ON_TELEVISION = mapOf(HomeRowConfig.Kind.DOWNLOADS to SideMenuItem.Downloads)

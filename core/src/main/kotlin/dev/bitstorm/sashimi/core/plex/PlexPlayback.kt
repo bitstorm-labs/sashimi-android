@@ -91,6 +91,17 @@ internal class PlexPlayback(
 
     /** The subtitle each file had before one was stored for a stream, to put back. Changed under [storing] only. */
     private val replacedSubtitles = mutableMapOf<String, Int>()
+
+    /** A subtitle this app stored for a file or put back, as the [order]-th. */
+    private class Written(
+        val index: Int,
+        val order: Long,
+    )
+
+    /** The last one for each file. Changed under [storing] only, as is [writes]. */
+    private val written = mutableMapOf<String, Written>()
+
+    @Volatile private var writes = 0L
     private val storing = Mutex()
 
     fun details(playSessionId: String): PlexPlayDetails? = plays[playSessionId]?.details
@@ -109,6 +120,7 @@ internal class PlexPlayback(
     suspend fun sources(itemId: String): PlaybackInfoResponse = PlaybackInfoResponse(PlexTranslator.mediaSources(server.metadata(itemId)))
 
     suspend fun negotiate(request: Request): PlaybackInfoResponse {
+        val writesBefore = writes
         val metadata = server.metadata(request.itemId)
         // A show or a season has nothing of its own to play.
         if (metadata.type in CONTAINER_TYPES) throw PlexError.Unsupported
@@ -129,7 +141,7 @@ internal class PlexPlayback(
         var isReady = false
         try {
             putBackSubtitles()
-            val subtitle = inStream?.takeIf { storeSubtitle(chosen.part, it) }
+            val subtitle = inStream?.takeIf { storeSubtitle(chosen.part, it, writesBefore) }
             if (subtitle == null) play.needsStored = false
             return ask(request, chosen, subtitle, session, play).also { isReady = true }
         } finally {
@@ -322,19 +334,30 @@ internal class PlexPlayback(
     /**
      * Plex puts the account's stored subtitle into a stream, so the wanted one is stored first.
      * Somebody on a shared server may not be allowed to; then the film plays without.
+     *
+     * What was stored before comes from the lookup, unless this app has written since it began ([writesBefore]): a pick
+     * made by hand meanwhile is what to go back to, and a subtitle only stored for a stream that ended meanwhile isn't.
      */
     private suspend fun storeSubtitle(
         part: PlexPart,
         subtitle: MediaStream,
+        writesBefore: Long,
     ): Boolean {
         val id = part.id ?: return false
         val index = subtitle.index ?: return false
-        val before = part.streams.firstOrNull { it.isSubtitle && it.selected == true }?.id ?: 0
+        val lookedUp = part.streams.firstOrNull { it.isSubtitle && it.selected == true }?.id ?: 0
         return storing.withLock {
+            val before = written[id]?.takeIf { it.order > writesBefore }?.index ?: lookedUp
             val isFirst = id !in replacedSubtitles && before != index
             // Noted before it is asked for: with the answer lost, Plex may have stored it.
             if (isFirst) replacedSubtitles[id] = before
-            store(id, "subtitleStreamID" to "$index").also { isStored -> if (!isStored && isFirst) replacedSubtitles.remove(id) }
+            store(id, "subtitleStreamID" to "$index").also { isStored ->
+                if (isStored) {
+                    wrote(id, index)
+                } else if (isFirst) {
+                    replacedSubtitles.remove(id)
+                }
+            }
         }
     }
 
@@ -352,9 +375,17 @@ internal class PlexPlayback(
                     val code = runCatchingCancellable { put(partId, listOf("subtitleStreamID" to "$before")).code }.getOrNull()
                     // A refusal would be the same the next time; trouble may be over by then.
                     if (code != null && code < SERVER_TROUBLE) replacedSubtitles.remove(partId)
+                    if (code in SUCCESS) wrote(partId, before)
                 }
             }
         }
+    }
+
+    private fun wrote(
+        partId: String,
+        index: Int,
+    ) {
+        written[partId] = Written(index, ++writes)
     }
 
     /** False when the server refused. */
@@ -377,17 +408,21 @@ internal class PlexPlayback(
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
     ): Boolean {
+        // 0 is "none"; the player says that with a negative index.
+        val subtitle = subtitleStreamIndex?.coerceAtLeast(0)
         val picks =
             listOfNotNull(
                 audioStreamIndex?.let { "audioStreamID" to "$it" },
-                // 0 is "none"; the player says that with a negative index.
-                subtitleStreamIndex?.let { "subtitleStreamID" to "${it.coerceAtLeast(0)}" },
+                subtitle?.let { "subtitleStreamID" to "$it" },
             )
         if (picks.isEmpty() || mediaSourceId.any { !it.isLetterOrDigit() }) return false
         return storing.withLock {
             store(mediaSourceId, *picks.toTypedArray()).also { isStored ->
-                // Theirs now: nothing to put back.
-                if (isStored && subtitleStreamIndex != null) replacedSubtitles.remove(mediaSourceId)
+                if (isStored && subtitle != null) {
+                    // Theirs now: nothing to put back.
+                    replacedSubtitles.remove(mediaSourceId)
+                    wrote(mediaSourceId, subtitle)
+                }
             }
         }
     }
@@ -452,6 +487,7 @@ internal class PlexPlayback(
         private const val FULL_HD = 1920
         private const val DROPPED_MS = 5 * 60_000L
         private const val PUT_BACK_MS = 5_000L
+        private val SUCCESS = 200..299
         private val REFUSALS = 400..499
         private val PLAYS = 1000..1999
         private val STYLED = setOf("ass", "ssa")

@@ -238,6 +238,7 @@ class PlexProgressTest {
         override fun dispatch(request: RecordedRequest): MockResponse {
             val url = request.requestUrl!!
             when (val path = url.encodedPath) {
+                "/identity" -> return whoItIs()
                 "/library/metadata/7" -> return title(viewCount = count, offset = offset.toInt())
                 "/:/progress" -> offset = url.queryParameter("time")!!.toLong()
                 else -> {

@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.home.isSpecial
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.plex.PlexError
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
@@ -98,7 +99,7 @@ object TvShuffle {
         val nextUp =
             runCatchingCancellable { source.nextUpEpisode(seriesId) }.getOrElse {
                 // Out of reach: asking for the episodes would only take as long again.
-                if (it is JellyfinError.NetworkError) throw it
+                if (it is JellyfinError.NetworkError || it is PlexError.Network) throw it
                 null
             }
         if (nextUp != null && !nextUp.isSpecial) return nextUp

@@ -146,6 +146,25 @@ class ActiveServerClient(
 
     override val isConfigured get() = client.isConfigured
 
+    override val isLocalServer get() = client.isLocalServer
+
+    override val conversionStartsAtResume get() = client.conversionStartsAtResume
+
+    override val extractsSubtitles get() = client.extractsSubtitles
+
+    override fun playDetails(playSessionId: String) = client.playDetails(playSessionId)
+
+    override suspend fun storeTrackPicks(
+        mediaSourceId: String,
+        audioStreamIndex: Int?,
+        subtitleStreamIndex: Int?,
+    ) = ask { it.storeTrackPicks(mediaSourceId, audioStreamIndex, subtitleStreamIndex) }
+
+    override fun trickplayTileURL(
+        mediaSourceId: String,
+        sheetIndex: Int,
+    ) = client.trickplayTileURL(mediaSourceId, sheetIndex)
+
     override val storageKey get() = client.storageKey
 
     override fun connection() = client.connection()
@@ -314,7 +333,11 @@ class ActiveServerClient(
 
     override fun buildURL(path: String) = client.buildURL(path)
 
+    override fun awaitAddress(url: String) = client.awaitAddress(url)
+
     override suspend fun stopActiveEncoding(playSessionId: String) = ask { it.stopActiveEncoding(playSessionId) }
+
+    override suspend fun dropPlayback(playSessionId: String) = ask { it.dropPlayback(playSessionId) }
 
     override suspend fun reportPlaybackStart(
         itemId: String,

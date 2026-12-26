@@ -122,6 +122,11 @@ data class PlaybackSource(
     val negotiatedCap: Int = 0,
     /** The source file's own bitrate: what adaptive Auto would copy untouched if the link carries it. */
     val sourceBitrate: Int? = null,
+    /**
+     * The subtitle that came with the stream, [SubtitleDecisions.NO_SERVER_SUBTITLE] for none: the server may not have
+     * done as it was asked. Null when it doesn't say, or the player gets to them all by itself.
+     */
+    val appliedSubtitleIndex: Int? = null,
     /** The source file's size in bytes, when the server sent it: part of the subtitle cache key. */
     val sourceSize: Long? = null,
 )

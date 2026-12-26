@@ -147,9 +147,12 @@ data class SeerrRequestUser(
     val name: String
         get() = listOf(displayName, username, plexUsername).firstOrNull { !it.isNullOrBlank() } ?: "User $id"
 
-    /** The avatar, resolved against the Seerr server for a server path. */
+    /**
+     * The avatar, resolved against the Seerr server for a server path. What follows a `#` is left off: with it the
+     * app marks the pictures of a server that takes its sign-in, and this is never one.
+     */
     fun avatarUrl(server: String): String? {
-        val avatar = avatar?.takeIf { it.isNotEmpty() } ?: return null
+        val avatar = avatar?.substringBefore('#')?.takeIf { it.isNotEmpty() } ?: return null
         if (avatar.startsWith("http://") || avatar.startsWith("https://")) return avatar
         if (!avatar.startsWith("/")) return null
         return server.trimEnd('/') + avatar
