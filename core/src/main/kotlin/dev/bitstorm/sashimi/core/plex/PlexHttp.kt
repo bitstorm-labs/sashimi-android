@@ -74,6 +74,27 @@ internal class PlexHttp(
             .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .build()
 
+    /** For asking who is there, which takes no time at all or means nobody. */
+    private val brief: OkHttpClient by lazy { client.newBuilder().callTimeout(WHO_TIMEOUT_SECONDS, TimeUnit.SECONDS).build() }
+
+    /**
+     * Whether it is this server that answers at [base]. Asks `/identity`, which every server tells
+     * anybody, so no token goes along. Throws an [IOException] when nothing answers.
+     */
+    suspend fun isAt(
+        base: String,
+        machineIdentifier: String,
+    ): Boolean {
+        val url = url(base, "/identity") ?: return false
+        return try {
+            val reply = send(request(url, token = null), brief)
+            if (reply.code in SERVER_TROUBLE) throw IOException("Plex isn't ready")
+            reply.isSuccessful && PlexJson.container(reply.text).machineIdentifier == machineIdentifier
+        } catch (_: PlexError) {
+            false
+        }
+    }
+
     /** Throws [PlexError.Unauthorized] for a token no header can hold: OkHttp's own error would have it in its text. */
     fun request(
         url: HttpUrl,
@@ -134,6 +155,8 @@ internal class PlexHttp(
         const val TOKEN = "X-Plex-Token"
         private const val UNAUTHORIZED = 401
         private const val MAX_REDIRECTS = 5
+        private const val WHO_TIMEOUT_SECONDS = 10L
+        val SERVER_TROUBLE = setOf(500, 502, 503, 504)
 
         /** More than any list asked for here, and still what a small box has room for. */
         const val MAX_ANSWER_BYTES = 32L * 1024 * 1024

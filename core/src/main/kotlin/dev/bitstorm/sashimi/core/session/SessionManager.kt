@@ -8,6 +8,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.core.server.PlexSwitch
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
@@ -90,6 +91,11 @@ class SessionManager(
 
     private val _activeServerId = MutableStateFlow<String?>(null)
     val activeServerId: StateFlow<String?> = _activeServerId.asStateFlow()
+
+    private val _capabilities = MutableStateFlow(ServerCapabilities.JELLYFIN)
+
+    /** What the active server's kind can do; changes before [activeServerId] does. With nobody signed in, Jellyfin's. */
+    val capabilities: StateFlow<ServerCapabilities> = _capabilities.asStateFlow()
 
     private val _logoutReason = MutableStateFlow<LogoutReason?>(null)
     val logoutReason: StateFlow<LogoutReason?> = _logoutReason.asStateFlow()
@@ -226,6 +232,7 @@ class SessionManager(
     private fun pointNowhere() {
         gateway.clearCredentials()
         plex?.leavePlex()
+        _capabilities.value = ServerCapabilities.JELLYFIN
     }
 
     /**
@@ -238,6 +245,7 @@ class SessionManager(
     ) {
         point(server, credential)
         onAccount(server.account)
+        _capabilities.value = ServerCapabilities.of(server.kind)
         _activeServerId.value = server.id
         _serverUrl.value = server.url
         _currentUser.value = UserDto(id = server.userId, name = server.username)
@@ -322,6 +330,25 @@ class SessionManager(
             serverStore.saveServers(servers)
         }
     }
+
+    /**
+     * plex.tv has given out another token for a saved Plex server. The server's entry stays as it is, and who is signed
+     * in too. False when the server isn't saved any more or the token couldn't be. May be called from any thread.
+     */
+    suspend fun savePlexToken(
+        serverId: String,
+        token: String,
+    ): Boolean =
+        withContext(main) {
+            val isSaved = _servers.value.any { it.id == serverId && it.kind == ServerKind.PLEX }
+            val old = if (isSaved) credentialFor(serverId) else null
+            when {
+                // Signed out of meanwhile: that stands.
+                old == null -> false
+                old.token == token -> true
+                else -> write(old.copy(token = token), serverId, CredentialKeys.PLEX)
+            }
+        }
 
     /** The Quick Connect code on the sign-in screens. */
     val lastCode = ShownCode(nowMillis)

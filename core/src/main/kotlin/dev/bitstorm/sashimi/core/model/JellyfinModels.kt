@@ -307,18 +307,7 @@ data class MediaSourceInfo(
     val videoResolution: String?
         get() {
             val stream = mediaStreams?.firstOrNull { it.type == "Video" } ?: return null
-            val width = stream.width ?: 0
-            val height = stream.height ?: 0
-            if (width <= 0 && height <= 0) return null
-            // Classify by width first: wide-aspect releases have sub-2160 heights
-            // and would otherwise mislabel as 1080p.
-            return when {
-                width >= 3200 || height >= 2160 -> "4K"
-                width >= 1800 || height >= 1080 -> "1080p"
-                width >= 1200 || height >= 720 -> "720p"
-                height > 0 -> "${height}p"
-                else -> "SD"
-            }
+            return resolutionLabel(stream.width, stream.height)
         }
 
     val audioCodec: String?
@@ -332,6 +321,25 @@ data class MediaSourceInfo(
 
     val subtitleStreams: List<MediaStream>
         get() = mediaStreams?.filter { it.type == "Subtitle" } ?: emptyList()
+}
+
+/** "1080p" for a picture of that size, or null when it isn't known. */
+fun resolutionLabel(
+    width: Int?,
+    height: Int?,
+): String? {
+    val w = width ?: 0
+    val h = height ?: 0
+    // Classify by width first: wide-aspect releases have sub-2160 heights
+    // and would otherwise mislabel as 1080p.
+    return when {
+        w <= 0 && h <= 0 -> null
+        w >= 3200 || h >= 2160 -> "4K"
+        w >= 1800 || h >= 1080 -> "1080p"
+        w >= 1200 || h >= 720 -> "720p"
+        h > 0 -> "${h}p"
+        else -> "SD"
+    }
 }
 
 @Serializable

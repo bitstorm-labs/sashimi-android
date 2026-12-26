@@ -33,9 +33,11 @@ import coil3.request.allowHardware
 import coil3.request.bitmapConfig
 import coil3.size.Size
 import coil3.toBitmap
+import dev.bitstorm.sashimi.core.model.TrickplayInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.trickplay.TileRect
+import dev.bitstorm.sashimi.core.trickplay.TrickplayFrame
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
 
@@ -50,7 +52,7 @@ private val TrackInset = 10.dp
  * nothing when [track] is null, the duration is unknown, or the sheet has not
  * loaded yet -- an empty frame reads as a broken thumbnail.
  *
- * Sheets load through Coil with the client's `Authorization` header (the
+ * Jellyfin's sheets load through Coil with the client's `Authorization` header (the
  * trickplay endpoint requires auth; the artwork endpoints do not). [client] is
  * the item's own server, which is not the active one for a title opened from
  * another server.
@@ -80,10 +82,18 @@ fun TrickplayPreview(
                 .clip(RoundedCornerShape(6.dp))
                 .border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(6.dp)),
         ) {
-            TrickplayCell(sheet, frame.cell, Modifier.size(ThumbWidth, thumbHeight))
+            TrickplayCell(sheet, frame.cellOn(sheet, info), Modifier.size(ThumbWidth, thumbHeight))
         }
     }
 }
+
+/** On a sheet of one the picture is all there is, a little larger or smaller than it was said to be. */
+internal fun TrickplayFrame.cellOn(
+    sheet: ImageBitmap,
+    info: TrickplayInfo,
+): TileRect = if (info.isSinglePicture) TileRect(0, 0, sheet.width, sheet.height) else cell
+
+private val TrickplayInfo.isSinglePicture get() = tileWidth == 1 && tileHeight == 1
 
 /** One thumbnail out of its [sheet]. */
 @Composable
@@ -116,9 +126,7 @@ internal fun rememberTrickplaySheet(
     val key = Triple(track.itemId, track.info.width, sheetIndex)
     var loaded by remember(track) { mutableStateOf<Pair<Triple<String, Int, Int>, ImageBitmap>?>(null) }
     LaunchedEffect(key) {
-        val connection = client.connection() ?: return@LaunchedEffect
-        val url = connection.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId)
-        val request = trickplaySheetRequest(context, url, connection.authorization)
+        val request = trickplayRequest(context, client, track, sheetIndex) ?: return@LaunchedEffect
         val bitmap =
             context.imageLoader
                 .execute(request)
@@ -126,8 +134,22 @@ internal fun rememberTrickplaySheet(
                 ?.toBitmap()
         if (bitmap != null) loaded = key to bitmap.asImageBitmap()
     }
-    // Only the sheet for THIS position: a neighbouring sheet's cell is the wrong frame.
-    return loaded?.takeIf { it.first == key }?.second
+    // Only the sheet for THIS position: a neighbouring sheet's cell is the wrong frame. Where each
+    // sheet is one picture, the last one stays until the next is there, or there'd be none while the thumb moves.
+    return loaded?.takeIf { it.first == key || track.info.isSinglePicture }?.second
+}
+
+/** For sheet [sheetIndex] from whatever kind of server [client] is; null when it can't be asked. */
+internal fun trickplayRequest(
+    context: Context,
+    client: MediaServerClient,
+    track: TrickplayTrack,
+    sheetIndex: Int,
+): ImageRequest? {
+    client.trickplayTileURL(track.mediaSourceId, sheetIndex)?.let { return trickplaySheetRequest(context, it, authorization = null) }
+    val connection = client.connection() ?: return null
+    val url = connection.trickplayTileURL(track.itemId, track.info.width, sheetIndex, track.mediaSourceId)
+    return trickplaySheetRequest(context, url, connection.authorization)
 }
 
 /**
@@ -137,12 +159,14 @@ internal fun rememberTrickplaySheet(
 internal fun trickplaySheetRequest(
     context: Context,
     url: String,
-    authorization: String,
+    authorization: String?,
 ): ImageRequest =
     ImageRequest
         .Builder(context)
         .data(url)
-        .httpHeaders(NetworkHeaders.Builder().set(JellyfinClient.AUTHORIZATION_HEADER, authorization).build())
+        .apply {
+            authorization?.let { httpHeaders(NetworkHeaders.Builder().set(JellyfinClient.AUTHORIZATION_HEADER, it).build()) }
+        }
         // Crop maths is in the sheet's own pixels, so it must not be downsampled.
         .size(Size.ORIGINAL)
         // A 10x10 sheet of 320px thumbnails is 3200x1800: RGB_565 halves

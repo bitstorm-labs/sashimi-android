@@ -67,6 +67,8 @@ data class SubtitleTrack(
     val isExternal: Boolean,
     val isOff: Boolean = false,
     val delivery: SubtitleDelivery = if (isExternal) SubtitleDelivery.EXTERNAL_FILE else SubtitleDelivery.EMBEDDED_TEXT,
+    /** Text that a converted stream has in its picture or not at all, so having it converts the picture too. */
+    val isBurnedInWhenConverted: Boolean = false,
 ) {
     companion object {
         val OFF = SubtitleTrack(index = -1, displayName = "Off", languageCode = null, isExternal = false, isOff = true)
@@ -122,6 +124,13 @@ data class PlaybackSource(
     val negotiatedCap: Int = 0,
     /** The source file's own bitrate: what adaptive Auto would copy untouched if the link carries it. */
     val sourceBitrate: Int? = null,
+    /**
+     * The subtitle that came with the stream, [SubtitleDecisions.NO_SERVER_SUBTITLE] for none: the server may not have
+     * done as it was asked. Null when it doesn't say, or the player gets to them all by itself.
+     */
+    val appliedSubtitleIndex: Int? = null,
+    /** No text subtitle would convert a picture that isn't: this one is converted, or the player has the file itself. */
+    val mayBurnIn: Boolean = true,
     /** The source file's size in bytes, when the server sent it: part of the subtitle cache key. */
     val sourceSize: Long? = null,
 )

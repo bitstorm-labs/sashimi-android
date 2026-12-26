@@ -34,9 +34,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.core.downloads.DownloadFoldStore
 import dev.bitstorm.sashimi.core.downloads.DownloadFolds
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.DownloadedShows
+import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -72,6 +74,7 @@ class CompletedDownloadsTest {
     private var items by mutableStateOf(show("Low Water", 1..2, 1..3) + show("Glass Harbour", 1..1, 1..2))
     private var servers by mutableStateOf(listOf(server("one"), server("two")))
     private val deleted = mutableListOf<String>()
+    private val played = mutableListOf<DownloadKey>()
 
     private fun show(
         name: String,
@@ -118,6 +121,7 @@ class CompletedDownloadsTest {
                             onFold = folds::toggle,
                             lowQuality = emptySet(),
                             onRedownload = null,
+                            onPlay = { played += it.key },
                             onDelete = { deleted += it.itemId },
                             posterOf = { null },
                         )
@@ -151,6 +155,19 @@ class CompletedDownloadsTest {
         assertEquals(listOf("Low Water", "6 episodes · 9.0 GB"), row("Low Water").texts())
         row("Low Water").performClick()
         assertEquals("as it was", "Folded" to "Unfold", row("Season 1").isRead())
+    }
+
+    @Test
+    fun `a tap plays it, each server's own`() {
+        val film = DownloadedItemEntity(serverId = "one", itemId = "7", name = "Tall Pines", status = DownloadStatus.COMPLETED.wireName)
+        items = listOf(film, film.copy(serverId = "two", name = "Other Pines")) + show("Low Water", 1..1, 1..1)
+        setContent()
+        for (title in listOf("Tall Pines", "Other Pines", "S1 E1 · Part 1")) {
+            assertEquals("Play", row(title).fetchSemanticsNode().config[SemanticsActions.OnClick].label)
+            row(title).performClick()
+        }
+        assertEquals(listOf(DownloadKey("one", "7"), DownloadKey("two", "7"), DownloadKey("one", "Low Water-1-1")), played)
+        assertEquals(emptyList<String>(), deleted)
     }
 
     @Test

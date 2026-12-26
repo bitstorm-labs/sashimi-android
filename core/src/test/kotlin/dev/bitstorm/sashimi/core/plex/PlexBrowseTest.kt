@@ -129,6 +129,19 @@ class PlexBrowseTest {
         }
 
     @Test
+    fun `a server that gives less at a time than asked for still gives all of the ids`() =
+        runBlocking {
+            fun part(ids: List<String>) =
+                MockResponse().setBody(
+                    """{"MediaContainer":{"totalSize":250,"Metadata":[${ids.joinToString { """{"ratingKey":"$it"}""" }}]}}""",
+                )
+            val ids = (1..250).map { "$it" }
+            plex.answer(all, *ids.chunked(100).map(::part).toTypedArray())
+            assertEquals(ids, client.getItemIds(films, movies, "SortName"))
+            assertEquals(listOf("0", "100", "200"), plex.sent(all).map { it.headers["X-Plex-Container-Start"] })
+        }
+
+    @Test
     fun `all of a big library's ids are read in parts`() =
         runBlocking {
             fun ids(range: IntRange) = MockResponse().setBody(items(*range.map { """{"ratingKey":"$it"}""" }.toTypedArray()))
@@ -367,7 +380,7 @@ class PlexBrowseTest {
             plex.fixture("/library/sections", "sections")
             plex.status(all, 500)
             plex.json(allShows, items("""{"Media":[{"Part":[{"key":"/a","size":10},{"key":"/b","size":3000},{"key":"/c"}]}]}"""))
-            val server = PlexServer(plex.url, "t", PlexHttp(TEST_IDENTITY), emptyList())
+            val server = PlexServer("machine", plex.url, "t", PlexHttp(TEST_IDENTITY), emptyList())
             assertEquals("/b", PlexBandwidth(server).findPart()?.key)
             assertEquals("4", plex.sent(allShows).single().query("type"))
             plex.json(allShows, items())

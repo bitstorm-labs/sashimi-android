@@ -50,6 +50,7 @@ internal fun LazyListScope.completedDownloads(
     lowQuality: Set<DownloadKey>,
     /** Null while nothing can be downloaded again. */
     onRedownload: ((DownloadedItemEntity) -> Unit)?,
+    onPlay: (DownloadedItemEntity) -> Unit,
     onDelete: (DownloadedItemEntity) -> Unit,
     posterOf: (DownloadedItemEntity) -> Any?,
 ) {
@@ -62,6 +63,7 @@ internal fun LazyListScope.completedDownloads(
                     subtitle = { FileFacts(line.item, line.item.key in lowQuality, onRedownload) },
                     trailing = { DeleteButton { onDelete(line.item) } },
                     poster = posterOf(line.item),
+                    onClick = { onPlay(line.item) },
                 )
             is DownloadedLine.Show ->
                 FoldRow(line.show, line.isFolded, onFold, server = serverLine(line.show.serverId, servers).takeIf { line.isAmbiguous }) {
@@ -69,7 +71,13 @@ internal fun LazyListScope.completedDownloads(
                 }
             is DownloadedLine.Season -> FoldRow(line.season, line.isFolded, onFold, Modifier.padding(start = 12.dp))
             is DownloadedLine.Episode ->
-                EpisodeRow(line, line.item.key in lowQuality, onRedownload, onDelete = { onDelete(line.item) })
+                EpisodeRow(
+                    line,
+                    line.item.key in lowQuality,
+                    onRedownload,
+                    onPlay = { onPlay(line.item) },
+                    onDelete = { onDelete(line.item) },
+                )
         }
     }
 }
@@ -142,6 +150,7 @@ private fun EpisodeRow(
     line: DownloadedLine.Episode,
     isLowQuality: Boolean,
     onRedownload: ((DownloadedItemEntity) -> Unit)?,
+    onPlay: () -> Unit,
     onDelete: () -> Unit,
 ) {
     Row(
@@ -150,6 +159,7 @@ private fun EpisodeRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(SashimiCard)
+            .plays(onPlay)
             .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

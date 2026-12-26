@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.detail
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
 import dev.bitstorm.sashimi.core.home.SeasonWatchedAction
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 
 /** What the season page's Play button plays. */
 data class SeasonPlayTarget(
@@ -66,12 +67,16 @@ object SeasonPage {
     ): SeasonWatchedAction = SeasonWatchedAction.forSeason(season, episodes)
 
     /** Marking and downloading are server calls, so online-only. */
-    fun buttons(online: Boolean): List<SeasonPageButton> =
+    fun buttons(
+        online: Boolean,
+        /** Of the season's server. */
+        capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
+    ): List<SeasonPageButton> =
         buildList {
             add(SeasonPageButton.PLAY)
             if (online) {
                 add(SeasonPageButton.MARK_SEASON)
-                add(SeasonPageButton.DOWNLOAD_SEASON)
+                if (capabilities.downloads) add(SeasonPageButton.DOWNLOAD_SEASON)
             }
             add(SeasonPageButton.SERIES)
         }

@@ -122,6 +122,7 @@ class ManifestContractTest {
                 "sharedpref" to "download_tier_encodes.xml",
                 "sharedpref" to "sashimi_download_folds.xml",
                 "sharedpref" to "sashimi_device.xml",
+                "sharedpref" to "sashimi_plex_subtitles.xml",
             )
 
         fun excluded(parent: Element) =

@@ -1,10 +1,14 @@
 package dev.bitstorm.sashimi.core.plex
 
 import dev.bitstorm.sashimi.core.model.ItemImages
+import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
+import okhttp3.OkHttpClient
 import okhttp3.Response
+import java.io.InterruptedIOException
 import java.security.MessageDigest
 
 /**
@@ -40,9 +44,10 @@ internal object PlexArtwork {
         maxWidth: Int,
         tag: String?,
         mark: String,
+        isServer: (host: String) -> Boolean,
     ): String? {
         // Somebody's picture has its whole address for a tag, wherever the screen puts it.
-        externalUrl(tag)?.let { return it }
+        externalUrl(tag, isServer)?.let { return it }
         val (kind, height) =
             when (imageType) {
                 ItemImages.PRIMARY -> "thumb" to maxWidth * 3 / 2
@@ -74,14 +79,30 @@ internal object PlexArtwork {
     ): String? = if (ID.matches(partId)) PlexHttp.url(base, "/library/parts/$partId/indexes/sd/$momentMs")?.let { "$it#$mark" } else null
 
     /**
-     * Plex has no pictures of people under an id of its own; the cast comes with whole
-     * addresses, all of them on plex.tv. The server names them, and it may be somebody else's,
-     * so one anywhere else is no picture.
+     * Plex has no pictures of people under an id of its own; the cast comes with whole addresses, on plex.tv or
+     * wherever the server found them. The server names them, and it may be somebody else's: only one on the
+     * internet is taken, not one at home nor on a server saved here ([isServer]). Without a `#`, so never
+     * with a sign-in: see [mark].
      */
-    fun externalUrl(tag: String?): String? {
+    fun externalUrl(
+        tag: String?,
+        isServer: (host: String) -> Boolean,
+    ): String? {
         val url = tag?.toHttpUrlOrNull() ?: return null
-        val isPlexTv = url.host == "plex.tv" || url.host.endsWith(".plex.tv")
-        return tag.takeIf { isPlexTv && url.isHttps && url.port == HTTPS_PORT && url.username.isEmpty() && url.password.isEmpty() }
+        return if (isElsewhere(url, isServer)) tag.substringBefore('#') else null
+    }
+
+    /**
+     * Whether [url] is somewhere on the internet and not on a saved server.
+     * No DNS check: it is https, so a machine at home would need a valid certificate for that name.
+     */
+    fun isElsewhere(
+        url: HttpUrl,
+        isServer: (host: String) -> Boolean,
+    ): Boolean {
+        val host = url.host.trimEnd('.')
+        val isPlain = url.username.isEmpty() && url.password.isEmpty()
+        return url.isHttps && isPlain && PlexAddress.isPublic(host) && !isServer(host)
     }
 
     /**
@@ -101,17 +122,92 @@ internal object PlexArtwork {
         val isOurQuery = url.querySize == SIZED_QUERY.size && url.queryParameterNames == SIZED_QUERY
         return path == SIZED && isOurQuery && PICTURE.matches(url.queryParameter("url").orEmpty())
     }
-
-    private const val HTTPS_PORT = 443
 }
 
 /** Where a Plex server is and what it is asked with, for requests made outside its client. */
 class PlexCredential internal constructor(
-    internal val origin: HttpUrl,
-    internal val token: String,
+    internal val server: PlexServer,
     /** At the end of this account's picture addresses, after a `#`: see [PlexArtwork.mark]. */
     internal val mark: String,
-)
+) {
+    /** The address of the server that [url] is a picture's at, now or before it moved; null for any other. */
+    internal fun addressOf(url: HttpUrl): String? = if (url.fragment != mark) null else server.addresses.firstOrNull { isPicture(url, it) }
+
+    internal fun isPicture(
+        url: HttpUrl,
+        address: String,
+    ): Boolean = address.toHttpUrlOrNull()?.let { PlexArtwork.isPicture(url, it) } == true
+}
+
+/**
+ * Lets an image loader have a Plex server's own pictures: from where the server is now, and with its token. And
+ * keeps the pictures that aren't from one of the person's own servers out on the internet: [PictureRedirectInterceptor].
+ */
+fun OkHttpClient.Builder.addPlexPictures(
+    isSavedServer: (host: String) -> Boolean = { false },
+    servers: () -> List<PlexCredential>,
+): OkHttpClient.Builder =
+    addInterceptor(PlexPictureAddressInterceptor(servers))
+        .addNetworkInterceptor(PlexImageAuthInterceptor(servers))
+        .addNetworkInterceptor(PictureRedirectInterceptor { host -> isSavedServer(host) || servers().any { it.server.isAt(host) } })
+
+/**
+ * A server the person has set up, for films or for requests, may send its pictures anywhere. A picture from any other
+ * address was named by somebody else, and every redirect of it has to stay [PlexArtwork.isElsewhere]: one that doesn't
+ * is answered without its address, so OkHttp can't follow it and nothing is sent there. Only the host it began at
+ * decides, nothing that is written in the address.
+ */
+internal class PictureRedirectInterceptor(
+    private val isServer: (host: String) -> Boolean,
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val response = chain.proceed(chain.request())
+        val beganAt =
+            chain
+                .call()
+                .request()
+                .url.host
+                .trimEnd('.')
+        if (isServer(beganAt)) return response
+        val leadsTo = response.header(LOCATION)?.let { response.request.url.resolve(it) } ?: return response
+        return if (PlexArtwork.isElsewhere(leadsTo, isServer)) response else response.newBuilder().removeHeader(LOCATION).build()
+    }
+
+    private companion object {
+        const val LOCATION = "Location"
+    }
+}
+
+/**
+ * A page made before the server moved has pictures at the old address: they are asked for at the
+ * one in use. Waits, as any request does, until that one is known to be the server's.
+ */
+internal class PlexPictureAddressInterceptor(
+    private val servers: () -> List<PlexCredential>,
+) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.method != "GET") return chain.proceed(request)
+        val (server, made) =
+            servers().firstNotNullOfOrNull { held -> held.addressOf(request.url)?.let { held.server to it } }
+                ?: return chain.proceed(request)
+        val address = awaitBlocking { server.address() }
+        if (address == made) return chain.proceed(request)
+        val path =
+            request.url
+                .toString()
+                .substringBefore('#')
+                .drop(
+                    made
+                        .toHttpUrl()
+                        .toString()
+                        .trimEnd('/')
+                        .length,
+                )
+        val url = PlexHttp.url(address, path) ?: return chain.proceed(request)
+        return chain.proceed(request.newBuilder().url(url).build())
+    }
+}
 
 /**
  * Gives the image loader's requests for a Plex server's own pictures that server's token, and
@@ -121,24 +217,35 @@ class PlexCredential internal constructor(
  * be one [PlexClient.imageURL] or [PlexClient.trickplayTileURL] makes, and has to have been so
  * from the start, not after a redirect from somewhere else.
  *
- * Add it with `addNetworkInterceptor`: it then sees every hop of a redirect, and one that leads
- * to another host goes without. As an ordinary interceptor it would see only the first, and
- * OkHttp would take the header along.
+ * As a network interceptor it sees every hop of a redirect, and one that leads to another host
+ * goes without. As an ordinary one it would see only the first, and OkHttp would take the
+ * header along.
  */
-class PlexImageAuthInterceptor(
+internal class PlexImageAuthInterceptor(
     private val servers: () -> List<PlexCredential>,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val asked = chain.call().request()
         val server =
-            servers().firstOrNull {
-                request.method == "GET" &&
-                    asked.url.fragment == it.mark &&
-                    PlexHttp.isSendable(it.token) &&
-                    PlexArtwork.isPicture(request.url, it.origin) &&
-                    PlexArtwork.isPicture(asked.url, it.origin)
-            }
-        return chain.proceed(if (server == null) request else request.newBuilder().header(PlexHttp.TOKEN, server.token).build())
+            servers()
+                .firstOrNull { held ->
+                    val address = held.server.baseUrl
+                    request.method == "GET" &&
+                        held.addressOf(asked.url) != null &&
+                        held.isPicture(request.url, address) &&
+                        held.server.isKnown(address)
+                }?.server
+        val token = server?.token?.takeIf(PlexHttp::isSendable) ?: return chain.proceed(request)
+        return chain.proceed(request.newBuilder().header(PlexHttp.TOKEN, token).build())
     }
 }
+
+/** For the threads of OkHttp and the player, which wait for their answers. Their being stopped is an [IOException] there. */
+internal fun <T> awaitBlocking(work: suspend () -> T): T =
+    try {
+        runBlocking { work() }
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw InterruptedIOException()
+    }

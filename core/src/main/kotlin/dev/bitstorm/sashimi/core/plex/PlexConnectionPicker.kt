@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 
 /**
  * Chooses which of a Plex server's addresses to use. All are tried at once: tried one after
@@ -75,8 +74,6 @@ class PlexConnectionPicker(
     }
 
     companion object {
-        private const val PROBE_TIMEOUT_SECONDS = 10L
-
         /**
          * Lower is better: at home, then across the internet, then Plex's own relay, which is
          * slow. A server's address at home that its owner typed in comes back from plex.tv as
@@ -113,19 +110,11 @@ class PlexConnectionPicker(
             identity: PlexIdentity,
             http: OkHttpClient? = null,
         ): PlexConnectionPicker {
-            val plex =
-                PlexHttp(
-                    identity,
-                    (http ?: PlexHttp.defaultClient).newBuilder().callTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS).build(),
-                )
+            val plex = PlexHttp(identity, http ?: PlexHttp.defaultClient)
             return PlexConnectionPicker { uri ->
-                val url = PlexHttp.url(uri, "/identity") ?: return@PlexConnectionPicker false
                 try {
-                    val reply = plex.send(plex.request(url, token = null))
-                    reply.isSuccessful && PlexJson.container(reply.text).machineIdentifier == machineIdentifier
+                    plex.isAt(uri, machineIdentifier)
                 } catch (_: IOException) {
-                    false
-                } catch (_: PlexError) {
                     false
                 }
             }
@@ -144,6 +133,19 @@ object PlexAddress {
         val host = url?.toHttpUrlOrNull()?.host ?: return false
         if (!host.endsWith(PLEX_DIRECT)) return ServerLocality.isLocal(url)
         return plexDirectAddress(host)?.let { ServerLocality.isLocal("http://$it") } == true
+    }
+
+    /**
+     * Whether [host], as in a parsed address and without a dot at its end, can only be somewhere on the internet: no
+     * address or name of a network at home or of this device, no Plex server, nor a number written another way.
+     */
+    internal fun isPublic(host: String): Boolean {
+        if (':' in host) return host.substringBefore(':').toIntOrNull(16) in PUBLIC_IPV6
+        if (ServerLocality.isLocal("https://$host") || AT_HOME.any(host::endsWith)) return false
+        val last = host.substringAfterLast('.')
+        if (!last.first().isDigit()) return true
+        val octets = host.split('.').map { part -> part.toIntOrNull()?.takeIf { "$it" == part && it in 0..255 } ?: return false }
+        return octets.size == 4 && octets[0] in 1..223 && !(octets[0] == 100 && octets[1] in 64..127)
     }
 
     internal fun isPrivatePlexDirect(url: String): Boolean {
@@ -166,4 +168,8 @@ object PlexAddress {
     }
 
     private const val PLEX_DIRECT = ".plex.direct"
+    private val AT_HOME = listOf(PLEX_DIRECT, ".localhost", ".lan", ".internal", ".home.arpa")
+
+    /** 2000::/3, all of the internet there is. */
+    private val PUBLIC_IPV6 = 0x2000..0x3fff
 }

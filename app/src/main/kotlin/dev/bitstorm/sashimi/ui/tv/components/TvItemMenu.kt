@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.labelAndIcon
 import dev.bitstorm.sashimi.ui.components.runServerAction
@@ -32,7 +33,7 @@ fun rememberTvItemMenu(
     val context = LocalContext.current.applicationContext
     val open = rememberTvSlowOpen()
     return { item, onRemove ->
-        tvItemMenuRows(item, isAdmin, onRemove) { action ->
+        tvItemMenuRows(item, isAdmin, onRemove, ServiceLocator.client.capabilities) { action ->
             // A change runs in the app's scope: choosing closes the menu, and it must still finish.
             if (action == ItemContextAction.PLAY) {
                 open {
@@ -54,11 +55,12 @@ internal fun tvItemMenuRows(
     item: BaseItemDto,
     isAdmin: Boolean,
     onRemove: (() -> Unit)?,
+    capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
     onAction: (ItemContextAction) -> Unit,
 ): List<TvMenuRow> {
     val actions =
         ItemContextActions
-            .available(item, online = true, isAdmin = isAdmin, hasDownload = false)
+            .available(item, online = true, isAdmin = isAdmin, hasDownload = false, capabilities = capabilities)
             .filterNot { it == ItemContextAction.DOWNLOAD }
     val remove = onRemove?.let { TvMenuRow("Remove from Continue Watching", Icons.Filled.RemoveCircleOutline, onClick = it) }
     return listOfNotNull(remove) +

@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.browse
 
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
+
 /**
  * Sort field for library browsing. `wire` is the Jellyfin SortBy value and
  * must be a member of Jellyfin's `ItemSortBy` enum (Jellyfin.Data/Enums/
@@ -79,6 +81,11 @@ enum class LibraryFilter(
 
     val isFavorite: Boolean?
         get() = if (this == FAVORITES) true else null
+
+    companion object {
+        /** Those a server has something for. */
+        fun optionsFor(capabilities: ServerCapabilities): List<LibraryFilter> = entries.filter { it != FAVORITES || capabilities.favorites }
+    }
 }
 
 /** Sort direction, mapped to the Jellyfin SortOrder value. */

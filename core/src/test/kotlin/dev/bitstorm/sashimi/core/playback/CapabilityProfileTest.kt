@@ -233,5 +233,8 @@ class SubtitleDecisionsTest {
         assertEquals(externalSrt, SubtitleDecisions.initialSelection(tracks, true, "", matches))
         assertNull(SubtitleDecisions.initialSelection(listOf(off, embeddedPgs), true, "eng", matches))
         assertNull(SubtitleDecisions.initialSelection(tracks, false, "eng", matches))
+        val styled = spanish.copy(isBurnedInWhenConverted = true)
+        assertEquals(styled, SubtitleDecisions.initialSelection(listOf(off, styled), true, "spa", matches))
+        assertNull(SubtitleDecisions.initialSelection(listOf(off, styled), true, "spa", matches, mayBurnIn = false))
     }
 }

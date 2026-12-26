@@ -33,13 +33,20 @@ class NetworkMonitor(
      */
     val isMetered: StateFlow<Boolean> = _isMetered.asStateFlow()
 
+    private val _network = MutableStateFlow(connectivityManager.activeNetwork)
+
+    /** Which network the device is on, null for none: another Wi-Fi is another one, though both are online and unmetered. */
+    val network: StateFlow<Network?> = _network.asStateFlow()
+
     private val callback =
         object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
+                _network.value = network
                 update()
             }
 
             override fun onLost(network: Network) {
+                _network.compareAndSet(network, null)
                 update()
             }
 

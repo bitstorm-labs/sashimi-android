@@ -47,21 +47,57 @@ class Sent(
     override fun toString(): String = "$method $path"
 }
 
+/** What `/identity` says, which is asked first over plain http. */
+fun whoItIs(machine: String = "machine") = MockResponse().setBody("""{"MediaContainer":{"machineIdentifier":"$machine"}}""")
+
 /** A server that answers what a test tells it to, by path, and remembers what it was asked. */
 class FakePlex : ExternalResource() {
     val web = MockWebServer()
     private val answers = mutableMapOf<String, ArrayDeque<MockResponse>>()
+    private val making = mutableMapOf<String, (Sent) -> MockResponse>()
     private val received = mutableListOf<Sent>()
 
     val sent: List<Sent> get() = synchronized(received) { received.toList() }
 
     fun sent(path: String): List<Sent> = sent.filter { it.path == path }
 
+    /** Which server it says it is, to anybody. Being asked that isn't in [sent]. */
+    @Volatile var machine = "machine"
+    private val identityAsked = mutableListOf<Sent>()
+
+    val askedWhoItIs: List<Sent> get() = synchronized(received) { identityAsked.toList() }
+
     /** Several answers go out one after another, and the last one from then on. */
     fun answer(
         path: String,
         vararg responses: MockResponse,
-    ) = synchronized(received) { answers[path] = ArrayDeque(responses.toList()) }
+    ) = synchronized(received) {
+        making -= path
+        answers[path] = ArrayDeque(responses.toList())
+    }
+
+    private fun answering(
+        path: String,
+        make: (Sent) -> MockResponse,
+    ) = synchronized(received) { making[path] = make }
+
+    /** The subtitle the account has stored for [film]'s file; 0 for none. */
+    @Volatile var subtitle = 0
+
+    /** The film in the fixtures, on an account that keeps the subtitle it is told, as Plex does. */
+    fun film(
+        id: String = "47673",
+        part: String = "83566",
+    ) {
+        val film = PlexFixture.text("metadata-movie")
+        answering("/library/metadata/$id") {
+            MockResponse().setBody(film.replace(""""id": $subtitle,""", """"id": $subtitle, "selected": true,"""))
+        }
+        answering("/library/parts/$part") { asked ->
+            asked.query("subtitleStreamID")?.let { subtitle = it.toInt() }
+            MockResponse()
+        }
+    }
 
     fun fixture(
         path: String,
@@ -87,9 +123,11 @@ class FakePlex : ExternalResource() {
 
     var now = 0L
 
+    /** Another one of the same [storedSubtitles] is another client in the same app; of another, the app after a restart. */
     fun client(
         baseUrl: String = url,
         random: Random = Random(1),
+        storedSubtitles: PlexStoredSubtitles? = null,
     ) = PlexClient(
         machineIdentifier = "machine",
         accountUuid = "account",
@@ -99,6 +137,7 @@ class FakePlex : ExternalResource() {
         random = random,
         now = { now },
         retryDelaysMillis = listOf(1, 1),
+        storedSubtitles = storedSubtitles,
     )
 
     override fun before() {
@@ -107,7 +146,13 @@ class FakePlex : ExternalResource() {
                 override fun dispatch(request: RecordedRequest): MockResponse =
                     synchronized(received) {
                         val url = checkNotNull(request.requestUrl)
-                        received += Sent(request.method.orEmpty(), url, request.headers.toMap())
+                        val asked = Sent(request.method.orEmpty(), url, request.headers.toMap())
+                        if (url.encodedPath.endsWith("/identity") && url.encodedPath !in answers) {
+                            identityAsked += asked
+                            return whoItIs(machine)
+                        }
+                        received += asked
+                        making[url.encodedPath]?.let { return it(asked) }
                         val waiting = answers[url.encodedPath] ?: return MockResponse().setResponseCode(404)
                         (if (waiting.size > 1) waiting.removeFirst() else waiting.first()).clone()
                     }
@@ -116,6 +161,20 @@ class FakePlex : ExternalResource() {
     }
 
     override fun after() = web.shutdown()
+}
+
+/** What a device keeps, for as long as the test runs. */
+class MemoryPutBacks : PlexPutBackStore {
+    val kept = java.util.concurrent.ConcurrentHashMap<String, List<PlexPutBack>>()
+
+    override fun load(account: String) = kept[account].orEmpty()
+
+    override fun save(
+        account: String,
+        putBacks: List<PlexPutBack>,
+    ) {
+        if (putBacks.isEmpty()) kept.remove(account) else kept[account] = putBacks
+    }
 }
 
 internal inline fun <reified E : Throwable> thrownBy(crossinline block: suspend () -> Unit): E {

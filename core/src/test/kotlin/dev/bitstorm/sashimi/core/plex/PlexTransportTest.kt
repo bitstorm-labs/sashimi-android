@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.plex
 
+import dev.bitstorm.sashimi.core.lists.RemoteImageUrl
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestUser
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -14,6 +16,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.lang.management.ManagementFactory
 import java.util.concurrent.TimeUnit
 
 /** Who gets the token, what is tried again, and what an error says. */
@@ -109,7 +112,7 @@ class PlexTransportTest {
 
     @Test
     fun `an answer without an end isn't read to it`() {
-        val server = PlexServer(plex.url, TEST_TOKEN, PlexHttp(TEST_IDENTITY, maxAnswerBytes = 1_000), listOf(1, 1))
+        val server = PlexServer("machine", plex.url, TEST_TOKEN, PlexHttp(TEST_IDENTITY, maxAnswerBytes = 1_000), listOf(1, 1))
         val long = """{"MediaContainer":{"title":"${"x".repeat(1_000)}"}}"""
         plex.answer(sections, MockResponse().setBody(long))
         thrownBy<PlexError.Decoding> { server.fetch(sections) }
@@ -229,7 +232,7 @@ class PlexTransportTest {
             )
         for (error in errors) assertFalse("secret" in error.stackTraceToString())
         plex.json("/photo/:/transcode", "picture")
-        val images = OkHttpClient.Builder().addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(client.credential) }).build()
+        val images = OkHttpClient.Builder().addPlexPictures { listOf(client.credential) }.build()
         images.newCall(Request.Builder().url(client.imageURL("1")!!).build()).execute().close()
         assertNull(plex.sent.single().headers["X-Plex-Token"])
     }
@@ -237,7 +240,7 @@ class PlexTransportTest {
     @Test
     fun `two people on one server each ask for pictures as themselves`() {
         val people = listOf("one", "two").map { PlexClient("machine", it, plex.url, "token-of-$it", TEST_IDENTITY) }
-        val images = OkHttpClient.Builder().addNetworkInterceptor(PlexImageAuthInterceptor { people.mapNotNull { it.credential } }).build()
+        val images = OkHttpClient.Builder().addPlexPictures { people.map { it.credential } }.build()
         plex.json("/photo/:/transcode", "picture")
         plex.json("/library/parts/7/indexes/sd/0", "picture")
         for (person in people) {
@@ -301,7 +304,7 @@ class PlexTransportTest {
         val images =
             OkHttpClient
                 .Builder()
-                .addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(client.credential) })
+                .addPlexPictures { listOf(client.credential) }
                 .build()
 
         fun load(url: String) = images.newCall(Request.Builder().url(url).build()).execute().use { it.code }
@@ -320,34 +323,86 @@ class PlexTransportTest {
     }
 
     @Test
-    fun `a person's picture is on plex_tv or is none`() {
-        val client = plex.client()
+    fun `a person's picture is anywhere on the internet, and nowhere at home`() {
+        val client = plex.client(baseUrl = "https://second.test:32400")
         val others =
             listOf(
                 "https://second.test:32400/:/scrobble?key=1&identifier=com.plexapp.plugins.library",
-                "https://192.168.1.4/a.jpg",
-                "https://127.0.0.1/a.jpg",
-                "https://localhost/a.jpg",
+                "https://second.test/a.jpg",
                 "http://metadata-static.plex.tv/a.jpg",
-                "https://metadata-static.plex.tv:32400/a.jpg",
-                "https://plex.tv@second.test/a.jpg",
+                "https://plex.tv@pictures.test/a.jpg",
                 "https://somebody@plex.tv/a.jpg",
-                "https://notplex.tv/a.jpg",
-                "https://plex.tv.second.test/a.jpg",
                 "https://192-168-1-4.0000.plex.direct:32400/a.jpg",
-            )
+                "https://203-0-113-4.0000.plex.direct:32400/a.jpg",
+            ) +
+                listOf(
+                    "192.168.1.4",
+                    "10.0.0.1",
+                    "172.16.0.1",
+                    "169.254.1.1",
+                    "127.0.0.1",
+                    "127.1",
+                    "2130706433",
+                    "0x7f.0.0.1",
+                    "0177.0.0.1",
+                    "0.0.0.0",
+                    "100.64.0.1",
+                    "224.0.0.1",
+                    "[::1]",
+                    "[::]",
+                    "[fe80::1]",
+                    "[fd00::1]",
+                    "[::ffff:127.0.0.1]",
+                    "localhost",
+                    "localhost.",
+                    "a.localhost",
+                    "nas",
+                    "nas.local",
+                    "nas.local.",
+                    "nas.lan",
+                    "nas.internal",
+                    "nas.home.arpa",
+                ).map { "https://$it/a.jpg" }
         for (address in others) {
             assertNull(address, client.personImageURL("5", tag = address))
-            assertFalse(
-                address,
-                client
-                    .imageURL("5", "Primary", 100, address)
-                    .orEmpty()
-                    .substringAfter("url=")
-                    .contains("second"),
+            val sized = client.imageURL("5", "Primary", 100, address).orEmpty()
+            assertTrue(
+                sized,
+                sized.startsWith("https://second.test:32400/photo/:/transcode?") && sized.substringBefore('#').endsWith("thumb"),
             )
         }
-        assertEquals("https://plex.tv/users/1/avatar", client.personImageURL("5", tag = "https://plex.tv/users/1/avatar"))
+        val pictures =
+            listOf(
+                "https://plex.tv/users/1/avatar",
+                "https://image.tmdb.org/t/p/w500/one.jpg",
+                "https://pictures.test:8443/a.jpg?size=2",
+                "https://8.8.8.8/a.jpg",
+                "https://[2001:4860::1]/a.jpg",
+            )
+        for (address in pictures) assertEquals(address, client.personImageURL("5", tag = address))
+    }
+
+    @Test
+    fun `a picture whose address came in an answer never has a sign-in`() {
+        val client = plex.client()
+        val images = OkHttpClient.Builder().addPlexPictures { listOf(client.credential) }.build()
+        plex.json("/photo/:/transcode", "picture")
+        // The app's own, down to its mark, as an answer could have it.
+        val own = client.imageURL("7")!!
+        val path = own.removePrefix(plex.url.trimEnd('/'))
+        val addresses =
+            listOf(
+                SeerrRequestUser(1, avatar = own).avatarUrl("https://seerr.test"),
+                SeerrRequestUser(1, avatar = path).avatarUrl(plex.url),
+            )
+        for (address in addresses) {
+            plex.forget()
+            images.newCall(Request.Builder().url(address!!).build()).execute().close()
+            assertEquals(listOf(null), plex.sent.map { it.headers["X-Plex-Token"] })
+        }
+        val elsewhere = "https://pictures.test/a.jpg"
+        assertEquals(elsewhere, RemoteImageUrl.sanitized("$elsewhere#${own.substringAfter('#')}"))
+        assertEquals(elsewhere, client.personImageURL("5", tag = "$elsewhere#${own.substringAfter('#')}"))
     }
 
     @Test
@@ -358,7 +413,7 @@ class PlexTransportTest {
         val images =
             OkHttpClient
                 .Builder()
-                .addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(first.credential, second.credential) })
+                .addPlexPictures { listOf(first.credential, second.credential) }
                 .build()
 
         fun tokenSentTo(
@@ -377,6 +432,10 @@ class PlexTransportTest {
                 .close()
             return elsewhere.takeRequest().getHeader("X-Plex-Token")
         }
+
+        elsewhere.enqueue(whoItIs("second"))
+        runBlocking { second.credential.server.address() }
+        assertNull("nobody needs a sign-in to say who they are", elsewhere.takeRequest().getHeader("X-Plex-Token"))
 
         val picture = second.imageURL("7", "Primary", 400, "17")!!
         val scrubbing = second.trickplayTileURL("7", 2)!!
@@ -422,5 +481,24 @@ class PlexTransportTest {
         assertEquals(client.imageURL("1", "Primary", 100, null), client.imageURL("1", "Primary", 100, "../../../:/scrobble"))
         assertNull(client.trickplayTileURL("", 1))
         assertNull(client.trickplayTileURL("1", -1))
+    }
+
+    /** Screens ask on the main thread, and a library's answer is megabytes. */
+    @Test
+    fun `an answer is read on another thread than the one that asked`() {
+        val title = PlexFixture.container("section-movies-all")
+        assertTrue(title.metadata.isNotEmpty())
+        val one = PlexFixture.text("section-movies-all").substringAfter("\"Metadata\": [").substringBeforeLast("]")
+        val body = """{"MediaContainer":{"Metadata":[${List(400) { one }.joinToString()}]}}"""
+        plex.json("/library/sections/1/all", body)
+        val server = PlexServer("machine", plex.url, TEST_TOKEN, PlexHttp(TEST_IDENTITY))
+        val threads = ManagementFactory.getThreadMXBean()
+
+        fun busy(work: () -> Unit): Long =
+            threads.currentThreadCpuTime.let { before -> work().let { threads.currentThreadCpuTime - before } }
+        repeat(5) { PlexJson.container(body) }
+        val reading = busy { PlexJson.container(body) }
+        val asking = busy { runBlocking { server.fetch("/library/sections/1/all") } }
+        assertTrue("$asking ns to ask, $reading ns to read", asking < reading / 2)
     }
 }
