@@ -9,9 +9,9 @@ import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.UserDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.retryWithBackoff
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,7 +38,7 @@ class SideMenuViewModel(
     showLists: StateFlow<Boolean> = ServiceLocator.appSettings.showLists,
     seerrState: StateFlow<SeerrAuthState> = ServiceLocator.seerr.state,
     isAdmin: StateFlow<Boolean> = ServiceLocator.adminGate.isAdmin,
-    private val client: JellyfinClient = ServiceLocator.client,
+    private val client: MediaServerClient = ServiceLocator.client,
     channels: HomeChannels = ServiceLocator.channels,
 ) : ViewModel() {
     /** Null until the server has answered for the current server/user. */

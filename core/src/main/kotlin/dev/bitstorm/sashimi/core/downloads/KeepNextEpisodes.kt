@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.home.ContinueWatchingMerger
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -212,7 +212,7 @@ class KeepNextEpisodesStore(
  */
 class KeepNextEpisodesSync(
     private val store: KeepNextEpisodesStore,
-    private val clientFor: (serverId: String) -> JellyfinClient?,
+    private val clientFor: (serverId: String) -> MediaServerClient?,
     private val downloads: () -> List<DownloadedItemEntity>,
     private val enqueue: (List<BaseItemDto>, DownloadQuality, String) -> Unit,
     private val delete: (DownloadKey) -> Unit,
@@ -255,7 +255,8 @@ class KeepNextEpisodesSync(
         }
 
     private suspend fun sync(setting: KeepNextEpisodesSetting) {
-        val client = clientFor(setting.serverId) ?: return
+        // It stays on the show's server: after a switch, another one's answer about these ids would delete downloads.
+        val client = clientFor(setting.serverId)?.pinned() ?: return
         val episodes = client.getEpisodes(setting.seriesId)
         // The setting may have changed while the episodes loaded.
         val current = store.setting(setting.serverId, setting.seriesId) ?: return

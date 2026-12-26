@@ -3,9 +3,10 @@ package dev.bitstorm.sashimi.core.detail
 import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /** An entry in a poster's long-press menu (port of the Swift `ItemContextAction`, #261). */
@@ -80,7 +81,7 @@ object ItemContextActions {
      * is nothing to play or the server can't say; [say] then gets the reason.
      */
     suspend fun playTarget(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
         say: (String) -> Unit,
     ): PlayTarget? =
@@ -90,7 +91,7 @@ object ItemContextActions {
             .getOrNull()
 
     private suspend fun findPlayTarget(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
     ): PlayTarget? =
         when (item.type) {
@@ -119,7 +120,7 @@ object ItemContextActions {
      * the failure, and the item looked changed until the next reload.
      */
     suspend fun perform(
-        client: JellyfinClient,
+        client: MediaServerClient,
         action: ItemContextAction,
         item: BaseItemDto,
     ): String? {
@@ -129,8 +130,8 @@ object ItemContextActions {
                     ItemContextAction.MARK_WATCHED -> client.markPlayed(item.id)
                     ItemContextAction.MARK_UNWATCHED -> client.markUnplayed(item.id)
                     ItemContextAction.RESET_PROGRESS -> resetProgress(client, item)
-                    ItemContextAction.ADD_FAVORITE -> client.markFavorite(item.id)
-                    ItemContextAction.REMOVE_FAVORITE -> client.removeFavorite(item.id)
+                    ItemContextAction.ADD_FAVORITE -> client.requireJellyfin().markFavorite(item.id)
+                    ItemContextAction.REMOVE_FAVORITE -> client.requireJellyfin().removeFavorite(item.id)
                     ItemContextAction.REFRESH_METADATA -> refreshMetadata(client, item)
                     ItemContextAction.PLAY, ItemContextAction.DOWNLOAD,
                     ItemContextAction.EDIT_METADATA, ItemContextAction.EDIT_ARTWORK,
@@ -155,7 +156,7 @@ object ItemContextActions {
 
     /** Clears the resume position only; played state and favorite stay as they are. */
     suspend fun resetProgress(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
     ) = client.setPlaybackPosition(item.id, 0)
 
@@ -168,7 +169,7 @@ object ItemContextActions {
 
     /** Admin: a full metadata and image refresh, keeping existing images (as Apple's default). */
     suspend fun refreshMetadata(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
-    ) = client.refreshMetadata(item.id)
+    ) = client.requireJellyfin().refreshMetadata(item.id)
 }

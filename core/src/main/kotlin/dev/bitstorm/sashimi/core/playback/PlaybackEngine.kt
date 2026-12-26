@@ -3,7 +3,7 @@ package dev.bitstorm.sashimi.core.playback
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToLong
@@ -22,7 +22,7 @@ import kotlin.math.roundToLong
  * [BandwidthMonitor], not a /Sessions probe.
  */
 class PlaybackEngine(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     private val profileBuilder: DeviceProfileBuilder,
     /** Shared across every engine (and so every server's client); keyed by server URL and link kind ([bandwidthKey]). */
     private val bandwidth: BandwidthMonitor = BandwidthMonitor(),
@@ -35,7 +35,7 @@ class PlaybackEngine(
     private val linkKind: () -> LinkKind = { LinkKind.WIRED },
 ) {
     /** What each encode still running was started with, by play session: another entry may be signed in by its end. */
-    private val encodes = ConcurrentHashMap<String, JellyfinClient>()
+    private val encodes = ConcurrentHashMap<String, MediaServerClient>()
 
     /**
      * Negotiate playback for [itemId].
@@ -150,7 +150,7 @@ class PlaybackEngine(
     }
 
     private suspend fun post(
-        asking: JellyfinClient,
+        asking: MediaServerClient,
         itemId: String,
         mediaSourceId: String,
         bitrate: Int,
@@ -303,7 +303,7 @@ class PlaybackEngine(
     }
 
     private fun buildSource(
-        asking: JellyfinClient,
+        asking: MediaServerClient,
         itemId: String,
         source: MediaSourceInfo,
         playSessionId: String?,
@@ -361,7 +361,7 @@ class PlaybackEngine(
      * negotiates, streams, and tears down its transcode on that server. The
      * device profile is the device's, so it is shared, as is the bandwidth memory.
      */
-    fun withClient(other: JellyfinClient): PlaybackEngine =
+    fun withClient(other: MediaServerClient): PlaybackEngine =
         if (other === client) this else PlaybackEngine(other, profileBuilder, bandwidth, throughput, linkKind)
 
     fun subtitleStreamUrl(
@@ -370,7 +370,7 @@ class PlaybackEngine(
         mediaSourceId: String? = null,
     ): String? = client.subtitleStreamUrl(itemId, subtitleStreamIndex, mediaSourceId)
 
-    /** See [JellyfinClient.fetchSubtitleVtt]. */
+    /** See [MediaServerClient.fetchSubtitleVtt]. */
     suspend fun fetchSubtitleVtt(
         itemId: String,
         subtitleStreamIndex: Int,

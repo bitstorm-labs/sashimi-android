@@ -122,7 +122,7 @@ class AdminViewModel(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             AdminViewModel(
-                ServiceLocator.client,
+                ServiceLocator.jellyfin,
                 ServiceLocator.adminGate,
                 ServiceLocator.appScope,
                 elsewhere = ServiceLocator.watchlistLinker::notice,
@@ -138,6 +138,6 @@ class AdminViewModel(
 internal fun AdminPage(page: @Composable (AdminViewModel) -> Unit) {
     val server by ServiceLocator.session.activeServerId.collectAsStateWithLifecycle()
     val vm: AdminViewModel =
-        viewModel(key = "admin-$server-${ServiceLocator.client.currentUserId}", factory = AdminViewModel.Factory())
+        viewModel(key = "admin-$server-${ServiceLocator.jellyfin.currentUserId}", factory = AdminViewModel.Factory())
     key(vm) { page(vm) }
 }

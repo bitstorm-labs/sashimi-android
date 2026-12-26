@@ -42,6 +42,10 @@ import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
+import dev.bitstorm.sashimi.core.server.ActiveServerClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.PlexClientFactory
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.EncryptedTokenStore
 import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
 import dev.bitstorm.sashimi.core.session.PrefsHiddenSeriesStore
@@ -95,7 +99,15 @@ object ServiceLocator {
     private const val PREFS = "sashimi_device"
     private const val KEY_DEVICE_ID = "deviceId"
 
-    lateinit var client: JellyfinClient
+    /** The active server, whatever it runs: for screens, and for services every kind of server has. */
+    lateinit var client: MediaServerClient
+        private set
+
+    /**
+     * For what only Jellyfin has. Signed in to nothing while another kind of server is active, so
+     * everything it is asked then fails without a request.
+     */
+    lateinit var jellyfin: JellyfinClient
         private set
 
     lateinit var session: SessionManager
@@ -104,13 +116,16 @@ object ServiceLocator {
     /** Sign-ins, sign-outs, server and user switches; what the account-bound services below follow. */
     private lateinit var sessionSnapshots: Flow<SessionSnapshot>
 
+    /** Null: this app can't talk to a Plex server yet. A saved one is kept, and not opened. */
+    private val plexClients: PlexClientFactory? = null
+
     /**
      * Clients for work tied to one saved server: the person filmography, a
      * detail route opened from it, and that title's playback, downloads and
      * theme song. Other servers get their own client; the shared [client]
      * always follows the active server and is never repointed.
      */
-    lateinit var serverClients: ServerScopedClients<JellyfinClient>
+    lateinit var serverClients: ServerScopedClients
         private set
 
     /**
@@ -121,7 +136,7 @@ object ServiceLocator {
     val adminGate = AdminGate()
 
     /** Settings › Server Plugins: kept here, so that the row in Settings and the page share one answer. */
-    val serverPlugins by lazy { ServerPlugins(client, appScope + Dispatchers.Main, onNotAdmin = adminGate::forbidden) }
+    val serverPlugins by lazy { ServerPlugins(jellyfin, appScope + Dispatchers.Main, onNotAdmin = adminGate::forbidden) }
 
     /** Whether the session socket should be open: the app is foreground or something plays. */
     val remotePresence = RemoteControlPresence()
@@ -144,7 +159,7 @@ object ServiceLocator {
     /** Shared lists on the active server (playlists + subscriptions). */
     val sharedLists: dev.bitstorm.sashimi.core.lists.SharedListsService by lazy {
         dev.bitstorm.sashimi.core.lists
-            .SharedListsService(client)
+            .SharedListsService(jellyfin)
     }
 
     /** Series removed from Continue Watching, per server + user. */
@@ -179,17 +194,17 @@ object ServiceLocator {
     /** The signed-in user's Watchlist (Sashimi Lists plugin 0.2.0+; hidden without it). */
     val watchlist: dev.bitstorm.sashimi.core.lists.WatchlistService by lazy {
         dev.bitstorm.sashimi.core.lists
-            .WatchlistService(client)
+            .WatchlistService(jellyfin)
     }
 
     /**
      * The signed-in user's Wrapped (Sashimi Lists plugin 0.4.0+; a 404 hides it). Cleared on
      * sign-out and on a server or user switch, then re-read for the new session.
      */
-    val wrapped: WrappedService by lazy { WrappedService(client) }
+    val wrapped: WrappedService by lazy { WrappedService(jellyfin) }
 
     /** What the active server's channels have on. */
-    val channels: HomeChannels by lazy { HomeChannels(client) }
+    val channels: HomeChannels by lazy { HomeChannels(jellyfin) }
 
     /** "Remind Me" in the channels' guide. For the main thread. */
     lateinit var reminders: ChannelReminders
@@ -305,14 +320,16 @@ object ServiceLocator {
 
         // The version the server dashboard shows for this device. Without it every
         // session reported the client's placeholder default, 0.1.0 (#163).
-        client = JellyfinClient(deviceId = stableDeviceId(app), clientVersion = AppVersion(BuildConfig.VERSION_NAME).number)
+        jellyfin = JellyfinClient(deviceId = stableDeviceId(app), clientVersion = AppVersion(BuildConfig.VERSION_NAME).number)
+        val active = ActiveServerClient(jellyfin, plexClients)
+        client = active
         val serverStore = PrefsServerStore(app)
         // One instance for Jellyfin tokens and the Seerr cookie: two would race to
         // create the same encrypted file's keyset on first launch.
         val tokenStore = EncryptedTokenStore(app)
         session =
             SessionManager(
-                gateway = client,
+                gateway = jellyfin,
                 serverStore = serverStore,
                 tokenStore = tokenStore,
                 scope = appScope,
@@ -323,6 +340,7 @@ object ServiceLocator {
                 onAccountGone = { account, signedOut -> seerr.forgetAccount(account, keepsAddress = signedOut) },
                 // Goes on while the phone sleeps: a code can be approved on another device meanwhile.
                 nowMillis = SystemClock::elapsedRealtime,
+                plex = active,
             )
         sessionSnapshots = SessionSnapshot.of(session.isAuthenticated, session.activeServerId, session.currentUser)
         serverClients =
@@ -331,8 +349,13 @@ object ServiceLocator {
                 activeServerId = { session.activeServerId.value },
                 servers = { session.servers.value },
                 credentialFor = session::credentialFor,
+                unattributed = jellyfin,
             ) { server, credential ->
-                client.forServer(server.url, credential, server.userId)
+                when (server.kind) {
+                    ServerKind.JELLYFIN -> jellyfin.forServer(server.url, credential, server.userId)
+                    // No handler: this may not be the active server.
+                    ServerKind.PLEX -> plexClients?.create(server, credential, onTokenRefused = null)
+                }
             }
         appScope.launch {
             sessionSnapshots.collectLatest { (auth) ->
@@ -431,7 +454,9 @@ object ServiceLocator {
         // query, which can beat the session restore.
         val db =
             DownloadDatabase.open(app, legacyServerId = {
-                DownloadSchema.legacyServerId(serverStore.getActiveServerId(), serverStore.loadServers().map { it.id })
+                // Older than any other kind of server.
+                val jellyfinIds = serverStore.loadServers().filter { it.kind == ServerKind.JELLYFIN }.map { it.id }
+                DownloadSchema.legacyServerId(serverStore.getActiveServerId(), jellyfinIds)
             })
         downloadFolds = DownloadFolds(PrefsDownloadFoldStore(app))
         downloadManager =
@@ -485,7 +510,7 @@ object ServiceLocator {
     ) {
         settingsSync =
             SettingsSyncService(
-                transport = JellyfinSettingsSyncTransport(client),
+                transport = JellyfinSettingsSyncTransport(jellyfin),
                 local = AppSyncedSettings(appSettings, homeRowSettings, homeRowStore::load),
                 state = PrefsSettingsSyncState(app, ::accountKey),
                 scope = appScope,
@@ -541,15 +566,15 @@ object ServiceLocator {
     /**
      * Opens the socket for the active server's signed-in user while
      * [remotePresence] wants it, and routes DisplayMessage to the board. The
-     * socket follows the shared [client], which always tracks the active server.
+     * socket follows [jellyfin], which has no target while the active server is of another kind.
      */
     private fun startRemoteControl() {
         remoteMessages = RemoteMessageBoard(appScope)
         remoteControl =
             RemoteControlConnection(
-                connector = client.remoteSocketConnector(),
-                resolveTarget = client::remoteTarget,
-                registerCapabilities = { client.reportCapabilities() },
+                connector = jellyfin.remoteSocketConnector(),
+                resolveTarget = jellyfin::remoteTarget,
+                registerCapabilities = { jellyfin.reportCapabilities() },
             )
         val keys =
             combine(
@@ -571,7 +596,7 @@ object ServiceLocator {
     }
 
     /** Re-reads the admin flag for the active server's user. */
-    suspend fun refreshAdminGate() = adminGate.refresh { client.getCurrentUser() }
+    suspend fun refreshAdminGate() = adminGate.refresh { jellyfin.getCurrentUser() }
 
     /** Asks every saved server, each as its own user. */
     fun serverSearch(): ServerSearch =
@@ -587,14 +612,14 @@ object ServiceLocator {
      * The per-server client for a saved server, or null when that server is no
      * longer saved or has no token (signed out, or dropped by a past expiry).
      */
-    fun clientForServer(serverId: String): JellyfinClient? = serverClients.dedicated(serverId)
+    fun clientForServer(serverId: String): MediaServerClient? = serverClients.dedicated(serverId)
 
     /**
      * The client to play a title from [serverId] with: the shared client for
      * the active server (or null), that server's own client otherwise. Null when
      * that server is no longer saved or has no token.
      */
-    fun playbackClientFor(serverId: String?): JellyfinClient? = serverClients.clientFor(serverId)
+    fun playbackClientFor(serverId: String?): MediaServerClient? = serverClients.clientFor(serverId)
 
     /** A UUID generated once per install and reused (mirrors the Swift deviceId). */
     private fun stableDeviceId(context: Context): String {

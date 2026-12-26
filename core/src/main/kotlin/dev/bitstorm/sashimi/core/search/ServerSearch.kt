@@ -2,19 +2,19 @@ package dev.bitstorm.sashimi.core.search
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.Credential
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.person.NameKey
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.person.ServerMediaGrouping
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
 
@@ -42,20 +42,21 @@ data class SearchProgress(
 /**
  * Searches every saved server at once, each as its own saved user. Like the person page,
  * it never moves the shared client, and a server without a saved sign-in isn't asked.
+ * Only the active one is, where its kind or theirs isn't for that ([ServerCapabilities.crossServerDiscovery]).
  */
 class ServerSearch(
-    private val shared: JellyfinClient,
+    private val shared: MediaServerClient,
     private val servers: () -> List<ServerConfig> = { emptyList() },
     private val activeServerId: () -> String? = { null },
     private val credentialFor: (ServerConfig) -> Credential? = { null },
-    private val clientFor: (ServerConfig, Credential) -> JellyfinClient = { _, _ -> shared },
+    private val clientFor: (ServerConfig, Credential) -> MediaServerClient? = { _, _ -> shared },
     /** For the other servers: one that never answers would keep the search open for minutes. */
     private val timeoutMillis: Long = TimeUnit.SECONDS.toMillis(20),
 ) {
     private class Asked(
         val id: String,
         val name: String,
-        val client: JellyfinClient,
+        val client: MediaServerClient,
         val timeoutMillis: Long,
     )
 
@@ -116,17 +117,16 @@ class ServerSearch(
         val current = saved.firstOrNull { it.id == active }
         // A copy, which stays on this server if the viewer switches meanwhile. The shared client
         // may be on its way to another one already.
-        val own = if (current == null || shared.isOn(current)) shared.pinned() else null
+        val own = shared.pinned().takeIf { current == null || it.isOn(current) }
         val first = own?.let { Asked(active, current?.name.orEmpty(), it, Long.MAX_VALUE) }
         return listOfNotNull(first) +
-            saved.filter { it.id != first?.id }.mapNotNull { server ->
-                credentialFor(server)?.let { Asked(server.id, server.name, clientFor(server, it), timeoutMillis) }
+            saved.filter { it.id != first?.id && (it.id == active || (current.asksOthers() && it.asksOthers())) }.mapNotNull { server ->
+                val client = credentialFor(server)?.let { clientFor(server, it) } ?: return@mapNotNull null
+                Asked(server.id, server.name, client, timeoutMillis)
             }
     }
 
-    private fun JellyfinClient.isOn(server: ServerConfig) =
-        currentUserId == server.userId &&
-            currentServerUrl?.toHttpUrlOrNull() == server.url.trimEnd('/').toHttpUrlOrNull()
+    private fun ServerConfig?.asksOthers() = this == null || ServerCapabilities.of(kind).crossServerDiscovery
 
     companion object {
         private const val LIMIT = 50

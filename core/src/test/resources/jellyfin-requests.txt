@@ -1,0 +1,150 @@
+# libraries
+GET jellyfin.test/base/Users/ada/Views [token]
+# resume
+GET jellyfin.test/base/Users/ada/Items/Resume?Limit=20&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,UserData,Path,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&Recursive=true [token]
+# resume, 5
+GET jellyfin.test/base/Users/ada/Items/Resume?Limit=5&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,UserData,Path,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&Recursive=true [token]
+# continue watching
+GET jellyfin.test/base/ContinueWatching?userId=ada&limit=20&fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,UserData,Path,MediaStreams&enableImageTypes=Primary,Backdrop,Thumb [token]
+# continue watching, 5
+GET jellyfin.test/base/ContinueWatching?userId=ada&limit=5&fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,UserData,Path,MediaStreams&enableImageTypes=Primary,Backdrop,Thumb [token]
+# recently played
+GET jellyfin.test/base/Users/ada/Items?Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=100&EnableUserData=true&EnableImages=false [token]
+# recently played, 5
+GET jellyfin.test/base/Users/ada/Items?Recursive=true&IncludeItemTypes=Episode&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=5&EnableUserData=true&EnableImages=false [token]
+# next up
+GET jellyfin.test/base/Shows/NextUp?UserId=ada&Limit=50&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,UserData,ParentBackdropImageTags,Path,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&EnableRewatching=false&DisableFirstEpisode=false [token]
+GET jellyfin.test/base/Shows/show/Episodes?UserId=ada&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,ImageTags,PremiereDate,MediaStreams,Trickplay&EnableImageTypes=Primary,Thumb [token]
+GET jellyfin.test/base/Users/ada/Items/first?Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,People,UserData,Chapters,ParentBackdropImageTags,RemoteTrailers,LocalTrailerCount,Trickplay,ProviderIds,CanDelete&EnableImageTypes=Primary,Backdrop,Thumb,Logo,Banner [token]
+# next up of a show
+GET jellyfin.test/base/Shows/NextUp?UserId=ada&Limit=1&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,UserData,ParentBackdropImageTags,Path,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&EnableRewatching=false&DisableFirstEpisode=false&SeriesId=show [token]
+GET jellyfin.test/base/Shows/show/Episodes?UserId=ada&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,ImageTags,PremiereDate,MediaStreams,Trickplay&EnableImageTypes=Primary,Thumb [token]
+GET jellyfin.test/base/Users/ada/Items/first?Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,People,UserData,Chapters,ParentBackdropImageTags,RemoteTrailers,LocalTrailerCount,Trickplay,ProviderIds,CanDelete&EnableImageTypes=Primary,Backdrop,Thumb,Logo,Banner [token]
+# latest
+GET jellyfin.test/base/Users/ada/Items/Latest?Limit=16&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb [token]
+# latest, ungrouped
+GET jellyfin.test/base/Users/ada/Items/Latest?Limit=20&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&GroupItems=false&ParentId=library [token]
+# latest shows, watched too
+GET jellyfin.test/base/Users/ada/Items?Limit=16&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&SortBy=DateLastContentAdded,SortName&SortOrder=Descending&Recursive=true&IncludeItemTypes=Series&ParentId=library [token]
+# latest films, watched too
+GET jellyfin.test/base/Users/ada/Items?Limit=9&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&SortBy=DateCreated,SortName&SortOrder=Descending&Recursive=true&IncludeItemTypes=Movie&ParentId=library [token]
+# latest videos, watched too
+GET jellyfin.test/base/Users/ada/Items?Limit=16&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,MediaStreams&EnableImageTypes=Primary,Backdrop,Thumb&SortBy=DateCreated,SortName&SortOrder=Descending&Recursive=true&IncludeItemTypes=Episode [token]
+# items
+GET jellyfin.test/base/Users/ada/Items?SortBy=SortName&SortOrder=Ascending&Recursive=true&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Studios,Taglines,MediaStreams,SortName&EnableImageTypes=Primary,Backdrop,Thumb&Limit=100&StartIndex=0 [token]
+# items, everything said
+GET jellyfin.test/base/Users/ada/Items?SortBy=DateCreated&SortOrder=Descending&Recursive=true&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Studios,Taglines,MediaStreams,SortName&EnableImageTypes=Primary,Backdrop,Thumb&Limit=40&StartIndex=80&ParentId=library&IncludeItemTypes=Movie,Series&IsPlayed=false&IsFavorite=true&Filters=IsResumable&PersonIds=person&Genres=Drama|Sci-Fi & Fantasy&Ids=a,b&NameLessThan=M [token]
+# ids
+GET jellyfin.test/base/Users/ada/Items?SortBy=Random&SortOrder=Ascending&Recursive=true&EnableImages=false&EnableUserData=false&ParentId=library&IncludeItemTypes=Movie [token]
+# ids, everything said
+GET jellyfin.test/base/Users/ada/Items?SortBy=SortName&SortOrder=Descending&Recursive=true&EnableImages=false&EnableUserData=false&ParentId=library&IncludeItemTypes=Movie&IsPlayed=true&IsFavorite=true&Genres=Drama|Sci-Fi & Fantasy [token]
+# genres
+GET jellyfin.test/base/Genres?ParentId=library&UserId=ada&SortBy=SortName&SortOrder=Ascending&Recursive=true&EnableImages=false&EnableUserData=false&IncludeItemTypes=Movie [token]
+# search
+GET jellyfin.test/base/Users/ada/Items?SearchTerm=alien & co&Limit=50&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,BackdropImageTags,UserData,ParentId,Path,MediaStreams,ProviderIds&EnableImageTypes=Primary,Backdrop,Thumb&IncludeItemTypes=Movie,Series&Recursive=true [token]
+# search, 20
+GET jellyfin.test/base/Users/ada/Items?SearchTerm=alien&Limit=20&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,ParentBackdropImageTags,BackdropImageTags,UserData,ParentId,Path,MediaStreams,ProviderIds&EnableImageTypes=Primary,Backdrop,Thumb&IncludeItemTypes=Movie,Series&Recursive=true [token]
+# random
+GET jellyfin.test/base/Users/ada/Items?SortBy=Random&SortOrder=Ascending&Recursive=true&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Studios,Taglines,MediaStreams,SortName&EnableImageTypes=Primary,Backdrop,Thumb&Limit=1&StartIndex=0&ParentId=library&IncludeItemTypes=Movie [token]
+# title
+GET jellyfin.test/base/Users/ada/Items/film?Fields=Overview,PrimaryImageAspectRatio,CommunityRating,OfficialRating,Genres,Taglines,People,UserData,Chapters,ParentBackdropImageTags,RemoteTrailers,LocalTrailerCount,Trickplay,ProviderIds,CanDelete&EnableImageTypes=Primary,Backdrop,Thumb,Logo,Banner [token]
+# similar
+GET jellyfin.test/base/Items/film/Similar?userId=ada&limit=12&fields=PrimaryImageAspectRatio,CommunityRating,OfficialRating,UserData,MediaStreams [token]
+# similar, 4
+GET jellyfin.test/base/Items/film/Similar?userId=ada&limit=4&fields=PrimaryImageAspectRatio,CommunityRating,OfficialRating,UserData,MediaStreams [token]
+# seasons
+GET jellyfin.test/base/Shows/show/Seasons?UserId=ada&Fields=Overview,PrimaryImageAspectRatio [token]
+# episodes
+GET jellyfin.test/base/Shows/show/Episodes?UserId=ada&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,ImageTags,PremiereDate,MediaStreams,Trickplay&EnableImageTypes=Primary,Thumb [token]
+# episodes of a season
+GET jellyfin.test/base/Shows/show/Episodes?UserId=ada&Fields=Overview,PrimaryImageAspectRatio,CommunityRating,ImageTags,PremiereDate,MediaStreams,Trickplay&EnableImageTypes=Primary,Thumb&SeasonId=season [token]
+# ancestors
+GET jellyfin.test/base/Items/film/Ancestors?UserId=ada [token]
+# trailers
+GET jellyfin.test/base/Users/ada/Items/film/LocalTrailers [token]
+# theme song
+GET jellyfin.test/base/Items/show/ThemeMedia [token]
+# file
+GET jellyfin.test/base/Items/film/PlaybackInfo?UserId=ada [token]
+# segments
+GET jellyfin.test/base/MediaSegments/episode [token]
+GET jellyfin.test/base/Episode/episode/IntroSkipperSegments [token]
+# watched
+POST jellyfin.test/base/Users/ada/PlayedItems/film [token]
+# unwatched
+DELETE jellyfin.test/base/Users/ada/PlayedItems/film [token]
+# favorite
+POST jellyfin.test/base/Users/ada/FavoriteItems/film [token]
+# no favorite
+DELETE jellyfin.test/base/Users/ada/FavoriteItems/film [token]
+# position
+POST jellyfin.test/base/UserItems/film/UserData?userId=ada [token] {"PlaybackPositionTicks":70}
+# position, older server
+POST jellyfin.test/base/UserItems/film/UserData?userId=ada [token] {"PlaybackPositionTicks":70}
+POST jellyfin.test/base/Users/ada/Items/film/UserData [token] {"PlaybackPositionTicks":70}
+# hide
+POST jellyfin.test/base/ContinueWatching/Hidden/episode?userId=ada [token]
+# unhide
+DELETE jellyfin.test/base/ContinueWatching/Hidden/episode?userId=ada [token]
+# refresh
+POST jellyfin.test/base/Items/film/Refresh?Recursive=true&MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh [token]
+# refresh, pictures too
+POST jellyfin.test/base/Items/film/Refresh?Recursive=true&MetadataRefreshMode=FullRefresh&ImageRefreshMode=FullRefresh&ReplaceAllImages=true [token]
+# delete
+DELETE jellyfin.test/base/Items/film [token]
+# negotiate
+POST jellyfin.test/base/Items/film/PlaybackInfo?UserId=ada [token] {"UserId":"ada","MaxStreamingBitrate":8000000,"MediaSourceId":"film","DeviceProfile":{"MaxStreamingBitrate":8000000,"MaxStaticBitrate":100000000,"MusicStreamingTranscodingBitrate":384000,"DirectPlayProfiles":[{"Container":"mp4,m4v,mov","Type":"Video","VideoCodec":"h264","AudioCodec":"aac"},{"Container":"mkv,webm","Type":"Video","VideoCodec":"h264","AudioCodec":"aac"}],"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"6","MinSegments":"2","BreakOnNonKeyFrames":true}],"SubtitleProfiles":[{"Format":"vtt","Method":"External"},{"Format":"srt","Method":"External"},{"Format":"subrip","Method":"External"},{"Format":"ass","Method":"External"},{"Format":"ssa","Method":"External"},{"Format":"mov_text","Method":"External"},{"Format":"ttml","Method":"External"},{"Format":"pgssub","Method":"Encode"},{"Format":"dvdsub","Method":"Encode"},{"Format":"dvbsub","Method":"Encode"}],"ContainerProfiles":[],"CodecProfiles":[{"Type":"Video","Conditions":[{"Condition":"LessThanEqual","Property":"Width","Value":"1920","IsRequired":false}],"ApplyConditions":[]},{"Type":"Video","Conditions":[{"Condition":"LessThanEqual","Property":"VideoBitDepth","Value":"8","IsRequired":false},{"Condition":"EqualsAny","Property":"VideoRangeType","Value":"SDR","IsRequired":false}],"Codec":"h264","ApplyConditions":[]}]},"EnableDirectPlay":true,"EnableDirectStream":true,"EnableTranscoding":true,"AllowVideoStreamCopy":true,"AllowAudioStreamCopy":true,"AutoOpenLiveStream":true}
+# negotiate, everything said
+POST jellyfin.test/base/Items/film/PlaybackInfo?UserId=ada [token] {"UserId":"ada","MaxStreamingBitrate":4000000,"StartTimeTicks":900,"MediaSourceId":"source","AudioStreamIndex":1,"SubtitleStreamIndex":-1,"DeviceProfile":{"MaxStreamingBitrate":8000000,"MaxStaticBitrate":100000000,"MusicStreamingTranscodingBitrate":384000,"DirectPlayProfiles":[{"Container":"mp4,m4v,mov","Type":"Video","VideoCodec":"h264","AudioCodec":"aac"},{"Container":"mkv,webm","Type":"Video","VideoCodec":"h264","AudioCodec":"aac"}],"TranscodingProfiles":[{"Container":"ts","Type":"Video","VideoCodec":"h264","AudioCodec":"aac","Protocol":"hls","Context":"Streaming","MaxAudioChannels":"6","MinSegments":"2","BreakOnNonKeyFrames":true}],"SubtitleProfiles":[{"Format":"vtt","Method":"External"},{"Format":"srt","Method":"External"},{"Format":"subrip","Method":"External"},{"Format":"ass","Method":"External"},{"Format":"ssa","Method":"External"},{"Format":"mov_text","Method":"External"},{"Format":"ttml","Method":"External"},{"Format":"pgssub","Method":"Encode"},{"Format":"dvdsub","Method":"Encode"},{"Format":"dvbsub","Method":"Encode"}],"ContainerProfiles":[],"CodecProfiles":[{"Type":"Video","Conditions":[{"Condition":"LessThanEqual","Property":"Width","Value":"1920","IsRequired":false}],"ApplyConditions":[]},{"Type":"Video","Conditions":[{"Condition":"LessThanEqual","Property":"VideoBitDepth","Value":"8","IsRequired":false},{"Condition":"EqualsAny","Property":"VideoRangeType","Value":"SDR","IsRequired":false}],"Codec":"h264","ApplyConditions":[]}]},"EnableDirectPlay":false,"EnableDirectStream":false,"EnableTranscoding":true,"AllowVideoStreamCopy":false,"AllowAudioStreamCopy":true,"AutoOpenLiveStream":true}
+# bandwidth
+GET jellyfin.test/base/Playback/BitrateTest?Size=16777216 [token]
+# subtitles
+GET jellyfin.test/base/Videos/film/film/Subtitles/2/Stream.vtt?MediaSourceId=source [token]
+# end an encode
+DELETE jellyfin.test/base/Videos/ActiveEncodings?deviceId=device&playSessionId=play-1 [token]
+# started
+POST jellyfin.test/base/Sessions/Playing [token] {"ItemId":"film","PositionTicks":0,"IsPaused":false,"PlayMethod":"DirectStream"}
+# started, everything said
+POST jellyfin.test/base/Sessions/Playing [token] {"ItemId":"film","PositionTicks":5,"IsPaused":false,"PlayMethod":"DirectPlay","PlaySessionId":"play-1"}
+# progress
+POST jellyfin.test/base/Sessions/Playing/Progress [token] {"ItemId":"film","PositionTicks":6,"IsPaused":false}
+# progress, paused
+POST jellyfin.test/base/Sessions/Playing/Progress [token] {"ItemId":"film","PositionTicks":6,"IsPaused":true,"PlaySessionId":"play-1"}
+# stopped
+POST jellyfin.test/base/Sessions/Playing/Stopped [token] {"ItemId":"film","PositionTicks":7}
+# stopped, a session
+POST jellyfin.test/base/Sessions/Playing/Stopped [token] {"ItemId":"film","PositionTicks":7,"PlaySessionId":"play-1"}
+# server
+= http://jellyfin.test/base
+# user
+= ada
+# address
+= http://jellyfin.test/base/videos/film/master.m3u8?a=b
+# address without a slash
+= http://jellyfin.test/base/videos/film
+# picture
+= http://jellyfin.test/base/Items/film/Images/Primary?maxWidth=400
+# picture, everything said
+= http://jellyfin.test/base/Items/film/Images/Backdrop?maxWidth=1280&tag=tag
+# picture by reference
+= http://jellyfin.test/base/Items/film/Images/Logo?maxWidth=300&tag=tag
+# face
+= http://jellyfin.test/base/Items/person/Images/Primary?maxWidth=150
+# face, everything said
+= http://jellyfin.test/base/Items/person/Images/Primary?maxWidth=80&tag=tag
+# file address
+= http://jellyfin.test/base/Videos/film/stream.mp4?Static=true&MediaSourceId=source&Container=mp4&api_key=token&DeviceId=device
+# file address of a container
+= http://jellyfin.test/base/Videos/film/stream.mov?Static=true&MediaSourceId=source&Container=mov&api_key=token&DeviceId=device
+# subtitle address
+= http://jellyfin.test/base/Videos/film/film/Subtitles/2/Stream.vtt?api_key=token
+# subtitle address of a source
+= http://jellyfin.test/base/Videos/film/film/Subtitles/2/Stream.vtt?api_key=token&MediaSourceId=source
+# theme address
+= http://jellyfin.test/base/Audio/song/stream.mp3?api_key=token
+# sheet
+= http://jellyfin.test/base/Videos/film/Trickplay/320/4.jpg?MediaSourceId=source
+# download server
+= http://jellyfin.test/base
+# download device
+= device

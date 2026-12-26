@@ -11,7 +11,7 @@ class AuthViewModelFactory(
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
-        val client = ServiceLocator.client
+        val client = ServiceLocator.jellyfin
         val session = ServiceLocator.session
         return AuthViewModel(
             client = client,

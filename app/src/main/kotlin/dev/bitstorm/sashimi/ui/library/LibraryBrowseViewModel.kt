@@ -20,8 +20,8 @@ import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -92,7 +92,7 @@ data class LibraryBrowseUiState(
  * page loop, and a generation counter drops anything it emits late.
  */
 class LibraryBrowseViewModel(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     private val library: LibraryKey,
     private val collectionType: String?,
     private val sortStore: LibrarySortStore,

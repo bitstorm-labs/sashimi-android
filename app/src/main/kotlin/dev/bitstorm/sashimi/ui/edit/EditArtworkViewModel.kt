@@ -135,6 +135,6 @@ class EditArtworkViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            EditArtworkViewModel(itemId, ServiceLocator.client, ServiceLocator.adminGate) as T
+            EditArtworkViewModel(itemId, ServiceLocator.jellyfin, ServiceLocator.adminGate) as T
     }
 }

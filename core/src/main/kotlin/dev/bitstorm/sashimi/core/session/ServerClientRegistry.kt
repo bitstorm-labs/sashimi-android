@@ -14,11 +14,10 @@ import dev.bitstorm.sashimi.core.network.Credential
  * the old one keeps working against what it was built for until it is dropped.
  */
 class ServerClientRegistry<C : Any>(
-    private val factory: (server: ServerConfig, credential: Credential) -> C,
+    private val factory: (server: ServerConfig, credential: Credential) -> C?,
 ) {
     private data class Entry<C>(
-        val url: String,
-        val userId: String,
+        val server: ServerConfig,
         val credential: Credential,
         val client: C,
     )
@@ -29,13 +28,15 @@ class ServerClientRegistry<C : Any>(
     fun clientFor(
         server: ServerConfig,
         credential: Credential,
-    ): C {
+    ): C? {
+        // Only what a client is made of: another name, or the address that answered last, makes no new one.
+        val madeOf = server.copy(name = "", plex = server.plex?.copy(lastGoodUri = null))
         val cached = entries[server.id]
-        if (cached != null && cached.url == server.url && cached.userId == server.userId && cached.credential == credential) {
+        if (cached != null && cached.server == madeOf && cached.credential == credential) {
             return cached.client
         }
-        val client = factory(server, credential)
-        entries[server.id] = Entry(server.url, server.userId, credential, client)
+        val client = factory(server, credential) ?: return null
+        entries[server.id] = Entry(madeOf, credential, client)
         return client
     }
 }

@@ -17,6 +17,7 @@ import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.playback.RememberedPicks
 import dev.bitstorm.sashimi.core.playback.TrackMemoryStore
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -33,24 +34,51 @@ class PrefsServerStore(
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Plex servers have a list of their own. An app from before there were any reads everything in
+     * [KEY_SERVERS] as a Jellyfin server: it would send that server the Plex token, and
+     * save the entry back without what makes it a Plex one.
+     */
     override fun loadServers(): List<ServerConfig> {
-        val raw = prefs.getString(KEY_SERVERS, null) ?: return emptyList()
+        val jellyfin = load(KEY_SERVERS, KEY_SERVERS_UNREADABLE)
+        val plex = load(KEY_PLEX, KEY_PLEX_UNREADABLE)
+        if (plex.isEmpty()) return jellyfin
+        val order = prefs.getString(KEY_ORDER, null)?.split(',').orEmpty()
+        // Those an older app has added since come last, as they would have.
+        return (jellyfin + plex).sortedBy { server -> order.indexOf(server.id).takeIf { it >= 0 } ?: Int.MAX_VALUE }
+    }
+
+    private fun load(
+        key: String,
+        keyUnreadable: String,
+    ): List<ServerConfig> {
+        val raw = prefs.getString(key, null) ?: return emptyList()
         return runCatching { json.decodeFromString<List<ServerConfig>>(raw) }.getOrElse {
             // Unreadable: the app starts signed out, but the next save must not
             // overwrite the only copy of the list the tokens are keyed by (#318).
             // Keep it aside so it can still be recovered.
-            prefs.edit().putString(KEY_SERVERS_UNREADABLE, raw).commit()
+            prefs.edit().putString(keyUnreadable, raw).commit()
             emptyList()
         }
     }
 
-    override fun hasUnreadableServers(): Boolean = prefs.contains(KEY_SERVERS_UNREADABLE)
+    override fun hasUnreadableServers(): Boolean = prefs.contains(KEY_SERVERS_UNREADABLE) || prefs.contains(KEY_PLEX_UNREADABLE)
 
     override fun saveServers(servers: List<ServerConfig>) {
         // commit, not apply: the token for a newly added server is already
         // committed, so a kill before an async write landed left a token with
         // no server entry and the server silently gone at the next launch (#318).
-        prefs.edit().putString(KEY_SERVERS, json.encodeToString(servers)).commit()
+        val (plex, jellyfin) = servers.partition { it.kind == ServerKind.PLEX }
+        prefs
+            .edit()
+            .putString(KEY_SERVERS, json.encodeToString(jellyfin))
+            .apply {
+                if (plex.isEmpty()) {
+                    remove(KEY_PLEX).remove(KEY_ORDER)
+                } else {
+                    putString(KEY_PLEX, json.encodeToString(plex)).putString(KEY_ORDER, servers.joinToString(",") { it.id })
+                }
+            }.commit()
     }
 
     override fun getActiveServerId(): String? = prefs.getString(KEY_ACTIVE, null)
@@ -78,11 +106,16 @@ class PrefsServerStore(
     companion object {
         private const val PREFS_NAME = "sashimi_servers"
         private const val KEY_SERVERS = "servers"
+        private const val KEY_PLEX = "servers.plex"
+
+        /** The ids of both lists, as they are shown. */
+        private const val KEY_ORDER = "servers.order"
         private const val KEY_ACTIVE = "activeServerId"
         private const val KEY_REMOVED = "removedServerIds"
 
         /** The last server list that failed to decode, kept for recovery. */
         const val KEY_SERVERS_UNREADABLE = "servers.unreadable"
+        const val KEY_PLEX_UNREADABLE = "servers.plex.unreadable"
     }
 }
 

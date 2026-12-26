@@ -11,7 +11,7 @@ import dev.bitstorm.sashimi.core.model.ImageRef
 import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemImages
 import dev.bitstorm.sashimi.core.model.PersonInfo
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 
 /**
@@ -26,7 +26,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
  * client, since an item id means nothing on a different server.
  */
 open class ImageUrlBuilder(
-    private val clientProvider: () -> JellyfinClient,
+    private val clientProvider: () -> MediaServerClient,
 ) {
     private val client get() = clientProvider()
 
@@ -86,7 +86,7 @@ open class ImageUrlBuilder(
     fun channelLogo(
         channel: VirtualChannel,
         inWhite: Boolean,
-    ): String? = client.channelLogoUrl(channel, inWhite)
+    ): String? = client.jellyfin?.channelLogoUrl(channel, inWhite)
 
     /** Poster for a card: episodes use the series poster. */
     fun cardPoster(

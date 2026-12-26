@@ -1,15 +1,15 @@
 package dev.bitstorm.sashimi.ui.library
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
 import dev.bitstorm.sashimi.core.shuffle.TvShuffle
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /** What a library's Shuffle leads to. Null when there is none; [say] then gets the reason. */
-internal suspend fun JellyfinClient.shuffled(
+internal suspend fun MediaServerClient.shuffled(
     libraryId: String,
     collectionType: String?,
     mode: TvShuffleMode,

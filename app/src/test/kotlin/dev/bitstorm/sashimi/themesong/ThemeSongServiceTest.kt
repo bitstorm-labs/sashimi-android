@@ -12,6 +12,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -24,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /**
  * A show's theme over a visit: when it is asked for, what keeps it quiet, and
@@ -177,6 +179,23 @@ class ThemeSongServiceTest {
             visit()
             visit()
             assertEquals("an empty answer is kept", 3, server.asked(lookup))
+        }
+
+    @Test
+    fun `a switch during the lookup does not ask the next server for this one's theme`() =
+        rule.test {
+            MockWebServer().use { home ->
+                MockWebServer().use { away ->
+                    server.client.configure(home.url("/").toString(), "token", StubJellyfin.USER)
+                    server.answer = {
+                        server.client.configure(away.url("/").toString(), "other", "u2")
+                        null
+                    }
+                    playing()
+                    assertEquals("/Audio/theme1/stream.mp3", home.takeRequest(10, TimeUnit.SECONDS)?.requestUrl?.encodedPath)
+                    assertEquals(0, away.requestCount)
+                }
+            }
         }
 
     @Test

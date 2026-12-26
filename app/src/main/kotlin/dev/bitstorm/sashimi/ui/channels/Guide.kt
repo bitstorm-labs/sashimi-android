@@ -31,7 +31,7 @@ import java.util.Locale
 
 /** The week's guide, and where in it the viewer is. */
 class GuideViewModel(
-    private val client: JellyfinClient = ServiceLocator.client,
+    private val client: JellyfinClient = ServiceLocator.jellyfin,
 ) : ViewModel() {
     val guide = ProgrammeGuide(client)
 

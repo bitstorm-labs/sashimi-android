@@ -12,8 +12,8 @@ import dev.bitstorm.sashimi.core.lists.SharedListsService
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
@@ -102,7 +102,7 @@ data class RecentlyAddedData(
  * MobileRecentlyAddedRow did in its own `.task`.
  */
 class HomeViewModel(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     val homeRowSettings: HomeRowSettings,
     private val hides: ContinueWatchingHides,
     /**

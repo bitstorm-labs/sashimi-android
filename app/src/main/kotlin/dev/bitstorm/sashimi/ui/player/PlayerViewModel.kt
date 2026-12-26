@@ -39,7 +39,6 @@ import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemImages
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.KeepsTrying
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AdaptiveAuto
@@ -83,6 +82,8 @@ import dev.bitstorm.sashimi.core.playback.UpNextEvent
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.core.playback.UpgradeDecision
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
@@ -165,14 +166,9 @@ data class UpNextUi(
 @OptIn(UnstableApi::class)
 class PlayerViewModel(
     app: Application,
-    /**
-     * The item's server: the shared client for the active server, or a
-     * dedicated one for a title opened from another server. Everything the
-     * player asks of a server (the item, PlaybackInfo, stream and subtitle
-     * URLs, progress/start/stop, segments, next episode, trickplay) goes here.
-     */
-    val client: JellyfinClient,
-    private val engine: PlaybackEngine,
+    /** The item's server: the shared client for the active one, or a dedicated one for a title opened from another. */
+    openedOn: MediaServerClient,
+    sharedEngine: PlaybackEngine,
     private val settings: AppSettings,
     private val downloads: DownloadManager,
     private val itemId: String,
@@ -197,6 +193,21 @@ class PlayerViewModel(
     /** Set to watch a channel, whatever it has on: [itemId] is then empty. */
     private val channelId: String? = null,
 ) : AndroidViewModel(app) {
+    /**
+     * Everything the player asks of a server (the item, PlaybackInfo, stream and subtitle URLs,
+     * progress/start/stop, segments, next episode, trickplay) goes here. It stays on the server the
+     * player opened on: this can play on in its small window while the viewer switches to another one.
+     *
+     * The constructor's own parameters have other names than this and [engine] on purpose: with the
+     * same one, an initializer below would get the parameter, which follows the viewer.
+     */
+    val client: MediaServerClient = openedOn.forThisAccount()
+
+    private val engine = sharedEngine.withClient(client)
+
+    /** Jellyfin's ids are unique anywhere. On Plex the same person has another title under this one's id on another server. */
+    private val picksOwner = client.run { if (jellyfin != null) currentUserId else storageKey }
+
     /** [viewModelScope], for playback: a film shouldn't stop because the server was away for a moment. */
     private val scope = viewModelScope + KeepsTrying
 
@@ -436,7 +447,7 @@ class PlayerViewModel(
         }
 
     // MARK: Channels (above init, which starts the first one)
-    private val tuner = ChannelTuner(client) { android.os.SystemClock.elapsedRealtime() }
+    private val tuner by lazy { ChannelTuner(client.requireJellyfin()) { android.os.SystemClock.elapsedRealtime() } }
 
     /** What the channel has on. */
     private var tuned: TunedChannel? = null
@@ -834,7 +845,7 @@ class PlayerViewModel(
     private fun startTracks(item: BaseItemDto) {
         if (remembersPicks) {
             // None left after a night's pause: the next episode goes on with those in hand.
-            picks = trackMemory.recall(client.currentUserId, item).takeUnless { it.isEmpty } ?: picks
+            picks = trackMemory.recall(picksOwner, item).takeUnless { it.isEmpty } ?: picks
             // Again, so that they last from now on.
             rememberPicks()
         }
@@ -867,7 +878,7 @@ class PlayerViewModel(
 
     private fun rememberPicks() {
         val item = currentItem ?: return
-        if (remembersPicks) trackMemory.remember(client.currentUserId, item, picks)
+        if (remembersPicks) trackMemory.remember(picksOwner, item, picks)
     }
 
     /**
@@ -2044,7 +2055,7 @@ class PlayerViewModel(
 
     class Factory(
         private val app: Application,
-        private val client: JellyfinClient,
+        private val client: MediaServerClient,
         private val itemId: String,
         private val startFromBeginning: Boolean,
         private val trailerItemId: String?,
@@ -2056,8 +2067,8 @@ class PlayerViewModel(
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
             PlayerViewModel(
                 app = app,
-                client = client,
-                engine = ServiceLocator.playbackEngine.withClient(client),
+                openedOn = client,
+                sharedEngine = ServiceLocator.playbackEngine,
                 settings = ServiceLocator.appSettings,
                 downloads = ServiceLocator.downloadManager,
                 itemId = itemId,

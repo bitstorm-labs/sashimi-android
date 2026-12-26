@@ -36,7 +36,7 @@ import dev.bitstorm.sashimi.core.downloads.EpisodeDownloadPlanner
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.launch
@@ -63,7 +63,7 @@ private enum class MenuPage { MAIN, NEXT_COUNT, KEEP_NEXT }
 fun EpisodeDownloadMenu(
     episode: BaseItemDto,
     serverId: String?,
-    client: JellyfinClient,
+    client: MediaServerClient,
     modifier: Modifier = Modifier,
 ) {
     val manager = ServiceLocator.downloadManager

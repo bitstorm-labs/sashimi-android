@@ -8,6 +8,7 @@ import dev.bitstorm.sashimi.core.person.Filmography
 import dev.bitstorm.sashimi.core.person.PersonFilmographyError
 import dev.bitstorm.sashimi.core.person.PersonFilmographyService
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import kotlinx.coroutines.CancellationException
@@ -108,9 +109,14 @@ class PersonViewModel(
             val session = ServiceLocator.session
             val service =
                 PersonFilmographyService(
-                    servers = { session.servers.value },
+                    servers = { session.servers.value.filter { ServerCapabilities.of(it.kind).personPages } },
                     credentialFor = { session.credentialFor(it.id) },
-                    clientFor = { server, credential -> ServiceLocator.serverClients.dedicated(server, credential) },
+                    clientFor = {
+                        server,
+                        credential,
+                        ->
+                        checkNotNull(ServiceLocator.serverClients.dedicated(server, credential)?.jellyfin)
+                    },
                 )
             return PersonViewModel(
                 route = route,

@@ -66,6 +66,30 @@ class ConnectionSwitchTest {
     private fun signInTo(name: String) = client.configure("http://$name.test", Credential("$name-token", "$name-id"), "$name-user")
 
     @Test
+    fun `a player's client goes on with a newer sign-in of its own person, a stream's stays as it began`() =
+        runBlocking {
+            signInTo("home")
+            val player = client.forThisAccount()
+            val stream = player.pinned()
+            client.clearCredentials()
+            player.getStorage()
+            client.configure("http://home.test", Credential("newer-token", "newer-id"), "home-user")
+            // Neither another person on the same server nor another server changes whose it is.
+            client.configure("http://home.test", Credential("ben-token", "ben-id"), "ben")
+            signInTo("away")
+            player.getStorage()
+            stream.stopActiveEncoding("play")
+            assertEquals(
+                setOf(
+                    "request: home.test got home-token from home-id",
+                    "request: home.test got newer-token from newer-id",
+                    "stop: home.test got home-token from home-id, asked by home-id",
+                ),
+                seen,
+            )
+        }
+
+    @Test
     fun `whatever is asked for has the address, the token and the device id of one entry`() {
         signInTo("home")
         val isOver = AtomicBoolean()

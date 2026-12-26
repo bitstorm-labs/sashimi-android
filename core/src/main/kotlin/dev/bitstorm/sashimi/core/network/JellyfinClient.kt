@@ -47,6 +47,10 @@ import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
 import dev.bitstorm.sashimi.core.remote.RemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteTarget
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
+import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.server.SessionOver
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -69,6 +73,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 import retrofit2.Retrofit
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -92,8 +97,15 @@ class JellyfinClient(
     private val httpClient: OkHttpClient = defaultHttpClient(),
     private val signInTimeoutMillis: Long = TimeUnit.SECONDS.toMillis(SIGN_IN_TIMEOUT_SECONDS),
 ) : JellyfinAuthGateway,
+    MediaServerClient,
     PersonFilmographyClient,
     QuickConnectApprovalClient {
+    override val kind get() = ServerKind.JELLYFIN
+
+    override val capabilities get() = ServerCapabilities.JELLYFIN
+
+    override val jellyfin get() = this
+
     private val json =
         Json {
             ignoreUnknownKeys = true
@@ -184,7 +196,19 @@ class JellyfinClient(
 
     private val nobody = Account(server = null, token = null, userId = null, deviceId = deviceId)
 
-    @Volatile private var account = nobody
+    @Volatile private var ownAccount = nobody
+
+    /** The last sign-in there was of each person, known to the copies made of this client too. */
+    private var signIns = ConcurrentHashMap<Pair<HttpUrl?, String?>, Account>()
+
+    /** For [forThisAccount]. */
+    private var goesOnWithNewerSignIn = false
+
+    private var account: Account
+        get() = ownAccount.let { own -> if (goesOnWithNewerSignIn) signIns[own.server to own.userId] ?: own else own }
+        set(value) {
+            ownAccount = value
+        }
 
     /**
      * Invoked with the server a non-auth request went to and the token it was sent
@@ -203,17 +227,17 @@ class JellyfinClient(
     override val currentServerUrl: String?
         get() = account.server?.toString()?.trimEnd('/')
 
-    val currentUserId: String?
+    override val currentUserId: String?
         get() = account.userId
 
     /** For requests made outside this client; null when there is no server or no token. */
-    fun connection(): Connection? {
+    override fun connection(): Connection? {
         val now = account
         if (now.server == null || now.token == null) return null
         return Connection(now.server, authorizationHeader(now), now.deviceId)
     }
 
-    val isConfigured: Boolean
+    override val isConfigured: Boolean
         get() = account.let { it.server != null && it.token != null && it.userId != null }
 
     override fun clearCredentials() {
@@ -225,7 +249,9 @@ class JellyfinClient(
         credential: Credential?,
         userId: String?,
     ) {
-        account = Account(serverUrl.toHttpUrlOrNull(), credential?.token, userId, credential?.deviceId ?: installId)
+        account =
+            Account(serverUrl.toHttpUrlOrNull(), credential?.token, userId, credential?.deviceId ?: installId)
+                .also { if (it.token != null) signIns[it.server to it.userId] = it }
     }
 
     /** Signed in with the install's own id. The app always says which id a token goes with. */
@@ -298,19 +324,16 @@ class JellyfinClient(
         val isOver get() = !client.account.isSamePersonAs(account)
     }
 
-    /** Nobody is left to tell, so it stops the work as a cancellation does. */
-    private class SessionOver : CancellationException("Somebody else has signed in")
-
     /**
      * For work that goes on after its page was left: launched with this, its
      * requests are made for whoever is signed in now, or not at all. Once
      * somebody else is, or nobody, the next one ends the work, quietly. The same
      * person signing in again is nobody else: it goes on, with their new token.
      */
-    fun forThisSession(): CoroutineContext = Session(this, account)
+    override fun forThisSession(): CoroutineContext = Session(this, account)
 
     /** [forThisSession] for part of a coroutine. One that has a session already stays with it. */
-    suspend fun <T> inThisSession(work: suspend () -> T): T {
+    override suspend fun <T> inThisSession(work: suspend () -> T): T {
         val session = currentCoroutineContext()[Session]?.takeIf { it.client === this } ?: Session(this, account)
         if (session.isOver) throw SessionOver()
         return withContext(session) { work() }
@@ -321,7 +344,7 @@ class JellyfinClient(
      * somebody else has signed in since it began ([forThisSession]). The answer
      * may have come just before they did.
      */
-    suspend fun checkSession() {
+    override suspend fun checkSession() {
         if (currentCoroutineContext()[Session]?.takeIf { it.client === this }?.isOver == true) throw SessionOver()
     }
 
@@ -577,13 +600,13 @@ class JellyfinClient(
 
     // MARK: - Libraries / home rows
 
-    suspend fun getUserViews(): List<JellyfinLibrary> {
+    override suspend fun getUserViews(): List<JellyfinLibrary> {
         val uid = requireUserId()
         val data = execute("GET", "/Users/$uid/Views")
         return decode<LibraryViewsResponse>(data).items
     }
 
-    suspend fun getResumeItems(limit: Int = 20): List<BaseItemDto> {
+    override suspend fun getResumeItems(limit: Int): List<BaseItemDto> {
         val uid = requireUserId()
         val data =
             execute(
@@ -607,7 +630,7 @@ class JellyfinClient(
      * (bitstorm-labs/jellyfin-plugin-continue-watching), or null when the server
      * doesn't have it (404) -- the caller then builds the row itself.
      */
-    suspend fun getContinueWatching(limit: Int = 20): List<BaseItemDto>? {
+    override suspend fun getContinueWatching(limit: Int): List<BaseItemDto>? {
         val uid = requireUserId()
         val data =
             try {
@@ -635,7 +658,7 @@ class JellyfinClient(
      * unstarted Next Up episode by its series' latest one: Jellyfin gives neither
      * the episode nor the Series item a LastPlayedDate.
      */
-    suspend fun getRecentlyPlayedEpisodes(limit: Int = 100): List<BaseItemDto> {
+    override suspend fun getRecentlyPlayedEpisodes(limit: Int): List<BaseItemDto> {
         val uid = requireUserId()
         val data =
             execute(
@@ -656,9 +679,9 @@ class JellyfinClient(
         return decode<ItemsResponse>(data).items
     }
 
-    suspend fun getNextUp(
-        limit: Int = 50,
-        seriesId: String? = null,
+    override suspend fun getNextUp(
+        limit: Int,
+        seriesId: String?,
     ): List<BaseItemDto> {
         val uid = requireUserId()
         val query =
@@ -690,14 +713,13 @@ class JellyfinClient(
      * shows with new episodes float up); otherwise /Items/Latest (which hides
      * watched by default and returns a bare array).
      */
-    suspend fun getLatestMedia(
-        parentId: String? = null,
-        limit: Int = 16,
-        includeWatched: Boolean = false,
-        collectionType: String? = null,
-        isYouTubeLibrary: Boolean = false,
-        /** /Items/Latest only: false lists new episodes themselves, not the series they belong to. */
-        groupItems: Boolean = true,
+    override suspend fun getLatestMedia(
+        parentId: String?,
+        limit: Int,
+        includeWatched: Boolean,
+        collectionType: String?,
+        isYouTubeLibrary: Boolean,
+        groupItems: Boolean,
     ): List<BaseItemDto> {
         val uid = requireUserId()
 
@@ -745,20 +767,20 @@ class JellyfinClient(
 
     // MARK: - Items / paging / filters
 
-    suspend fun getItems(
-        parentId: String? = null,
-        includeTypes: List<ItemType>? = null,
-        sortBy: String = "SortName",
-        sortOrder: String = "Ascending",
-        limit: Int = 100,
-        startIndex: Int = 0,
-        isPlayed: Boolean? = null,
-        isFavorite: Boolean? = null,
-        isResumable: Boolean? = null,
-        personIds: String? = null,
-        genres: List<String>? = null,
-        ids: List<String>? = null,
-        nameLessThan: String? = null,
+    override suspend fun getItems(
+        parentId: String?,
+        includeTypes: List<ItemType>?,
+        sortBy: String,
+        sortOrder: String,
+        limit: Int,
+        startIndex: Int,
+        isPlayed: Boolean?,
+        isFavorite: Boolean?,
+        isResumable: Boolean?,
+        personIds: String?,
+        genres: List<String>?,
+        ids: List<String>?,
+        nameLessThan: String?,
     ): ItemsResponse {
         val uid = requireUserId()
         val query =
@@ -795,14 +817,14 @@ class JellyfinClient(
      * no paging, images or user data. Used to draw a Random order once
      * ([dev.bitstorm.sashimi.core.browse.LibraryItemPager]).
      */
-    suspend fun getItemIds(
+    override suspend fun getItemIds(
         parentId: String?,
         includeTypes: List<ItemType>?,
         sortBy: String,
-        sortOrder: String = "Ascending",
-        isPlayed: Boolean? = null,
-        isFavorite: Boolean? = null,
-        genres: List<String>? = null,
+        sortOrder: String,
+        isPlayed: Boolean?,
+        isFavorite: Boolean?,
+        genres: List<String>?,
     ): List<String> {
         val uid = requireUserId()
         val query =
@@ -826,7 +848,7 @@ class JellyfinClient(
     }
 
     /** Genre names used in a library, by name (GET /Genres). */
-    suspend fun getGenres(
+    override suspend fun getGenres(
         parentId: String,
         includeTypes: List<ItemType>?,
     ): List<String> {
@@ -848,9 +870,9 @@ class JellyfinClient(
         return decode<ItemsResponse>(data).items.map { it.name }.filter { it.isNotBlank() }
     }
 
-    suspend fun search(
+    override suspend fun search(
         query: String,
-        limit: Int = 50,
+        limit: Int,
     ): List<BaseItemDto> {
         val uid = requireUserId()
         val data =
@@ -878,9 +900,9 @@ class JellyfinClient(
      * "More Like This" row (#253). The endpoint takes no image-type filter;
      * image tags come back by default. MediaStreams feeds the quality badge.
      */
-    suspend fun getSimilarItems(
+    override suspend fun getSimilarItems(
         itemId: String,
-        limit: Int = 12,
+        limit: Int,
     ): List<BaseItemDto> {
         val uid = requireUserId()
         val data =
@@ -968,11 +990,14 @@ class JellyfinClient(
      * This client as it is now, staying that way when this one is moved to another
      * entry: for steps that belong together, like a stream and the end of its encode.
      */
-    internal fun pinned(): JellyfinClient =
+    override fun pinned(): JellyfinClient =
         sibling().also {
             it.account = account
+            it.signIns = signIns
             it.sessionExpiredHandler = sessionExpiredHandler
         }
+
+    override fun forThisAccount(): JellyfinClient = pinned().also { it.goesOnWithNewerSignIn = true }
 
     /**
      * A credential-less client for probing a server the user is about to add.
@@ -1031,7 +1056,7 @@ class JellyfinClient(
      * series id; `includeTypes` scopes to movies or episodes. Port of the Swift
      * getRandomItem (SortBy=Random, limit 1).
      */
-    suspend fun getRandomItem(
+    override suspend fun getRandomItem(
         parentId: String,
         includeTypes: List<ItemType>,
     ): BaseItemDto? =
@@ -1043,7 +1068,7 @@ class JellyfinClient(
         ).items.firstOrNull()
 
     /** Full item fetch — same Fields list as Swift (People + LocalTrailerCount). */
-    suspend fun getItem(itemId: String): BaseItemDto {
+    override suspend fun getItem(itemId: String): BaseItemDto {
         val uid = requireUserId()
         val data =
             execute(
@@ -1062,7 +1087,7 @@ class JellyfinClient(
         return decode(data)
     }
 
-    suspend fun getSeasons(seriesId: String): List<BaseItemDto> {
+    override suspend fun getSeasons(seriesId: String): List<BaseItemDto> {
         val uid = requireUserId()
         val data =
             execute(
@@ -1077,9 +1102,9 @@ class JellyfinClient(
         return decode<ItemsResponse>(data).items
     }
 
-    suspend fun getEpisodes(
+    override suspend fun getEpisodes(
         seriesId: String,
-        seasonId: String? = null,
+        seasonId: String?,
     ): List<BaseItemDto> {
         val uid = requireUserId()
         val query =
@@ -1097,12 +1122,12 @@ class JellyfinClient(
 
     // MARK: - Watched / favorites
 
-    suspend fun markPlayed(itemId: String) {
+    override suspend fun markPlayed(itemId: String) {
         val uid = requireUserId()
         execute("POST", "/Users/$uid/PlayedItems/$itemId")
     }
 
-    suspend fun markUnplayed(itemId: String) {
+    override suspend fun markUnplayed(itemId: String) {
         val uid = requireUserId()
         execute("DELETE", "/Users/$uid/PlayedItems/$itemId")
     }
@@ -1122,7 +1147,7 @@ class JellyfinClient(
      * 10.9+ takes `/UserItems/{id}/UserData`; an older server 404s there and
      * takes the per-user path instead.
      */
-    suspend fun setPlaybackPosition(
+    override suspend fun setPlaybackPosition(
         itemId: String,
         positionTicks: Long,
     ) {
@@ -1141,7 +1166,7 @@ class JellyfinClient(
      * Up. False when the server has no such endpoint (no plugin, or one older
      * than the hide feature): the caller then hides it locally.
      */
-    suspend fun hideFromContinueWatching(episodeId: String): Boolean {
+    override suspend fun hideFromContinueWatching(episodeId: String): Boolean {
         val uid = requireUserId()
         return try {
             execute("POST", "/ContinueWatching/Hidden/$episodeId", query = listOf("userId" to uid))
@@ -1152,7 +1177,7 @@ class JellyfinClient(
     }
 
     /** Undoes [hideFromContinueWatching]. Idempotent on the server. */
-    suspend fun unhideFromContinueWatching(episodeId: String) {
+    override suspend fun unhideFromContinueWatching(episodeId: String) {
         val uid = requireUserId()
         execute("DELETE", "/ContinueWatching/Hidden/$episodeId", query = listOf("userId" to uid))
     }
@@ -1166,7 +1191,7 @@ class JellyfinClient(
      * The real DeviceProfile POST negotiation the player uses is
      * [postPlaybackInfo] (driven by PlaybackEngine).
      */
-    suspend fun getPlaybackInfo(itemId: String): PlaybackInfoResponse {
+    override suspend fun getPlaybackInfo(itemId: String): PlaybackInfoResponse {
         val uid = requireUserId()
         val data = execute("GET", "/Items/$itemId/PlaybackInfo", query = listOf("UserId" to uid))
         return decode(data)
@@ -1180,19 +1205,17 @@ class JellyfinClient(
      * [PlaybackInfoRequest] for the body and [NegotiationFlags] for the Enable*
      * derivation (Force Direct Play vs an explicit Quality pick).
      */
-    suspend fun postPlaybackInfo(
+    override suspend fun postPlaybackInfo(
         itemId: String,
         deviceProfile: DeviceProfile,
         maxStreamingBitrate: Int,
-        startTimeTicks: Long? = null,
-        audioStreamIndex: Int? = null,
-        subtitleStreamIndex: Int? = null,
-        forceDirectPlay: Boolean = false,
-        forceTranscode: Boolean = false,
-        /** The media source to negotiate; defaults to the item's primary one (its own id). See [PlaybackInfoRequest.mediaSourceId]. */
-        mediaSourceId: String = itemId,
-        /** False makes a forced transcode really re-encode the video instead of remuxing it untouched. */
-        allowVideoStreamCopy: Boolean = true,
+        startTimeTicks: Long?,
+        audioStreamIndex: Int?,
+        subtitleStreamIndex: Int?,
+        forceDirectPlay: Boolean,
+        forceTranscode: Boolean,
+        mediaSourceId: String,
+        allowVideoStreamCopy: Boolean,
     ): PlaybackInfoResponse {
         val uid = requireUserId()
         val flags = NegotiationFlags.derive(forceDirectPlay = forceDirectPlay, forceTranscode = forceTranscode)
@@ -1229,7 +1252,7 @@ class JellyfinClient(
      * timeout (Roku's fixed 8 MB / 20 s probe failed on exactly the links that
      * needed it, and fell back to 20 Mbps). See [BandwidthProbeMath].
      */
-    suspend fun measureBandwidth(): Int? =
+    override suspend fun measureBandwidth(): Int? =
         withContext(Dispatchers.IO) {
             val from = account
             val url = from.buildUrl("/Playback/BitrateTest", listOf("Size" to BandwidthProbeMath.MAX_BYTES.toString()))
@@ -1288,7 +1311,7 @@ class JellyfinClient(
      * first load, so embedded tracks are fetched here and side-loaded from a
      * local file. Null on any failure.
      */
-    suspend fun fetchSubtitleVtt(
+    override suspend fun fetchSubtitleVtt(
         itemId: String,
         subtitleStreamIndex: Int,
         mediaSourceId: String?,
@@ -1326,7 +1349,7 @@ class JellyfinClient(
      * lowercase query keys (deviceId / playSessionId), matching the Swift
      * stopActiveEncoding. Only call when a transcode was actually running.
      */
-    suspend fun stopActiveEncoding(playSessionId: String) {
+    override suspend fun stopActiveEncoding(playSessionId: String) {
         // Pinned: the id in the address must be that of the entry whose token goes with it.
         pinned().run {
             execute(
@@ -1501,10 +1524,10 @@ class JellyfinClient(
      * twice). The api_key rides in the URL so Media3 can side-load it without
      * custom auth headers.
      */
-    fun subtitleStreamUrl(
+    override fun subtitleStreamUrl(
         itemId: String,
         subtitleStreamIndex: Int,
-        mediaSourceId: String? = null,
+        mediaSourceId: String?,
     ): String? = subtitleStreamUrl(account, itemId, subtitleStreamIndex, mediaSourceId, withToken = true)
 
     private fun subtitleStreamUrl(
@@ -1530,7 +1553,7 @@ class JellyfinClient(
      * Trailer items. The endpoint returns a JSON array directly. Port of Swift
      * getLocalTrailers — drives the local-first Trailer button.
      */
-    suspend fun getLocalTrailers(itemId: String): List<BaseItemDto> {
+    override suspend fun getLocalTrailers(itemId: String): List<BaseItemDto> {
         val uid = requireUserId()
         val data = execute("GET", "/Users/$uid/Items/$itemId/LocalTrailers")
         return runCatchingCancellable { decode<List<BaseItemDto>>(data) }.getOrDefault(emptyList())
@@ -1545,7 +1568,7 @@ class JellyfinClient(
      * the caller tell "definitely no theme" (cacheable) from "could not ask"
      * (retry next visit).
      */
-    suspend fun getThemeSongItemId(itemId: String): String? {
+    override suspend fun getThemeSongItemId(itemId: String): String? {
         val data = execute("GET", "/Items/$itemId/ThemeMedia")
         return decode<ThemeMediaResponse>(data)
             .themeSongsResult
@@ -1559,7 +1582,7 @@ class JellyfinClient(
      * [getThemeSongItemId]. Like [getPlaybackURL] the api_key stays in the URL:
      * ExoPlayer fetches this itself and cannot carry the auth header.
      */
-    fun themeAudioStreamUrl(themeItemId: String): String? {
+    override fun themeAudioStreamUrl(themeItemId: String): String? {
         val from = account
         val base = from.server?.toString() ?: return null
         val token = from.token ?: return null
@@ -1570,7 +1593,7 @@ class JellyfinClient(
      * Ancestors of an item (used to resolve the owning library's name for the
      * Continue Watching row). Port of Swift getItemAncestors.
      */
-    suspend fun getItemAncestors(itemId: String): List<BaseItemDto> {
+    override suspend fun getItemAncestors(itemId: String): List<BaseItemDto> {
         val uid = requireUserId()
         val data = execute("GET", "/Items/$itemId/Ancestors", query = listOf("UserId" to uid))
         return decode(data)
@@ -1639,30 +1662,30 @@ class JellyfinClient(
 
     // MARK: - Playback reporting
 
-    suspend fun reportPlaybackStart(
+    override suspend fun reportPlaybackStart(
         itemId: String,
-        positionTicks: Long = 0,
-        playSessionId: String? = null,
-        playMethod: String = "DirectStream",
+        positionTicks: Long,
+        playSessionId: String?,
+        playMethod: String,
     ) {
         val body = playbackReportBody(itemId, positionTicks, playSessionId, isPaused = false, playMethod = playMethod)
         execute("POST", "/Sessions/Playing", jsonBody = body)
     }
 
-    suspend fun reportPlaybackProgress(
+    override suspend fun reportPlaybackProgress(
         itemId: String,
         positionTicks: Long,
         isPaused: Boolean,
-        playSessionId: String? = null,
+        playSessionId: String?,
     ) {
         val body = playbackReportBody(itemId, positionTicks, playSessionId, isPaused = isPaused)
         execute("POST", "/Sessions/Playing/Progress", jsonBody = body)
     }
 
-    suspend fun reportPlaybackStopped(
+    override suspend fun reportPlaybackStopped(
         itemId: String,
         positionTicks: Long,
-        playSessionId: String? = null,
+        playSessionId: String?,
     ) {
         execute("POST", "/Sessions/Playing/Stopped", jsonBody = playbackReportBody(itemId, positionTicks, playSessionId))
     }
@@ -1675,7 +1698,7 @@ class JellyfinClient(
      * has nothing there. The plugin route has broken the skip button twice by moving
      * underneath us; the native API is where the plugin writes its results anyway.
      */
-    suspend fun getMediaSegments(itemId: String): List<MediaSegmentDto> {
+    override suspend fun getMediaSegments(itemId: String): List<MediaSegmentDto> {
         val native =
             try {
                 val response: MediaSegmentsResponse = decode(execute("GET", "/MediaSegments/$itemId"))
@@ -1713,7 +1736,7 @@ class JellyfinClient(
 
     // MARK: - URL builders
 
-    fun buildURL(path: String): String? {
+    override fun buildURL(path: String): String? {
         val base = currentServerUrl ?: return null
         val fullPath = if (path.startsWith("/")) path else "/$path"
         return base + fullPath
@@ -1724,22 +1747,22 @@ class JellyfinClient(
      * image cache is keyed by URL, so without it a picture the server replaced
      * keeps showing the cached old one.
      */
-    fun imageURL(
+    override fun imageURL(
         itemId: String,
-        imageType: String = "Primary",
-        maxWidth: Int = 400,
-        tag: String? = null,
+        imageType: String,
+        maxWidth: Int,
+        tag: String?,
     ): String? = account.server?.imageURL(itemId, imageType, maxWidth, tag)
 
-    fun imageURL(
+    override fun imageURL(
         ref: ImageRef,
         maxWidth: Int,
     ): String? = imageURL(ref.itemId, ref.type, maxWidth, ref.tag)
 
-    fun personImageURL(
+    override fun personImageURL(
         personId: String,
-        maxWidth: Int = 150,
-        tag: String? = null,
+        maxWidth: Int,
+        tag: String?,
     ): String? = account.server?.imageURL(personId, "Primary", maxWidth, tag)
 
     /**
@@ -1747,10 +1770,10 @@ class JellyfinClient(
      * this is handed to the media player, which fetches the stream itself and
      * has no supported way to attach auth headers (ported comment from Swift).
      */
-    fun getPlaybackURL(
+    override fun getPlaybackURL(
         itemId: String,
         mediaSourceId: String,
-        container: String? = null,
+        container: String?,
     ): String? {
         val from = account
         val base = from.server ?: return null

@@ -3,7 +3,7 @@ package dev.bitstorm.sashimi.ui.home
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
@@ -18,7 +18,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
  */
 object RecentlyAddedLoader {
     suspend fun load(
-        client: JellyfinClient,
+        client: MediaServerClient,
         libraryId: String,
         libraryName: String,
         collectionType: String?,
@@ -40,7 +40,7 @@ object RecentlyAddedLoader {
     }
 
     private suspend fun loadUnplayedCounts(
-        client: JellyfinClient,
+        client: MediaServerClient,
         items: List<BaseItemDto>,
     ): Map<String, Int> {
         val seriesIds =

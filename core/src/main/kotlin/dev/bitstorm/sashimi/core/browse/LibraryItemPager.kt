@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.browse
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 
@@ -48,7 +48,7 @@ data class LibraryPage(
  * index is only offered for a Name sort.
  */
 class LibraryItemPager(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     private val pageSize: Int = 100,
 ) {
     fun load(
