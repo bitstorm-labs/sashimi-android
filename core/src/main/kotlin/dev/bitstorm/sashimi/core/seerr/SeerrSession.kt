@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.seerr
 
+import dev.bitstorm.sashimi.core.plex.PlexAccountCheck
+import dev.bitstorm.sashimi.core.plex.PlexAccountStore
 import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import dev.bitstorm.sashimi.core.session.TokenStore
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -87,6 +89,8 @@ class SeerrSession(
     private val onPlexToken: ((token: String) -> Unit)? = null,
     /** Every Jellyfin account saved on this device, once that is known: whose a sign-in kept by an earlier version can be. */
     private val savedAccounts: () -> List<JellyfinAccount> = { emptyList() },
+    /** The Plex account the whole app shares: a sign-in here uses it, and one made here becomes it. Null keeps the two apart. */
+    private val plexAccount: PlexAccountStore? = null,
 ) {
     /** Whose session this is. Without one there is no server, no sign-in and nothing is stored. */
     @Volatile private var account: JellyfinAccount? = null
@@ -169,6 +173,7 @@ class SeerrSession(
         account = next
         client = null
         plexPlace = null
+        sharedPlexRefused = false
         restoresAddress = false
         _state.value = SeerrAuthState.NotConfigured
         _errorMessage.value = null
@@ -521,6 +526,48 @@ class SeerrSession(
     }
 
     /**
+     * Sign in with Plex from beginning to end. The app's Plex account signs in at once; without one, or
+     * after the request server has turned it down, [onPin] gets a PIN to show or to open Plex's page for.
+     */
+    suspend fun signInWithPlex(
+        strong: Boolean,
+        expectedServer: String? = null,
+        onPin: (PlexPin) -> Unit = {},
+    ) {
+        if (signInWithSharedPlex(expectedServer)) return
+        val pin = beginPlexSignIn(strong, expectedServer) ?: return
+        onPin(pin)
+        completePlexSignIn(pin)
+    }
+
+    /** The app's account has no access here: the next try is for another one. */
+    @Volatile private var sharedPlexRefused = false
+
+    /** True when that is the end of it, for better or worse. False when Plex has to be asked. */
+    private suspend fun signInWithSharedPlex(expectedServer: String?): Boolean {
+        val token = plexAccount?.token().takeUnless { sharedPlexRefused } ?: return false
+        _errorMessage.value = null
+        val place = place() ?: return false
+        if (awaitingConfirmation(expectedServer)) return true
+        exchangePlexToken(token, place)
+        if (isActive || !isSameAccount(place)) return true
+        // Turned down here. By plex.tv as well, it had simply ended.
+        if (plexAccount?.revalidate() != PlexAccountCheck.REJECTED) {
+            sharedPlexRefused = _errorMessage.value == noAccess()
+            return true
+        }
+        _errorMessage.value = null
+        return false
+    }
+
+    /** Signed in with Plex, as far as is known: earlier versions didn't write it down. */
+    val isSignedInWithPlex: Boolean
+        @Synchronized get() {
+            val place = place()?.takeIf { isActive } ?: return false
+            return settings.getInt(userKey(KEY_WITH_PLEX, place.account, place.server)) == 1
+        }
+
+    /**
      * Step 2: poll until the person links the PIN, then trade the Plex token
      * for a Seerr session. Ends on cancel, on expiry (15 minutes), or on sign-in.
      */
@@ -530,6 +577,8 @@ class SeerrSession(
             val waiting = SeerrAuthState.AwaitingPlex(pin.code)
             val token = plexSignIn.awaitToken(pin) { _state.value == waiting }
             if (token != null) {
+                // First, and whatever comes of it: Requests turning it down doesn't make it any less their account.
+                if (_state.value == waiting) plexAccount?.adopt(token) { _state.value == waiting }
                 if (_state.value == waiting) exchangePlexToken(token, began)
                 return
             }
@@ -571,6 +620,8 @@ class SeerrSession(
                 signInEnded(began)
                 return
             }
+            settings.putInt(userKey(KEY_WITH_PLEX, began.account, began.server), 1)
+            sharedPlexRefused = false
             refreshPublicSettings()
         } catch (e: CancellationException) {
             signInEnded(began)
@@ -583,7 +634,7 @@ class SeerrSession(
             say(
                 began,
                 if (e == SeerrError.InvalidCredentials) {
-                    "That Plex account doesn't have access to ${_applicationTitle.value}."
+                    noAccess()
                 } else {
                     e.message
                 },
@@ -594,6 +645,8 @@ class SeerrSession(
         if (!isSameAccount(began)) return
         onPlexToken?.let { handOff -> runCatchingCancellable { handOff(token) } }
     }
+
+    private fun noAccess() = "That Plex account doesn't have access to ${_applicationTitle.value}."
 
     private fun noServer() {
         _errorMessage.value = "Enter your server address first."
@@ -667,6 +720,7 @@ class SeerrSession(
                 return false
             }
             rememberAddress(place.account, place.server)
+            settings.putInt(userKey(KEY_WITH_PLEX, place.account, place.server), null)
         }
         if (!isInUse(place)) {
             _errorMessage.value = ADDRESS_CHANGED
@@ -735,6 +789,7 @@ class SeerrSession(
             settings.putInt(userKey(KEY_USER_ID, account, it), null)
             settings.putString(userKey(KEY_USER_NAME, account, it), null)
             settings.putInt(userKey(KEY_PERMISSIONS, account, it), null)
+            settings.putInt(userKey(KEY_WITH_PLEX, account, it), null)
         }
         if (account.key == this.account?.key) client = null
     }
@@ -853,6 +908,9 @@ class SeerrSession(
         const val KEY_USER_ID = "seerr.user.id"
         const val KEY_USER_NAME = "seerr.user.name"
         const val KEY_PERMISSIONS = "seerr.user.permissions"
+
+        /** Whether it was Plex that signed them in. */
+        const val KEY_WITH_PLEX = "seerr.signedInWithPlex"
         const val KEY_TITLE = "seerr.applicationTitle"
         const val KEY_PLEX_CLIENT_ID = "seerr.plexClientIdentifier"
         const val KEY_CONFIRMED_SERVER_SET = "seerr.confirmedServerSetAddresses"

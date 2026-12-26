@@ -1,0 +1,214 @@
+package dev.bitstorm.sashimi.core.plex
+
+import dev.bitstorm.sashimi.core.lists.ConnectPlexOutcome
+import dev.bitstorm.sashimi.core.lists.StubServer
+import dev.bitstorm.sashimi.core.lists.WatchlistConnectPlex
+import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
+import dev.bitstorm.sashimi.core.lists.WatchlistService
+import dev.bitstorm.sashimi.core.network.Credential
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.seerr.MemorySeerrSettings
+import dev.bitstorm.sashimi.core.seerr.PlexPin
+import dev.bitstorm.sashimi.core.seerr.PlexPinClient
+import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
+import dev.bitstorm.sashimi.core.seerr.SeerrClient
+import dev.bitstorm.sashimi.core.seerr.SeerrFixtures
+import dev.bitstorm.sashimi.core.seerr.SeerrSession
+import dev.bitstorm.sashimi.core.seerr.SeerrStub
+import dev.bitstorm.sashimi.core.server.ActiveServerClient
+import dev.bitstorm.sashimi.core.server.FakePlexes
+import dev.bitstorm.sashimi.core.server.RequestLog
+import dev.bitstorm.sashimi.core.session.PlexServerInfo
+import dev.bitstorm.sashimi.core.session.PlexSignIn
+import dev.bitstorm.sashimi.core.session.SessionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.coroutines.EmptyCoroutineContext
+
+/** One Plex account for servers, Requests and the Watchlist: whoever signs in at one is signed in at the others. */
+class PlexSharedAccountTest {
+    private val web = SeerrStub()
+    private val jellyfin = StubServer()
+    private val tokens = TestTokens()
+    private val settings = MemorySeerrSettings()
+    private val scope = CoroutineScope(Dispatchers.Unconfined)
+    private val accounts =
+        PlexAccountStore(tokens) { PlexTvClient(it, TEST_IDENTITY, web.http, "https://plex.test/user", "https://plex.test/resources") }
+    private val pins = mutableListOf<PlexPin>()
+
+    private fun plexPins(id: String) = PlexPinClient(id, "1", web.http, "https://plex.test/pins")
+
+    private val seerr =
+        SeerrSession(
+            settings,
+            tokens,
+            pollIntervalMillis = 0,
+            clientFactory = { url, cookie -> SeerrClient(url, cookie, web.http) },
+            plexFactory = ::plexPins,
+            plexAccount = accounts,
+        ).also {
+            it.useAccount(SeerrFixtures.ACCOUNT)
+            it.setServerAddress(SeerrFixtures.SERVER)
+        }
+
+    private val linker =
+        WatchlistPlexLinker(
+            WatchlistService(
+                JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(jellyfin).build()).also {
+                    it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
+                },
+            ),
+            scope,
+            isAdmin = { true },
+        )
+    private val watchlist = WatchlistConnectPlex(PlexPinSignIn(settings, ::plexPins, 0), linker, accounts)
+
+    private fun plexTv(
+        name: String = "moviefan",
+        token: String = "account-token",
+    ) {
+        web.on("POST", "/pins", body = PlexTvAnswers.PIN)
+        web.on("GET", "/pins/7", body = PlexTvAnswers.linked(token))
+        web.on("GET", "/user", body = PlexTvAnswers.user(name))
+    }
+
+    private fun requestsTake(status: Int = 200) =
+        web.on("POST", "/api/v1/auth/plex", status, SeerrFixtures.user(), mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+
+    private suspend fun signInToRequests() = seerr.signInWithPlex(strong = true) { pins += it }
+
+    private suspend fun linkWatchlist() = watchlist.run(resume = null, onPin = { pins += it }, onToken = {}, stillWaiting = { true })
+
+    private fun sentToRequests() =
+        web.requests("POST", "/api/v1/auth/plex").map {
+            it.json
+                ?.get("authToken")
+                .toString()
+                .trim('"')
+        }
+
+    @Test
+    fun `a sign-in to Requests is one for the whole app`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            assertTrue(seerr.isActive)
+            assertTrue(seerr.isSignedInWithPlex)
+            assertEquals("moviefan", accounts.account.value?.username)
+            jellyfin.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"moviefan"}"""
+            assertEquals(ConnectPlexOutcome.Linked, linkWatchlist())
+            assertEquals("one code for both", 1, pins.size)
+        }
+
+    @Test
+    fun `and so is one from the Watchlist`() =
+        runBlocking {
+            plexTv()
+            jellyfin.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"moviefan"}"""
+            assertEquals(ConnectPlexOutcome.Linked, linkWatchlist())
+            assertEquals("account-token", accounts.token())
+            requestsTake()
+            signInToRequests()
+            assertTrue(seerr.isActive)
+            assertEquals(1, pins.size)
+        }
+
+    @Test
+    fun `an account that ended on plex tv is replaced by a new sign-in`() =
+        runBlocking {
+            plexTv(token = "old")
+            accounts.adopt("old")
+            web.reset()
+            web.on("GET", "/user", status = 401)
+            web.on("GET", "/user", body = PlexTvAnswers.user())
+            web.on("POST", "/pins", body = PlexTvAnswers.PIN)
+            web.on("GET", "/pins/7", body = PlexTvAnswers.linked("new"))
+            requestsTake(403)
+            requestsTake()
+            signInToRequests()
+            assertEquals(listOf("old", "new"), sentToRequests())
+            assertTrue(seerr.isActive)
+            assertNull(seerr.errorMessage.value)
+            assertEquals("new", accounts.token())
+        }
+
+    @Test
+    fun `an account Requests turns down stays the app's, and the next try is for another`() =
+        runBlocking {
+            plexTv()
+            accounts.adopt("account-token")
+            requestsTake(403)
+            signInToRequests()
+            assertFalse(seerr.isActive)
+            assertEquals("That Plex account doesn't have access to Seerr.", seerr.errorMessage.value)
+            assertTrue("no page without being asked again", pins.isEmpty())
+            assertEquals("account-token", accounts.token())
+            signInToRequests()
+            assertEquals(1, pins.size)
+        }
+
+    @Test
+    fun `a password sign-in to Requests is not a Plex one`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            seerr.signOut()
+            web.on("POST", "/api/v1/auth/local", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            seerr.signInLocal("ada@example.test", "pw")
+            assertTrue(seerr.isActive)
+            assertFalse(seerr.isSignedInWithPlex)
+        }
+
+    private val session =
+        RequestLog().client().let { client ->
+            SessionManager(client, MemoryServers(), tokens, scope, EmptyCoroutineContext, plex = ActiveServerClient(client, FakePlexes()))
+        }
+
+    private fun server(
+        name: String,
+        account: String,
+    ) = PlexSignIn(name, "https://$name.plex.test", account, "plex-$account", PlexServerInfo(name), Credential("$name-token", "device"))
+
+    @Test
+    fun `signing out of Plex takes with it what it says, and nothing of another account`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            session.addPlexServers(listOf(server("a", "moviefan"), server("b", "moviefan"), server("c", "sam")))
+            jellyfin.routes["DELETE /SashimiLists/Watchlist/Plex"] = 200 to "{}"
+            val out = PlexSignOut(accounts, session, seerr, linker)
+            assertEquals(PlexSignOutImpact(2, disconnectsWatchlist = true, signsOutOfRequests = true), out.impact("Moviefan"))
+            assertFalse("linked to somebody else", out.impact("sam").disconnectsWatchlist)
+
+            assertEquals(PlexSignOutResult.SIGNED_OUT, out.run("moviefan"))
+            assertEquals(1, jellyfin.calls("DELETE /SashimiLists/Watchlist/Plex").size)
+            assertNull(accounts.token())
+            assertFalse(seerr.isActive)
+            assertEquals(listOf("c"), session.servers.value.map { it.name })
+            assertEquals("c", session.activeServer?.name)
+        }
+
+    @Test
+    fun `a Watchlist that can't be told keeps everything as it was`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            session.addPlexServers(listOf(server("a", "moviefan")))
+            jellyfin.routes["DELETE /SashimiLists/Watchlist/Plex"] = 500 to "{}"
+            assertEquals(PlexSignOutResult.WATCHLIST_STILL_LINKED, PlexSignOut(accounts, session, seerr, linker).run("moviefan"))
+            assertEquals("account-token", accounts.token())
+            assertTrue(seerr.isActive)
+            assertEquals(1, session.servers.value.size)
+        }
+}

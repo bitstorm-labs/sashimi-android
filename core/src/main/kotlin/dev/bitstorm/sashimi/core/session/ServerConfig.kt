@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.serialization.Serializable
 
@@ -63,6 +64,19 @@ data class ServerConfig(
         val forms = listOf<(ServerConfig) -> String>({ it.url.trimEnd('/').replace(Scheme, "") }, { it.url.trimEnd('/') })
         return forms.firstOrNull { form -> alike.count { form(it) == form(this) } == 1 }?.invoke(this) ?: url
     }
+}
+
+/** A Plex server somebody has picked, with their account and what signs them in there. */
+class PlexSignIn(
+    val name: String,
+    /** The address that answered. */
+    val url: String,
+    val username: String,
+    val accountId: String,
+    val info: PlexServerInfo,
+    val credential: Credential,
+) {
+    fun entry(id: String) = ServerConfig(id, name, url, username, accountId, ServerKind.PLEX, info)
 }
 
 private val Scheme = Regex("^https?://", RegexOption.IGNORE_CASE)

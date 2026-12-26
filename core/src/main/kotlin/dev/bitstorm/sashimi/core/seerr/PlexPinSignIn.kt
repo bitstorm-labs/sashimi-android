@@ -20,6 +20,7 @@ class PlexPinSignIn(
     private val pollIntervalMillis: Long = 2_000,
     private val timeoutMillis: Long = 15 * 60 * 1000L,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val signInPage: String = PlexPinClient.SIGN_IN_PAGE,
 ) {
     /** Stable per install. */
     val clientIdentifier: String
@@ -29,7 +30,7 @@ class PlexPinSignIn(
 
     suspend fun begin(strong: Boolean): PlexPin = plexFactory(clientIdentifier).createPin(strong)
 
-    fun webSignInUrl(pin: PlexPin): String = PlexPinClient.webSignInUrl(clientIdentifier, pin.code)
+    fun webSignInUrl(pin: PlexPin): String = PlexPinClient.webSignInUrl(clientIdentifier, pin.code, signInPage)
 
     /**
      * Polls until the PIN is linked. Null when [stillWaiting] turns false or the

@@ -1,0 +1,328 @@
+package dev.bitstorm.sashimi.core.plex
+
+import dev.bitstorm.sashimi.core.network.Credential
+import dev.bitstorm.sashimi.core.seerr.PlexPin
+import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
+import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.session.PlexSignIn
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.session.SessionError
+import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** One server in the list to pick from. */
+data class PlexServerOffer(
+    val id: String,
+    val name: String,
+    val isOwned: Boolean,
+    val sharedBy: String?,
+    val isOnline: Boolean,
+    /** Saved already, and signed in: there is nothing to pick. */
+    val isAdded: Boolean,
+)
+
+/** Why it can't go on. */
+sealed interface PlexConnectProblem {
+    data object CouldNotStart : PlexConnectProblem
+
+    data object CodeExpired : PlexConnectProblem
+
+    data object Rejected : PlexConnectProblem
+
+    /** plex.tv doesn't answer, or not with anything of use. */
+    data object PlexUnreachable : PlexConnectProblem
+
+    /** This device couldn't save the sign-in. */
+    data object NotSaved : PlexConnectProblem
+
+    data class NoServers(
+        val accountName: String,
+    ) : PlexConnectProblem
+
+    /** None of the picked ones answers. [name] when it was one. */
+    data class ServersUnreachable(
+        val name: String?,
+    ) : PlexConnectProblem
+}
+
+sealed interface PlexConnectState {
+    data object Idle : PlexConnectState
+
+    /** [pin] is null until plex.tv has given one. */
+    data class SigningIn(
+        val pin: PlexPin?,
+    ) : PlexConnectState
+
+    data object LoadingServers : PlexConnectState
+
+    data class Choosing(
+        val accountName: String,
+        val servers: List<PlexServerOffer>,
+        val ticked: Set<String>,
+        val isAdding: Boolean = false,
+        val problem: PlexConnectProblem? = null,
+    ) : PlexConnectState
+
+    /**
+     * Signing in again to [server], and somebody else signed in. Never mixed up: one person's sign-in
+     * doesn't go into another's entry.
+     */
+    data class OtherAccount(
+        val accountName: String,
+        val server: ServerConfig,
+        /** Whether this account reaches it too, and it can be added for them beside the other. */
+        val canAdd: Boolean,
+        val isAdding: Boolean = false,
+        val problem: PlexConnectProblem? = null,
+    ) : PlexConnectState
+
+    data class Failed(
+        val problem: PlexConnectProblem,
+    ) : PlexConnectState
+
+    /** Closed by the person, before anything was saved. */
+    data object Cancelled : PlexConnectState
+
+    /** Added and active, or there is nothing left to do here: see [SessionManager.unsharedServer]. */
+    data object Done : PlexConnectState
+}
+
+/**
+ * Signing in with Plex and picking servers, or signing in again to [target]. Somebody signed in
+ * with Plex already goes straight to the list. Nothing is saved before Plex has said yes, and
+ * closing it halfway leaves everything as it was.
+ *
+ * For the main thread.
+ */
+class PlexConnect(
+    private val accounts: PlexAccountStore,
+    private val signIn: PlexPinSignIn,
+    private val session: SessionManager,
+    private val picker: (machineIdentifier: String) -> PlexConnectionPicker,
+    private val scope: CoroutineScope,
+    /** For Plex's web page. A television shows a short code instead. */
+    private val strongPin: Boolean,
+    private val target: ServerConfig? = null,
+    /** How long an answer may take once Plex's page is closed: the last look can be on its way. */
+    private val pageClosedMillis: Long = 4_000,
+) {
+    private val _state = MutableStateFlow<PlexConnectState>(PlexConnectState.Idle)
+    val state: StateFlow<PlexConnectState> = _state.asStateFlow()
+
+    private var work: Job? = null
+    private var closing: Job? = null
+    private var choices = emptyList<PlexServerChoice>()
+
+    /** What comes of anything before counts for nothing. */
+    private fun run(block: suspend () -> Unit) {
+        work?.cancel()
+        closing?.cancel()
+        work = scope.launch { block() }
+    }
+
+    /** [resume] is a PIN from before Android closed the app behind Plex's page: it may have been used by now. */
+    fun start(resume: PlexPin? = null) {
+        if (_state.value != PlexConnectState.Idle) return
+        run {
+            when {
+                resume != null -> awaitPin(resume)
+                // Whoever is signed in is not who the entry is for: only a new sign-in helps.
+                target != null && accounts.token() != null && accounts.account.value?.uuid != target.userId -> askPlex()
+                accounts.token() != null -> loadServers()
+                else -> askPlex()
+            }
+        }
+    }
+
+    /** After a failure. A sign-in that went through isn't asked for again. */
+    fun tryAgain() {
+        _state.value = PlexConnectState.Idle
+        start()
+    }
+
+    /** Signs in with Plex anew, whoever is signed in. They stay that until somebody else is. */
+    fun useAnotherAccount() = run { askPlex() }
+
+    fun cancel() {
+        work?.cancel()
+        closing?.cancel()
+        _state.value = PlexConnectState.Cancelled
+    }
+
+    /** Plex's page was closed. Whoever finished there is signed in within moments; anybody else changed their mind. */
+    fun pageClosed() {
+        if (_state.value !is PlexConnectState.SigningIn) return
+        closing?.cancel()
+        closing =
+            scope.launch {
+                delay(pageClosedMillis)
+                if (_state.value is PlexConnectState.SigningIn) cancel()
+            }
+    }
+
+    fun toggle(id: String) {
+        val now = _state.value as? PlexConnectState.Choosing ?: return
+        if (now.isAdding || now.servers.none { it.id == id && !it.isAdded }) return
+        _state.value = now.copy(ticked = if (id in now.ticked) now.ticked - id else now.ticked + id, problem = null)
+    }
+
+    private suspend fun askPlex() {
+        _state.value = PlexConnectState.SigningIn(null)
+        val pin = runCatchingCancellable { signIn.begin(strongPin) }.getOrElse { return fail(PlexConnectProblem.CouldNotStart) }
+        awaitPin(pin)
+    }
+
+    private suspend fun awaitPin(pin: PlexPin) {
+        _state.value = PlexConnectState.SigningIn(pin)
+        val token = signIn.awaitToken(pin) { true } ?: return fail(PlexConnectProblem.CodeExpired)
+        closing?.cancel()
+        _state.value = PlexConnectState.LoadingServers
+        when (accounts.adopt(token)) {
+            PlexAccountCheck.SIGNED_IN -> loadServers()
+            PlexAccountCheck.REJECTED -> fail(PlexConnectProblem.Rejected)
+            PlexAccountCheck.NOT_SAVED -> fail(PlexConnectProblem.NotSaved)
+            PlexAccountCheck.UNREACHABLE, PlexAccountCheck.CANCELLED -> fail(PlexConnectProblem.PlexUnreachable)
+        }
+    }
+
+    private suspend fun loadServers() {
+        _state.value = PlexConnectState.LoadingServers
+        choices =
+            try {
+                accounts.servers()
+            } catch (_: PlexError.Unauthorized) {
+                // Ended on plex.tv since: asking again is all there is to do.
+                return askPlex()
+            } catch (_: PlexError.NotSignedIn) {
+                return askPlex()
+            } catch (_: PlexError) {
+                return fail(PlexConnectProblem.PlexUnreachable)
+            }
+        val account = accounts.account.value ?: return askPlex()
+        if (target != null) signInAgain(target, account) else offer(account)
+    }
+
+    private fun offer(account: PlexAccount) {
+        if (choices.isEmpty()) return fail(PlexConnectProblem.NoServers(account.username))
+        val offers =
+            choices.map { choice ->
+                PlexServerOffer(
+                    id = choice.id,
+                    name = choice.name.ifBlank { "Plex" },
+                    isOwned = choice.isOwned,
+                    sharedBy = choice.sourceTitle,
+                    isOnline = choice.isOnline,
+                    isAdded = saved(choice.id, account)?.let { session.credentialFor(it.id) } != null,
+                )
+            }
+        // An own server that is off is still theirs to have; somebody else's can wait.
+        val ticked = offers.filter { !it.isAdded && (it.isOwned || it.isOnline) }.map { it.id }.toSet()
+        _state.value = PlexConnectState.Choosing(account.username, offers, ticked)
+    }
+
+    private fun saved(
+        machineIdentifier: String,
+        account: PlexAccount,
+    ) = session.servers.value.firstOrNull {
+        it.kind == ServerKind.PLEX && it.plex?.machineIdentifier == machineIdentifier && it.userId == account.uuid
+    }
+
+    /** Adds what is ticked, and switches to the first. Those that don't answer are left out, unless none does. */
+    fun add() {
+        val now = _state.value as? PlexConnectState.Choosing ?: return
+        val account = accounts.account.value ?: return
+        val picked = choices.filter { it.id in now.ticked }
+        if (now.isAdding || picked.isEmpty()) return
+        _state.value = now.copy(isAdding = true, problem = null)
+        run { save(picked, account) { now.copy(isAdding = false, problem = it) } }
+    }
+
+    private suspend fun save(
+        picked: List<PlexServerChoice>,
+        account: PlexAccount,
+        /** Back to the question, saying why. */
+        otherwise: (PlexConnectProblem) -> PlexConnectState,
+    ) {
+        val reached =
+            coroutineScope {
+                picked.map { choice -> async { picker(choice.id).pick(choice.connections)?.let { choice to it.uri } } }.awaitAll()
+            }.filterNotNull()
+        if (reached.isEmpty()) {
+            _state.value = otherwise(PlexConnectProblem.ServersUnreachable(picked.singleOrNull()?.name))
+            return
+        }
+        try {
+            session.addPlexServers(reached.map { (choice, uri) -> entry(choice, uri, account) })
+        } catch (_: SessionError.CredentialStorageFailed) {
+            _state.value = otherwise(PlexConnectProblem.NotSaved)
+            return
+        } catch (_: SessionError.DuplicateServer) {
+            // In use already.
+        }
+        _state.value = PlexConnectState.Done
+    }
+
+    private fun entry(
+        choice: PlexServerChoice,
+        uri: String,
+        account: PlexAccount,
+    ) = PlexSignIn(
+        name = choice.name.ifBlank { "Plex" },
+        url = uri,
+        username = account.username,
+        accountId = account.uuid,
+        info = choice.info(uri),
+        credential = Credential(choice.accessToken, signIn.clientIdentifier),
+    )
+
+    private suspend fun signInAgain(
+        server: ServerConfig,
+        account: PlexAccount,
+    ) {
+        val choice = choices.firstOrNull { it.id == server.plex?.machineIdentifier }
+        if (account.uuid != server.userId) {
+            val canAdd = choice != null && saved(choice.id, account) == null
+            _state.value = PlexConnectState.OtherAccount(account.username, server, canAdd)
+            return
+        }
+        if (choice == null) {
+            session.reportUnshared(server)
+            _state.value = PlexConnectState.Done
+            return
+        }
+        // Also when it doesn't answer now: the sign-in is good, and the app says what else is wrong.
+        val uri = picker(choice.id).pick(choice.connections)?.uri ?: server.url
+        try {
+            session.addPlexServers(listOf(entry(choice, uri, account)))
+            _state.value = PlexConnectState.Done
+        } catch (_: SessionError.CredentialStorageFailed) {
+            fail(PlexConnectProblem.NotSaved)
+        } catch (_: SessionError.DuplicateServer) {
+            _state.value = PlexConnectState.Done
+        }
+    }
+
+    /** The answer to [PlexConnectState.OtherAccount]: this account's own entry, beside the other's. */
+    fun addForOtherAccount() {
+        val now = _state.value as? PlexConnectState.OtherAccount ?: return
+        val account = accounts.account.value ?: return
+        val choice = choices.firstOrNull { it.id == now.server.plex?.machineIdentifier } ?: return
+        if (now.isAdding || !now.canAdd) return
+        _state.value = now.copy(isAdding = true, problem = null)
+        run { save(listOf(choice), account) { now.copy(isAdding = false, problem = it) } }
+    }
+
+    private fun fail(problem: PlexConnectProblem) {
+        _state.value = PlexConnectState.Failed(problem)
+    }
+}

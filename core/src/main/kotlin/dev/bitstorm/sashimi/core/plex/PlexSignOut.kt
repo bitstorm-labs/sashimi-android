@@ -1,0 +1,65 @@
+package dev.bitstorm.sashimi.core.plex
+
+import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
+import dev.bitstorm.sashimi.core.seerr.SeerrSession
+import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+
+/** What Sign Out of Plex takes with it. */
+data class PlexSignOutImpact(
+    val servers: Int,
+    val disconnectsWatchlist: Boolean,
+    val signsOutOfRequests: Boolean,
+)
+
+enum class PlexSignOutResult {
+    SIGNED_OUT,
+
+    /** The Watchlist's server keeps a sign-in of its own, and couldn't be told to drop it. Nothing changed. */
+    WATCHLIST_STILL_LINKED,
+
+    /** This device couldn't forget the account. */
+    STILL_SIGNED_IN,
+}
+
+/** Signs out of the one Plex account everywhere it is used here. Servers added for another account stay. */
+class PlexSignOut(
+    private val accounts: PlexAccountStore,
+    private val session: SessionManager,
+    private val seerr: SeerrSession,
+    private val watchlist: WatchlistPlexLinker,
+) {
+    /** [linkedAs]: whom the Watchlist is linked to, as far as is known. */
+    fun impact(linkedAs: String?): PlexSignOutImpact =
+        PlexSignOutImpact(
+            servers = servers().size,
+            disconnectsWatchlist = isThisAccount(linkedAs),
+            signsOutOfRequests = seerr.isSignedInWithPlex,
+        )
+
+    private fun servers(): List<ServerConfig> {
+        val account = accounts.account.value ?: return emptyList()
+        return session.servers.value.filter { it.kind == ServerKind.PLEX && it.userId == account.uuid }
+    }
+
+    private fun isThisAccount(linkedAs: String?): Boolean {
+        val name = accounts.account.value?.username ?: return false
+        return linkedAs != null && (linkedAs.isBlank() || linkedAs.equals(name, ignoreCase = true))
+    }
+
+    /** The step that can fail for want of a network comes first: signed out half-way is no use to anybody. */
+    suspend fun run(linkedAs: String?): PlexSignOutResult {
+        if (isThisAccount(linkedAs) && runCatchingCancellable { watchlist.disconnect() }.isFailure) {
+            return PlexSignOutResult.WATCHLIST_STILL_LINKED
+        }
+        val servers = servers()
+        if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
+        if (seerr.isSignedInWithPlex) seerr.signOut()
+        // The active one last, or each one removed would hand over to the next.
+        val active = session.activeServerId.value
+        for (server in servers.sortedBy { it.id == active }) session.removeServer(server.id)
+        return PlexSignOutResult.SIGNED_OUT
+    }
+}
