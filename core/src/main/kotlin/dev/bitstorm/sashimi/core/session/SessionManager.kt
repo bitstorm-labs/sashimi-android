@@ -673,7 +673,9 @@ class SessionManager(
         pointNowhere()
         _serverUrl.value = null
         _currentUser.value = null
-        _logoutReason.value = reason
+        // Signing in again is no use for a server that is no longer shared: that is another question.
+        val isUnshared = active != null && (active == _unsharedServer.value?.id || active == keptUnshared)
+        _logoutReason.value = reason.takeUnless { it == LogoutReason.SESSION_EXPIRED && isUnshared }
         _isAuthenticated.value = false
     }
 

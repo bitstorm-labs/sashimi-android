@@ -287,6 +287,21 @@ class PlexSessionTest {
         assertEquals(listOf(home), servers.saved)
     }
 
+    /** Its token is refused right after plex.tv has said so. */
+    @Test
+    fun `a server that is no longer shared never also asks for a new sign-in`() {
+        for (answersFirst in listOf(false, true)) {
+            save(club)
+            val session = start()
+            session.reportUnshared(club)
+            if (answersFirst) session.answerUnshared(removes = false)
+            plexes.last.onTokenRefused!!("club-token")
+            assertFalse(session.isAuthenticated.value)
+            assertNull("answered first: $answersFirst", session.logoutReason.value)
+            assertEquals("still asked", !answersFirst, session.unsharedServer.value != null)
+        }
+    }
+
     @Test
     fun `several are added at once, or none of them`() {
         save(home)
