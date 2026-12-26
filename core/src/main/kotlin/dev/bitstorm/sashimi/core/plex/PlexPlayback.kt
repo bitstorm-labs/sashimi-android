@@ -6,6 +6,11 @@ import dev.bitstorm.sashimi.core.model.PlaybackInfoResponse
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -26,6 +31,12 @@ data class PlexPlayDetails(
     val height: Int?,
     /** Bits a second. */
     val bitrate: Int?,
+    /**
+     * The subtitle that comes with the stream, in the picture or beside it; -1 for none. That is
+     * also what a wanted one becomes when the server won't have it stored, so whoever shows what
+     * is on has to go by this. One in a file of its own is never here: the player fetches that.
+     */
+    val appliedSubtitleStreamIndex: Int = -1,
 )
 
 /**
@@ -39,6 +50,8 @@ data class PlexPlayDetails(
  */
 internal class PlexPlayback(
     private val server: PlexServer,
+    /** Milliseconds, of any clock that only goes forward. */
+    private val now: () -> Long,
 ) {
     private class Chosen(
         val source: MediaSourceInfo,
@@ -61,16 +74,35 @@ internal class PlexPlayback(
         val allowVideoStreamCopy: Boolean,
     )
 
-    /** By play session, until it stops. */
-    private val plays = ConcurrentHashMap<String, PlexPlayDetails>()
+    /** A stream from its negotiation until it stops. */
+    private class Play(
+        val partId: String?,
+        val askedAt: Long,
+        /** The subtitle stored for its file is there for this stream. */
+        @Volatile var needsStored: Boolean,
+    ) {
+        @Volatile var isBegun = false
 
-    /** The subtitle each file had before one was stored for burning in, to put back. */
-    private val replacedSubtitles = ConcurrentHashMap<String, Int>()
+        @Volatile var details: PlexPlayDetails? = null
+    }
 
-    fun details(playSessionId: String): PlexPlayDetails? = plays[playSessionId]
+    /** By play session. */
+    private val plays = ConcurrentHashMap<String, Play>()
 
-    fun ended(playSessionId: String) {
+    /** The subtitle each file had before one was stored for a stream, to put back. Changed under [storing] only. */
+    private val replacedSubtitles = mutableMapOf<String, Int>()
+    private val storing = Mutex()
+
+    fun details(playSessionId: String): PlexPlayDetails? = plays[playSessionId]?.details
+
+    fun begun(playSessionId: String) {
+        plays[playSessionId]?.isBegun = true
+    }
+
+    /** Also when whoever stopped it has left meanwhile: the stored subtitle is every Plex app's. */
+    suspend fun ended(playSessionId: String) {
         plays.remove(playSessionId)
+        withContext(NonCancellable) { putBackSubtitles() }
     }
 
     /** What the files are, without asking for a decision. */
@@ -89,8 +121,30 @@ internal class PlexPlayback(
             }
         // A subtitle that is a file of its own is fetched apart, and the stream doesn't change for it.
         val inStream = wanted?.takeIf { needsStream(it) }
-        val subtitle = inStream?.takeIf { storeSubtitle(chosen.part, it) }
-        if (inStream == null) restoreSubtitle(chosen.part)
+        val session = UUID.randomUUID().toString()
+        val play = Play(chosen.part.id, now(), needsStored = inStream != null)
+        // This stream takes over from any other of the file.
+        if (inStream == null) plays.values.filter { it.partId == play.partId }.forEach { it.needsStored = false }
+        plays[session] = play
+        var isReady = false
+        try {
+            putBackSubtitles()
+            val subtitle = inStream?.takeIf { storeSubtitle(chosen.part, it) }
+            if (subtitle == null) play.needsStored = false
+            return ask(request, chosen, subtitle, session, play).also { isReady = true }
+        } finally {
+            if (!isReady) ended(session)
+        }
+    }
+
+    private suspend fun ask(
+        request: Request,
+        chosen: Chosen,
+        subtitle: MediaStream?,
+        session: String,
+        play: Play,
+    ): PlaybackInfoResponse {
+        val streams = chosen.source.mediaStreams.orEmpty()
         val burns = subtitle != null && isBurnedIn(subtitle)
         val isSegmented = subtitle != null && !burns
 
@@ -99,7 +153,9 @@ internal class PlexPlayback(
         val audio = streams.firstOrNull { it.type == "Audio" && it.index == (audioIndex ?: chosen.source.defaultAudioStreamIndex) }
         val profile = PlexClientProfile(request.profile)
         val playsVideo = video == null || profile.playsVideo(video)
-        val fitsCap = (chosen.source.bitrate ?: 0) <= request.cap
+        val pickedWidth = PlexClientProfile.maxWidth(request.profile)
+        // Without a word on its bitrate it is only taken to fit when nobody picked a quality.
+        val fitsCap = chosen.source.bitrate?.let { it <= request.cap } ?: (pickedWidth == null)
 
         val mayDirectPlay = !request.forceTranscode && subtitle == null
         val forced = request.forceDirectPlay && mayDirectPlay
@@ -107,7 +163,10 @@ internal class PlexPlayback(
         val mayCopyVideo = request.allowVideoStreamCopy && playsVideo
         val keepsHevc = video?.codec == "hevc" && mayCopyVideo && fitsCap && !burns && profile.takesHevcInTranscode
 
-        val session = UUID.randomUUID().toString()
+        val isEncoded = !mayCopyVideo || burns || !fitsCap
+        val width =
+            if (video != null && isEncoded && profile.isTooFastIn4K(video)) minOf(pickedWidth ?: FULL_HD, FULL_HD) else pickedWidth
+
         val query =
             buildList {
                 add("path" to PlexServer.metadataPath(request.itemId))
@@ -125,7 +184,7 @@ internal class PlexPlayback(
                 add("location" to if (PlexAddress.isLocal(server.baseUrl)) "lan" else "wan")
                 if (!forced) {
                     add("maxVideoBitrate" to "${request.cap / 1000}")
-                    PlexClientProfile.maxWidth(request.profile)?.let { add("videoResolution" to PlexClientProfile.videoResolution(it)) }
+                    width?.let { add("videoResolution" to PlexClientProfile.videoResolution(it)) }
                 }
                 // For this stream only, never stored on the account: the player also asks for
                 // the language set in this app this way, and the account is every Plex app's.
@@ -153,8 +212,8 @@ internal class PlexPlayback(
 
         val decision = decide(query, session)
         val isDirectPlay = asksDirectPlay && decision.part?.decision == "directplay"
-        val details = details(request.itemId, decision, chosen, isDirectPlay)
-        plays[session] = details
+        val details = details(request.itemId, decision, chosen, isDirectPlay).copy(appliedSubtitleStreamIndex = subtitle?.index ?: -1)
+        play.details = details
 
         val source =
             chosen.source.copy(
@@ -271,21 +330,43 @@ internal class PlexPlayback(
         val id = part.id ?: return false
         val index = subtitle.index ?: return false
         val before = part.streams.firstOrNull { it.isSubtitle && it.selected == true }?.id ?: 0
-        if (!store(id, "subtitleStreamID" to "$index")) return false
-        replacedSubtitles.putIfAbsent(id, before)
-        return true
+        return storing.withLock {
+            val isFirst = id !in replacedSubtitles && before != index
+            // Noted before it is asked for: with the answer lost, Plex may have stored it.
+            if (isFirst) replacedSubtitles[id] = before
+            store(id, "subtitleStreamID" to "$index").also { isStored -> if (!isStored && isFirst) replacedSubtitles.remove(id) }
+        }
     }
 
-    private suspend fun restoreSubtitle(part: PlexPart) {
-        val before = replacedSubtitles.remove(part.id ?: return) ?: return
-        store(part.id, "subtitleStreamID" to "$before")
+    /**
+     * Puts back what each file had stored, once no stream needs what is there now. A negotiation
+     * nobody made a stream of counts for [DROPPED_MS]. One that can't be put back just now is
+     * tried again with the next stream that begins or ends, and never stands in the way of one.
+     */
+    private suspend fun putBackSubtitles() {
+        plays.values.removeIf { !it.isBegun && now() - it.askedAt > DROPPED_MS }
+        withTimeoutOrNull(PUT_BACK_MS) {
+            storing.withLock {
+                for ((partId, before) in replacedSubtitles.toMap()) {
+                    if (plays.values.any { it.needsStored && it.partId == partId }) continue
+                    val code = runCatchingCancellable { put(partId, listOf("subtitleStreamID" to "$before")).code }.getOrNull()
+                    // A refusal would be the same the next time; trouble may be over by then.
+                    if (code != null && code < SERVER_TROUBLE) replacedSubtitles.remove(partId)
+                }
+            }
+        }
     }
 
     /** False when the server refused. */
     private suspend fun store(
         partId: String,
         vararg picks: Pair<String, String>,
-    ): Boolean = server.send("/library/parts/$partId", picks.toList(), method = "PUT").isSuccessful
+    ): Boolean = put(partId, picks.toList()).isSuccessful
+
+    private suspend fun put(
+        partId: String,
+        picks: List<Pair<String, String>>,
+    ): PlexReply = server.send("/library/parts/$partId", picks, method = "PUT")
 
     /**
      * Remembers tracks somebody picked, on their account, as Plex's own apps do. Only for a
@@ -303,8 +384,12 @@ internal class PlexPlayback(
                 subtitleStreamIndex?.let { "subtitleStreamID" to "${it.coerceAtLeast(0)}" },
             )
         if (picks.isEmpty() || mediaSourceId.any { !it.isLetterOrDigit() }) return false
-        replacedSubtitles.remove(mediaSourceId)
-        return store(mediaSourceId, *picks.toTypedArray())
+        return storing.withLock {
+            store(mediaSourceId, *picks.toTypedArray()).also { isStored ->
+                // Theirs now: nothing to put back.
+                if (isStored && subtitleStreamIndex != null) replacedSubtitles.remove(mediaSourceId)
+            }
+        }
     }
 
     /** A text subtitle's own file, when the last lookup named one. */
@@ -350,9 +435,12 @@ internal class PlexPlayback(
 
     /** Plex answers 404 when the conversion is gone already, as it is after the stopped report. */
     suspend fun stop(playSessionId: String) {
-        ended(playSessionId)
-        val reply = server.send("$TRANSCODE/stop", listOf("session" to playSessionId))
-        if (reply.code != NOT_FOUND) server.succeeded(reply)
+        try {
+            val reply = server.send("$TRANSCODE/stop", listOf("session" to playSessionId))
+            if (reply.code != NOT_FOUND) server.succeeded(reply)
+        } finally {
+            ended(playSessionId)
+        }
     }
 
     companion object {
@@ -360,6 +448,10 @@ internal class PlexPlayback(
         const val SESSION = "X-Plex-Session-Identifier"
         private const val TRANSCODED = "transcode"
         private const val NOT_FOUND = 404
+        private const val SERVER_TROUBLE = 500
+        private const val FULL_HD = 1920
+        private const val DROPPED_MS = 5 * 60_000L
+        private const val PUT_BACK_MS = 5_000L
         private val REFUSALS = 400..499
         private val PLAYS = 1000..1999
         private val STYLED = setOf("ass", "ssa")

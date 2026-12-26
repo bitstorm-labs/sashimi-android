@@ -39,7 +39,7 @@ class PlexClient(
 ) {
     private val server = PlexServer(baseUrl, token, PlexHttp(identity, http ?: PlexHttp.defaultClient), retryDelaysMillis)
     private val browse = PlexBrowse(server, random)
-    private val playback = PlexPlayback(server)
+    private val playback = PlexPlayback(server, now)
     private val progress = PlexProgress(server, now)
     private val bandwidth = PlexBandwidth(server)
 
@@ -293,14 +293,20 @@ class PlexClient(
         positionTicks: Long = 0,
         playSessionId: String? = null,
         playMethod: String = "DirectStream",
-    ) = progress.started(itemId, positionTicks, playSessionId)
+    ) {
+        playSessionId?.let(playback::begun)
+        progress.started(itemId, positionTicks, playSessionId)
+    }
 
     suspend fun reportPlaybackProgress(
         itemId: String,
         positionTicks: Long,
         isPaused: Boolean,
         playSessionId: String? = null,
-    ) = progress.progressed(itemId, positionTicks, isPaused, playSessionId)
+    ) {
+        playSessionId?.let(playback::begun)
+        progress.progressed(itemId, positionTicks, isPaused, playSessionId)
+    }
 
     /** Also makes sure that the play was counted, or the position kept: Plex doesn't always. */
     suspend fun reportPlaybackStopped(
@@ -308,8 +314,11 @@ class PlexClient(
         positionTicks: Long,
         playSessionId: String? = null,
     ) {
-        playSessionId?.let(playback::ended)
-        progress.stopped(itemId, positionTicks, playSessionId)
+        try {
+            progress.stopped(itemId, positionTicks, playSessionId)
+        } finally {
+            playSessionId?.let { playback.ended(it) }
+        }
     }
 
     suspend fun getMediaSegments(itemId: String): List<MediaSegmentDto> = PlexTranslator.segments(server.metadata(itemId).markers)

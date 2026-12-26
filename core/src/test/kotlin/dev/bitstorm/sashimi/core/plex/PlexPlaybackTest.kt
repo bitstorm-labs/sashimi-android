@@ -2,10 +2,12 @@ package dev.bitstorm.sashimi.core.plex
 
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.playback.AutoBitrate
+import dev.bitstorm.sashimi.core.playback.CodecCapabilities.MimeTypes
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.SourceChoice
 import dev.bitstorm.sashimi.core.playback.SourceSelector
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.mockwebserver.MockResponse
 import org.junit.Assert.assertEquals
@@ -137,6 +139,56 @@ class PlexPlaybackTest {
         assertEquals("1000", asked().query("maxVideoBitrate"))
     }
 
+    private fun fourK(
+        rate: Int,
+        bitrate: String = """"bitrate":20000,""",
+    ) {
+        plex.json("/library/parts/1", "")
+        plex.json(
+            "/library/metadata/$film",
+            """{"MediaContainer":{"Metadata":[{"ratingKey":"$film","type":"movie","Media":[{$bitrate"container":"mkv","Part":[{"id":1,"key":"/one",
+        "Stream":[{"id":2,"streamType":1,"codec":"hevc","width":3840,"height":2160,"bitDepth":10,"frameRate":$rate},
+        {"id":3,"streamType":2,"codec":"aac","channels":2},{"id":4,"streamType":3,"codec":"pgs"}]}]}]}]}}""",
+        )
+    }
+
+    @Test
+    fun `a film too fast in 4K is asked for in 1080p`() {
+        val both = setOf(MimeTypes.HEVC, MimeTypes.H264)
+        fourK(rate = 60)
+        play(Devices.slowTelevision(both))
+        assertEquals("0", asked().query("directStream"))
+        assertEquals("1920x1080", asked().query("videoResolution"))
+        play(Devices.slowTelevision(both, maxWidth = 1280))
+        assertEquals("a smaller pick stays", "1280x720", asked().query("videoResolution"))
+
+        val h264 = Devices.slowTelevision(setOf(MimeTypes.H264))
+        play(h264)
+        assertEquals("1", asked().query("directPlay"))
+        assertNull("nothing is encoded", asked().query("videoResolution"))
+        play(h264, subtitle = 4)
+        assertEquals("burning in makes H.264 of it", "1920x1080", asked().query("videoResolution"))
+        play(h264, cap = 10_000_000)
+        assertEquals("1920x1080", asked().query("videoResolution"))
+
+        fourK(rate = 30)
+        play(Devices.slowTelevision(both))
+        assertEquals("1", asked().query("directPlay"))
+        assertNull(asked().query("videoResolution"))
+        play(Devices.slowTelevision(both), cap = 10_000_000)
+        assertNull(asked().query("videoResolution"))
+    }
+
+    @Test
+    fun `a file that doesn't say its bitrate fits Auto and no picked quality`() {
+        fourK(rate = 24, bitrate = "")
+        play()
+        assertEquals("1", asked().query("directPlay"))
+        play(Devices.television(cap = 40_000_000, maxWidth = 3840), cap = 40_000_000)
+        assertEquals("0", asked().query("directPlay"))
+        assertEquals("40000", asked().query("maxVideoBitrate"))
+    }
+
     // The request
 
     @Test
@@ -229,6 +281,89 @@ class PlexPlaybackTest {
         play()
         assertEquals("put back once", "PUT subtitleStreamID=0", puts().last())
         assertEquals(3, puts().size)
+    }
+
+    private fun session(subtitle: Int = 1442534): String =
+        runBlocking { client.postPlaybackInfo(film, Devices.television(), 100_000_000, subtitleStreamIndex = subtitle) }.playSessionId!!
+
+    private val stored = "PUT subtitleStreamID=1442534"
+    private val putBack = "PUT subtitleStreamID=0"
+
+    @Test
+    fun `what was stored comes back when the film stops`() =
+        runBlocking {
+            plex.json("/:/timeline", "")
+            plex.json("/video/:/transcode/universal/stop", "")
+            client.reportPlaybackStopped(film, 0, session())
+            assertEquals(listOf(stored, putBack), puts())
+            client.stopActiveEncoding(session())
+            assertEquals(listOf(stored, putBack, stored, putBack), puts())
+            plex.status("/:/timeline", 500)
+            val last = session()
+            thrownBy<PlexError.HttpStatus> { client.reportPlaybackStopped(film, 0, last) }
+            assertEquals("also when the report fails", 6, puts().size)
+        }
+
+    @Test
+    fun `not while a newer stream has it`() =
+        runBlocking {
+            plex.json("/video/:/transcode/universal/stop", "")
+            val first = session()
+            val second = session()
+            client.stopActiveEncoding(first)
+            assertEquals(listOf(stored, stored), puts())
+            client.stopActiveEncoding(second)
+            assertEquals(putBack, puts().last())
+            assertEquals(3, puts().size)
+        }
+
+    @Test
+    fun `a subtitle somebody picked as theirs stays`() =
+        runBlocking {
+            plex.json("/video/:/transcode/universal/stop", "")
+            val picked = session()
+            client.storeTrackPicks("83566", subtitleStreamIndex = 1442534)
+            client.stopActiveEncoding(picked)
+            assertEquals(listOf(stored, stored), puts())
+            val soundPicked = session()
+            client.storeTrackPicks("83566", audioStreamIndex = 442531)
+            client.stopActiveEncoding(soundPicked)
+            assertEquals("a sound says nothing of subtitles", putBack, puts().last())
+        }
+
+    @Test
+    fun `a film that doesn't come to play leaves nothing stored`() {
+        plex.status(decision, 500)
+        thrownBy<PlexError.HttpStatus> { play(subtitle = 1442534) }
+        assertEquals(listOf(stored, putBack), puts())
+        plex.answer(decision, plex.stalled())
+        runBlocking { withTimeoutOrNull(500) { client.postPlaybackInfo(film, Devices.phone(), 1, subtitleStreamIndex = 1442534) } }
+        assertEquals("given up", listOf(stored, putBack, stored, putBack), puts())
+    }
+
+    @Test
+    fun `a stream nobody began is forgotten in time`() =
+        runBlocking {
+            plex.json("/:/timeline", "")
+            val dropped = session()
+            val watched = session()
+            client.reportPlaybackStart(film, 0, watched)
+            plex.now = 10 * 60_000
+            client.getPlaybackInfo(film)
+            val next = session(subtitle = -1)
+            assertNull(client.playDetails(dropped))
+            assertTrue(client.playDetails(watched) != null && client.playDetails(next) != null)
+        }
+
+    @Test
+    fun `it says which subtitle comes with the stream`() {
+        fun applied(subtitle: Int) = client.playDetails(session(subtitle))!!.appliedSubtitleStreamIndex
+        assertEquals(1442534, applied(1442534))
+        assertEquals(442532, applied(442532))
+        assertEquals("that one is fetched apart", -1, applied(1442535))
+        assertEquals(-1, applied(-1))
+        plex.status(part, 403)
+        assertEquals("the server wouldn't", -1, applied(1442534))
     }
 
     @Test

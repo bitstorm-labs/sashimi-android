@@ -38,6 +38,19 @@ internal class PlexClientProfile(
         }
     }
 
+    /**
+     * The decoder takes 4K, but not at this film's rate, or wouldn't once it is H.264, which is
+     * what Plex encodes to. Plex can't be told so, and would make 4K at the same rate again.
+     */
+    fun isTooFastIn4K(video: MediaStream): Boolean =
+        listOf(video, video.copy(codec = "h264")).any { film ->
+            profile.codecProfiles
+                .filter { it.type == "Video" && it.codec != null && film.codec in it.codec.csv() }
+                .filter { limit -> limit.conditions.any { it.property == "VideoFramerate" } }
+                .filter { limit -> limit.applyConditions.all { meets(film, it) } }
+                .any { limit -> limit.conditions.any { !meets(film, it) } }
+        }
+
     private fun meets(
         video: MediaStream,
         condition: ProfileCondition,

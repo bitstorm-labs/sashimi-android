@@ -147,6 +147,27 @@ object Devices {
             ),
         ).build(cap, maxWidth)
 
+    /** A television whose decoder for [slow] takes 4K at 30 frames a second and no more. */
+    fun slowTelevision(
+        slow: Set<String>,
+        maxWidth: Int? = null,
+    ): DeviceProfile {
+        fun support(
+            mime: String,
+            full: VideoDecodeSupport,
+        ) = mime to if (mime in slow) full.copy(max4KFrameRate = 30) else full
+        return DeviceProfileBuilder(
+            FixedCodecCapabilities(
+                emptySet(),
+                mapOf(
+                    support(MimeTypes.H264, fourK.copy(tenBit = false, rangeTypes = setOf(VideoRanges.SDR))),
+                    support(MimeTypes.HEVC, fourK),
+                ),
+                AudioOutput(passthrough = emptySet(), maxChannels = 2),
+            ),
+        ).build(100_000_000, maxWidth)
+    }
+
     /** The same box straight on a television, without TrueHD or DTS. */
     fun televisionWithoutReceiver(cap: Int = 100_000_000): DeviceProfile =
         DeviceProfileBuilder(
