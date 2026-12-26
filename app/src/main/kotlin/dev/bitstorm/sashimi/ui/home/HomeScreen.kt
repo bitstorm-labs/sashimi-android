@@ -86,6 +86,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.belowTabletStatusBar
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import dev.bitstorm.sashimi.ui.wrapped.routeTo
 import kotlinx.coroutines.launch
@@ -305,7 +306,7 @@ internal fun HomeTopBar(
     var menuOpen by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier = Modifier.fillMaxWidth().belowTabletStatusBar().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
