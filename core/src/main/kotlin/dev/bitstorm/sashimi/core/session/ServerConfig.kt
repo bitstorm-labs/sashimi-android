@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.network.Credential
 import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.serialization.Serializable
 
@@ -53,6 +54,17 @@ data class ServerConfig(
     /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
     fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
 
+    /** "Jellyfin", "Plex", "Plex · Shared by Sam": what kind of server it is. */
+    val origin: String
+        get() =
+            when (kind) {
+                ServerKind.JELLYFIN -> "Jellyfin"
+                ServerKind.PLEX -> listOfNotNull("Plex", plex?.sharedBy?.let { "Shared by $it" }).joinToString(" · ")
+            }
+
+    /** Its [origin], where that tells anything: null while all of [servers] are Jellyfin's. */
+    fun originAmong(servers: List<ServerConfig>): String? = origin.takeIf { servers.any { it.kind != ServerKind.JELLYFIN } }
+
     /**
      * What tells it from others of [servers] with the same [label], and null when there are none: the address,
      * with http:// or https:// only where the rest of it is the same too.
@@ -63,6 +75,19 @@ data class ServerConfig(
         val forms = listOf<(ServerConfig) -> String>({ it.url.trimEnd('/').replace(Scheme, "") }, { it.url.trimEnd('/') })
         return forms.firstOrNull { form -> alike.count { form(it) == form(this) } == 1 }?.invoke(this) ?: url
     }
+}
+
+/** A Plex server somebody has picked, with their account and what signs them in there. */
+class PlexSignIn(
+    val name: String,
+    /** The address that answered. */
+    val url: String,
+    val username: String,
+    val accountId: String,
+    val info: PlexServerInfo,
+    val credential: Credential,
+) {
+    fun entry(id: String) = ServerConfig(id, name, url, username, accountId, ServerKind.PLEX, info)
 }
 
 private val Scheme = Regex("^https?://", RegexOption.IGNORE_CASE)
@@ -78,6 +103,9 @@ data class JellyfinAccount(
 enum class LogoutReason {
     USER_INITIATED,
     SESSION_EXPIRED,
+
+    /** A Plex server its account can't use any more, kept all the same. Signing in again would change nothing. */
+    NO_LONGER_SHARED,
 }
 
 /** Errors surfaced by the SessionManager. Ported from Swift `SessionError`. */

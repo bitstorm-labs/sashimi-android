@@ -24,7 +24,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -34,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
@@ -98,7 +98,7 @@ internal fun TvLetters(
                 Text(
                     letter.toString(),
                     Modifier.notSpoken(),
-                    color = if (highlighted) Color.White else SashimiTextSecondary,
+                    color = if (highlighted) SashimiOnAccent else SashimiTextSecondary,
                     fontSize = 11.5.sp,
                     lineHeight = 13.sp,
                     fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,

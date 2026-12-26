@@ -57,6 +57,7 @@ internal fun requestsRows(
     session: SeerrSession,
     /** Outlives the panels: a sign-in that is done must not be cut short. */
     scope: CoroutineScope = ServiceLocator.appScope,
+    plexAccount: String? = rememberSharedPlexAccount(),
 ): List<TvSettingRow> {
     val state by session.state.collectAsStateWithLifecycle()
     val server by session.serverUrl.collectAsStateWithLifecycle()
@@ -76,7 +77,7 @@ internal fun requestsRows(
         address ?: TvSettingRow.Panel(SERVER_LABEL, server ?: "Not set") { ServerAddress(session, server.orEmpty(), it) },
         // There is no default server: signing in waits for a real address.
         TvSettingRow
-            .Panel("Sign in with Plex", subtitle = "With a code, on your phone or computer.") { done ->
+            .Panel("Sign in with Plex", subtitle = plexSignInHint(plexAccount.takeUnless { session.needsAnotherPlexAccount })) { done ->
                 Agreed(session, done) { PlexSignIn(session, it, scope, done) }
             }.takeIf { server != null },
         TvSettingRow
@@ -87,6 +88,21 @@ internal fun requestsRows(
 }
 
 private const val SERVER_LABEL = "Requests server"
+
+/** The app's Plex account, which signs in without a code; null for nobody. */
+@Composable
+private fun rememberSharedPlexAccount(): String? {
+    if (!ServiceLocator.offersPlex) return null
+    val accounts = ServiceLocator.plexAccount
+    LaunchedEffect(accounts) { accounts.saved() }
+    return accounts.account
+        .collectAsStateWithLifecycle()
+        .value
+        ?.username
+}
+
+internal fun plexSignInHint(account: String?): String =
+    if (account == null) "With a code, on your phone or computer." else "As $account, whom Sashimi is signed in to Plex as."
 
 /** What there is to know above the rows. */
 internal fun requestsIntro(
@@ -154,7 +170,7 @@ private fun PlexSignIn(
             code = null
             job =
                 scope.launch(Dispatchers.Main.immediate) {
-                    session.beginPlexSignIn(strong = false, expectedServer = expectedServer)?.let { session.completePlexSignIn(it) }
+                    session.signInWithPlex(strong = false, expectedServer = expectedServer)
                 }
         }
         hasStarted = true

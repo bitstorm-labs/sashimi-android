@@ -109,13 +109,28 @@ internal fun TvPlexCodePanel(
     error: String?,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
-    waiting: String = "Waiting… this screen continues on its own.",
-) = TvSidePanel(onCancel) {
+    waiting: String = CODE_WAITING,
+) = TvSidePanel(onCancel) { TvPlexCodeContent(code, error, onRetry, onCancel, waiting = waiting) }
+
+private const val CODE_WAITING = "Waiting… this screen continues on its own."
+
+/** [TvPlexCodePanel] without the panel, for a page of its own. */
+@Composable
+internal fun TvPlexCodeContent(
+    code: String?,
+    error: String?,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** While there is no code. */
+    pending: String = "Getting a code…",
+    waiting: String = CODE_WAITING,
+) {
     val button = remember { FocusRequester() }
     // Try Again comes and goes, and takes focus with it.
     LaunchedEffect(error != null) { button.requestFocus() }
-    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-        val status = if (code == null) "Getting a code…" else waiting
+    Column(modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
+        val status = if (code == null) pending else waiting
         // Letter by letter, not as a word.
         val spelled = code?.toList()?.joinToString(" ")
         // On the button with the focus: TalkBack drops anything else announced as the focus moves there.

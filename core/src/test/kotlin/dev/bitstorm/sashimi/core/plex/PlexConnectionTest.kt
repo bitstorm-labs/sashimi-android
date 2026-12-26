@@ -11,6 +11,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class PlexConnectionTest {
@@ -119,9 +121,9 @@ class PlexConnectionTest {
 
     private val machine = "69138d3f7cc161a1a0472154cae8a6e3103da0bc"
 
-    private suspend fun signedIn(): PlexAccountStore {
+    private suspend fun signedIn(io: CoroutineContext = EmptyCoroutineContext): PlexAccountStore {
         plex.fixture("/user", "user")
-        val store = PlexAccountStore(TestTokens(), ::plexTv)
+        val store = PlexAccountStore(TestTokens(), io, ::plexTv)
         store.adopt("account-token")
         return store
     }
@@ -240,4 +242,18 @@ class PlexConnectionTest {
     private companion object {
         const val ACCOUNT = "114c62421aeb44f1"
     }
+
+    @Test
+    fun `somebody else signing in meanwhile doesn't put their token into this entry`() =
+        runBlocking {
+            val steps = Steps()
+            val store = signedIn(steps)
+            plex.fixture("/resources", "resources")
+            steps.after(1) {
+                plex.json("/user", """{"uuid":"sam","username":"sam"}""")
+                runBlocking { store.adopt("sam-token") }
+            }
+            access(store).renew(machine, ACCOUNT)
+            assertEquals("account-token", plex.sent.last { it.path.orEmpty().startsWith("/resources") }.headers["X-Plex-Token"])
+        }
 }

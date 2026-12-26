@@ -112,8 +112,7 @@ class StartUpTest {
         WorkManager.initialize(app, Configuration.Builder().build())
         ServiceLocator.init(app)
         assertEquals(emptyList<Boolean>(), openedOnMain.filter { it })
-        // It is what opens it: with Plex signed in to, and not before.
-        ServiceLocator.plexAccount.token()
+        ServiceLocator.session.credentialFor("any")
         assertTrue("this would have been noticed", openedOnMain.any { it })
     }
 }

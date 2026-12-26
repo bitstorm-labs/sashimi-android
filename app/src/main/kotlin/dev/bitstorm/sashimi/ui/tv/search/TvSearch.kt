@@ -80,6 +80,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
@@ -349,7 +350,7 @@ private fun Recent(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { searches.forEach { RecentSearch(it) { onPick(it) } } }
 }
 
-private val ClearColor = Color(0xFFB08AE0)
+private val ClearColor get() = accentShade(Color(0xFFB08AE0))
 
 @Composable
 private fun RecentSearch(

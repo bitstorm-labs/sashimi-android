@@ -65,6 +65,7 @@ import dev.bitstorm.sashimi.ui.requests.RequestsViewModel
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
@@ -320,6 +321,7 @@ internal fun TvPill(
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(50)
+    val content = if (isSelected) SashimiOnAccent else Color.White
     Row(
         modifier
             .tvFocusScale(highlighted)
@@ -336,7 +338,7 @@ internal fun TvPill(
         Arrangement.spacedBy(6.dp),
         Alignment.CenterVertically,
     ) {
-        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(14.dp))
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.size(14.dp), tint = content)
         Text(
             text,
             if (description ==
@@ -346,6 +348,7 @@ internal fun TvPill(
             } else {
                 Modifier.notSpoken()
             },
+            color = content,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

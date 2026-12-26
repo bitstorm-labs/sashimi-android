@@ -82,6 +82,7 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.nav.play
+import dev.bitstorm.sashimi.ui.remote.HomeOnServerChange
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
@@ -245,13 +246,7 @@ internal fun TvSections(
     // A page opened from a section (a title, the player) has the whole screen.
     val showsMenu = entry == null || section != null
 
-    // Nothing of the old server may stay open, above Home or under it.
-    var shownServer by rememberSaveable { mutableStateOf(account.activeServerId) }
-    LaunchedEffect(account.activeServerId) {
-        if (account.activeServerId == shownServer) return@LaunchedEffect
-        shownServer = account.activeServerId
-        navController.popBackStack(HomeRoute, inclusive = false)
-    }
+    HomeOnServerChange(account.activeServerId, navController)
     // Back changes the section under a viewer who is in the menu. Moving through the menu
     // changes it too, but there focus is ahead: only follow what is still open.
     LaunchedEffect(selectedKey) {
@@ -389,6 +384,7 @@ private fun ServerMenu(
                 label = server.label,
                 isCurrent = server.id == account.activeServerId,
                 address = addresses[server.id],
+                detail = server.originAmong(account.servers),
                 onClick = {
                     onClose()
                     account.onSwitch(server.id)

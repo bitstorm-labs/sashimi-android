@@ -35,6 +35,7 @@ import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.ui.components.WatchedGreen
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiSelected
 import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
@@ -48,7 +49,6 @@ import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val EpisodeSize = DpSize(120.dp, 67.5.dp)
 private val FaceSize = DpSize(52.dp, 52.dp)
-private val SelectedTab = Color(0xFF475973)
 private val CaptionColor = Color(0xFFA2A2A2)
 
 /** One season. The selected one stays filled while focus is elsewhere. */
@@ -67,7 +67,7 @@ internal fun TvSeasonTab(
         modifier
             .tvFocusScale(highlighted)
             .tvFocusRing(highlighted, shape)
-            .background(if (isSelected) SelectedTab else SashimiCard, shape)
+            .background(if (isSelected) SashimiSelected else SashimiCard, shape)
             .tvClickable(interaction, onLongClick, "Open season", onClick)
             .semantics {
                 role = Role.Tab

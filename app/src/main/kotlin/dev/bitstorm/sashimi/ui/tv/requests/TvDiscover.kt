@@ -58,6 +58,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.ui.requests.color
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.PosterSize
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterTitle
@@ -232,7 +233,7 @@ internal fun TvSeerrPoster(path: String?) {
     }
 }
 
-private val RequestColor = Color(0xFFB28EDE)
+private val RequestColor get() = accentShade(Color(0xFFB28EDE))
 
 /** "Available", "Pending": coloured words on a dark ground, readable over any poster. */
 @Composable

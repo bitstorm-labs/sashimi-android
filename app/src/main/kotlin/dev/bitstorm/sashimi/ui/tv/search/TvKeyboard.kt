@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
@@ -145,5 +146,5 @@ private fun Key(
                 contentDescription = description
             }.height(KeyHeight),
         Alignment.Center,
-    ) { content(if (highlighted) Color.White else SashimiTextSecondary) }
+    ) { content(if (highlighted) SashimiOnAccent else SashimiTextSecondary) }
 }
