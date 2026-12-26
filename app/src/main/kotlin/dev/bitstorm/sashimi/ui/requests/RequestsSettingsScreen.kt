@@ -43,6 +43,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
+import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -181,8 +182,10 @@ fun RequestsSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        Button(
-                            onClick = {
+                        PlexSignInButton(
+                            isEnabled = addressValid,
+                            signsOutFirst = { session.needsAnotherPlexAccount && !canOpenPlexAsAnother(context) },
+                            onSignIn = {
                                 signIn { expected ->
                                     // App scope: the poll outlives this screen while the Custom Tab covers it.
                                     ServiceLocator.appScope.launch(Dispatchers.Main) {
@@ -198,9 +201,7 @@ fun RequestsSettingsScreen(
                                     }
                                 }
                             },
-                            enabled = addressValid,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Sign in with Plex") }
+                        )
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         Text("Or with a $appTitle account", color = SashimiTextTertiary)
                         OutlinedTextField(
@@ -237,6 +238,35 @@ fun RequestsSettingsScreen(
                 error?.let { Text(it, color = SeerrBadge.DECLINED.color()) }
             }
         }
+    }
+}
+
+/** [signsOutFirst]: Plex's page would go on as whom the browser knows, whom Requests has refused: they have to sign out there. */
+@Composable
+internal fun PlexSignInButton(
+    isEnabled: Boolean,
+    signsOutFirst: () -> Boolean,
+    onSignIn: () -> Unit,
+) {
+    var explains by rememberSaveable { mutableStateOf(false) }
+    Button(
+        onClick = { if (signsOutFirst()) explains = true else onSignIn() },
+        enabled = isEnabled,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Sign in with Plex") }
+    if (explains) {
+        AlertDialog(
+            onDismissRequest = { explains = false },
+            title = { Text("Use Another Plex Account") },
+            text = { Text(USE_ANOTHER_IN_BROWSER) },
+            confirmButton = {
+                TextButton(onClick = {
+                    explains = false
+                    onSignIn()
+                }) { Text("Open Plex's Page") }
+            },
+            dismissButton = { TextButton(onClick = { explains = false }) { Text("Cancel") } },
+        )
     }
 }
 

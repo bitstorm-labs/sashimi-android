@@ -3,9 +3,12 @@ package dev.bitstorm.sashimi.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -16,8 +19,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -36,8 +43,10 @@ import dev.bitstorm.sashimi.ui.lists.lateWatchlistMessage
 import dev.bitstorm.sashimi.ui.lists.launchForGood
 import dev.bitstorm.sashimi.ui.lists.watchlistErrorMessage
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
+import dev.bitstorm.sashimi.ui.plex.SIGNING_OUT_OF_PLEX
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
+import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -76,6 +85,35 @@ class PlexSettingViewModel(
     }
 }
 
+/** The account, and how signing out of it goes. */
+@Composable
+internal fun PlexAccountState(
+    account: PlexAccount,
+    vm: PlexAccountViewModel,
+    hasWatchlist: Boolean,
+    onSignOut: () -> Unit,
+) {
+    val message by vm.message.collectAsStateWithLifecycle()
+    val isSigningOut by vm.isSigningOut.collectAsStateWithLifecycle()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Signed in as ${account.username}", style = MaterialTheme.typography.bodyLarge)
+        Text(plexAccountText(hasWatchlist), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        if (isSigningOut) {
+            Row(
+                Modifier.padding(vertical = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                Arrangement.spacedBy(12.dp),
+                Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.dp)
+                Text(SIGNING_OUT_OF_PLEX, style = MaterialTheme.typography.bodyMedium)
+            }
+        } else {
+            OutlinedButton(onSignOut, Modifier.padding(top = 4.dp)) { Text("Sign Out of Plex", color = Color.Red) }
+        }
+    }
+}
+
 /** Who this app is signed in to Plex as, and signing out of it. */
 @Composable
 private fun PlexAccountRow(
@@ -85,14 +123,8 @@ private fun PlexAccountRow(
     watchlist: PlexSetting?,
 ) {
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
-    val message by vm.message.collectAsStateWithLifecycle()
     var confirms by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Signed in as ${account.username}", style = MaterialTheme.typography.bodyLarge)
-        Text(plexAccountText(hasWatchlist = watchlist != null), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        OutlinedButton(onClick = { confirms = true }, Modifier.padding(top = 4.dp)) { Text("Sign Out of Plex", color = Color.Red) }
-    }
+    PlexAccountState(account, vm, hasWatchlist = watchlist != null) { confirms = true }
     if (confirms) {
         val impact = vm.impact(watchlist)
         val hasUnfinished = impact.serverIds.any { hasUnfinishedDownloads(downloads, it) }
