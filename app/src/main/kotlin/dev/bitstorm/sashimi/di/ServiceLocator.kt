@@ -636,6 +636,8 @@ object ServiceLocator {
 
                 override fun server(serverId: String) = session.servers.value.firstOrNull { it.id == serverId }
 
+                override fun requestsServer() = seerr.serverUrl.value
+
                 override suspend fun update(
                     serverId: String,
                     change: (PlexServerInfo) -> PlexServerInfo,

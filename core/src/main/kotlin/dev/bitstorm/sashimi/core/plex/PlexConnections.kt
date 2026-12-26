@@ -51,6 +51,9 @@ interface SavedPlexServers {
         serverId: String,
         token: String,
     ): Boolean
+
+    /** Where the person's requests go, if anywhere. */
+    fun requestsServer(): String? = null
 }
 
 /**
@@ -153,13 +156,15 @@ class PlexConnections(
         }
     }
 
-    /** Whether any saved server, of either kind, is at [host]. */
-    fun isSavedServer(host: String): Boolean =
-        saved.all().any { server ->
-            val plex = server.plex
-            (plex?.addresses.orEmpty().map { it.uri } + listOf(server.url, plex?.lastGoodUri.orEmpty()))
-                .any { it.toHttpUrlOrNull()?.host?.trimEnd('.') == host }
-        }
+    /** Whether any saved server, of either kind, or the one for requests is at [host]. */
+    fun isSavedServer(host: String): Boolean {
+        val addresses =
+            saved.all().flatMap { server ->
+                val plex = server.plex
+                plex?.addresses.orEmpty().map { it.uri } + listOf(server.url, plex?.lastGoodUri.orEmpty())
+            } + saved.requestsServer().orEmpty()
+        return addresses.any { it.toHttpUrlOrNull()?.host?.trimEnd('.') == host }
+    }
 
     /** For [addPlexPictures]: every server there is a client for. */
     fun pictureCredentials(): List<PlexCredential> =

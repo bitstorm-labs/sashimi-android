@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.plex
 
+import dev.bitstorm.sashimi.core.lists.RemoteImageUrl
 import dev.bitstorm.sashimi.core.model.ItemImages
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestUser
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -12,9 +14,11 @@ import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -31,8 +35,16 @@ class PictureRedirectTest {
     private val certificate =
         HeldCertificate
             .Builder()
-            .apply { listOf("pictures.test", "cdn.test", "saved.test", "plex.test", "nas.local").forEach(::addSubjectAlternativeName) }
-            .build()
+            .apply {
+                listOf(
+                    "pictures.test",
+                    "cdn.test",
+                    "saved.test",
+                    "requests.test",
+                    "plex.test",
+                    "nas.local",
+                ).forEach(::addSubjectAlternativeName)
+            }.build()
 
     private val plex = PlexClient("machine", "account", "https://plex.test:32400", TEST_TOKEN, TEST_IDENTITY)
 
@@ -46,7 +58,7 @@ class PictureRedirectTest {
             ).apply {
                 val trusted = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
                 sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager)
-            }.addPlexPictures(isSavedServer = { it == "saved.test" }) { listOf(plex.credential) }
+            }.addPlexPictures(isSavedServer = { it == "saved.test" || it == "requests.test" }) { listOf(plex.credential) }
             .build()
 
     @Before
@@ -91,42 +103,51 @@ class PictureRedirectTest {
     /** The address the app has for the picture of somebody in a Plex server's cast. */
     private fun person(host: String) = checkNotNull(plex.imageURL("1", ItemImages.PRIMARY, 100, at(host, 0)))
 
-    @Test
-    fun `it may be moved elsewhere on the internet`() {
-        assertEquals(200, load(person("pictures.test"), "cdn.test", "pictures.test"))
-        assertEquals(listOf("pictures.test", "cdn.test", "pictures.test"), asked)
-    }
+    /** The address the app has for the poster of a title on a list, as the server sent [address]. */
+    private fun poster(address: String) = checkNotNull(RemoteImageUrl.sanitized(address))
 
     @Test
-    fun `it is no picture once it leads home, to a saved server or away from https`() {
-        for (bad in listOf(
-            "nas.local",
-            "127.0.0.1",
-            "saved.test",
-            "plex.test",
-            "http://pictures.test:${web.port}/1",
-            "https://a@cdn.test/1",
-        )) {
-            assertEquals(bad, 302, load(person("pictures.test"), bad))
-            assertEquals("nobody there hears of it", listOf("pictures.test"), asked)
-            assertEquals("nor two steps on", 302, load(person("pictures.test"), "cdn.test", bad.replace("/1", "/2")))
-            assertEquals(listOf("pictures.test", "cdn.test"), asked)
+    fun `it may be moved elsewhere on the internet`() {
+        for (first in listOf(person("pictures.test"), poster(at("pictures.test", 0)))) {
+            assertEquals(200, load(first, "cdn.test", "pictures.test"))
+            assertEquals(listOf("pictures.test", "cdn.test", "pictures.test"), asked)
         }
     }
 
     @Test
-    fun `a saved server's own pictures go where it says`() {
-        assertEquals(200, load(at("saved.test", 0), "nas.local"))
-        assertEquals(listOf("saved.test", "nas.local"), asked)
+    fun `it is no picture once it leads home, to a server of the person's or away from https`() {
+        // Whatever is written behind the address, also where somebody forgot to take it off.
+        val marks = listOf("", "#saved.test", "#${plex.credential.mark}")
+        val firsts = listOf(person("pictures.test")) + marks.map { at("pictures.test", 0) + it }.flatMap { listOf(poster(it), it) }
+        for (first in firsts) {
+            for (bad in listOf(
+                "nas.local",
+                "127.0.0.1",
+                "saved.test",
+                "requests.test",
+                "plex.test",
+                "http://pictures.test:${web.port}/1",
+                "https://a@cdn.test/1",
+            )) {
+                assertEquals("$first to $bad", 302, load(first, bad))
+                assertEquals("nobody there hears of it", listOf("pictures.test"), asked)
+                assertEquals("nor two steps on", 302, load(first, "cdn.test", bad.replace("/1", "/2")))
+                assertEquals(listOf("pictures.test", "cdn.test"), asked)
+            }
+        }
     }
 
     @Test
-    fun `any other picture goes where it always went, and nobody there gets a sign-in`() {
-        // Somebody's picture on a request server that has it from the media server's own address.
-        for (home in listOf("saved.test", "plex.test", "nas.local")) {
-            assertEquals(home, 200, load(at("pictures.test", 0), "cdn.test", home))
-            assertEquals(listOf("pictures.test", "cdn.test", home), asked)
-            assertEquals(emptyList<String>(), signedIn)
+    fun `the person's own servers send theirs where they like, and nobody there gets a sign-in`() {
+        val avatar = SeerrRequestUser(1, avatar = "/0").avatarUrl("https://requests.test:${web.port}")!!
+        for (first in listOf(at("saved.test", 0), at("plex.test", 0), avatar)) {
+            for (home in listOf("saved.test", "plex.test", "nas.local")) {
+                assertEquals("$first to $home", 200, load(first, "cdn.test", home))
+                assertEquals(home, asked.last())
+                assertEquals(emptyList<String>(), signedIn)
+            }
+            // Nothing answers there; that it was tried is enough.
+            assertThrows(IOException::class.java) { load(first, "http://nas.local:1/1") }
         }
     }
 }

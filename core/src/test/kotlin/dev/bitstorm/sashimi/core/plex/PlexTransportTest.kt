@@ -285,10 +285,8 @@ class PlexTransportTest {
     @Test
     fun `somebody's picture is where plex_tv says`() {
         val thumb = "https://metadata-static.plex.tv/people/one.jpg"
-        val marked = "$thumb#elsewhere"
-        assertEquals(marked, plex.client().personImageURL("5", tag = thumb))
-        assertEquals("and not with a mark of its own", marked, plex.client().personImageURL("5", tag = "$thumb#abcd1234"))
-        assertEquals(marked, plex.client().imageURL("5", "Primary", 100, thumb))
+        assertEquals(thumb, plex.client().personImageURL("5", tag = thumb))
+        assertEquals(thumb, plex.client().imageURL("5", "Primary", 100, thumb))
         assertNull(plex.client().personImageURL("5", tag = "17"))
         assertNull(plex.client().personImageURL("5"))
     }
@@ -381,7 +379,7 @@ class PlexTransportTest {
                 "https://8.8.8.8/a.jpg",
                 "https://[2001:4860::1]/a.jpg",
             )
-        for (address in pictures) assertEquals("$address#elsewhere", client.personImageURL("5", tag = address))
+        for (address in pictures) assertEquals(address, client.personImageURL("5", tag = address))
     }
 
     @Test
@@ -392,7 +390,6 @@ class PlexTransportTest {
         // The app's own, down to its mark, as an answer could have it.
         val own = client.imageURL("7")!!
         val path = own.removePrefix(plex.url.trimEnd('/'))
-        val secure = own.replace("http://", "https://")
         val addresses =
             listOf(
                 SeerrRequestUser(1, avatar = own).avatarUrl("https://seerr.test"),
@@ -403,9 +400,9 @@ class PlexTransportTest {
             images.newCall(Request.Builder().url(address!!).build()).execute().close()
             assertEquals(listOf(null), plex.sent.map { it.headers["X-Plex-Token"] })
         }
-        assertEquals(secure.substringBefore('#'), RemoteImageUrl.sanitized(secure))
         val elsewhere = "https://pictures.test/a.jpg"
-        assertEquals("$elsewhere#elsewhere", client.personImageURL("5", tag = "$elsewhere#${own.substringAfter('#')}"))
+        assertEquals(elsewhere, RemoteImageUrl.sanitized("$elsewhere#${own.substringAfter('#')}"))
+        assertEquals(elsewhere, client.personImageURL("5", tag = "$elsewhere#${own.substringAfter('#')}"))
     }
 
     @Test

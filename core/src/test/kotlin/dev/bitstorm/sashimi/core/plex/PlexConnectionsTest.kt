@@ -72,6 +72,8 @@ class PlexConnectionsTest {
 
         @Volatile var token: String? = "old-token"
 
+        override fun requestsServer() = "https://requests.test/app"
+
         /** Another one, of either kind. */
         var second: ServerConfig? = null
 
@@ -361,10 +363,10 @@ class PlexConnectionsTest {
         val info = saved.server.plex!!
         saved.server = saved.server.copy(plex = info.copy(addresses = listOf(PlexServerAddress("https://away.test:32400", false, false))))
         val client = connections(saved).open(saved, isActive = false)
-        for (host in listOf("club.test:32400", "club.test", "away.test", "films.test", "films.test.")) {
+        for (host in listOf("club.test:32400", "club.test", "away.test", "films.test", "films.test.", "requests.test")) {
             assertNull(host, client.personImageURL("5", tag = "https://$host/a.jpg"))
         }
-        assertEquals("https://pictures.test/a.jpg#elsewhere", client.personImageURL("5", tag = "https://pictures.test/a.jpg"))
+        assertEquals("https://pictures.test/a.jpg", client.personImageURL("5", tag = "https://pictures.test/a.jpg"))
     }
 
     @Test
