@@ -140,6 +140,23 @@ offset. `PlayerViewModel` converts through `ResumeTimeline`
 (`absolutePositionMs`, `seekToAbsolute`, `skipBy`); use those, never
 `player.currentPosition` or `player.seekTo` directly. (Fixed in #18.)
 
+### Plex: one client for both kinds, and a timeline that starts at zero
+
+Screens hold `ServiceLocator.client`, whichever kind of server is active. What Plex can't do
+is hidden through `client.capabilities`; Jellyfin's own services ask `ServiceLocator.offers`
+first. A Plex conversion covers the whole film, so the player seeks to the resume point
+(`conversionStartsAtResume`), unlike the Jellyfin rule above. A subtitle inside the file comes
+only with the stream, and Plex stores it on the account for that: a negotiated playback that
+isn't used has to be dropped (`dropPlayback`), or it holds that subtitle for five minutes.
+
+The sign-in goes to the address in use only. Over plain http the server first has to say who it is
+(`/identity`, without a token), after a launch and after every change of network: every request takes
+its address from `PlexServer.address()`, a player asks `MediaServerClient.awaitAddress` first, and the
+image loader is made with `addPlexPictures`. Send nothing with a token around those.
+
+`tools/plex-stand-in.py` is a small made-up Plex server on this computer to try the app
+against, with a debug-only activity that adds it (see the top of the file).
+
 ### Parity: when an item counts as played
 
 The three clients differ, on purpose or by history. Android: a natural end sends
