@@ -38,6 +38,28 @@ class PlexTextsTest {
         assertEquals("Removes 1 Plex server.", plexSignOutText(PlexSignOutImpact(1, false, false)))
         val all = PlexSignOutImpact(2, disconnectsWatchlist = true, signsOutOfRequests = true)
         assertEquals("Removes 2 Plex servers.\nDisconnects your Watchlist from Plex.\nSigns you out of Requests.", plexSignOutText(all))
+        val kept =
+            PlexSignOutImpact(
+                1,
+                false,
+                false,
+                otherServers = 2,
+                staysInRequests = true,
+                watchlistStaysAs = "sam",
+                hasOtherWatchlists = true,
+            )
+        assertEquals(
+            """
+            Removes 1 Plex server.
+
+            These stay as they are:
+            2 Plex servers of another account.
+            Your Watchlist's link to Plex, as sam.
+            Any Watchlist linked to Plex on a Jellyfin server you aren't using now.
+            Your sign-in to Requests.
+            """.trimIndent(),
+            plexSignOutText(kept),
+        )
         val row = plexAccountRow(PlexAccount("2", "birch"), message = null, hasWatchlist = false, all) {}
         assertEquals("birch", row.value)
         assertEquals("asks first", row.choices.map { it.label }.toSet(), row.confirms.keys)

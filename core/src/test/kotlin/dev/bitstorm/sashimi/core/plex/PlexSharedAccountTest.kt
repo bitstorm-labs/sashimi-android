@@ -187,8 +187,12 @@ class PlexSharedAccountTest {
             session.addPlexServers(listOf(server("a", "moviefan"), server("b", "moviefan"), server("c", "sam")))
             jellyfin.routes["DELETE /SashimiLists/Watchlist/Plex"] = 200 to "{}"
             val out = PlexSignOut(accounts, session, seerr, linker)
-            assertEquals(PlexSignOutImpact(2, disconnectsWatchlist = true, signsOutOfRequests = true), out.impact("Moviefan"))
+            assertEquals(
+                PlexSignOutImpact(2, disconnectsWatchlist = true, signsOutOfRequests = true, otherServers = 1),
+                out.impact("Moviefan"),
+            )
             assertFalse("linked to somebody else", out.impact("sam").disconnectsWatchlist)
+            assertEquals("sam", out.impact("sam").watchlistStaysAs)
 
             assertEquals(PlexSignOutResult.SIGNED_OUT, out.run("moviefan"))
             assertEquals(1, jellyfin.calls("DELETE /SashimiLists/Watchlist/Plex").size)
@@ -196,6 +200,21 @@ class PlexSharedAccountTest {
             assertFalse(seerr.isActive)
             assertEquals(listOf("c"), session.servers.value.map { it.name })
             assertEquals("c", session.activeServer?.name)
+        }
+
+    @Test
+    fun `signing out of Plex knows what it can't reach`() =
+        runBlocking {
+            plexTv()
+            requestsTake()
+            signInToRequests()
+            seerr.signOut()
+            web.on("POST", "/api/v1/auth/local", body = SeerrFixtures.user(), headers = mapOf("Set-Cookie" to SeerrFixtures.SET_COOKIE))
+            seerr.signInLocal("ada@example.test", "pw")
+            session.addPlexServers(listOf(server("a", "moviefan")))
+            val out = PlexSignOut(accounts, session, seerr, linker)
+            assertTrue("a sign-in that isn't Plex's", out.impact(null).staysInRequests)
+            assertFalse("only Plex servers here", out.impact(null).hasOtherWatchlists)
         }
 
     @Test

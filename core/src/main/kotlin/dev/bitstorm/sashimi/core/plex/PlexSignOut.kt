@@ -7,11 +7,19 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
-/** What Sign Out of Plex takes with it. */
+/** What Sign Out of Plex takes with it, and what it leaves. */
 data class PlexSignOutImpact(
     val servers: Int,
     val disconnectsWatchlist: Boolean,
     val signsOutOfRequests: Boolean,
+    /** Servers added for another Plex account. */
+    val otherServers: Int = 0,
+    /** Signed in to Requests, and not with Plex as far as is known. */
+    val staysInRequests: Boolean = false,
+    /** The other account the Watchlist is linked to. */
+    val watchlistStaysAs: String? = null,
+    /** There are Jellyfin servers that can't be asked about their Watchlist now: only the active one can. */
+    val hasOtherWatchlists: Boolean = false,
 )
 
 enum class PlexSignOutResult {
@@ -37,6 +45,11 @@ class PlexSignOut(
             servers = servers().size,
             disconnectsWatchlist = isThisAccount(linkedAs),
             signsOutOfRequests = seerr.isSignedInWithPlex,
+            otherServers = session.servers.value.count { it.kind == ServerKind.PLEX } - servers().size,
+            staysInRequests = seerr.isActive && !seerr.isSignedInWithPlex,
+            watchlistStaysAs = linkedAs?.takeUnless(::isThisAccount),
+            hasOtherWatchlists =
+                session.servers.value.any { it.kind == ServerKind.JELLYFIN && it.id != session.activeServerId.value },
         )
 
     private fun servers(): List<ServerConfig> {

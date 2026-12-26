@@ -49,7 +49,7 @@ internal fun plexAccountText(hasWatchlist: Boolean): String =
         "Signs you in to your Plex servers and Requests."
     }
 
-/** What goes with the account, a line each. */
+/** What goes with the account and what doesn't, a line each. */
 internal fun plexSignOutText(impact: PlexSignOutImpact): String =
     listOfNotNull(
         when (impact.servers) {
@@ -59,4 +59,19 @@ internal fun plexSignOutText(impact: PlexSignOutImpact): String =
         },
         "Disconnects your Watchlist from Plex.".takeIf { impact.disconnectsWatchlist },
         "Signs you out of Requests.".takeIf { impact.signsOutOfRequests },
-    ).ifEmpty { listOf("Signs you out of Plex on this device.") }.joinToString("\n")
+    ).ifEmpty { listOf("Signs you out of Plex on this device.") }.joinToString("\n") + stays(impact)
+
+private fun stays(impact: PlexSignOutImpact): String {
+    val lines =
+        listOfNotNull(
+            when (impact.otherServers) {
+                0 -> null
+                1 -> "1 Plex server of another account."
+                else -> "${impact.otherServers} Plex servers of another account."
+            },
+            impact.watchlistStaysAs?.let { "Your Watchlist's link to Plex, as $it." },
+            "Any Watchlist linked to Plex on a Jellyfin server you aren't using now.".takeIf { impact.hasOtherWatchlists },
+            "Your sign-in to Requests.".takeIf { impact.staysInRequests },
+        )
+    return if (lines.isEmpty()) "" else lines.joinToString("\n", prefix = "\n\nThese stay as they are:\n")
+}
