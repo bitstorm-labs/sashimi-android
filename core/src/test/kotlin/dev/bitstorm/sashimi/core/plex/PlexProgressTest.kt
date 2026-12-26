@@ -1,13 +1,22 @@
 package dev.bitstorm.sashimi.core.plex
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 
 class PlexProgressTest {
     @get:Rule val plex = FakePlex()
@@ -212,17 +221,88 @@ class PlexProgressTest {
             assertEquals(listOf("unscrobble", "scrobble"), writes())
         }
 
+    /** A server that does what it is told, but for what [trouble] says of each mark in turn. */
+    private inner class Marks(
+        var count: Int,
+        var offset: Long,
+        vararg trouble: Trouble,
+    ) : Dispatcher() {
+        private val trouble = ArrayDeque(trouble.toList())
+        val marks = CopyOnWriteArrayList<String>()
+
+        init {
+            plex.web.dispatcher = this
+        }
+
+        @Synchronized
+        override fun dispatch(request: RecordedRequest): MockResponse {
+            val url = request.requestUrl!!
+            when (val path = url.encodedPath) {
+                "/library/metadata/7" -> return title(viewCount = count, offset = offset.toInt())
+                "/:/progress" -> offset = url.queryParameter("time")!!.toLong()
+                else -> {
+                    marks += path.removePrefix("/:/")
+                    val what = trouble.removeFirstOrNull()
+                    if (what == Trouble.REFUSED) return MockResponse().setResponseCode(403)
+                    if (what == Trouble.FAILED) return MockResponse().setResponseCode(500)
+                    val lost = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                    if (what == Trouble.NEVER_ARRIVED) return lost
+                    count = if (path == "/:/scrobble") count + 1 else 0
+                    offset = 0
+                    if (what == Trouble.ANSWER_LOST) return lost
+                    if (what == Trouble.SLOW) return MockResponse().setHeadersDelay(500, TimeUnit.MILLISECONDS)
+                }
+            }
+            return MockResponse()
+        }
+    }
+
+    private enum class Trouble { NONE, REFUSED, FAILED, NEVER_ARRIVED, ANSWER_LOST, SLOW }
+
     @Test
     fun `half a clearing is tried again, then undone`() {
-        val broken = MockResponse().setResponseCode(500)
-        looksUp(title(viewCount = 2, offset = 90_000))
-        plex.answer("/:/scrobble", broken, MockResponse())
+        val tried = Marks(count = 2, offset = 90_000, Trouble.NONE, Trouble.FAILED)
         runBlocking { client.setPlaybackPosition("7", 0) }
-        assertEquals(listOf("unscrobble", "scrobble", "scrobble"), writes())
-        plex.forget()
-        plex.answer("/:/scrobble", broken, broken, MockResponse())
+        assertEquals(listOf("unscrobble", "scrobble", "scrobble"), tried.marks)
+        assertEquals(1 to 0L, tried.count to tried.offset)
+        val undone = Marks(count = 2, offset = 90_000, Trouble.NONE, Trouble.FAILED, Trouble.FAILED)
         thrownBy<PlexError.HttpStatus> { client.setPlaybackPosition("7", 0) }
-        assertEquals(listOf("unscrobble", "scrobble", "scrobble", "scrobble", "scrobble", "progress 90000"), writes())
+        assertEquals(2 to 90_000L, undone.count to undone.offset)
+    }
+
+    @Test
+    fun `leaving in the middle of a clearing doesn't leave it half done`() {
+        for (count in listOf(0, 1)) {
+            val server = Marks(count, offset = 90_000, Trouble.SLOW)
+            runBlocking {
+                val clearing = launch(Dispatchers.IO) { client.setPlaybackPosition("7", 0) }
+                while (server.marks.isEmpty()) delay(5)
+                clearing.cancelAndJoin()
+            }
+            assertEquals(count to 0L, server.count to server.offset)
+        }
+    }
+
+    @Test
+    fun `a clearing whose answer is lost is looked up, and marks nothing twice`() {
+        for (count in listOf(0, 1)) {
+            for (trouble in listOf(arrayOf(Trouble.ANSWER_LOST), arrayOf(Trouble.NONE, Trouble.ANSWER_LOST))) {
+                val server = Marks(count, offset = 90_000, *trouble)
+                runBlocking { client.setPlaybackPosition("7", 0) }
+                assertEquals(count to 0L, server.count to server.offset)
+                assertEquals(2, server.marks.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a clearing that never began changes nothing`() {
+        for (trouble in listOf(Trouble.NEVER_ARRIVED, Trouble.REFUSED)) {
+            val server = Marks(count = 1, offset = 90_000, trouble)
+            thrownBy<PlexError> { client.setPlaybackPosition("7", 0) }
+            assertEquals(1 to 90_000L, server.count to server.offset)
+            assertEquals(1, server.marks.size)
+        }
     }
 
     @Test

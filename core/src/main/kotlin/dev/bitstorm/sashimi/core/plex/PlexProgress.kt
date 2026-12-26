@@ -3,6 +3,11 @@ package dev.bitstorm.sashimi.core.plex
 import dev.bitstorm.sashimi.core.plex.PlexServer.Companion.metadataPath
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /**
@@ -207,41 +212,75 @@ internal class PlexProgress(
     /**
      * Plex ignores a position of zero; marking a title played is what clears it. So it is
      * marked and marked back, ending as watched or unwatched as it was. A watched one's play
-     * count becomes 1. With only the first half done the mark would be wrong, so the second is
-     * tried again, and failing that what was there is put back.
+     * count becomes 1. Half of it would leave the mark wrong, so once begun it goes on when
+     * whoever asked has left, for a limited time, and what fails is put back.
      */
     private suspend fun clearPosition(itemId: String) {
-        val current = server.metadata(itemId)
-        val count = current.viewCount ?: 0
-        val query = libraryQuery(itemId)
-        val (first, second) = if (count > 0) "/:/unscrobble" to "/:/scrobble" else "/:/scrobble" to "/:/unscrobble"
-        server.write(first, query)
-        try {
-            server.write(second, query)
-        } catch (_: PlexError) {
-            try {
-                server.write(second, query)
-            } catch (e: PlexError) {
-                runCatchingCancellable { restore(query, count, current.viewOffset ?: 0) }
-                throw e
+        val before = server.metadata(itemId)
+        withContext(NonCancellable) {
+            val failure =
+                try {
+                    withTimeout(CLEARING_MS) { markAndBack(itemId, wasWatched = before.isWatched) }
+                    null
+                } catch (_: TimeoutCancellationException) {
+                    PlexError.Network
+                } catch (e: PlexError) {
+                    e
+                }
+            if (failure != null) {
+                withTimeoutOrNull(REPAIR_MS) { runCatchingCancellable { putBack(itemId, before) } }
+                throw failure
             }
         }
     }
 
-    private suspend fun restore(
-        query: List<Pair<String, String>>,
-        count: Int,
-        offset: Long,
+    private suspend fun markAndBack(
+        itemId: String,
+        wasWatched: Boolean,
     ) {
-        if (count >
-            0
-        ) {
-            repeat(minOf(count, MOST_RESTORED)) { server.writeOnce("/:/scrobble", query) }
-        } else {
-            server.writeOnce("/:/unscrobble", query)
+        mark(itemId, isWatched = !wasWatched)
+        try {
+            mark(itemId, isWatched = wasWatched)
+        } catch (_: PlexError) {
+            mark(itemId, isWatched = wasWatched)
         }
-        if (offset > 0) server.write("/:/progress", query + position(offset))
+        // The lookups in between saw the mark that was only passing.
+        server.viewCounts[itemId] = if (wasWatched) 1 else 0
     }
+
+    /** Fails only when the title isn't marked so: with the answer lost, Plex may have done it, and says so when asked. */
+    private suspend fun mark(
+        itemId: String,
+        isWatched: Boolean,
+    ) {
+        try {
+            server.writeOnce(if (isWatched) "/:/scrobble" else "/:/unscrobble", libraryQuery(itemId))
+        } catch (e: PlexError) {
+            if (e.isRefusal || server.metadata(itemId).isWatched != isWatched) throw e
+        }
+    }
+
+    /** As [before] says it was, if it isn't. When Plex doesn't say, it is marked: a play too many is better than none. */
+    private suspend fun putBack(
+        itemId: String,
+        before: PlexMetadata,
+    ) {
+        val now = runCatchingCancellable { server.metadata(itemId) }.getOrNull()
+        val query = libraryQuery(itemId)
+        if (now?.isWatched != before.isWatched) {
+            val times = if (now == null) 1 else minOf(before.viewCount ?: 0, MOST_RESTORED)
+            if (before.isWatched) repeat(times) { server.writeOnce("/:/scrobble", query) } else server.writeOnce("/:/unscrobble", query)
+        }
+        val offset = before.viewOffset ?: 0
+        if (offset > 0 && now?.viewOffset != offset) server.write("/:/progress", query + position(offset))
+        server.viewCounts[itemId] = before.viewCount ?: 0
+    }
+
+    private val PlexMetadata.isWatched: Boolean get() = (viewCount ?: 0) > 0
+
+    /** Plex has said no, so it did nothing. Trouble of its own, or of a proxy in front of it, says nothing. */
+    private val PlexError.isRefusal: Boolean
+        get() = this !is PlexError.Network && !(this is PlexError.HttpStatus && code >= SERVER_TROUBLE)
 
     companion object {
         private const val REPORT_INTERVAL_MS = 10_000L
@@ -252,6 +291,9 @@ internal class PlexProgress(
         private const val CLOSE_ENOUGH_MS = 10_000L
         private const val SAME_END_MS = 60_000L
         private const val MOST_RESTORED = 25
+        private const val CLEARING_MS = 30_000L
+        private const val REPAIR_MS = 15_000L
+        private const val SERVER_TROUBLE = 500
 
         private fun libraryQuery(itemId: String) = listOf("key" to itemId, "identifier" to "com.plexapp.plugins.library")
 
