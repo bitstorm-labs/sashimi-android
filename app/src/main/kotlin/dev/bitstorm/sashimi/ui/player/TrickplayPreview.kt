@@ -34,6 +34,7 @@ import coil3.request.bitmapConfig
 import coil3.size.Size
 import coil3.toBitmap
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.trickplay.TileRect
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
@@ -56,7 +57,7 @@ private val TrackInset = 10.dp
  */
 @Composable
 fun TrickplayPreview(
-    client: JellyfinClient,
+    client: MediaServerClient,
     track: TrickplayTrack?,
     positionMs: Long,
     durationMs: Long,
@@ -107,7 +108,7 @@ internal fun TrickplayCell(
 /** Loads one tile sheet at full size; null until it arrives or if it fails. */
 @Composable
 internal fun rememberTrickplaySheet(
-    client: JellyfinClient,
+    client: MediaServerClient,
     track: TrickplayTrack,
     sheetIndex: Int,
 ): ImageBitmap? {

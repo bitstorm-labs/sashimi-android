@@ -8,8 +8,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.session.InMemoryRemovedServers
 import dev.bitstorm.sashimi.core.session.RemovedServers
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -55,12 +55,12 @@ class DownloadManager(
      * talks to the server it came from, never to whichever server is active.
      * Null when that server is gone or signed out.
      */
-    private val clientFor: (serverId: String?) -> JellyfinClient?,
+    private val clientFor: (serverId: String?) -> MediaServerClient?,
     private val networkMonitor: NetworkMonitor,
     /**
      * Emits true once a session is restored. The first sync used to fire
      * eagerly from init, which runs BEFORE SessionManager.restoreSession()
-     * completes, so JellyfinClient was still unconfigured and every attempt
+     * completes, so MediaServerClient was still unconfigured and every attempt
      * failed. Nothing retried it, because the only other trigger is a
      * TRANSITION on isOnline and a device that is already online at process
      * start never emits one.
@@ -725,7 +725,7 @@ class DownloadManager(
     private suspend fun finalize(
         started: DownloadedItemEntity,
         partial: File,
-        client: JellyfinClient,
+        client: MediaServerClient,
     ) {
         val key = started.key
         // Always mp4: the tiers transcode to it, and Original is only admitted
@@ -788,7 +788,7 @@ class DownloadManager(
     /** Best-effort poster/backdrop/series-poster fetch (Swift OfflineImageHelper). */
     private suspend fun downloadImages(
         key: DownloadKey,
-        client: JellyfinClient,
+        client: MediaServerClient,
     ) {
         val itemId = key.itemId
         val connection = client.connection() ?: return
@@ -820,7 +820,7 @@ class DownloadManager(
      */
     private suspend fun downloadSubtitles(
         key: DownloadKey,
-        client: JellyfinClient,
+        client: MediaServerClient,
     ): List<DownloadedSubtitle> {
         val itemId = key.itemId
         val connection = client.connection() ?: return emptyList()

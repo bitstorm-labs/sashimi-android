@@ -21,7 +21,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 
 /**
@@ -84,7 +84,7 @@ fun keepNextCount(
 fun BulkDownloadDialogs(
     flow: BulkDownloadFlow,
     serverId: String?,
-    client: JellyfinClient,
+    client: MediaServerClient,
 ) {
     val manager = ServiceLocator.downloadManager
     val context = LocalContext.current

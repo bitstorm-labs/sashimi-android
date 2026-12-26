@@ -34,6 +34,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
@@ -552,13 +554,16 @@ class PlayerViewModelTest {
 
     private fun json(body: String) = MockResponse().setBody(body).addHeader("Content-Type", "application/json")
 
+    private fun jellyfin(http: OkHttpClient = OkHttpClient()) =
+        JellyfinClient("test", httpClient = http).apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
+
     private fun viewModel(
         offersDownloads: Boolean = true,
         http: OkHttpClient = OkHttpClient(),
         itemId: String = "e1",
         channelId: String? = null,
+        client: MediaServerClient = jellyfin(http),
     ): PlayerViewModel {
-        val client = JellyfinClient("test", httpClient = http).apply { configure(server.url("/").toString().trimEnd('/'), "token", "u1") }
         val noDecoders =
             object : CodecCapabilities {
                 override fun canDecode(mimeType: String) = false
@@ -613,6 +618,28 @@ class PlayerViewModelTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
             Thread.sleep(2)
         }
+    }
+
+    /** In its small window, say. The ids mean nothing there, or another title. */
+    @Test
+    fun `a player stays on its server when the viewer switches to another one`() {
+        val asked = CopyOnWriteArrayList<String>()
+        val http =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    val url = chain.request().url
+                    asked += "${url.host} ${url.encodedPath}"
+                    // The other server has nothing to say.
+                    if (url.host == "away.test") throw IOException("away") else chain.proceed(chain.request())
+                }.build()
+        val shared = jellyfin(http)
+        val vm = viewModel(client = shared)
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        shared.configure("http://away.test", "other-token", "u2")
+        store.clear()
+        until("it says it has stopped") { asked.any { it.endsWith("/Sessions/Playing/Stopped") } }
+        assertEquals(emptyList<String>(), asked.filter { it.startsWith("away.test") })
     }
 
     @Test

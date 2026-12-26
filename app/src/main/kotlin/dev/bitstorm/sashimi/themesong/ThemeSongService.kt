@@ -11,7 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.themesong.OtherAudioProbe
 import dev.bitstorm.sashimi.core.themesong.ThemeEndStep
@@ -85,7 +85,7 @@ class ThemeSongService(
      * from another server resolves and streams its theme from that server,
      * without switching the active one.
      */
-    private val clientFor: (serverId: String?) -> JellyfinClient?,
+    private val clientFor: (serverId: String?) -> MediaServerClient?,
     private val settings: AppSettings,
     appScope: CoroutineScope,
 ) {
@@ -260,7 +260,8 @@ class ThemeSongService(
 
         val target = targets[visitKey] ?: return
         // A server that has since been removed or signed out is one more silence.
-        val client = clientFor(target.serverId) ?: return
+        // Pinned: the theme's id says nothing to the next server, should the viewer switch in between.
+        val client = clientFor(target.serverId)?.pinned() ?: return
         val themeId = resolveThemeId(visitKey, target.seriesId, client) ?: return
         val url = client.themeAudioStreamUrl(themeId) ?: return
         // The visit can have moved on while the lookup was in flight.
@@ -323,12 +324,13 @@ class ThemeSongService(
     private suspend fun resolveThemeId(
         visitKey: String,
         seriesId: String,
-        client: JellyfinClient,
+        client: MediaServerClient,
     ): String? {
         // Per signed-in user too: what a library holds depends on who asks, so
         // an id (or a miss) resolved for one account is not reused for another
-        // account on the same server after a user switch.
-        val cacheKey = "$visitKey@${client.currentUserId}"
+        // account on the same server after a user switch. And per server: two of
+        // one Plex account can each have a show with this id.
+        val cacheKey = "$visitKey@${client.storageKey}"
         if (resolved.containsKey(cacheKey)) return resolved[cacheKey]
         val result = runCatchingCancellable { client.getThemeSongItemId(seriesId) }
         if (result.isFailure) return null

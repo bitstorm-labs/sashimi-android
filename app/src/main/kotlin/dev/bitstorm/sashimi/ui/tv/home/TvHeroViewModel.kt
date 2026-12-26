@@ -7,7 +7,7 @@ import dev.bitstorm.sashimi.core.home.HeroTitles
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -43,7 +43,7 @@ internal fun List<HeroTitle>.withChannels(
 
 /** The hero's rotation ([HeroTitles]) over the libraries Home shows. */
 class TvHeroViewModel(
-    private val client: JellyfinClient = ServiceLocator.client,
+    private val client: MediaServerClient = ServiceLocator.client,
     /** Server or account switches: the last account's titles go at once. */
     sessionChanges: Flow<SessionIdentity> =
         SessionIdentity.changes(ServiceLocator.session.activeServerId, ServiceLocator.session.currentUser),

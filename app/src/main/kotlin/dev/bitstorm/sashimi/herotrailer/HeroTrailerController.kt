@@ -23,8 +23,8 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerSource
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerTheme
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.player.SashimiRenderersFactory
@@ -62,7 +62,7 @@ import kotlinx.coroutines.launch
 class HeroTrailerController(
     context: Context,
     /** The shared client; it always follows the active server. */
-    private val client: () -> JellyfinClient,
+    private val client: () -> MediaServerClient,
     /** Negotiation for the active server. */
     private val engine: () -> PlaybackEngine,
     private val activeServerId: () -> String?,

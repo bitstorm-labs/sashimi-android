@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.home
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
@@ -14,7 +14,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
  */
 object NextEpisodeLookup {
     suspend fun find(
-        client: JellyfinClient,
+        client: MediaServerClient,
         seriesId: String,
     ): BaseItemDto? {
         runCatchingCancellable { client.getNextUp(limit = 1, seriesId = seriesId) }

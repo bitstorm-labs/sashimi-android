@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 
@@ -95,7 +96,7 @@ object DownloadUrlBuilder {
      * server or token.
      */
     fun requestFor(
-        client: JellyfinClient,
+        client: MediaServerClient,
         itemId: String,
         quality: DownloadQuality,
     ): DownloadRequestSpec? {

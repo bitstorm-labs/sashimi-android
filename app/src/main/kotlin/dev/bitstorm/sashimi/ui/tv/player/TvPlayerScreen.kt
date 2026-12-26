@@ -108,7 +108,7 @@ fun TvPlayerScreen(
             onPlayNext = vm::playUpNext,
             onExit = onExit,
         )
-    val images = remember(client) { ImageUrlBuilder { client } }
+    val images = remember(vm) { ImageUrlBuilder { vm.client } }
     val channel by vm.channel.collectAsStateWithLifecycle()
     NoRemindersFor(channel?.channel?.id)
     val video: @Composable (Boolean) -> Unit = { controlsShow ->
@@ -191,7 +191,7 @@ fun TvPlayerScreen(
             scrubPicture = { positionMs ->
                 track?.let { trickplay ->
                     val frame = TrickplayMath.frameAt(trickplay.info, positionMs)
-                    rememberTrickplaySheet(client, trickplay, frame.sheetIndex)?.let { sheet ->
+                    rememberTrickplaySheet(vm.client, trickplay, frame.sheetIndex)?.let { sheet ->
                         val shape = trickplay.info.width.toFloat() / trickplay.info.height
                         TrickplayCell(sheet, frame.cell, Modifier.align(Alignment.Center).aspectRatio(shape))
                     }

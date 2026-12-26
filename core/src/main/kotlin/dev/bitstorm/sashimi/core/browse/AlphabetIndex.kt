@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.browse
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import java.text.Normalizer
 
 /**
@@ -153,7 +153,7 @@ object AlphabetIndex {
      * watched/favorites filter and genre.
      */
     suspend fun resolve(
-        client: JellyfinClient,
+        client: MediaServerClient,
         letter: Char,
         query: LibraryQuery,
         totalCount: Int,

@@ -4,8 +4,8 @@ import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.home.isSpecial
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /** How a TV library's Shuffle button picks what to play (sashimi-roku#141). */
@@ -43,9 +43,9 @@ interface TvShuffleSource {
     suspend fun episodes(seriesId: String): List<BaseItemDto>
 }
 
-/** [TvShuffleSource] backed by the real [JellyfinClient]. */
+/** [TvShuffleSource] backed by the real [MediaServerClient]. */
 class JellyfinTvShuffleSource(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
 ) : TvShuffleSource {
     override suspend fun randomItem(
         parentId: String,

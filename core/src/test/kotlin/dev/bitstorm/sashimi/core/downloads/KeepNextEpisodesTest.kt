@@ -262,6 +262,35 @@ class KeepNextEpisodesSyncTest {
             assertTrue(DownloadKey.of("srv", "e2") in deleted)
         }
 
+    /** Told to the next server, the only record that it was watched would be gone with the download. */
+    @Test
+    fun `a switch halfway sends what was watched offline to the show's own server`() =
+        runTest {
+            val hosts = mutableListOf<String>()
+            val http =
+                OkHttpClient
+                    .Builder()
+                    .addInterceptor { chain ->
+                        hosts += "${chain.request().url.host} ${chain.request().url.encodedPath}"
+                        server.intercept(chain)
+                    }.build()
+            val shared = JellyfinClient(deviceId = "t", httpClient = http).also { it.configure("http://home.test", "token", "u1") }
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            KeepNextEpisodesSync(
+                store = store,
+                clientFor = { shared },
+                downloads = {
+                    shared.configure("http://away.test", "other", "u2")
+                    watchedOffline()
+                },
+                enqueue = { _, _, _ -> },
+                delete = { deleted += it },
+                isOnline = { true },
+                scope = this,
+            ).runSync()
+            assertEquals(listOf("home.test /Shows/show/Episodes", "home.test /Sessions/Playing/Stopped"), hosts)
+        }
+
     @Test
     fun `an episode whose offline position didn't reach the server is kept`() =
         runTest {

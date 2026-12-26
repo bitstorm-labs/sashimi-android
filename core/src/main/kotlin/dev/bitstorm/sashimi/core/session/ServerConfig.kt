@@ -1,11 +1,36 @@
 package dev.bitstorm.sashimi.core.session
 
+import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.serialization.Serializable
 
+/** One way to reach a Plex server. A server has several; the app uses the best one that answers. */
+@Serializable
+data class PlexServerAddress(
+    val uri: String,
+    val isLocal: Boolean = false,
+    val isRelay: Boolean = false,
+)
+
+/** What a saved Plex server has on top of a [ServerConfig]. No token: this isn't stored encrypted. */
+@Serializable
+data class PlexServerInfo(
+    /** The server's own id, which stays the same whatever its addresses are. */
+    val machineIdentifier: String,
+    /** False for one that somebody else shares with this account. */
+    val isOwned: Boolean = true,
+    /** Who shares it. */
+    val sharedBy: String? = null,
+    val addresses: List<PlexServerAddress> = emptyList(),
+    /** The address that answered last, to try first. */
+    val lastGoodUri: String? = null,
+)
+
 /**
- * A saved Jellyfin server + account. Ported from the Swift `ServerConfig`.
- * Tokens live in the encrypted token store under "accessToken.<id>"; everything
+ * A saved server + account. Ported from the Swift `ServerConfig`.
+ * Tokens live in the encrypted token store, keyed by [id] ([CredentialKeys]); everything
  * else persists as JSON in the (unencrypted) server store.
+ *
+ * [kind] and [plex] are left out of a Jellyfin entry's JSON, which is what it was before they existed.
  */
 @Serializable
 data class ServerConfig(
@@ -13,12 +38,17 @@ data class ServerConfig(
     var name: String,
     val url: String,
     val username: String,
+    /** The account there. On Plex the Plex account, the same one on every server it can use. */
     val userId: String,
+    val kind: ServerKind = ServerKind.JELLYFIN,
+    /** Set when [kind] is Plex. */
+    val plex: PlexServerInfo? = null,
 ) {
     /** "Server · username", as every Sashimi app lists it. */
     val label: String get() = if (username.isBlank()) name else "$name · $username"
 
-    val account: JellyfinAccount get() = JellyfinAccount(url, userId)
+    /** A Plex server is known by its id: its address changes. */
+    val account: JellyfinAccount get() = JellyfinAccount(plex?.let { "plex:${it.machineIdentifier}" } ?: url, userId)
 
     /** The name, or the whole [label] when another of [servers] has the same name: two users on one server. */
     fun labelAmong(servers: List<ServerConfig>): String = if (servers.count { it.name == name } > 1) label else name
@@ -37,7 +67,7 @@ data class ServerConfig(
 
 private val Scheme = Regex("^https?://", RegexOption.IGNORE_CASE)
 
-/** One person on one Jellyfin server, whichever saved entry signed them in. What belongs to them alone is stored under [key]. */
+/** One person on one server, whichever saved entry signed them in. What belongs to them alone is stored under [key]. */
 data class JellyfinAccount(
     val serverUrl: String,
     val userId: String,

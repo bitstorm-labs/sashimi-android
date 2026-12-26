@@ -1,0 +1,277 @@
+package dev.bitstorm.sashimi.core.server
+
+import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ImageRef
+import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.model.ItemsResponse
+import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.model.MediaSegmentDto
+import dev.bitstorm.sashimi.core.model.PlaybackInfoResponse
+import dev.bitstorm.sashimi.core.network.Connection
+import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
+import dev.bitstorm.sashimi.core.playback.DeviceProfile
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+
+/**
+ * What the screens and the services they share ask of a server, whatever it runs. The models are
+ * Jellyfin's; another kind of server is translated into them.
+ *
+ * Something only Jellyfin has isn't here: it takes a [JellyfinClient], or asks for [jellyfin], which
+ * another kind of server doesn't have.
+ */
+interface MediaServerClient {
+    val kind: ServerKind
+
+    val capabilities: ServerCapabilities get() = ServerCapabilities.of(kind)
+
+    /** For what only Jellyfin has: this server's own client, or null when it is another kind. */
+    val jellyfin: JellyfinClient?
+
+    val currentServerUrl: String?
+
+    val currentUserId: String?
+
+    /** There is a server and somebody signed in to it. */
+    val isConfigured: Boolean
+
+    /**
+     * What belongs to this person on this server is stored under this. For a server whose address
+     * changes while it stays the same one, it has to be something else than the address.
+     */
+    val storageKey: String?
+        get() {
+            val server = currentServerUrl ?: return null
+            val user = currentUserId ?: return null
+            return "$server|$user"
+        }
+
+    /** For requests made outside this client; null when there is no server or no token, or it can't be done that way. */
+    fun connection(): Connection? = null
+
+    // MARK: - Staying with one server. A client made for one server for good has nothing to do here.
+
+    /**
+     * For work that goes on after its page was left: launched with this, its
+     * requests are made for whoever is signed in now, or not at all. Once
+     * somebody else is, or nobody, the next one ends the work, quietly. The same
+     * person signing in again is nobody else: it goes on, with their new token.
+     */
+    fun forThisSession(): CoroutineContext = EmptyCoroutineContext
+
+    /** [forThisSession] for part of a coroutine. One that has a session already stays with it. */
+    suspend fun <T> inThisSession(work: suspend () -> T): T = work()
+
+    /**
+     * Before writing down what an answer held: ends the work, quietly, if
+     * somebody else has signed in since it began ([forThisSession]).
+     */
+    suspend fun checkSession() = Unit
+
+    /**
+     * This client as it is now, staying that way when this one is moved to another
+     * server: for steps that belong together, like a stream, its reports and the end of its encode.
+     */
+    fun pinned(): MediaServerClient = this
+
+    // MARK: - Home and libraries
+
+    suspend fun getUserViews(): List<JellyfinLibrary>
+
+    suspend fun getResumeItems(limit: Int = 20): List<BaseItemDto>
+
+    /** The row as the server itself ranks it, or null when it doesn't: the caller then builds it. */
+    suspend fun getContinueWatching(limit: Int = 20): List<BaseItemDto>?
+
+    suspend fun getRecentlyPlayedEpisodes(limit: Int = 100): List<BaseItemDto>
+
+    suspend fun getNextUp(
+        limit: Int = 50,
+        seriesId: String? = null,
+    ): List<BaseItemDto>
+
+    suspend fun getLatestMedia(
+        parentId: String? = null,
+        limit: Int = 16,
+        includeWatched: Boolean = false,
+        collectionType: String? = null,
+        isYouTubeLibrary: Boolean = false,
+        /** Only without [includeWatched]: false lists new episodes themselves, not the series they belong to. */
+        groupItems: Boolean = true,
+    ): List<BaseItemDto>
+
+    suspend fun getItems(
+        parentId: String? = null,
+        includeTypes: List<ItemType>? = null,
+        sortBy: String = "SortName",
+        sortOrder: String = "Ascending",
+        limit: Int = 100,
+        startIndex: Int = 0,
+        isPlayed: Boolean? = null,
+        isFavorite: Boolean? = null,
+        isResumable: Boolean? = null,
+        personIds: String? = null,
+        genres: List<String>? = null,
+        ids: List<String>? = null,
+        nameLessThan: String? = null,
+    ): ItemsResponse
+
+    suspend fun getItemIds(
+        parentId: String?,
+        includeTypes: List<ItemType>?,
+        sortBy: String,
+        sortOrder: String = "Ascending",
+        isPlayed: Boolean? = null,
+        isFavorite: Boolean? = null,
+        genres: List<String>? = null,
+    ): List<String>
+
+    suspend fun getGenres(
+        parentId: String,
+        includeTypes: List<ItemType>?,
+    ): List<String>
+
+    suspend fun search(
+        query: String,
+        limit: Int = 50,
+    ): List<BaseItemDto>
+
+    suspend fun getRandomItem(
+        parentId: String,
+        includeTypes: List<ItemType>,
+    ): BaseItemDto?
+
+    // MARK: - A title
+
+    suspend fun getItem(itemId: String): BaseItemDto
+
+    suspend fun getSimilarItems(
+        itemId: String,
+        limit: Int = 12,
+    ): List<BaseItemDto>
+
+    suspend fun getSeasons(seriesId: String): List<BaseItemDto>
+
+    suspend fun getEpisodes(
+        seriesId: String,
+        seasonId: String? = null,
+    ): List<BaseItemDto>
+
+    suspend fun getItemAncestors(itemId: String): List<BaseItemDto>
+
+    suspend fun getLocalTrailers(itemId: String): List<BaseItemDto>
+
+    /** What to give [themeAudioStreamUrl], or null when the title has no theme. */
+    suspend fun getThemeSongItemId(itemId: String): String?
+
+    fun themeAudioStreamUrl(themeItemId: String): String?
+
+    // MARK: - What somebody has watched
+
+    suspend fun markPlayed(itemId: String)
+
+    suspend fun markUnplayed(itemId: String)
+
+    suspend fun setPlaybackPosition(
+        itemId: String,
+        positionTicks: Long,
+    )
+
+    /** False when the server can't hide it; it is then only hidden on this device. */
+    suspend fun hideFromContinueWatching(episodeId: String): Boolean
+
+    suspend fun unhideFromContinueWatching(episodeId: String)
+
+    // MARK: - Playback
+
+    /** What the title's file holds. Starts nothing. */
+    suspend fun getPlaybackInfo(itemId: String): PlaybackInfoResponse
+
+    suspend fun postPlaybackInfo(
+        itemId: String,
+        deviceProfile: DeviceProfile,
+        maxStreamingBitrate: Int,
+        startTimeTicks: Long? = null,
+        audioStreamIndex: Int? = null,
+        subtitleStreamIndex: Int? = null,
+        forceDirectPlay: Boolean = false,
+        forceTranscode: Boolean = false,
+        /** The media source to negotiate; defaults to the item's primary one (its own id). */
+        mediaSourceId: String = itemId,
+        /** False makes a forced transcode really re-encode the video instead of remuxing it untouched. */
+        allowVideoStreamCopy: Boolean = true,
+    ): PlaybackInfoResponse
+
+    /** Bits per second to this server, or null when it wasn't measured. */
+    suspend fun measureBandwidth(): Int?
+
+    suspend fun fetchSubtitleVtt(
+        itemId: String,
+        subtitleStreamIndex: Int,
+        mediaSourceId: String?,
+    ): ByteArray?
+
+    fun subtitleStreamUrl(
+        itemId: String,
+        subtitleStreamIndex: Int,
+        mediaSourceId: String? = null,
+    ): String?
+
+    fun getPlaybackURL(
+        itemId: String,
+        mediaSourceId: String,
+        container: String? = null,
+    ): String?
+
+    /** A path the server has answered with, on its own address. */
+    fun buildURL(path: String): String?
+
+    suspend fun stopActiveEncoding(playSessionId: String)
+
+    suspend fun reportPlaybackStart(
+        itemId: String,
+        positionTicks: Long = 0,
+        playSessionId: String? = null,
+        playMethod: String = "DirectStream",
+    )
+
+    suspend fun reportPlaybackProgress(
+        itemId: String,
+        positionTicks: Long,
+        isPaused: Boolean,
+        playSessionId: String? = null,
+    )
+
+    suspend fun reportPlaybackStopped(
+        itemId: String,
+        positionTicks: Long,
+        playSessionId: String? = null,
+    )
+
+    suspend fun getMediaSegments(itemId: String): List<MediaSegmentDto>
+
+    // MARK: - Pictures
+
+    /** Pass the server's image [tag] whenever it is known: the image cache is keyed by address. */
+    fun imageURL(
+        itemId: String,
+        imageType: String = "Primary",
+        maxWidth: Int = 400,
+        tag: String? = null,
+    ): String?
+
+    fun imageURL(
+        ref: ImageRef,
+        maxWidth: Int,
+    ): String?
+
+    fun personImageURL(
+        personId: String,
+        maxWidth: Int = 150,
+        tag: String? = null,
+    ): String?
+}
+
+/** For a change only Jellyfin has, asked for where another kind of server doesn't offer it. */
+fun MediaServerClient.requireJellyfin(): JellyfinClient = jellyfin ?: throw JellyfinError.NotConfigured

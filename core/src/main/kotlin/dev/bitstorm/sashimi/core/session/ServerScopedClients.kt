@@ -10,13 +10,17 @@ import dev.bitstorm.sashimi.core.network.Credential
  * other server gets a dedicated client from [ServerClientRegistry], built
  * without a session-expiry handler, so a 401 from a non-active server can
  * never sign the user out of the active one.
+ *
+ * Which kind of server it is decides [factory]; nothing here gives work for one server to a client of another.
  */
 class ServerScopedClients<C : Any>(
     private val shared: C,
     private val activeServerId: () -> String?,
     private val servers: () -> List<ServerConfig>,
     private val credentialFor: (serverId: String) -> Credential?,
-    factory: (server: ServerConfig, credential: Credential) -> C,
+    /** Gets the records that name no server, which are Jellyfin's: they are older than any other kind. */
+    private val unattributed: C = shared,
+    factory: (server: ServerConfig, credential: Credential) -> C?,
 ) {
     private val registry = ServerClientRegistry(factory)
 
@@ -47,13 +51,13 @@ class ServerScopedClients<C : Any>(
      * The client for a stored record (a download) stamped with [serverId].
      * A record with no server (null, or the empty id a download is stamped
      * with when no saved server could be attributed to it) keeps the old
-     * behaviour: the shared client.
+     * behaviour: the shared Jellyfin client.
      */
-    fun forRecord(serverId: String?): C? = if (serverId.isNullOrEmpty()) shared else dedicated(serverId)
+    fun forRecord(serverId: String?): C? = if (serverId.isNullOrEmpty()) unattributed else dedicated(serverId)
 
-    /** The dedicated client for a server whose config and credential the caller already holds. */
+    /** The dedicated client for a server whose config and credential the caller already holds. Null when there is none for its kind. */
     fun dedicated(
         server: ServerConfig,
         credential: Credential,
-    ): C = registry.clientFor(server, credential)
+    ): C? = registry.clientFor(server, credential)
 }

@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.home
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -19,7 +19,7 @@ import kotlinx.coroutines.coroutineScope
  */
 object ContinueWatchingSource {
     suspend fun load(
-        client: JellyfinClient,
+        client: MediaServerClient,
         hides: ContinueWatchingHides? = null,
     ): List<BaseItemDto> =
         // One person's row must not be held against another's hides: it drops the ones it finds stale.
@@ -30,7 +30,7 @@ object ContinueWatchingSource {
         }
 
     private suspend fun loadUnfiltered(
-        client: JellyfinClient,
+        client: MediaServerClient,
         hiddenCount: Int,
     ): List<BaseItemDto> =
         coroutineScope {

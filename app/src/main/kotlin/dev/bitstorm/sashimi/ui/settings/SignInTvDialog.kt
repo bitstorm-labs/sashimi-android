@@ -65,7 +65,7 @@ import kotlinx.coroutines.launch
  * the open sheet and the typed code survive it.
  */
 class SignInTvViewModel(
-    client: QuickConnectApprovalClient = ServiceLocator.client,
+    client: QuickConnectApprovalClient = ServiceLocator.jellyfin,
 ) : ViewModel() {
     private val approval = QuickConnectApproval(client)
     val state: StateFlow<QuickConnectApprovalState> = approval.state

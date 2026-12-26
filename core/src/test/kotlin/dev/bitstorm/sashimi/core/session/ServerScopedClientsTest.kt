@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.session
 
 import dev.bitstorm.sashimi.core.network.Credential
+import dev.bitstorm.sashimi.core.server.ServerKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
@@ -78,5 +79,35 @@ class ServerScopedClientsTest {
         // A record from the active server keeps its own client, so a later
         // switch cannot redirect it.
         assertNotSame(shared, clients.forRecord("a"))
+    }
+
+    @Test
+    fun `a record that names no server is Jellyfin's, whatever is active`() {
+        val jellyfin = FakeClient("https://jellyfin.test", "home-token")
+        val clients = ServerScopedClients(shared, { "a" }, { servers }, { null }, unattributed = jellyfin) { _, _ -> null }
+        assertSame(jellyfin, clients.forRecord(null))
+        assertSame(jellyfin, clients.forRecord(""))
+        assertSame(shared, clients.clientFor(null))
+    }
+
+    @Test
+    fun `a server of a kind nothing can talk to has no client`() {
+        val clients = ServerScopedClients(shared, { "a" }, { servers }, { Credential("t", "d") }) { _, _ -> null as FakeClient? }
+        assertNull(clients.dedicated("b"))
+        assertNull(clients.forRecord("b"))
+    }
+
+    @Test
+    fun `a client is made again for other addresses, and not for the one that answered last`() {
+        var made = 0
+        val registry = ServerClientRegistry { _, _ -> ++made }
+        val plex = PlexServerInfo("machine", addresses = listOf(PlexServerAddress("https://one.test")))
+        val server = b.copy(kind = ServerKind.PLEX, plex = plex)
+        val credential = Credential("t", "d")
+        registry.clientFor(server, credential)
+        registry.clientFor(server.copy(plex = plex.copy(lastGoodUri = "https://one.test")), credential)
+        assertEquals(1, made)
+        registry.clientFor(server.copy(plex = plex.copy(addresses = listOf(PlexServerAddress("https://two.test")))), credential)
+        assertEquals(2, made)
     }
 }

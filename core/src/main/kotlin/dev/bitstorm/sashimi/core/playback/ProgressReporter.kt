@@ -1,6 +1,6 @@
 package dev.bitstorm.sashimi.core.playback
 
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
@@ -19,7 +19,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
  * ViewModel owns the actual coroutine timer and calls in.
  */
 class ProgressReporter(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     private val itemId: String,
     private val playSessionId: String?,
     private val reportedPlayMethod: String,

@@ -42,8 +42,8 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -80,7 +80,7 @@ fun TvDetailScreen(
     onOpenPerson: (PersonRoute) -> Unit,
     onPlay: (PlayerRoute) -> Unit,
     onOpenSeerrTarget: (SeerrTarget) -> Unit,
-    clientForServer: (String) -> JellyfinClient? = ServiceLocator::clientForServer,
+    clientForServer: (String) -> MediaServerClient? = ServiceLocator::clientForServer,
 ) {
     // As on the phone, a title from another saved server is read through that server's own client.
     val serverId = route.serverId

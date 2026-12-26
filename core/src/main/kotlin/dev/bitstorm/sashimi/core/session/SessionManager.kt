@@ -7,6 +7,8 @@ import dev.bitstorm.sashimi.core.network.JellyfinAuthGateway
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.quickconnect.ShownCode
+import dev.bitstorm.sashimi.core.server.PlexSwitch
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -57,6 +59,8 @@ class SessionManager(
      */
     private val onAccountGone: (gone: JellyfinAccount, signedOut: Boolean) -> Unit = { _, _ -> },
     nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Null where there are no Plex servers. */
+    private val plex: PlexSwitch? = null,
 ) {
     private val _isAuthenticated = MutableStateFlow(false)
     val isAuthenticated: StateFlow<Boolean> = _isAuthenticated.asStateFlow()
@@ -120,9 +124,9 @@ class SessionManager(
         _logoutReason.value = null
     }
 
-    private fun tokenKey(id: String): String = TOKEN_PREFIX + id
-
-    private fun deviceIdKey(id: String): String = DEVICE_ID_PREFIX + id
+    /** One that isn't saved yet is a Jellyfin server being signed in to. */
+    private fun keysOf(serverId: String): CredentialKeys =
+        CredentialKeys.of(_servers.value.firstOrNull { it.id == serverId }?.kind ?: ServerKind.JELLYFIN)
 
     /**
      * The saved token for one server with the device id it was given to, or null when it has none (never signed in,
@@ -130,15 +134,16 @@ class SessionManager(
      * client of their own for that server without touching the shared one.
      */
     fun credentialFor(serverId: String): Credential? {
-        val saved = tokenStore.getAll(setOf(tokenKey(serverId), deviceIdKey(serverId))) ?: return null
-        val token = saved[tokenKey(serverId)] ?: return null
+        val keys = keysOf(serverId)
+        val saved = tokenStore.getAll(keys.both(serverId)) ?: return null
+        val token = saved[keys.token(serverId)] ?: return null
         // Entries saved by earlier versions have no id with their token: it was this install's.
-        return Credential(token, saved[deviceIdKey(serverId)] ?: gateway.installId)
+        return Credential(token, saved[keys.deviceId(serverId)] ?: gateway.installId)
     }
 
     /** One that can't be deleted now is of no use to anybody: nothing asks for it without its entry. */
     private fun deleteCredential(serverId: String) {
-        runCatching { tokenStore.deleteAll(setOf(tokenKey(serverId), deviceIdKey(serverId))) }
+        runCatching { tokenStore.deleteAll(keysOf(serverId).both(serverId)) }
     }
 
     // MARK: - Session lifecycle
@@ -171,7 +176,7 @@ class SessionManager(
         val signedIn =
             _servers.value
                 .sortedByDescending { it.id == savedId }
-                .firstNotNullOfOrNull { s -> credentialFor(s.id)?.let { s to it } }
+                .firstNotNullOfOrNull(::signedIn)
         if (signedIn == null) {
             _activeServerId.value = savedId
             return
@@ -188,12 +193,39 @@ class SessionManager(
     private fun deleteUnlistedCredentials() {
         val listed = _servers.value.map { it.id }.toSet()
         if (listed.isEmpty() || serverStore.hasUnreadableServers()) return
-        val unlisted =
-            tokenStore.keys().orEmpty().filter { key ->
-                val id = listOf(TOKEN_PREFIX, DEVICE_ID_PREFIX).firstOrNull(key::startsWith)?.let(key::removePrefix)
-                id != null && id !in listed
-            }
+        val unlisted = tokenStore.keys().orEmpty().filter { key -> CredentialKeys.serverIdOf(key)?.let { it !in listed } == true }
         if (unlisted.isNotEmpty()) runCatching { tokenStore.deleteAll(unlisted.toSet()) }
+    }
+
+    private fun canOpen(server: ServerConfig) = server.kind == ServerKind.JELLYFIN || plex?.isSupported == true
+
+    /** With its credential, when the app can go on there without anybody signing in. */
+    private fun signedIn(server: ServerConfig): Pair<ServerConfig, Credential>? =
+        if (canOpen(server)) credentialFor(server.id)?.let { server to it } else null
+
+    /**
+     * Requests go to [server] from here on. The other kind's client is left signed in to nothing, and
+     * never before the new one is in place: in between, a request would go to the server being left.
+     */
+    private fun point(
+        server: ServerConfig,
+        credential: Credential,
+    ) {
+        when (server.kind) {
+            ServerKind.JELLYFIN -> {
+                gateway.configure(server.url, credential, server.userId)
+                plex?.leavePlex()
+            }
+            ServerKind.PLEX -> {
+                checkNotNull(plex).activatePlex(server, credential) { token -> onPlexTokenRefused(server.id, token) }
+                gateway.clearCredentials()
+            }
+        }
+    }
+
+    private fun pointNowhere() {
+        gateway.clearCredentials()
+        plex?.leavePlex()
     }
 
     /**
@@ -204,7 +236,7 @@ class SessionManager(
         server: ServerConfig,
         credential: Credential,
     ) {
-        gateway.configure(server.url, credential, server.userId)
+        point(server, credential)
         onAccount(server.account)
         _activeServerId.value = server.id
         _serverUrl.value = server.url
@@ -236,6 +268,51 @@ class SessionManager(
         secret: String,
         deviceId: String,
     ) = signIn(serverUrl, deviceId) { it.authenticateWithQuickConnect(secret) }
+
+    /**
+     * Adds a Plex server somebody has picked, or signs in to it again: it is the same one when its
+     * [PlexServerInfo.machineIdentifier] and the account are, whatever its addresses are now. It becomes the active one.
+     * As with [login], one that is in use already is a [SessionError.DuplicateServer].
+     *
+     * The token is only kept, never ended on the server: it belongs to the Plex account, not to this entry.
+     */
+    suspend fun addPlexServer(
+        name: String,
+        url: String,
+        username: String,
+        accountId: String,
+        info: PlexServerInfo,
+        credential: Credential,
+    ) = accounts.withLock {
+        check(plex?.isSupported == true) { "No client for Plex" }
+        loadServers()
+        val picked = ServerConfig(idGenerator(), name, url, username, accountId, ServerKind.PLEX, info)
+        val existing = _servers.value.firstOrNull { it.kind == ServerKind.PLEX && it.account.key == picked.account.key }
+        if (existing != null && _isAuthenticated.value && _activeServerId.value == existing.id) throw SessionError.DuplicateServer
+        val entry = if (existing == null) picked else picked.copy(id = existing.id)
+        saveCredential(credential, entry.id, replacing = existing?.let { credentialFor(it.id) }, CredentialKeys.PLEX)
+        _servers.value = if (existing == null) _servers.value + entry else _servers.value.map { if (it.id == entry.id) entry else it }
+        // Signed in all the same when it fails: see [adopt].
+        runCatching { serverStore.saveServers(_servers.value) }
+        activate(entry, credential)
+        serverStore.setActiveServerId(entry.id)
+        _logoutReason.value = null
+        _reauthServer.value = null
+    }
+
+    /**
+     * What is known of a Plex server has changed, the address that answers for one. Says nothing about
+     * who is signed in. On the main thread, as every change of account.
+     */
+    fun updatePlexServer(
+        serverId: String,
+        change: (PlexServerInfo) -> PlexServerInfo,
+    ) {
+        val servers = _servers.value.map { if (it.id == serverId && it.plex != null) it.copy(plex = change(it.plex)) else it }
+        if (servers == _servers.value) return
+        _servers.value = servers
+        serverStore.saveServers(servers)
+    }
 
     /** The Quick Connect code on the sign-in screens. */
     val lastCode = ShownCode(nowMillis)
@@ -379,7 +456,7 @@ class SessionManager(
     private fun entryFor(
         serverUrl: String,
         user: UserDto,
-    ) = _servers.value.firstOrNull { it.url == serverUrl && it.userId == user.id }
+    ) = _servers.value.firstOrNull { it.kind == ServerKind.JELLYFIN && it.url == serverUrl && it.userId == user.id }
 
     private suspend fun nameOf(
         serverUrl: String,
@@ -394,10 +471,11 @@ class SessionManager(
         credential: Credential,
         serverId: String,
         replacing: Credential?,
+        keys: CredentialKeys = CredentialKeys.JELLYFIN,
     ) {
-        if (write(credential, serverId)) return
+        if (write(credential, serverId, keys)) return
         // What the disk refused can still be there until the app is closed, and is about to be ended.
-        if (replacing == null) deleteCredential(serverId) else write(replacing, serverId)
+        if (replacing == null) runCatching { tokenStore.deleteAll(keys.both(serverId)) } else write(replacing, serverId, keys)
         throw SessionError.CredentialStorageFailed
     }
 
@@ -405,8 +483,9 @@ class SessionManager(
     private fun write(
         credential: Credential,
         serverId: String,
+        keys: CredentialKeys = CredentialKeys.JELLYFIN,
     ): Boolean {
-        val values = mapOf(tokenKey(serverId) to credential.token, deviceIdKey(serverId) to credential.deviceId)
+        val values = mapOf(keys.token(serverId) to credential.token, keys.deviceId(serverId) to credential.deviceId)
         return runCatching { tokenStore.saveAll(values) }.getOrDefault(false)
     }
 
@@ -417,7 +496,7 @@ class SessionManager(
      */
     fun switchServer(id: String) {
         if (id == _activeServerId.value) return
-        val server = _servers.value.firstOrNull { it.id == id } ?: return
+        val server = _servers.value.firstOrNull { it.id == id }?.takeIf(::canOpen) ?: return
         val credential = credentialFor(server.id)
         if (credential == null) {
             _reauthServer.value = server
@@ -449,7 +528,7 @@ class SessionManager(
 
         if (_activeServerId.value == id) {
             // The next server that is still signed in, not just the next one.
-            val signedIn = servers.firstNotNullOfOrNull { s -> credentialFor(s.id)?.let { s to it } }
+            val signedIn = servers.firstNotNullOfOrNull(::signedIn)
             val next = signedIn?.first
             val nextCredential = signedIn?.second
             if (next != null && nextCredential != null) {
@@ -459,7 +538,7 @@ class SessionManager(
                 onAccount(null)
                 _activeServerId.value = null
                 saveServers()
-                gateway.clearCredentials()
+                pointNowhere()
                 _serverUrl.value = null
                 _currentUser.value = null
                 _logoutReason.value = LogoutReason.USER_INITIATED
@@ -487,7 +566,8 @@ class SessionManager(
         credential: Credential?,
     ) {
         runCatchingCancellable { onServerRemoved(server.id) }
-        if (credential != null) endUnusedSession(server.url, credential)
+        // A Plex token is the account's, and in use by its other servers.
+        if (credential != null && server.kind == ServerKind.JELLYFIN) endUnusedSession(server.url, credential)
     }
 
     /** For a credential nothing uses any more, unless an entry still has its token. */
@@ -495,7 +575,8 @@ class SessionManager(
         serverUrl: String,
         credential: Credential,
     ) {
-        val saved = tokenStore.getAll(_servers.value.map { tokenKey(it.id) }.toSet()) ?: return
+        val tokenKeys = _servers.value.filter { it.kind == ServerKind.JELLYFIN }.map { CredentialKeys.JELLYFIN.token(it.id) }
+        val saved = tokenStore.getAll(tokenKeys.toSet()) ?: return
         if (credential.token !in saved.values) runCatchingCancellable { gateway.endSession(serverUrl, credential) }
     }
 
@@ -519,7 +600,7 @@ class SessionManager(
             }
         }
         onAccount(null)
-        gateway.clearCredentials()
+        pointNowhere()
         _serverUrl.value = null
         _currentUser.value = null
         _logoutReason.value = reason
@@ -538,10 +619,22 @@ class SessionManager(
         refusedToken: String?,
     ) {
         scope.launch(main) {
-            val active = activeServer ?: return@launch
+            val active = activeServer?.takeIf { it.kind == ServerKind.JELLYFIN } ?: return@launch
             if (!_isAuthenticated.value || !normalizedEquals(active.url, failingServerUrl)) return@launch
             val saved = credentialFor(active.id)?.token
             // One that can't be read is no session to go back to either.
+            if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
+        }
+    }
+
+    /** [onSessionExpired] for Plex, by the entry: its address says nothing. */
+    private fun onPlexTokenRefused(
+        serverId: String,
+        refusedToken: String,
+    ) {
+        scope.launch(main) {
+            if (!_isAuthenticated.value || _activeServerId.value != serverId) return@launch
+            val saved = credentialFor(serverId)?.token
             if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
         }
     }
@@ -560,7 +653,5 @@ class SessionManager(
 
     private companion object {
         const val DEFAULT_NAME = "Jellyfin"
-        const val TOKEN_PREFIX = "accessToken."
-        const val DEVICE_ID_PREFIX = "deviceId."
     }
 }

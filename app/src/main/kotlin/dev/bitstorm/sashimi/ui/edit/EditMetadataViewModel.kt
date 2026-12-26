@@ -90,6 +90,6 @@ class EditMetadataViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            EditMetadataViewModel(itemId, ServiceLocator.client, ServiceLocator.adminGate) as T
+            EditMetadataViewModel(itemId, ServiceLocator.jellyfin, ServiceLocator.adminGate) as T
     }
 }

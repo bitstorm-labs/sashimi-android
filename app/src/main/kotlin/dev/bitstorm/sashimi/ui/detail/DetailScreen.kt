@@ -114,11 +114,11 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.person.CastOrdering
 import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -324,7 +324,7 @@ fun DetailScreen(
  */
 private data class ItemServer(
     val downloadServerId: String?,
-    val client: JellyfinClient,
+    val client: MediaServerClient,
 )
 
 private val LocalItemServer = staticCompositionLocalOf { ItemServer(null, ServiceLocator.client) }

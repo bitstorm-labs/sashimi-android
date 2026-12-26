@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.detail
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
 /**
@@ -19,7 +19,7 @@ object SimilarTitles {
     fun appliesTo(item: BaseItemDto): Boolean = item.type == ItemType.MOVIE || item.type == ItemType.SERIES
 
     suspend fun load(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
         limit: Int = LIMIT,
     ): List<BaseItemDto> {

@@ -29,8 +29,8 @@ import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -47,7 +47,7 @@ fun DownloadButton(
     /** The saved server [item] is on; the download fetches from it. */
     serverId: String?,
     /** That server's client, for the Original-quality probe. */
-    client: JellyfinClient,
+    client: MediaServerClient,
     modifier: Modifier = Modifier,
 ) {
     val manager = ServiceLocator.downloadManager
@@ -158,7 +158,7 @@ internal fun DownloadButtonIcon(row: DownloadedItemEntity?) {
 fun QualityDialog(
     item: BaseItemDto,
     /** The item's own server (not necessarily the active one). */
-    client: JellyfinClient,
+    client: MediaServerClient,
     onDismiss: () -> Unit,
     onPick: (DownloadQuality) -> Unit,
 ) {

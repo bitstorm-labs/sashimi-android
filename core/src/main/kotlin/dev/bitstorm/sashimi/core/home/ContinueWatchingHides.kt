@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.home
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.serialization.Serializable
 
@@ -105,11 +105,11 @@ class ContinueWatchingHides(
         ) : Result
     }
 
-    fun hidden(client: JellyfinClient): List<HiddenSeries> = scopeKey(client)?.let(store::load).orEmpty()
+    fun hidden(client: MediaServerClient): List<HiddenSeries> = scopeKey(client)?.let(store::load).orEmpty()
 
     /** The row with hidden series removed. Stale hides are dropped (and deleted on the server). */
     suspend fun filter(
-        client: JellyfinClient,
+        client: MediaServerClient,
         row: List<BaseItemDto>,
     ): List<BaseItemDto> {
         val scope = scopeKey(client) ?: return row
@@ -122,7 +122,7 @@ class ContinueWatchingHides(
     }
 
     suspend fun remove(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
     ): Result {
         val scope = scopeKey(client)
@@ -148,7 +148,7 @@ class ContinueWatchingHides(
     }
 
     suspend fun undo(
-        client: JellyfinClient,
+        client: MediaServerClient,
         receipt: Receipt,
     ) {
         if (receipt.scope != scopeKey(client)) return
@@ -164,7 +164,7 @@ class ContinueWatchingHides(
 
     /** Playing any episode of a hidden series on this device brings it back. */
     suspend fun onPlaybackStarted(
-        client: JellyfinClient,
+        client: MediaServerClient,
         item: BaseItemDto,
     ) {
         val seriesId = item.seriesId ?: return
@@ -177,7 +177,7 @@ class ContinueWatchingHides(
     }
 
     private suspend fun deleteOnServer(
-        client: JellyfinClient,
+        client: MediaServerClient,
         entries: List<HiddenSeries>,
     ) {
         // Best effort: the plugin prunes a stale hide itself on its next GET.
@@ -189,10 +189,6 @@ class ContinueWatchingHides(
     companion object {
         const val MAX_ENTRIES = 500
 
-        fun scopeKey(client: JellyfinClient): String? {
-            val server = client.currentServerUrl ?: return null
-            val user = client.currentUserId ?: return null
-            return "$server|$user"
-        }
+        fun scopeKey(client: MediaServerClient): String? = client.storageKey
     }
 }

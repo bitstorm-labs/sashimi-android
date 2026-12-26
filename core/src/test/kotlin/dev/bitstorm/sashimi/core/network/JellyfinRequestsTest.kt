@@ -4,6 +4,9 @@ import dev.bitstorm.sashimi.core.model.ImageRef
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.FixedCodecCapabilities
+import dev.bitstorm.sashimi.core.server.ActiveServerClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.requireJellyfin
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -79,7 +82,7 @@ class JellyfinRequestsTest {
         (answer.getOrNull() as? String)?.let { sent += "= $it" }
     }
 
-    private suspend fun askAll(client: JellyfinClient) {
+    private suspend fun askAll(client: MediaServerClient) {
         browse(client)
         open(client)
         change(client)
@@ -87,7 +90,7 @@ class JellyfinRequestsTest {
         address(client)
     }
 
-    private suspend fun browse(client: JellyfinClient) {
+    private suspend fun browse(client: MediaServerClient) {
         val movies = listOf(ItemType.MOVIE)
         val genres = listOf("Drama", "Sci-Fi & Fantasy")
         ask("libraries") { client.getUserViews() }
@@ -136,7 +139,7 @@ class JellyfinRequestsTest {
         ask("random") { client.getRandomItem("library", movies) }
     }
 
-    private suspend fun open(client: JellyfinClient) {
+    private suspend fun open(client: MediaServerClient) {
         ask("title") { client.getItem("film") }
         ask("similar") { client.getSimilarItems("film") }
         ask("similar, 4") { client.getSimilarItems("film", limit = 4) }
@@ -150,22 +153,22 @@ class JellyfinRequestsTest {
         ask("segments") { client.getMediaSegments("episode") }
     }
 
-    private suspend fun change(client: JellyfinClient) {
+    private suspend fun change(client: MediaServerClient) {
         ask("watched") { client.markPlayed("film") }
         ask("unwatched") { client.markUnplayed("film") }
-        ask("favorite") { client.markFavorite("film") }
-        ask("no favorite") { client.removeFavorite("film") }
+        ask("favorite") { client.requireJellyfin().markFavorite("film") }
+        ask("no favorite") { client.requireJellyfin().removeFavorite("film") }
         ask("position") { client.setPlaybackPosition("film", 70) }
         missing += "/UserItems/"
         ask("position, older server") { client.setPlaybackPosition("film", 70) }
         ask("hide") { client.hideFromContinueWatching("episode") }
         ask("unhide") { client.unhideFromContinueWatching("episode") }
-        ask("refresh") { client.refreshMetadata("film") }
-        ask("refresh, pictures too") { client.refreshMetadata("film", replaceImages = true) }
-        ask("delete") { client.deleteItem("film") }
+        ask("refresh") { client.requireJellyfin().refreshMetadata("film") }
+        ask("refresh, pictures too") { client.requireJellyfin().refreshMetadata("film", replaceImages = true) }
+        ask("delete") { client.requireJellyfin().deleteItem("film") }
     }
 
-    private suspend fun play(client: JellyfinClient) {
+    private suspend fun play(client: MediaServerClient) {
         val profile = DeviceProfileBuilder(FixedCodecCapabilities(emptySet())).build(8_000_000, 1920)
         ask("negotiate") { client.postPlaybackInfo("film", profile, 8_000_000) }
         ask("negotiate, everything said") {
@@ -193,7 +196,7 @@ class JellyfinRequestsTest {
         ask("stopped, a session") { client.reportPlaybackStopped("film", 7, playSessionId = "play-1") }
     }
 
-    private suspend fun address(client: JellyfinClient) {
+    private suspend fun address(client: MediaServerClient) {
         ask("server") { client.currentServerUrl }
         ask("user") { client.currentUserId }
         ask("address") { client.buildURL("/videos/film/master.m3u8?a=b") }
@@ -225,6 +228,13 @@ class JellyfinRequestsTest {
     fun `Jellyfin is asked what it always was`() =
         runBlocking {
             askAll(jellyfin())
+            assertEquals(expected().joinToString("\n"), sent.joinToString("\n"))
+        }
+
+    @Test
+    fun `and the same by the client the screens hold`() =
+        runBlocking {
+            askAll(ActiveServerClient(jellyfin()))
             assertEquals(expected().joinToString("\n"), sent.joinToString("\n"))
         }
 }

@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.server.MediaServerClient
 
 /**
  * The episodes a [BulkDownloadAction] chooses from, fetched from the server at
@@ -11,7 +11,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinClient
  */
 object BulkDownloadSource {
     suspend fun episodes(
-        client: JellyfinClient,
+        client: MediaServerClient,
         action: BulkDownloadAction,
         seriesId: String,
         seasonId: String?,

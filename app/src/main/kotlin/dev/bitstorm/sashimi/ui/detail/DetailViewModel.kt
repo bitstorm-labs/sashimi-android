@@ -18,8 +18,9 @@ import dev.bitstorm.sashimi.core.home.NextUpSelector
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
-import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -80,7 +81,7 @@ data class DetailUiState(
  * omit People, so cast never showed without this refresh — commented in Swift).
  */
 class DetailViewModel(
-    private val client: JellyfinClient,
+    private val client: MediaServerClient,
     private val downloads: StateFlow<List<DownloadedItemEntity>>,
     private val itemId: String,
     /**
@@ -525,7 +526,7 @@ class DetailViewModel(
         val makeFavorite = item.userData?.isFavorite != true
         viewModelScope.launch {
             runCatchingCancellable {
-                if (makeFavorite) client.markFavorite(item.id) else client.removeFavorite(item.id)
+                client.requireJellyfin().run { if (makeFavorite) markFavorite(item.id) else removeFavorite(item.id) }
             }.onFailure {
                 // The heart did not change; say why, or the tap looks ignored.
                 sayFailed(if (makeFavorite) "add it to Favorites" else "remove it from Favorites", it)
@@ -605,7 +606,7 @@ class DetailViewModel(
     fun refreshMetadata() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            runCatchingCancellable { client.refreshMetadata(item.id) }.onFailure {
+            runCatchingCancellable { client.requireJellyfin().refreshMetadata(item.id) }.onFailure {
                 sayFailed("refresh the metadata", it)
                 return@launch
             }
@@ -619,7 +620,7 @@ class DetailViewModel(
     fun deleteItem() {
         val item = _state.value.item ?: return
         viewModelScope.launch {
-            runCatchingCancellable { client.deleteItem(item.id) }
+            runCatchingCancellable { client.requireJellyfin().deleteItem(item.id) }
                 .onSuccess { _state.update { it.copy(deleted = true) } }
                 .onFailure { sayFailed("delete it", it) }
         }
@@ -629,7 +630,7 @@ class DetailViewModel(
 
     class Factory(
         private val itemId: String,
-        private val client: JellyfinClient = ServiceLocator.client,
+        private val client: MediaServerClient = ServiceLocator.client,
         /** The pinned server, else the active one: whose downloads the offline fallback may use. */
         private val serverId: String? = null,
     ) : ViewModelProvider.Factory {
