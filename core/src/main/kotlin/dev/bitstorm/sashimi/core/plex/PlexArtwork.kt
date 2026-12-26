@@ -5,6 +5,7 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.Response
+import java.security.MessageDigest
 
 /**
  * Pictures, sized by the server. Plex wants the token for them too, and it is not in these
@@ -20,12 +21,25 @@ internal object PlexArtwork {
     private val PICTURE = Regex("/library/metadata/[A-Za-z0-9]+/(thumb|art|clearLogo)(/[A-Za-z0-9_-]+)?")
     private val SCRUBBING = Regex("/library/parts/[A-Za-z0-9]+/indexes/sd/[0-9]+")
 
+    /**
+     * Whose picture address it is. Two people can have the same server saved, each with a token
+     * of their own, and the address is all the image loader has. What follows a `#` is never
+     * sent; and it is a digest, since addresses end up in logs.
+     */
+    fun mark(accountUuid: String): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(accountUuid.encodeToByteArray())
+            .take(4)
+            .joinToString("") { "%02x".format(it) }
+
     fun url(
         base: String,
         itemId: String,
         imageType: String,
         maxWidth: Int,
         tag: String?,
+        mark: String,
     ): String? {
         // Somebody's picture has its whole address for a tag, wherever the screen puts it.
         externalUrl(tag)?.let { return it }
@@ -49,14 +63,15 @@ internal object PlexArtwork {
                     "upscale" to "1",
                     "url" to "/library/metadata/$itemId/$kind$version",
                 ),
-            )?.toString()
+            )?.let { "$it#$mark" }
     }
 
     fun scrubbingUrl(
         base: String,
         partId: String,
         momentMs: Long,
-    ): String? = if (ID.matches(partId)) PlexHttp.url(base, "/library/parts/$partId/indexes/sd/$momentMs")?.toString() else null
+        mark: String,
+    ): String? = if (ID.matches(partId)) PlexHttp.url(base, "/library/parts/$partId/indexes/sd/$momentMs")?.let { "$it#$mark" } else null
 
     /**
      * Plex has no pictures of people under an id of its own; the cast comes with whole
@@ -94,6 +109,8 @@ internal object PlexArtwork {
 class PlexCredential internal constructor(
     internal val origin: HttpUrl,
     internal val token: String,
+    /** At the end of this account's picture addresses, after a `#`: see [PlexArtwork.mark]. */
+    internal val mark: String,
 )
 
 /**
@@ -116,7 +133,11 @@ class PlexImageAuthInterceptor(
         val asked = chain.call().request()
         val server =
             servers().firstOrNull {
-                request.method == "GET" && PlexArtwork.isPicture(request.url, it.origin) && PlexArtwork.isPicture(asked.url, it.origin)
+                request.method == "GET" &&
+                    asked.url.fragment == it.mark &&
+                    PlexHttp.isSendable(it.token) &&
+                    PlexArtwork.isPicture(request.url, it.origin) &&
+                    PlexArtwork.isPicture(asked.url, it.origin)
             }
         return chain.proceed(if (server == null) request else request.newBuilder().header(PlexHttp.TOKEN, server.token).build())
     }

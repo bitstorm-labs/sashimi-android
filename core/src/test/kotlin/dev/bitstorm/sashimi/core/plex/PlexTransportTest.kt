@@ -218,6 +218,39 @@ class PlexTransportTest {
     }
 
     @Test
+    fun `a token that can't be sent is a refused one, and in no error`() {
+        val token = "secret\nönly"
+        val client = plex.client()
+        client.refresh(token)
+        val errors =
+            listOf(
+                thrownBy<PlexError.Unauthorized> { client.getUserViews() },
+                thrownBy<PlexError.Unauthorized> { PlexTvClient(token, TEST_IDENTITY, resourcesUrl = plex.url + "resources").servers() },
+            )
+        for (error in errors) assertFalse("secret" in error.stackTraceToString())
+        plex.json("/photo/:/transcode", "picture")
+        val images = OkHttpClient.Builder().addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(client.credential) }).build()
+        images.newCall(Request.Builder().url(client.imageURL("1")!!).build()).execute().close()
+        assertNull(plex.sent.single().headers["X-Plex-Token"])
+    }
+
+    @Test
+    fun `two people on one server each ask for pictures as themselves`() {
+        val people = listOf("one", "two").map { PlexClient("machine", it, plex.url, "token-of-$it", TEST_IDENTITY) }
+        val images = OkHttpClient.Builder().addNetworkInterceptor(PlexImageAuthInterceptor { people.mapNotNull { it.credential } }).build()
+        plex.json("/photo/:/transcode", "picture")
+        plex.json("/library/parts/7/indexes/sd/0", "picture")
+        for (person in people) {
+            plex.forget()
+            for (url in listOf(person.imageURL("1")!!, person.trickplayTileURL("7", 0)!!)) {
+                images.newCall(Request.Builder().url(url).build()).execute().close()
+                assertFalse("the name of the account stays here", person.accountUuid in url)
+            }
+            assertEquals(List(2) { "token-of-${person.accountUuid}" }, plex.sent.map { it.headers["X-Plex-Token"] })
+        }
+    }
+
+    @Test
     fun `each error says what somebody can do`() {
         assertEquals(ServerFailure.UNREACHABLE, PlexError.Network.serverFailure)
         assertEquals(ServerFailure.UNREACHABLE, PlexError.HttpStatus(502).serverFailure)
@@ -231,7 +264,7 @@ class PlexTransportTest {
 
     @Test
     fun `a picture is sized by the server and has no token in its address`() {
-        val url = plex.client(baseUrl = "https://home.test:32400").imageURL("47673", "Primary", 400, "17")!!
+        val url = plex.client(baseUrl = "https://home.test:32400").imageURL("47673", "Primary", 400, "17")!!.substringBefore('#')
         assertEquals(
             "https://home.test:32400/photo/:/transcode?width=400&height=600&minSize=1&upscale=1" +
                 "&url=%2Flibrary%2Fmetadata%2F47673%2Fthumb%2F17",
@@ -239,7 +272,7 @@ class PlexTransportTest {
         )
         val client = plex.client()
 
-        fun picture(type: String) = client.imageURL("1", type, 320, null)?.substringAfter("height=")
+        fun picture(type: String) = client.imageURL("1", type, 320, null)?.substringBefore('#')?.substringAfter("height=")
         assertEquals("180&minSize=1&upscale=1&url=%2Flibrary%2Fmetadata%2F1%2Fart", picture("Backdrop"))
         assertEquals(picture("Backdrop"), picture("Thumb"))
         assertEquals("160&minSize=1&upscale=1&url=%2Flibrary%2Fmetadata%2F1%2FclearLogo", picture("Logo"))
@@ -258,7 +291,7 @@ class PlexTransportTest {
     @Test
     fun `a scrubbing picture is asked for by its moment`() {
         val client = plex.client(baseUrl = "https://home.test")
-        assertEquals("https://home.test/library/parts/83566/indexes/sd/30000", client.trickplayTileURL("83566", 3))
+        assertEquals("https://home.test/library/parts/83566/indexes/sd/30000", client.trickplayTileURL("83566", 3)?.substringBefore('#'))
         assertNull(client.trickplayTileURL("../x", 3))
     }
 
@@ -351,6 +384,9 @@ class PlexTransportTest {
         assertEquals("second-token", tokenSentTo(second.imageURL("7", "Logo")!!))
         assertEquals("second-token", tokenSentTo(scrubbing))
 
+        // Each of these is marked as this account's own, as a real one is.
+        val mark = "#" + picture.substringAfter('#')
+        val plain = picture.substringBefore('#')
         val home = elsewhere.url("/").toString()
         val sized = "${home}photo/:/transcode?width=1&height=1&minSize=1&upscale=1&url="
         val others =
@@ -361,16 +397,18 @@ class PlexTransportTest {
                 "${home}photo/:/transcode/../../../:/scrobble?key=1",
                 "${home}photo/:/transcode/%2e%2e/%2e%2e/%2e%2e/:/scrobble?key=1",
                 "${home}photo/:/transcode%2F..%2F..%2F..%2F:%2Fscrobble?key=1",
-                "${home}photo%2F:%2Ftranscode" + picture.substringAfter("transcode"),
+                "${home}photo%2F:%2Ftranscode" + plain.substringAfter("transcode"),
                 "${home}library/parts/7/indexes/sd/..%2F..%2F..",
-                "$scrubbing?key=1",
+                "${scrubbing.substringBefore('#')}?key=1",
                 sized + "http%3A%2F%2F127.0.0.1%3A32400%2F%3A%2Fscrobble%3Fkey%3D1",
                 sized + "%2F%3A%2Fscrobble%3Fkey%3D1",
                 sized + "%2Flibrary%2Fmetadata%2F7%2Fthumb%2F..%2F..%2F..%2F..%2F%3A%2Fscrobble",
-                "$picture&url=%2F%3A%2Fscrobble",
-                "$picture&key=1",
+                "$plain&url=%2F%3A%2Fscrobble",
+                "$plain&key=1",
             )
-        for (address in others) assertNull(address, tokenSentTo(address))
+        assertEquals("second-token", tokenSentTo(plain + mark))
+        for (address in others) assertNull(address, tokenSentTo(address + mark))
+        assertNull("whose it is isn't said", tokenSentTo(plain))
         assertNull("only for a GET", tokenSentTo(picture, "HEAD"))
 
         plex.answer("/photo/:/transcode", redirect(picture))

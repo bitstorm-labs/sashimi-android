@@ -73,13 +73,15 @@ internal class PlexHttp(
             .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .build()
 
+    /** Throws [PlexError.Unauthorized] for a token no header can hold: OkHttp's own error would have it in its text. */
     fun request(
         url: HttpUrl,
         token: String?,
         method: String = "GET",
         headers: Map<String, String> = emptyMap(),
-    ): Request =
-        Request
+    ): Request {
+        if (token != null && !isSendable(token)) throw PlexError.Unauthorized
+        return Request
             .Builder()
             .url(url)
             .method(method, if (method == "GET") null else ByteArray(0).toRequestBody(null))
@@ -87,6 +89,7 @@ internal class PlexHttp(
                 (identity.headers + headers).forEach { (name, value) -> header(name, value) }
                 token?.let { header(TOKEN, it) }
             }.build()
+    }
 
     /**
      * Throws [PlexError.Unauthorized] for a 401, [PlexError.Decoding] for an answer longer than
@@ -144,6 +147,8 @@ internal class PlexHttp(
                 .callTimeout(60, TimeUnit.SECONDS)
                 .build()
         }
+
+        fun isSendable(token: String): Boolean = token.all { it in ' '..'~' }
 
         fun sameOrigin(
             a: HttpUrl,

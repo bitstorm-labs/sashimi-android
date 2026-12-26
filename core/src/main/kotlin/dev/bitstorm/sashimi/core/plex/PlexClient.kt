@@ -43,6 +43,8 @@ class PlexClient(
     private val progress = PlexProgress(server, now)
     private val bandwidth = PlexBandwidth(server)
 
+    private val pictureMark = PlexArtwork.mark(accountUuid)
+
     val currentServerUrl: String? get() = server.baseUrl
 
     val currentUserId: String? get() = accountUuid
@@ -56,7 +58,7 @@ class PlexClient(
     val isLocalServer: Boolean get() = PlexAddress.isLocal(server.baseUrl)
 
     /** For the image loader: see [PlexImageAuthInterceptor]. */
-    val credential: PlexCredential? get() = server.baseUrl.toHttpUrlOrNull()?.let { PlexCredential(it, server.token) }
+    val credential: PlexCredential? get() = server.baseUrl.toHttpUrlOrNull()?.let { PlexCredential(it, server.token, pictureMark) }
 
     /** Called when the server doesn't answer or refuses its token, before the error is thrown. */
     fun setOnFailure(handler: (suspend (PlexClientFailure) -> Unit)?) {
@@ -331,7 +333,7 @@ class PlexClient(
         imageType: String = "Primary",
         maxWidth: Int = 400,
         tag: String? = null,
-    ): String? = PlexArtwork.url(server.baseUrl, itemId, imageType, maxWidth, tag)
+    ): String? = PlexArtwork.url(server.baseUrl, itemId, imageType, maxWidth, tag, pictureMark)
 
     fun imageURL(
         ref: ImageRef,
@@ -351,7 +353,8 @@ class PlexClient(
         sheetIndex: Int,
     ): String? {
         if (sheetIndex < 0) return null
-        return PlexArtwork.scrubbingUrl(server.baseUrl, mediaSourceId, sheetIndex.toLong() * PlexTranslator.PICTURE_INTERVAL_MS)
+        val moment = sheetIndex.toLong() * PlexTranslator.PICTURE_INTERVAL_MS
+        return PlexArtwork.scrubbingUrl(server.baseUrl, mediaSourceId, moment, pictureMark)
     }
 
     companion object {
