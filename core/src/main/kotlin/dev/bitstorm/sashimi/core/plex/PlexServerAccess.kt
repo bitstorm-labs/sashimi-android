@@ -72,14 +72,15 @@ class PlexServerAccess(
 
     private suspend fun list(accountUuid: String): Listing {
         // Another account's servers say nothing about this one's, and its token must not end up here.
-        if (accounts.token() != null && accounts.account.value?.uuid != accountUuid) return Listing.SignInNeeded
+        val signedIn = accounts.saved()
+        if (signedIn != null && signedIn.account.uuid != accountUuid) return Listing.SignInNeeded
         return try {
             withTimeoutOrNull(plexTvWaitMillis) { Listing.Servers(accounts.servers()) } ?: Listing.NoAnswer
         } catch (_: PlexError.Unauthorized) {
             Listing.SignInNeeded
         } catch (_: PlexError.NotSignedIn) {
             // Unless the store just couldn't be read.
-            if (accounts.isSignedOut) Listing.SignInNeeded else Listing.NoAnswer
+            if (accounts.isSignedOut()) Listing.SignInNeeded else Listing.NoAnswer
         } catch (_: PlexError) {
             Listing.NoAnswer
         }

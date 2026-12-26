@@ -58,9 +58,9 @@ import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.lists.PinSaver
-import dev.bitstorm.sashimi.ui.plex.ALL_PLEX_SERVERS_ADDED
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
 import dev.bitstorm.sashimi.ui.plex.addPlexServersLabel
+import dev.bitstorm.sashimi.ui.plex.allPlexServersAddedText
 import dev.bitstorm.sashimi.ui.plex.detail
 import dev.bitstorm.sashimi.ui.plex.otherPlexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexProblemText
@@ -87,7 +87,10 @@ private val ButtonWidth = 300.dp
 
 /** Jellyfin or Plex: the first thing of the first run, and of Add Server. */
 @Composable
-internal fun TvConnectChoice(onChoose: (ServerKind) -> Unit) {
+internal fun TvConnectChoice(
+    message: String? = null,
+    onChoose: (ServerKind) -> Unit,
+) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
     val words = "Connect to your media server"
@@ -97,7 +100,9 @@ internal fun TvConnectChoice(onChoose: (ServerKind) -> Unit) {
         Alignment.CenterHorizontally,
     ) {
         Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
-        Text(words, Modifier.announced().padding(top = 6.dp, bottom = 32.dp), color = SashimiTextSecondary, fontSize = 17.sp)
+        Text(words, Modifier.announced().padding(top = 6.dp), color = SashimiTextSecondary, fontSize = 17.sp)
+        if (message != null) Text(message, Modifier.announced().padding(top = 10.dp), color = SashimiCaution, fontSize = 14.sp)
+        Spacer(Modifier.height(32.dp))
         TvButton(
             "Sign in with Jellyfin",
             { onChoose(ServerKind.JELLYFIN) },
@@ -272,9 +277,10 @@ private fun Picker(
             color = SashimiTextSecondary,
             fontSize = 15.sp,
         )
-        if (!hasNew) Text(ALL_PLEX_SERVERS_ADDED, Modifier.padding(bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp)
+        val allAdded = allPlexServersAddedText(state.opensAdded)
+        if (!hasNew) Text(allAdded, Modifier.padding(bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp)
         state.problem?.let { Problem(plexProblemText(it), Modifier.padding(bottom = 16.dp)) }
-        val spoken = "Choose your Plex servers. Signed in as ${state.accountName}." + if (hasNew) "" else " $ALL_PLEX_SERVERS_ADDED"
+        val spoken = "Choose your Plex servers. Signed in as ${state.accountName}." + if (hasNew) "" else " $allAdded"
         val start = Modifier.focusRequester(first).semantics { stateDescription = spoken }
         if (hasNew) {
             TvButton(
@@ -299,7 +305,9 @@ private fun Picker(
         Modifier.weight(1f).fillMaxHeight().focusGroup(),
         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
     ) {
-        items(state.servers, key = { it.id }) { offer -> OfferRow(offer, offer.id in state.ticked) { actions.onToggle(offer.id) } }
+        items(state.servers, key = {
+            it.id
+        }) { offer -> OfferRow(offer, offer.id in state.ticked, state.opensAdded) { actions.onToggle(offer.id) } }
     }
 }
 
@@ -307,6 +315,7 @@ private fun Picker(
 private fun OfferRow(
     offer: PlexServerOffer,
     isTicked: Boolean,
+    opensAdded: Boolean,
     onToggle: () -> Unit,
 ) {
     val interaction = remember { TvInteractionSource() }
@@ -321,6 +330,8 @@ private fun OfferRow(
                 if (!offer.isAdded) {
                     role = Role.Checkbox
                     toggleableState = ToggleableState(isTicked)
+                } else if (opensAdded) {
+                    role = Role.Button
                 }
             }.fillMaxWidth()
             .heightIn(min = 56.dp)
@@ -337,7 +348,14 @@ private fun OfferRow(
         Column(Modifier.weight(1f)) {
             Text(
                 offer.title,
-                color = if (offer.isAdded || !offer.isOnline) SashimiTextSecondary else MaterialTheme.colorScheme.onSurface,
+                color =
+                    if ((offer.isAdded && !opensAdded) ||
+                        !offer.isOnline
+                    ) {
+                        SashimiTextSecondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 fontSize = 16.sp,
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.Medium,
@@ -345,7 +363,7 @@ private fun OfferRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                offer.detail,
+                offer.detail(opensAdded),
                 color = SashimiTextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,

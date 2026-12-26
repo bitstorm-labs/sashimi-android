@@ -188,9 +188,10 @@ fun RequestsSettingsScreen(
                                     ServiceLocator.appScope.launch(Dispatchers.Main) {
                                         // Not opened for somebody the app is signed in to Plex as.
                                         var hasOpened = false
+                                        val asAnother = session.needsAnotherPlexAccount
                                         session.signInWithPlex(strong = true, expectedServer = expected) { pin ->
                                             hasOpened = true
-                                            openPlexSignIn(context, session.plexWebSignInUrl(pin))
+                                            openPlexSignIn(context, session.plexWebSignInUrl(pin), asAnother)
                                         }
                                         // Plex's page has no way back to the app, so close it from here.
                                         if (hasOpened && session.state.value is SeerrAuthState.SignedIn) returnToApp(context)

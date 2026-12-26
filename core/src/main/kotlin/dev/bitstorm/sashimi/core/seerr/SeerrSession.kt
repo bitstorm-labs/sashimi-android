@@ -543,13 +543,29 @@ class SeerrSession(
     /** The app's account has no access here: the next try is for another one. */
     @Volatile private var sharedPlexRefused = false
 
+    /** Whether the next sign-in with Plex is for another account than the app's. */
+    val needsAnotherPlexAccount: Boolean get() = sharedPlexRefused
+
+    /** Goes up as the app signs out of Plex. */
+    @Volatile private var plexTurn = 0
+
+    /** Signed out of Plex: a sign-in with its token that hasn't had its answer yet comes to nothing. */
+    @Synchronized
+    fun endPlexSignIn() {
+        plexTurn++
+        cancelPlexSignIn()
+    }
+
     /** True when that is the end of it, for better or worse. False when Plex has to be asked. */
     private suspend fun signInWithSharedPlex(expectedServer: String?): Boolean {
         val token = plexAccount?.token().takeUnless { sharedPlexRefused } ?: return false
         _errorMessage.value = null
         val place = place() ?: return false
         if (awaitingConfirmation(expectedServer)) return true
+        val turn = plexTurn
         exchangePlexToken(token, place)
+        // Signed out of Plex meanwhile: that is the end of this too.
+        if (turn != plexTurn) return true
         if (isActive || !isSameAccount(place)) return true
         // Turned down here. By plex.tv as well, it had simply ended.
         if (plexAccount?.revalidate() != PlexAccountCheck.REJECTED) {
@@ -612,15 +628,16 @@ class SeerrSession(
             return
         }
         // Somebody else has signed in to Jellyfin: the token isn't theirs.
+        val turn = plexTurn
         if (!signInBegins(began)) return
         try {
             val client = clientFactory(began.server, null)
             val result = client.signInWithPlex(token)
-            if (!signedIn(began, result.user, result.cookie, client)) {
+            if (!signedIn(began, result.user, result.cookie, client, plexTurn = turn)) {
                 signInEnded(began)
+                if (turn != plexTurn) client.logout()
                 return
             }
-            settings.putInt(userKey(KEY_WITH_PLEX, began.account, began.server), 1)
             sharedPlexRefused = false
             refreshPublicSettings()
         } catch (e: CancellationException) {
@@ -631,6 +648,7 @@ class SeerrSession(
                 say(began, ADDRESS_CHANGED)
                 return
             }
+            if (turn != plexTurn) return
             say(
                 began,
                 if (e == SeerrError.InvalidCredentials) {
@@ -712,15 +730,18 @@ class SeerrSession(
         cookie: String,
         client: SeerrClient,
         persist: Boolean = true,
+        /** For a sign-in with Plex: [SeerrSession.plexTurn] as it began. */
+        plexTurn: Int? = null,
     ): Boolean {
         if (!isSameAccount(place)) return false
+        if (plexTurn != null && plexTurn != this.plexTurn) return false
         if (persist) {
             if (!cookies.save(cookie, cookieKey(place.account, place.server))) {
                 if (isInUse(place)) _errorMessage.value = COULD_NOT_SAVE
                 return false
             }
             rememberAddress(place.account, place.server)
-            settings.putInt(userKey(KEY_WITH_PLEX, place.account, place.server), null)
+            settings.putInt(userKey(KEY_WITH_PLEX, place.account, place.server), plexTurn?.let { 1 })
         }
         if (!isInUse(place)) {
             _errorMessage.value = ADDRESS_CHANGED

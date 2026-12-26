@@ -51,27 +51,58 @@ internal fun plexProblemText(problem: PlexConnectProblem): String =
         is PlexConnectProblem.ServersUnreachable ->
             problem.name?.let { "Couldn't reach $it. Check that it's on and try again." }
                 ?: "Couldn't reach those Plex servers. Check that they're on and try again."
+        is PlexConnectProblem.AccountChanged ->
+            "Sashimi is signed in to Plex as ${problem.accountName} now, so these are that account's servers. Nothing was added."
+        PlexConnectProblem.SignedOut -> "You've been signed out of Plex, so nothing was added. Sign in again."
+        is PlexConnectProblem.Refused ->
+            "Plex signed you in, but “${problem.name}” turned that down. Try again later, or ask the owner of the server to check it."
     }
 
 internal fun plexProblemTitle(problem: PlexConnectProblem): String =
-    if (problem is PlexConnectProblem.NoServers) "No Plex Servers" else "Couldn't Sign In to Plex"
+    when (problem) {
+        is PlexConnectProblem.NoServers -> "No Plex Servers"
+        is PlexConnectProblem.Refused -> "Couldn't Open the Server"
+        PlexConnectProblem.SignedOut -> "Signed Out of Plex"
+        else -> "Couldn't Sign In to Plex"
+    }
+
+/** Where the browser can't leave its own sign-in out of it. */
+internal const val USE_ANOTHER_IN_BROWSER =
+    "Your browser may still be signed in to Plex, and would sign you in with the same account again. " +
+        "On Plex's page, sign out first, then sign in with the other account."
 
 /** "Movie Night (offline)". */
 internal val PlexServerOffer.title: String get() = if (isOnline) name else "$name (offline)"
 
 /** Whose it is, and whether it is there already. */
-internal val PlexServerOffer.detail: String
-    get() {
-        val whose =
-            when {
-                isOwned -> "Your server"
-                sharedBy != null -> "Shared by $sharedBy"
-                else -> "Shared with you"
-            }
-        return if (isAdded) "$whose · Added" else whose
+internal fun PlexServerOffer.detail(opensAdded: Boolean = false): String {
+    val whose =
+        when {
+            isOwned -> "Your server"
+            sharedBy != null -> "Shared by $sharedBy"
+            else -> "Shared with you"
+        }
+    return when {
+        !isAdded -> whose
+        opensAdded -> "$whose · Added, select to open"
+        else -> "$whose · Added"
     }
+}
 
-internal const val ALL_PLEX_SERVERS_ADDED = "Every server on this Plex account is already added."
+internal fun allPlexServersAddedText(opensAdded: Boolean): String =
+    "Every server on this Plex account is already added." + if (opensAdded) " Select one to open it." else ""
+
+internal const val PLEX_LEFT_OUT_TITLE = "Not Every Server Was Added"
+
+/** After the others were. */
+internal fun plexLeftOutText(names: List<String>): String {
+    val all = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
+    val they = if (names.size == 1) "it's" else "they're"
+    return "Couldn't reach $all. Check that $they on, then add ${if (names.size == 1) "it" else "them"} with Add Server in Settings."
+}
+
+/** Above the choice of server, when the one that was open can't be. */
+internal fun noLongerSharedText(server: ServerConfig?): String? = server?.let { unsharedTitle(it) + "." }
 
 internal fun addPlexServersLabel(count: Int): String =
     when (count) {

@@ -34,7 +34,7 @@ class PlexPinSignIn(
 
     /**
      * Polls until the PIN is linked. Null when [stillWaiting] turns false or the
-     * PIN times out. A failed poll is retried: plex.tv blipping isn't the person giving up.
+     * PIN times out, here or on plex.tv. A failed poll is retried: plex.tv blipping isn't the person giving up.
      */
     suspend fun awaitToken(
         pin: PlexPin,
@@ -49,7 +49,9 @@ class PlexPinSignIn(
                     plex.checkPin(pin.id).authToken
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    // It knows the code no more: nobody can use it now.
+                    if ((e as? SeerrError.Server)?.status == 404) return null
                     null
                 }
             if (!token.isNullOrEmpty()) return token

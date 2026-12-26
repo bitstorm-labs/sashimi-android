@@ -20,7 +20,10 @@ import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.plex.PLEX_EXPIRED
+import dev.bitstorm.sashimi.ui.plex.PLEX_LEFT_OUT_TITLE
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
+import dev.bitstorm.sashimi.ui.plex.noLongerSharedText
+import dev.bitstorm.sashimi.ui.plex.plexLeftOutText
 import dev.bitstorm.sashimi.ui.plex.unsharedText
 import dev.bitstorm.sashimi.ui.plex.unsharedTitle
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
@@ -79,7 +82,10 @@ internal fun TvSignedOut(
             }
         !offersPlex || picked == ServerKind.JELLYFIN -> TvSignInScreen(rememberSignIn(signInFactory), onLeave = leave)
         picked == ServerKind.PLEX -> TvPlexConnect(target = null, onCancel = toChoice, onDone = toChoice, make = plexConnect)
-        else -> TvConnectChoice(onChoose = { picked = it })
+        else -> {
+            val gone = server.takeIf { logoutReason == LogoutReason.NO_LONGER_SHARED }
+            TvConnectChoice(noLongerSharedText(gone)) { picked = it }
+        }
     }
 }
 
@@ -131,3 +137,10 @@ internal fun TvUnsharedServer(
     confirmLabel = "Remove",
     onConfirm = { onAnswer(true) },
 )
+
+/** The servers that were picked and not added. */
+@Composable
+internal fun TvPlexLeftOut(
+    names: List<String>,
+    onDismiss: () -> Unit,
+) = TvDialog(PLEX_LEFT_OUT_TITLE, plexLeftOutText(names), dismissLabel = "OK", onDismiss = onDismiss)

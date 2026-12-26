@@ -58,7 +58,7 @@ class SessionManager(
      * [onAccount] has named the next one.
      */
     private val onAccountGone: (gone: JellyfinAccount, signedOut: Boolean) -> Unit = { _, _ -> },
-    nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Null where there are no Plex servers. */
     private val plex: PlexSwitch? = null,
 ) {
@@ -149,7 +149,40 @@ class SessionManager(
     fun answerUnshared(removes: Boolean) {
         val server = _unsharedServer.value ?: return
         _unsharedServer.value = null
-        if (removes) removeServer(server.id) else keptUnshared = server.id
+        if (removes) {
+            removeServer(server.id)
+        } else {
+            keptUnshared = server.id
+            if (!_isAuthenticated.value) goToAnotherServer()
+        }
+    }
+
+    /** To any saved server that is signed in, when the active one is of no use. False when there is none. */
+    private fun goToAnotherServer(): Boolean {
+        val (server, credential) =
+            _servers.value.filter { it.id != _activeServerId.value }.firstNotNullOfOrNull(::signedIn) ?: return false
+        activate(server, credential)
+        saveServers()
+        _logoutReason.value = null
+        return true
+    }
+
+    /** When each Plex server was last given a token, for as long as the app runs. */
+    private val plexSignedInAt = mutableMapOf<String, Long>()
+    private val refusedAtOnce = mutableSetOf<String>()
+
+    /**
+     * Whether [serverId] turned down a token fresh from plex.tv: another one would fare no better, so
+     * the person is told before anything is tried again. Says so once.
+     */
+    fun takeRefusedAtOnce(serverId: String): Boolean = refusedAtOnce.remove(serverId)
+
+    /** Picked Plex servers that didn't answer, and so weren't added with the others. */
+    private val _plexLeftOut = MutableStateFlow<List<String>>(emptyList())
+    val plexLeftOut: StateFlow<List<String>> = _plexLeftOut.asStateFlow()
+
+    fun reportPlexLeftOut(names: List<String>) {
+        _plexLeftOut.value = names
     }
 
     fun consumeLogoutReason() {
@@ -354,6 +387,9 @@ class SessionManager(
             throw e
         }
         val again = entries.associate { (entry, _) -> entry.id to entry }
+        val now = nowMillis()
+        again.keys.forEach { plexSignedInAt[it] = now }
+        refusedAtOnce -= again.keys
         val known = _servers.value.map { it.id }.toSet()
         _servers.value = _servers.value.map { again[it.id] ?: it } + entries.map { it.first }.filter { it.id !in known }
         // Signed in all the same when it fails: see [adopt].
@@ -562,7 +598,7 @@ class SessionManager(
      * for a prefilled re-auth instead of silently doing nothing.
      */
     fun switchServer(id: String) {
-        if (id == _activeServerId.value) return
+        if (id == _activeServerId.value && _isAuthenticated.value) return
         val server = _servers.value.firstOrNull { it.id == id }?.takeIf(::canOpen) ?: return
         val credential = credentialFor(server.id)
         if (credential == null) {
@@ -572,6 +608,7 @@ class SessionManager(
         if (keptUnshared == id) keptUnshared = null
         activate(server, credential)
         saveServers()
+        _logoutReason.value = null
     }
 
     /**
@@ -663,6 +700,8 @@ class SessionManager(
         if (active != null) {
             if (reason == LogoutReason.SESSION_EXPIRED) {
                 deleteCredential(active)
+                // Kept though it is gone: they know, so the app just goes on elsewhere.
+                if (active == keptUnshared && _unsharedServer.value == null && goToAnotherServer()) return
             } else {
                 removeServer(active, signsOut = true)
                 // removeServer activated another signed-in server: nothing more to clear.
@@ -675,7 +714,12 @@ class SessionManager(
         _currentUser.value = null
         // Signing in again is no use for a server that is no longer shared: that is another question.
         val isUnshared = active != null && (active == _unsharedServer.value?.id || active == keptUnshared)
-        _logoutReason.value = reason.takeUnless { it == LogoutReason.SESSION_EXPIRED && isUnshared }
+        _logoutReason.value =
+            when {
+                reason != LogoutReason.SESSION_EXPIRED || !isUnshared -> reason
+                _unsharedServer.value != null -> null
+                else -> LogoutReason.NO_LONGER_SHARED
+            }
         _isAuthenticated.value = false
     }
 
@@ -707,6 +751,8 @@ class SessionManager(
         scope.launch(main) {
             if (!_isAuthenticated.value || _activeServerId.value != serverId) return@launch
             val saved = credentialFor(serverId)?.token
+            val signedInAt = plexSignedInAt[serverId]
+            if (saved == refusedToken && signedInAt != null && nowMillis() - signedInAt < AT_ONCE_MILLIS) refusedAtOnce += serverId
             if (saved == null || saved == refusedToken) logout(reason = LogoutReason.SESSION_EXPIRED)
         }
     }
@@ -725,5 +771,8 @@ class SessionManager(
 
     private companion object {
         const val DEFAULT_NAME = "Jellyfin"
+
+        /** Nobody gets signed out on Plex's side this soon after signing in. */
+        const val AT_ONCE_MILLIS = 60_000L
     }
 }

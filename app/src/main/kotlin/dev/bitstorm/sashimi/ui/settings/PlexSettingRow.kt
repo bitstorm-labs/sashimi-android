@@ -81,26 +81,29 @@ class PlexSettingViewModel(
 private fun PlexAccountRow(
     account: PlexAccount,
     vm: PlexAccountViewModel,
-    linkedAs: String?,
-    hasWatchlist: Boolean,
+    /** Null without a Watchlist. */
+    watchlist: PlexSetting?,
 ) {
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     var confirms by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Signed in as ${account.username}", style = MaterialTheme.typography.bodyLarge)
-        Text(plexAccountText(hasWatchlist), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
+        Text(plexAccountText(hasWatchlist = watchlist != null), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         OutlinedButton(onClick = { confirms = true }, Modifier.padding(top = 4.dp)) { Text("Sign Out of Plex", color = Color.Red) }
     }
     if (confirms) {
+        val impact = vm.impact(watchlist)
+        val hasUnfinished = impact.serverIds.any { hasUnfinishedDownloads(downloads, it) }
         AlertDialog(
             onDismissRequest = { confirms = false },
             title = { Text("Sign out of Plex?") },
-            text = { Text(plexSignOutText(vm.impact(linkedAs))) },
+            text = { Text(plexSignOutText(impact, hasUnfinished)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirms = false
-                    vm.signOut(linkedAs)
+                    vm.signOut((watchlist as? PlexSetting.Connected)?.username)
                 }) { Text("Sign Out of Plex", color = Color.Red) }
             },
             dismissButton = { TextButton(onClick = { confirms = false }) { Text("Cancel") } },
@@ -127,11 +130,10 @@ fun PlexSettingSection(
     }
     val accounts: PlexAccountViewModel = viewModel()
     val account by accounts.account.collectAsStateWithLifecycle()
-    val connected = setting as? PlexSetting.Connected
     account?.let {
         Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             sectionHeader("PLEX")
-            PlexAccountRow(it, accounts, linkedAs = connected?.username, hasWatchlist = setting != null)
+            PlexAccountRow(it, accounts, setting)
         }
     }
     val current = setting ?: return

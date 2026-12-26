@@ -20,6 +20,10 @@ data class PlexSignOutImpact(
     val watchlistStaysAs: String? = null,
     /** There are Jellyfin servers that can't be asked about their Watchlist now: only the active one can. */
     val hasOtherWatchlists: Boolean = false,
+    /** The Watchlist's server didn't say whether it is linked. */
+    val isWatchlistUnknown: Boolean = false,
+    /** The entries that go. */
+    val serverIds: Set<String> = emptySet(),
 )
 
 enum class PlexSignOutResult {
@@ -40,7 +44,10 @@ class PlexSignOut(
     private val watchlist: WatchlistPlexLinker,
 ) {
     /** [linkedAs]: whom the Watchlist is linked to, as far as is known. */
-    fun impact(linkedAs: String?): PlexSignOutImpact =
+    fun impact(
+        linkedAs: String?,
+        isWatchlistUnknown: Boolean = false,
+    ): PlexSignOutImpact =
         PlexSignOutImpact(
             servers = servers().size,
             disconnectsWatchlist = isThisAccount(linkedAs),
@@ -50,6 +57,8 @@ class PlexSignOut(
             watchlistStaysAs = linkedAs?.takeUnless(::isThisAccount),
             hasOtherWatchlists =
                 session.servers.value.any { it.kind == ServerKind.JELLYFIN && it.id != session.activeServerId.value },
+            isWatchlistUnknown = isWatchlistUnknown,
+            serverIds = servers().map { it.id }.toSet(),
         )
 
     private fun servers(): List<ServerConfig> {
@@ -64,11 +73,13 @@ class PlexSignOut(
 
     /** The step that can fail for want of a network comes first: signed out half-way is no use to anybody. */
     suspend fun run(linkedAs: String?): PlexSignOutResult {
+        accounts.saved()
         if (isThisAccount(linkedAs) && runCatchingCancellable { watchlist.disconnect() }.isFailure) {
             return PlexSignOutResult.WATCHLIST_STILL_LINKED
         }
         val servers = servers()
         if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
+        seerr.endPlexSignIn()
         if (seerr.isSignedInWithPlex) seerr.signOut()
         // The active one last, or each one removed would hand over to the next.
         val active = session.activeServerId.value

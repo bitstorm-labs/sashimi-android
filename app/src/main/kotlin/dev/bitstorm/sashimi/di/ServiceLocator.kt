@@ -367,7 +367,10 @@ object ServiceLocator {
         val plexFactory = { id: String -> PlexPinClient(id, AppVersion(BuildConfig.VERSION_NAME).number, pinsUrl = plexTv.pins) }
         plexSignIn = PlexPinSignIn(seerrSettings, plexFactory, signInPage = plexTv.signInPage)
         plexAccount =
-            PlexAccountStore(tokenStore) { PlexTvClient(it, plexIdentity(), userUrl = plexTv.user, resourcesUrl = plexTv.resources) }
+            PlexAccountStore(
+                tokenStore,
+                Dispatchers.IO,
+            ) { PlexTvClient(it, plexIdentity(), userUrl = plexTv.user, resourcesUrl = plexTv.resources) }
         session =
             SessionManager(
                 gateway = jellyfin,

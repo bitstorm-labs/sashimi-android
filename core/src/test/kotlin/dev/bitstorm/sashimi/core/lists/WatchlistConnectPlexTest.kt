@@ -117,7 +117,7 @@ class WatchlistConnectPlexTest {
     @Test
     fun `closing the dialog on a kept pin never asks for a new one`() =
         runTest {
-            plex.on("GET", "/api/v2/pins/42", status = 404, body = "")
+            plex.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF"}""")
             var polls = 0
             val outcome =
                 connectPlex(backgroundScope).run(

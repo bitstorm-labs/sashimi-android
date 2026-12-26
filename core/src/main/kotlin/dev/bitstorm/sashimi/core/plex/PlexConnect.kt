@@ -53,6 +53,19 @@ sealed interface PlexConnectProblem {
     data class ServersUnreachable(
         val name: String?,
     ) : PlexConnectProblem
+
+    /** Somebody else signed in to Plex in the app since the list came: it is [accountName]'s now. */
+    data class AccountChanged(
+        val accountName: String,
+    ) : PlexConnectProblem
+
+    /** Nobody is signed in to Plex any more. */
+    data object SignedOut : PlexConnectProblem
+
+    /** [name] turned down a sign-in fresh from Plex. */
+    data class Refused(
+        val name: String,
+    ) : PlexConnectProblem
 }
 
 sealed interface PlexConnectState {
@@ -61,6 +74,8 @@ sealed interface PlexConnectState {
     /** [pin] is null until plex.tv has given one. */
     data class SigningIn(
         val pin: PlexPin?,
+        /** Whoever Plex's page knows already is not who is wanted. */
+        val isForAnother: Boolean = false,
     ) : PlexConnectState
 
     data object LoadingServers : PlexConnectState
@@ -71,6 +86,8 @@ sealed interface PlexConnectState {
         val ticked: Set<String>,
         val isAdding: Boolean = false,
         val problem: PlexConnectProblem? = null,
+        /** Nobody is signed in to a server: one that is added already is opened by picking it. */
+        val opensAdded: Boolean = false,
     ) : PlexConnectState
 
     /**
@@ -124,6 +141,9 @@ class PlexConnect(
 
     /** What Plex gave for a sign-in while plex.tv couldn't yet say whose it is. Never logged. */
     private var granted: String? = null
+
+    /** Whose [choices] these are: they come with that account's tokens. Not the app's account before it is kept. */
+    private var listedFor: PlexGrant? = null
     private var choices = emptyList<PlexServerChoice>()
 
     /** What comes of anything before counts for nothing. */
@@ -133,17 +153,25 @@ class PlexConnect(
         work = scope.launch { block() }
     }
 
-    /** [resume] is a PIN from before Android closed the app behind Plex's page: it may have been used by now. */
-    fun start(resume: PlexPin? = null) {
+    /**
+     * [resume] is a PIN from before Android closed the app behind Plex's page: it may have been used by now.
+     * [resumesForAnother]: what [PlexConnectState.SigningIn.isForAnother] was.
+     */
+    fun start(
+        resume: PlexPin? = null,
+        resumesForAnother: Boolean = false,
+    ) {
         if (_state.value != PlexConnectState.Idle) return
+        if (target != null && session.takeRefusedAtOnce(target.id)) return fail(PlexConnectProblem.Refused(target.name))
         run {
             val token = granted
+            val saved = accounts.saved()
             when {
                 token != null -> adopt(token)
-                resume != null -> awaitPin(resume)
+                resume != null -> resumePin(resume, resumesForAnother)
                 // Whoever is signed in is not who the entry is for: only a new sign-in helps.
-                target != null && accounts.token() != null && accounts.account.value?.uuid != target.userId -> askPlex()
-                accounts.token() != null -> loadServers()
+                target != null && saved != null && saved.account.uuid != target.userId -> askPlex(isForAnother = true)
+                saved != null -> loadServers(saved)
                 else -> askPlex()
             }
         }
@@ -161,7 +189,7 @@ class PlexConnect(
     }
 
     /** Signs in with Plex anew, whoever is signed in. They stay that until somebody else is. */
-    fun useAnotherAccount() = run { askPlex() }
+    fun useAnotherAccount() = run { askPlex(isForAnother = true) }
 
     fun cancel() {
         work?.cancel()
@@ -183,55 +211,105 @@ class PlexConnect(
 
     fun toggle(id: String) {
         val now = _state.value as? PlexConnectState.Choosing ?: return
-        if (now.isAdding || now.servers.none { it.id == id && !it.isAdded }) return
+        val offer = now.servers.firstOrNull { it.id == id }
+        if (now.isAdding || offer == null) return
+        if (offer.isAdded) {
+            if (now.opensAdded) open(id)
+            return
+        }
         _state.value = now.copy(ticked = if (id in now.ticked) now.ticked - id else now.ticked + id, problem = null)
     }
 
-    private suspend fun askPlex() {
-        granted = null
-        _state.value = PlexConnectState.SigningIn(null)
-        val pin = runCatchingCancellable { signIn.begin(strongPin) }.getOrElse { return fail(PlexConnectProblem.CouldNotStart) }
-        awaitPin(pin)
+    private fun open(id: String) {
+        val saved = listedFor?.let { saved(id, it.account) } ?: return
+        session.switchServer(saved.id)
+        if (session.isAuthenticated.value) _state.value = PlexConnectState.Done
     }
 
-    private suspend fun awaitPin(pin: PlexPin) {
-        _state.value = PlexConnectState.SigningIn(pin)
-        val token = signIn.awaitToken(pin) { true } ?: return fail(PlexConnectProblem.CodeExpired)
-        closing?.cancel()
+    private suspend fun askPlex(isForAnother: Boolean = false) {
+        granted = null
+        listedFor = null
+        _state.value = PlexConnectState.SigningIn(null, isForAnother)
+        val pin = runCatchingCancellable { signIn.begin(strongPin) }.getOrElse { return fail(PlexConnectProblem.CouldNotStart) }
+        val token = awaitPin(pin, isForAnother) ?: return fail(PlexConnectProblem.CodeExpired)
         adopt(token)
     }
 
+    /** A code that ran out while the app was closed is no news to anybody: they get a new one. */
+    private suspend fun resumePin(
+        pin: PlexPin,
+        isForAnother: Boolean,
+    ) {
+        val token = awaitPin(pin, isForAnother) ?: return askPlex(isForAnother)
+        adopt(token)
+    }
+
+    private suspend fun awaitPin(
+        pin: PlexPin,
+        isForAnother: Boolean,
+    ): String? {
+        _state.value = PlexConnectState.SigningIn(pin, isForAnother)
+        return signIn.awaitToken(pin) { true }.also { closing?.cancel() }
+    }
+
+    /** Signing in again to [target], somebody else doesn't become the app's account before they say so. */
     private suspend fun adopt(token: String) {
         _state.value = PlexConnectState.LoadingServers
         granted = token
-        val check = accounts.adopt(token)
-        if (check != PlexAccountCheck.UNREACHABLE) granted = null
-        when (check) {
-            PlexAccountCheck.SIGNED_IN -> loadServers()
-            PlexAccountCheck.REJECTED -> fail(PlexConnectProblem.Rejected)
-            PlexAccountCheck.NOT_SAVED -> fail(PlexConnectProblem.NotSaved)
-            PlexAccountCheck.UNREACHABLE, PlexAccountCheck.CANCELLED -> fail(PlexConnectProblem.PlexUnreachable)
-        }
-    }
-
-    private suspend fun loadServers() {
-        _state.value = PlexConnectState.LoadingServers
-        choices =
+        val grant =
             try {
-                accounts.servers()
+                accounts.ask(token)
             } catch (_: PlexError.Unauthorized) {
-                // Ended on plex.tv since: asking again is all there is to do.
-                return askPlex()
-            } catch (_: PlexError.NotSignedIn) {
-                return askPlex()
+                granted = null
+                return fail(PlexConnectProblem.Rejected)
             } catch (_: PlexError) {
                 return fail(PlexConnectProblem.PlexUnreachable)
             }
-        val account = accounts.account.value ?: return askPlex()
-        if (target != null) signInAgain(target, account) else offer(account)
+        granted = null
+        val isWanted = target == null || target.userId == grant.account.uuid
+        if (isWanted && !accounts.keep(grant)) return fail(PlexConnectProblem.NotSaved)
+        loadServers(grant)
     }
 
-    private fun offer(account: PlexAccount) {
+    /** [says]: why the list is a new one. */
+    private suspend fun loadServers(
+        grant: PlexGrant,
+        says: PlexConnectProblem? = null,
+    ) {
+        _state.value = PlexConnectState.LoadingServers
+        choices =
+            try {
+                accounts.servers(grant)
+            } catch (_: PlexError.Unauthorized) {
+                // Ended on plex.tv since: asking again is all there is to do.
+                return askPlex()
+            } catch (_: PlexError) {
+                // Not kept yet, so it has to be remembered here.
+                if (accounts.saved()?.token != grant.token) granted = grant.token
+                return fail(PlexConnectProblem.PlexUnreachable)
+            }
+        listedFor = grant
+        if (target != null) signInAgain(target, grant.account) else offer(grant.account, says)
+    }
+
+    /**
+     * Whether the app is still signed in to Plex as whom the list is for. If not, that is said and nothing
+     * is added: the list has one person's tokens, and would put them into somebody else's entry.
+     */
+    private suspend fun isStillFor(grant: PlexGrant): Boolean {
+        val now = accounts.saved()
+        when {
+            now == null -> fail(PlexConnectProblem.SignedOut)
+            now.account.uuid != grant.account.uuid -> loadServers(now, PlexConnectProblem.AccountChanged(now.account.username))
+            else -> return true
+        }
+        return false
+    }
+
+    private fun offer(
+        account: PlexAccount,
+        says: PlexConnectProblem?,
+    ) {
         if (choices.isEmpty()) return fail(PlexConnectProblem.NoServers(account.username))
         val offers =
             choices.map { choice ->
@@ -246,7 +324,8 @@ class PlexConnect(
             }
         // An own server that is off is still theirs to have; somebody else's can wait.
         val ticked = offers.filter { !it.isAdded && (it.isOwned || it.isOnline) }.map { it.id }.toSet()
-        _state.value = PlexConnectState.Choosing(account.username, offers, ticked)
+        _state.value =
+            PlexConnectState.Choosing(account.username, offers, ticked, problem = says, opensAdded = !session.isAuthenticated.value)
     }
 
     private fun saved(
@@ -259,16 +338,20 @@ class PlexConnect(
     /** Adds what is ticked, and switches to the first. Those that don't answer are left out, unless none does. */
     fun add() {
         val now = _state.value as? PlexConnectState.Choosing ?: return
-        val account = accounts.account.value ?: return
+        val grant = listedFor ?: return
         val picked = choices.filter { it.id in now.ticked }
         if (now.isAdding || picked.isEmpty()) return
         _state.value = now.copy(isAdding = true, problem = null)
-        run { save(picked, account) { now.copy(isAdding = false, problem = it) } }
+        run {
+            if (isStillFor(grant)) save(picked, grant, isKept = true) { now.copy(isAdding = false, problem = it) }
+        }
     }
 
     private suspend fun save(
         picked: List<PlexServerChoice>,
-        account: PlexAccount,
+        grant: PlexGrant,
+        /** Whether [grant] is the app's account already. Otherwise it becomes that here. */
+        isKept: Boolean,
         /** Back to the question, saying why. */
         otherwise: (PlexConnectProblem) -> PlexConnectState,
     ) {
@@ -280,14 +363,21 @@ class PlexConnect(
             _state.value = otherwise(PlexConnectProblem.ServersUnreachable(picked.singleOrNull()?.name))
             return
         }
+        // They may have signed out, or somebody else in, while the servers were tried.
+        if (isKept && !isStillFor(grant)) return
+        if (!isKept && !accounts.keep(grant)) {
+            _state.value = otherwise(PlexConnectProblem.NotSaved)
+            return
+        }
         try {
-            session.addPlexServers(reached.map { (choice, uri) -> entry(choice, uri, account) })
+            session.addPlexServers(reached.map { (choice, uri) -> entry(choice, uri, grant.account) })
         } catch (_: SessionError.CredentialStorageFailed) {
             _state.value = otherwise(PlexConnectProblem.NotSaved)
             return
         } catch (_: SessionError.DuplicateServer) {
             // In use already.
         }
+        session.reportPlexLeftOut((picked - reached.map { it.first }.toSet()).map { it.name.ifBlank { "Plex" } })
         _state.value = PlexConnectState.Done
     }
 
@@ -321,6 +411,8 @@ class PlexConnect(
         }
         // Also when it doesn't answer now: the sign-in is good, and the app says what else is wrong.
         val uri = picker(choice.id).pick(choice.connections)?.uri ?: server.url
+        val now = accounts.saved()
+        if (now?.account?.uuid != account.uuid) return if (now == null) fail(PlexConnectProblem.SignedOut) else askPlex(isForAnother = true)
         try {
             session.addPlexServers(listOf(entry(choice, uri, account)))
             _state.value = PlexConnectState.Done
@@ -334,11 +426,11 @@ class PlexConnect(
     /** The answer to [PlexConnectState.OtherAccount]: this account's own entry, beside the other's. */
     fun addForOtherAccount() {
         val now = _state.value as? PlexConnectState.OtherAccount ?: return
-        val account = accounts.account.value ?: return
+        val grant = listedFor ?: return
         val choice = choices.firstOrNull { it.id == now.server.plex?.machineIdentifier } ?: return
         if (now.isAdding || !now.canAdd) return
         _state.value = now.copy(isAdding = true, problem = null)
-        run { save(listOf(choice), account) { now.copy(isAdding = false, problem = it) } }
+        run { save(listOf(choice), grant, isKept = false) { now.copy(isAdding = false, problem = it) } }
     }
 
     private fun fail(problem: PlexConnectProblem) {

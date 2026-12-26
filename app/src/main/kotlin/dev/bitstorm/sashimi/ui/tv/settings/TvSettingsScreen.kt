@@ -170,13 +170,19 @@ private const val PLEX_SIGN_OUT = "Sign Out of Plex"
 
 /** The app's Plex account, below the servers it signs in to; null without one. */
 @Composable
-private fun plexAccountRow(hasWatchlist: Boolean): TvSettingRow? {
-    val vm: PlexAccountViewModel = viewModel()
+internal fun plexAccountRow(
+    hasWatchlist: Boolean,
+    vm: PlexAccountViewModel = viewModel(),
+    /** Asks the Watchlist's server. */
+    readWatchlist: @Composable (hasWatchlist: Boolean) -> PlexSetting? = { rememberWatchlistPlex(it) },
+): TvSettingRow? {
     val account by vm.account.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
-    val watchlist = rememberWatchlistPlex(hasWatchlist)
+    // Without an account there is nothing to say about the Watchlist, and so nothing to ask.
+    val current = account ?: return null
+    val watchlist = readWatchlist(hasWatchlist)
     val linkedAs = (watchlist as? PlexSetting.Connected)?.username
-    return account?.let { plexAccountRow(it, message, watchlist != null, vm.impact(linkedAs)) { vm.signOut(linkedAs) } }
+    return plexAccountRow(current, message, watchlist != null, vm.impact(watchlist)) { vm.signOut(linkedAs) }
 }
 
 internal fun plexAccountRow(

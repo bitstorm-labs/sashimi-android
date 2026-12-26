@@ -103,6 +103,9 @@ data class JellyfinAccount(
 enum class LogoutReason {
     USER_INITIATED,
     SESSION_EXPIRED,
+
+    /** A Plex server its account can't use any more, kept all the same. Signing in again would change nothing. */
+    NO_LONGER_SHARED,
 }
 
 /** Errors surfaced by the SessionManager. Ported from Swift `SessionError`. */

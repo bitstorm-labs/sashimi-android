@@ -52,7 +52,19 @@ class ConnectFlowTest {
     private val session = plex.session
     private var pagesOpened = 0
     private var pagesClosed = 0
-    private val page = PlexPage({ pagesOpened++ }, { pagesClosed++ }, isPartOfApp = true)
+    private val openedAsAnother = mutableListOf<Boolean>()
+    private var page = page(canOpenAsAnother = true)
+
+    private fun page(canOpenAsAnother: Boolean) =
+        PlexPage(
+            { _, asAnother ->
+                pagesOpened++
+                openedAsAnother += asAnother
+            },
+            { pagesClosed++ },
+            isPartOfApp = true,
+            canOpenAsAnother = canOpenAsAnother,
+        )
 
     private val signIn =
         viewModelFactory {
@@ -181,6 +193,7 @@ class ConnectFlowTest {
         compose.runOnUiThread { session.logout(LogoutReason.SESSION_EXPIRED) }
         plex.pinToken = "account-token"
         untilShown("“Attic” is no longer shared with you")
+        assertTrue(session.logoutReason.value == null)
         text("Not now").performClick()
         text("Connect to your media server").assertExists()
         compose.runOnUiThread { session.reportUnshared(session.servers.value.single(), asksAgain = true) }
@@ -199,8 +212,13 @@ class ConnectFlowTest {
         untilShown("No Plex Servers")
         plex.username = "sam"
         plex.servers = listOf(PlexStandIn.server("Living Room")).json()
+        plex.pinToken = null
+        openedAsAnother.clear()
         text("Use Another Account").performClick()
+        until { openedAsAnother.isNotEmpty() }
+        plex.pinToken = "sam-token"
         untilShown("Signed in as sam")
+        assertEquals("not as whom the browser knows", listOf(true), openedAsAnother)
     }
 
     @Test
@@ -251,5 +269,62 @@ class ConnectFlowTest {
         list.performScrollToNode(hasText("Use Another Account"))
         text("Add 2 servers").performClick()
         until { session.servers.value.size == 2 }
+    }
+
+    @Test
+    fun `a browser that can't leave its own sign-in out says how to change accounts there first`() {
+        page = page(canOpenAsAnother = false)
+        plex.servers = emptyList<String>().json()
+        plex.pinToken = "account-token"
+        showSignedOut()
+        text("Sign in with Plex").performClick()
+        untilShown("No Plex Servers")
+        plex.pinToken = null
+        pagesOpened = 0
+        text("Use Another Account").performClick()
+        untilShown("Use Another Plex Account")
+        assertEquals("not before they know", 0, pagesOpened)
+        text("Open Plex's Page").performClick()
+        until { pagesOpened == 1 }
+        plex.username = "sam"
+        plex.servers = listOf(PlexStandIn.server("Living Room")).json()
+        plex.pinToken = "sam-token"
+        untilShown("Signed in as sam")
+    }
+
+    @Test
+    fun `an added server can be opened from the list while nobody is signed in`() {
+        plex.saved("Living Room", token = null)
+        plex.servers = listOf(PlexStandIn.server("Living Room")).json()
+        plex.pinToken = "account-token"
+        showSignedOut()
+        plex.tokens.values["plexToken.Living Room"] = "good"
+        plex.tokens.values["plexClientId.Living Room"] = "device"
+        text("Sign in with Plex").performClick()
+        untilShown("Your server · Added, select to open")
+        text("Living Room").performClick()
+        until { session.isAuthenticated.value }
+        assertEquals(1, session.servers.value.size)
+    }
+
+    @Test
+    fun `a kept server that refuses says why the app is back at the choice`() {
+        plex.saved("Attic", token = "old", sharedBy = "Sam")
+        runBlocking { session.restoreSession() }
+        session.reportUnshared(session.servers.value.single())
+        session.answerUnshared(removes = false)
+        show { SignedOut(session, true, signIn, plex.connect) }
+        compose.runOnUiThread { session.logout(LogoutReason.SESSION_EXPIRED) }
+        untilShown("“Attic” is no longer shared with you.")
+        text("Sign in with Jellyfin").assertExists()
+    }
+
+    @Test
+    fun `the servers that didn't answer are named`() {
+        session.reportPlexLeftOut(listOf("Movie Night", "Cabin"))
+        show { PlexLeftOutDialog(session) }
+        text("Couldn't reach Movie Night and Cabin. Check that they're on, then add them with Add Server in Settings.").assertExists()
+        text("OK").performClick()
+        assertGone("Not Every Server Was Added")
     }
 }

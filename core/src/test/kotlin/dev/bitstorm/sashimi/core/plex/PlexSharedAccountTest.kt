@@ -11,6 +11,7 @@ import dev.bitstorm.sashimi.core.seerr.MemorySeerrSettings
 import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
+import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrFixtures
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
@@ -189,7 +190,14 @@ class PlexSharedAccountTest {
             val out = PlexSignOut(accounts, session, seerr, linker)
             assertEquals(
                 PlexSignOutImpact(2, disconnectsWatchlist = true, signsOutOfRequests = true, otherServers = 1),
-                out.impact("Moviefan"),
+                out.impact("Moviefan").copy(serverIds = emptySet()),
+            )
+            assertEquals(
+                session.servers.value
+                    .take(2)
+                    .map { it.id }
+                    .toSet(),
+                out.impact(null).serverIds,
             )
             assertFalse("linked to somebody else", out.impact("sam").disconnectsWatchlist)
             assertEquals("sam", out.impact("sam").watchlistStaysAs)
@@ -229,5 +237,21 @@ class PlexSharedAccountTest {
             assertEquals("account-token", accounts.token())
             assertTrue(seerr.isActive)
             assertEquals(1, session.servers.value.size)
+        }
+
+    /** The answer from Requests is on its way while they sign out of Plex. */
+    @Test
+    fun `a sign-in to Requests that is under way ends with the account`() =
+        runBlocking {
+            plexTv()
+            accounts.adopt("account-token")
+            requestsTake()
+            web.on("POST", "/api/v1/auth/logout")
+            web.meanwhile = "/api/v1/auth/plex" to { runBlocking { PlexSignOut(accounts, session, seerr, linker).run(null) } }
+            signInToRequests()
+            assertFalse(seerr.isActive)
+            assertEquals(SeerrAuthState.NotConfigured, seerr.state.value)
+            assertNull(seerr.errorMessage.value)
+            assertEquals("its session there isn't left open", 1, web.requests("POST", "/api/v1/auth/logout").size)
         }
 }

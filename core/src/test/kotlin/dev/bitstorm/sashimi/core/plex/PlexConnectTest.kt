@@ -12,6 +12,7 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
@@ -115,6 +116,9 @@ class PlexConnectTest {
         plex.on("GET", "/user", body = PlexTvAnswers.user(user))
         plex.on("GET", "/resources", body = list.joinToString(",", "[", "]"))
     }
+
+    /** Not suspending: whatever the test starts after that would wait for its end. */
+    private fun signInElsewhere(token: String) = assertEquals(PlexAccountCheck.SIGNED_IN, runBlocking { accounts.adopt(token) })
 
     private fun signsIn() {
         plex.on("POST", "/pins", body = PlexTvAnswers.PIN)
@@ -465,5 +469,134 @@ class PlexConnectTest {
             session.answerUnshared(removes = true)
             assertNull(session.unsharedServer.value)
             assertTrue(servers.saved.isEmpty())
+        }
+
+    /** The Requests or Watchlist sign-in of somebody else, while the list is open. */
+    @Test
+    fun `another account signed in since the list came gets none of its tokens`() =
+        test {
+            signsIn()
+            answer(*three)
+            val connect = connect().also { it.start() }
+            connect.settle(this)
+            plex.reset()
+            answer(PlexTvAnswers.server("living-room", token = "for-sam"), user = "sam")
+            signInElsewhere("sam-token")
+            connect.add()
+            val again = connect.settle(this) as PlexConnectState.Choosing
+            assertTrue(servers.saved.isEmpty())
+            assertEquals("the list is theirs now", "sam", again.accountName)
+            connect.add()
+            assertEquals(PlexConnectState.Done, connect.settle(this))
+            assertEquals("for-sam", session.credentialFor(servers.saved.single().id)?.token)
+        }
+
+    @Test
+    fun `signed out of Plex since the list came, nothing is added`() =
+        test {
+            signsIn()
+            answer(*three)
+            val connect = connect().also { it.start() }
+            connect.settle(this)
+            accounts.signOut()
+            connect.add()
+            assertTrue("${connect.settle(this)}", connect.state.value is PlexConnectState.Failed)
+            assertTrue(servers.saved.isEmpty())
+        }
+
+    @Test
+    fun `somebody else signing in again to a server and leaving it changes nothing`() =
+        test {
+            expired()
+            answer(*three)
+            signInElsewhere("moviefan-token")
+            plex.reset()
+            signsIn()
+            answer(three[0], user = "sam")
+            val connect = connect(saved).also { it.useAnotherAccount() }
+            assertEquals(PlexConnectState.OtherAccount("sam", saved, canAdd = true), connect.settle(this))
+            connect.cancel()
+            assertEquals("moviefan", accounts.account.value?.username)
+            assertEquals("moviefan-token", tokens.values[PlexAccountStore.TOKEN])
+        }
+
+    @Test
+    fun `a code from before that has expired is replaced at once`() =
+        test {
+            plex.on("GET", "/pins/7", status = 404)
+            signsIn()
+            answer(*three)
+            val connect = connect()
+            connect.start(resume = PlexPin(7, "K7QF"))
+            assertTrue("${connect.settle(this)}", connect.state.value is PlexConnectState.Choosing)
+            assertEquals(1, plex.requests("POST", "/pins").size)
+        }
+
+    /** Its token came back, or was never gone: there is nothing to sign in to. */
+    @Test
+    fun `an added server is opened from the list while nobody is signed in`() =
+        test {
+            expired()
+            signsIn()
+            answer(*three)
+            tokens.values["plexToken.club"] = "still-good"
+            tokens.values["plexClientId.club"] = "device"
+            val connect = connect().also { it.start() }
+            connect.settle(this)
+            connect.toggle("living-room")
+            assertEquals(PlexConnectState.Done, connect.state.value)
+            assertEquals("club", session.activeServer?.id)
+            assertTrue(session.isAuthenticated.value)
+        }
+
+    @Test
+    fun `those that didn't answer are named once the others are added`() =
+        test {
+            signsIn()
+            answer(*three)
+            alive = { it == "living-room" }
+            val connect = connect().also { it.start() }
+            connect.settle(this)
+            connect.toggle("cabin")
+            connect.add()
+            assertEquals(PlexConnectState.Done, connect.settle(this))
+            assertEquals(listOf("movie-night", "cabin"), session.plexLeftOut.value)
+        }
+
+    @Test
+    fun `a server that refuses a sign-in at once is not signed in to over and over`() =
+        test {
+            expired()
+            signsIn()
+            answer(*three)
+            connect(saved).also { it.start() }.settle(this)
+            plexes.last.onTokenRefused!!("living-room-token")
+            assertFalse(session.isAuthenticated.value)
+            val again = connect(saved).also { it.start() }
+            assertEquals(PlexConnectState.Failed(PlexConnectProblem.Refused("Plex club")), again.settle(this))
+            again.tryAgain()
+            assertEquals("only when they ask", PlexConnectState.Done, again.settle(this))
+        }
+
+    @Test
+    fun `only somebody else's sign-in is said to be for another account`() =
+        test {
+            plex.on("POST", "/pins", body = PlexTvAnswers.PIN)
+            plex.on("GET", "/pins/7", body = PlexTvAnswers.PIN)
+
+            fun isForAnother(connect: PlexConnect): Boolean {
+                repeat(200) {
+                    Thread.sleep(5)
+                    testScheduler.runCurrent()
+                    (connect.state.value as? PlexConnectState.SigningIn)?.takeIf { it.pin != null }?.let { return it.isForAnother }
+                }
+                error("${connect.state.value}")
+            }
+            assertFalse(isForAnother(connect().also { it.start() }))
+            assertTrue(isForAnother(connect().also { it.useAnotherAccount() }))
+            assertTrue(isForAnother(connect().also { it.start(PlexPin(7, "K7QF"), resumesForAnother = true) }))
+            answer(*three, user = "sam")
+            signInElsewhere("sam-token")
+            assertTrue("the app's account isn't the server's", isForAnother(connect(saved).also { it.start() }))
         }
 }

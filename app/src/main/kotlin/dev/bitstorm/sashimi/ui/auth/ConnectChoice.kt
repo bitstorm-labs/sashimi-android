@@ -3,8 +3,10 @@ package dev.bitstorm.sashimi.ui.auth
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +23,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,8 @@ internal fun ConnectChoice(
     modifier: Modifier = Modifier,
     /** Null on the first run, where there is nothing behind it. */
     onCancel: (() -> Unit)? = null,
+    /** What there is to know before choosing. */
+    message: String? = null,
 ) = Column(
     modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
     verticalArrangement = Arrangement.Center,
@@ -52,11 +58,20 @@ internal fun ConnectChoice(
     )
     Text(
         "Connect to your media server",
-        Modifier.padding(top = 4.dp, bottom = 32.dp),
+        Modifier.padding(top = 4.dp),
         color = SashimiTextSecondary,
         style = MaterialTheme.typography.bodyLarge,
         textAlign = TextAlign.Center,
     )
+    if (message != null) {
+        Text(
+            message,
+            Modifier.padding(top = 12.dp).widthIn(max = 400.dp).semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+    }
+    Spacer(Modifier.height(32.dp))
     KindButton("Sign in with Jellyfin", JellyfinPurple, Color.White) { onChoose(ServerKind.JELLYFIN) }
     KindButton("Sign in with Plex", PlexGold, OnPlexGold) { onChoose(ServerKind.PLEX) }
     if (onCancel != null) TextButton(onCancel, Modifier.padding(top = 8.dp)) { Text("Cancel") }

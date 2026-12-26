@@ -14,10 +14,14 @@ class TestTokens : TokenStore {
     val values = mutableMapOf<String, String>()
     var isLocked = false
     var isFull = false
+    var reads = 0
 
     override fun get(key: String): String? = values[key].takeIf { !isLocked }
 
-    override fun getAll(keys: Set<String>): Map<String, String>? = if (isLocked) null else values.filterKeys { it in keys }
+    override fun getAll(keys: Set<String>): Map<String, String>? {
+        reads++
+        return if (isLocked) null else values.filterKeys { it in keys }
+    }
 
     override fun save(
         value: String,
@@ -57,18 +61,20 @@ class PlexAccountStoreTest {
     }
 
     @Test
-    fun `signing in keeps the token and the name, also for the next launch`() {
-        val store = signedIn()
-        assertEquals("owner", store.account.value?.username)
-        assertEquals("account-token", store.token())
-        val request = plex.sent.single()
-        assertEquals("account-token", request.headers["X-Plex-Token"])
-        assertEquals("this-device", request.headers["X-Plex-Client-Identifier"])
-        assertEquals("Sashimi", request.headers["X-Plex-Product"])
-        val relaunched = store()
-        assertEquals("114c62421aeb44f1", relaunched.account.value?.uuid)
-        assertEquals("account-token", relaunched.token())
-    }
+    fun `signing in keeps the token and the name, also for the next launch`() =
+        runBlocking<Unit> {
+            val store = signedIn()
+            assertEquals("owner", store.account.value?.username)
+            assertEquals("account-token", store.token())
+            val request = plex.sent.single()
+            assertEquals("account-token", request.headers["X-Plex-Token"])
+            assertEquals("this-device", request.headers["X-Plex-Client-Identifier"])
+            assertEquals("Sashimi", request.headers["X-Plex-Product"])
+            val relaunched = store()
+            relaunched.saved()
+            assertEquals("114c62421aeb44f1", relaunched.account.value?.uuid)
+            assertEquals("account-token", relaunched.token())
+        }
 
     @Test
     fun `a new sign-in that doesn't work leaves the old one alone`() =
@@ -119,27 +125,29 @@ class PlexAccountStoreTest {
         }
 
     @Test
-    fun `a locked store isn't signed out, and nothing is deleted`() {
-        signedIn()
-        tokens.isLocked = true
-        val store = store()
-        assertNull(store.token())
-        assertFalse(store.isSignedOut)
-        assertEquals(PlexAccountCheck.UNREACHABLE, runBlocking { store.revalidate() })
-        assertFalse(store.signOut())
-        tokens.isLocked = false
-        assertEquals("account-token", store.token())
-        assertEquals("owner", store.account.value?.username)
-    }
+    fun `a locked store isn't signed out, and nothing is deleted`() =
+        runBlocking<Unit> {
+            signedIn()
+            tokens.isLocked = true
+            val store = store()
+            assertNull(store.token())
+            assertFalse(store.isSignedOut())
+            assertEquals(PlexAccountCheck.UNREACHABLE, store.revalidate())
+            assertFalse(store.signOut())
+            tokens.isLocked = false
+            assertEquals("account-token", store.token())
+            assertEquals("owner", store.account.value?.username)
+        }
 
     @Test
-    fun `half a sign-in is none`() {
-        tokens.values["plex.accountToken"] = "left over"
-        val store = store()
-        assertNull(store.token())
-        assertTrue(store.isSignedOut)
-        assertTrue(tokens.values.isEmpty())
-    }
+    fun `half a sign-in is none`() =
+        runBlocking<Unit> {
+            tokens.values["plex.accountToken"] = "left over"
+            val store = store()
+            assertNull(store.token())
+            assertTrue(store.isSignedOut())
+            assertTrue(tokens.values.isEmpty())
+        }
 
     @Test
     fun `only servers are listed, each with its own token`() =
@@ -156,13 +164,14 @@ class PlexAccountStoreTest {
         }
 
     @Test
-    fun `a refused list signs out, and nobody signed in is said`() {
-        val store = signedIn()
-        plex.status("/resources", 401)
-        thrownBy<PlexError.Unauthorized> { store.servers() }
-        assertNull(store.token())
-        thrownBy<PlexError.NotSignedIn> { store.servers() }
-    }
+    fun `a refused list signs out, and nobody signed in is said`() =
+        runBlocking<Unit> {
+            val store = signedIn()
+            plex.status("/resources", 401)
+            thrownBy<PlexError.Unauthorized> { store.servers() }
+            assertNull(store.token())
+            thrownBy<PlexError.NotSignedIn> { store.servers() }
+        }
 
     @Test
     fun `somebody without a username goes by their title`() =
@@ -178,5 +187,14 @@ class PlexAccountStoreTest {
         val choice = PlexServerChoice("id", "name", true, null, TEST_TOKEN, emptyList())
         assertFalse(TEST_TOKEN in choice.toString())
         assertFalse("REDACTED" in PlexJson.resources(PlexFixture.text("resources")).toString())
+    }
+
+    @Test
+    fun `nothing is read before somebody asks`() {
+        signedIn()
+        tokens.reads = 0
+        val store = store()
+        assertEquals(0, tokens.reads)
+        assertNull(store.account.value)
     }
 }

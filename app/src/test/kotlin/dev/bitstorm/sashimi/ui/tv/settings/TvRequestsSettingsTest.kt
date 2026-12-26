@@ -93,7 +93,7 @@ class TvRequestsSettingsTest {
 
     private fun show() =
         tv.show {
-            val rows = requestsRows(session, scope)
+            val rows = requestsRows(session, scope, plexAccount = null)
             val state by session.state.collectAsState()
             TvSettings(
                 rows = { if (it == TvSettingsSection.REQUESTS) rows else emptyList() },

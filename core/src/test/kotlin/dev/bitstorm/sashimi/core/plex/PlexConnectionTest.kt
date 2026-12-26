@@ -121,7 +121,7 @@ class PlexConnectionTest {
 
     private suspend fun signedIn(): PlexAccountStore {
         plex.fixture("/user", "user")
-        val store = PlexAccountStore(TestTokens(), ::plexTv)
+        val store = PlexAccountStore(TestTokens(), plexTv = ::plexTv)
         store.adopt("account-token")
         return store
     }

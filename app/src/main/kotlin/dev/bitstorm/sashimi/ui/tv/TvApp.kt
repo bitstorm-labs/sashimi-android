@@ -16,6 +16,7 @@ import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
+import dev.bitstorm.sashimi.ui.tv.auth.TvPlexLeftOut
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignInAgain
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignedOut
 import dev.bitstorm.sashimi.ui.tv.auth.TvUnsharedServer
@@ -34,6 +35,7 @@ fun TvApp(
     val isRestoring by session.isRestoring.collectAsStateWithLifecycle()
     val reauthServer by session.reauthServer.collectAsStateWithLifecycle()
     val unshared by session.unsharedServer.collectAsStateWithLifecycle()
+    val leftOut by session.plexLeftOut.collectAsStateWithLifecycle()
     val gone = unshared
     val again = reauthServer
     // Over whatever shows: a question about a server that is gone, or signing in again to a saved one.
@@ -41,6 +43,7 @@ fun TvApp(
         when {
             gone != null -> ({ TvUnsharedServer(gone, session::answerUnshared) })
             again != null -> ({ TvSignInAgain(again, signInFactory, plexConnect, session::clearReauthServer) })
+            leftOut.isNotEmpty() -> ({ TvPlexLeftOut(leftOut) { session.reportPlexLeftOut(emptyList()) } })
             else -> null
         }
     Box(Modifier.fillMaxSize().background(SashimiBackground)) {

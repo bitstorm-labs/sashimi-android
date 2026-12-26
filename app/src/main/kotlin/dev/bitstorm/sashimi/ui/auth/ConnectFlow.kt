@@ -27,7 +27,10 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.plex.PLEX_EXPIRED
+import dev.bitstorm.sashimi.ui.plex.PLEX_LEFT_OUT_TITLE
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
+import dev.bitstorm.sashimi.ui.plex.noLongerSharedText
+import dev.bitstorm.sashimi.ui.plex.plexLeftOutText
 import dev.bitstorm.sashimi.ui.plex.unsharedText
 import dev.bitstorm.sashimi.ui.plex.unsharedTitle
 
@@ -57,7 +60,10 @@ internal fun SignedOut(
             Box(Modifier.safeDrawingPadding()) {
                 PlexConnectScreen(expiredPlex, onCancel = toChoice, onDone = toChoice, banner = PLEX_EXPIRED, make = plexConnect)
             }
-        offersPlex && picked == null && !hasExpired -> ConnectChoice(onChoose = { picked = it }, Modifier.safeDrawingPadding())
+        offersPlex && picked == null && !hasExpired -> {
+            val gone = session.activeServer.takeIf { logoutReason == LogoutReason.NO_LONGER_SHARED }
+            ConnectChoice(onChoose = { picked = it }, Modifier.safeDrawingPadding(), message = noLongerSharedText(gone))
+        }
         offersPlex && picked == ServerKind.PLEX && !hasExpired ->
             Box(Modifier.safeDrawingPadding()) {
                 PlexConnectScreen(target = null, onCancel = toChoice, onDone = toChoice, make = plexConnect)
@@ -147,5 +153,19 @@ internal fun UnsharedServerDialog(session: SessionManager) {
         text = { Text(unsharedText(shown)) },
         confirmButton = { TextButton(onClick = { session.answerUnshared(removes = true) }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { session.answerUnshared(removes = false) }) { Text("Not now") } },
+    )
+}
+
+/** Names the servers that were picked and not added. */
+@Composable
+internal fun PlexLeftOutDialog(session: SessionManager) {
+    val names by session.plexLeftOut.collectAsStateWithLifecycle()
+    if (names.isEmpty()) return
+    val close = { session.reportPlexLeftOut(emptyList()) }
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(PLEX_LEFT_OUT_TITLE) },
+        text = { Text(plexLeftOutText(names)) },
+        confirmButton = { TextButton(close) { Text("OK") } },
     )
 }

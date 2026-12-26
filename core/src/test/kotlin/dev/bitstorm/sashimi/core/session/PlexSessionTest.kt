@@ -297,7 +297,7 @@ class PlexSessionTest {
             if (answersFirst) session.answerUnshared(removes = false)
             plexes.last.onTokenRefused!!("club-token")
             assertFalse(session.isAuthenticated.value)
-            assertNull("answered first: $answersFirst", session.logoutReason.value)
+            assertTrue("answered first: $answersFirst", session.logoutReason.value != LogoutReason.SESSION_EXPIRED)
             assertEquals("still asked", !answersFirst, session.unsharedServer.value != null)
         }
     }
@@ -479,5 +479,40 @@ class PlexSessionTest {
         } finally {
             executor.shutdown()
         }
+    }
+
+    @Test
+    fun `keeping a server that is gone goes on with another one that is signed in`() {
+        for (other in listOf(home, FakePlexes.server("attic", machine = "attic"))) {
+            save(club, other)
+            val session = start()
+            session.reportUnshared(club)
+            plexes.last.onTokenRefused!!("club-token")
+            assertFalse("the question comes first", session.isAuthenticated.value)
+            session.answerUnshared(removes = false)
+            assertTrue(session.isAuthenticated.value)
+            assertEquals(other.id, session.activeServerId.value)
+            assertEquals(other.id, servers.active)
+            assertEquals("kept", 2, session.servers.value.size)
+        }
+    }
+
+    @Test
+    fun `a server that was kept and refuses again hands over too, or says why it can't`() {
+        save(club, home)
+        val session = start()
+        session.reportUnshared(club)
+        session.answerUnshared(removes = false)
+        plexes.last.onTokenRefused!!("club-token")
+        assertEquals("home", session.activeServerId.value)
+        assertTrue(session.isAuthenticated.value)
+
+        save(club)
+        val alone = start()
+        alone.reportUnshared(club)
+        alone.answerUnshared(removes = false)
+        plexes.last.onTokenRefused!!("club-token")
+        assertFalse(alone.isAuthenticated.value)
+        assertEquals("NO_LONGER_SHARED", alone.logoutReason.value?.name)
     }
 }

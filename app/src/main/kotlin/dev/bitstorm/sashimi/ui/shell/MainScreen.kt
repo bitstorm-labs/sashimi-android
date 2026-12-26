@@ -64,6 +64,7 @@ import dev.bitstorm.sashimi.ui.admin.AdminHealthScreen
 import dev.bitstorm.sashimi.ui.admin.AdminPage
 import dev.bitstorm.sashimi.ui.admin.ServerDashboardScreen
 import dev.bitstorm.sashimi.ui.auth.AddServerSheet
+import dev.bitstorm.sashimi.ui.auth.PlexLeftOutDialog
 import dev.bitstorm.sashimi.ui.auth.SignInAgainSheet
 import dev.bitstorm.sashimi.ui.auth.SignedOut
 import dev.bitstorm.sashimi.ui.auth.UnsharedServerDialog
@@ -185,6 +186,7 @@ fun MainScreen(
 
     reauthServer?.let { server -> SignInAgainSheet(server, onClose = { session.clearReauthServer() }) }
     UnsharedServerDialog(session)
+    PlexLeftOutDialog(session)
 }
 
 /** The way a notification goes there too. */

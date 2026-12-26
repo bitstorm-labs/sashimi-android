@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.auth
 import androidx.activity.compose.BackHandler
 import androidx.browser.customtabs.CustomTabsClient
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,15 +60,17 @@ import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.lists.PinSaver
-import dev.bitstorm.sashimi.ui.plex.ALL_PLEX_SERVERS_ADDED
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
+import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import dev.bitstorm.sashimi.ui.plex.addPlexServersLabel
+import dev.bitstorm.sashimi.ui.plex.allPlexServersAddedText
 import dev.bitstorm.sashimi.ui.plex.detail
 import dev.bitstorm.sashimi.ui.plex.otherPlexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexProblemText
 import dev.bitstorm.sashimi.ui.plex.plexProblemTitle
 import dev.bitstorm.sashimi.ui.plex.rememberPlexConnect
 import dev.bitstorm.sashimi.ui.plex.title
+import dev.bitstorm.sashimi.ui.requests.canOpenPlexAsAnother
 import dev.bitstorm.sashimi.ui.requests.openPlexSignIn
 import dev.bitstorm.sashimi.ui.requests.returnToApp
 import dev.bitstorm.sashimi.ui.theme.OnPlexGold
@@ -78,11 +81,13 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
 /** How Plex's page is opened and left; a test has no browser. */
 internal class PlexPage(
-    val open: (PlexPin) -> Unit,
+    val open: (pin: PlexPin, asAnother: Boolean) -> Unit,
     /** Brings the app back over it. */
     val close: () -> Unit,
     /** Whether coming back to the app means that the page was closed: a browser of its own can stay open behind it. */
     val isPartOfApp: Boolean,
+    /** Whether it can open without the browser's own sign-in to Plex. */
+    val canOpenAsAnother: Boolean = true,
 )
 
 /** Set by a test; otherwise the browser's. */
@@ -93,9 +98,10 @@ private fun plexPage(): PlexPage {
     LocalPlexPage.current?.let { return it }
     val context = LocalContext.current
     return PlexPage(
-        open = { openPlexSignIn(context, ServiceLocator.plexSignIn.webSignInUrl(it)) },
+        open = { pin, asAnother -> openPlexSignIn(context, ServiceLocator.plexSignIn.webSignInUrl(pin), asAnother) },
         close = { returnToApp(context.applicationContext) },
         isPartOfApp = CustomTabsClient.getPackageName(context, null) != null,
+        canOpenAsAnother = canOpenPlexAsAnother(context),
     )
 }
 
@@ -116,21 +122,24 @@ internal fun PlexConnectScreen(
     val state by connect.state.collectAsStateWithLifecycle()
     // Outlives the app being closed behind Plex's page, and says which PIN that page is open for.
     var opened by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlexPin?>(null) }
+    var isForAnother by rememberSaveable { mutableStateOf(false) }
     var hasLeft by rememberSaveable { mutableStateOf(false) }
     val currentPage by rememberUpdatedState(page)
     val currentOnCancel by rememberUpdatedState(onCancel)
     val currentOnDone by rememberUpdatedState(onDone)
     LaunchedEffect(connect) {
-        connect.start(resume = opened)
+        connect.start(resume = opened, resumesForAnother = isForAnother)
         // Not from what is drawn: nothing is while Plex's page covers the app.
         connect.state.collect { now ->
             when (now) {
                 is PlexConnectState.SigningIn -> {
                     val pin = now.pin
                     if (pin != null && pin != opened) {
-                        opened = pin
+                        isForAnother = now.isForAnother
                         hasLeft = false
-                        currentPage.open(pin)
+                        // Otherwise they are told first how to change accounts there.
+                        opened = pin.takeIf { !isForAnother || currentPage.canOpenAsAnother }
+                        opened?.let { currentPage.open(it, isForAnother) }
                     }
                 }
                 PlexConnectState.Idle -> Unit
@@ -153,15 +162,22 @@ internal fun PlexConnectScreen(
     PlexConnectContent(
         state,
         banner,
-        PlexConnectActions(
-            onCancel = connect::cancel,
-            onOpenPage = { opened?.let(page.open) },
-            onTryAgain = connect::tryAgain,
-            onUseAnotherAccount = connect::useAnotherAccount,
-            onToggle = connect::toggle,
-            onAdd = connect::add,
-            onAddForOther = connect::addForOtherAccount,
-        ),
+        signsOutFirst = isForAnother && !page.canOpenAsAnother,
+        actions =
+            PlexConnectActions(
+                onCancel = connect::cancel,
+                onOpenPage = {
+                    (state as? PlexConnectState.SigningIn)?.pin?.let {
+                        opened = it
+                        page.open(it, isForAnother)
+                    }
+                },
+                onTryAgain = connect::tryAgain,
+                onUseAnotherAccount = connect::useAnotherAccount,
+                onToggle = connect::toggle,
+                onAdd = connect::add,
+                onAddForOther = connect::addForOtherAccount,
+            ),
     )
 }
 
@@ -182,6 +198,8 @@ internal fun PlexConnectContent(
     state: PlexConnectState,
     banner: String?,
     actions: PlexConnectActions,
+    /** Plex's page would go on as whom the browser knows: they have to sign out there. */
+    signsOutFirst: Boolean = false,
 ) = when (state) {
     is PlexConnectState.Choosing -> Picker(state, actions)
     is PlexConnectState.Failed ->
@@ -202,6 +220,11 @@ internal fun PlexConnectContent(
                     Text("Add it for ${state.accountName} too", textAlign = TextAlign.Center)
                 }
             }
+            TextButton(actions.onCancel) { Text("Cancel") }
+        }
+    is PlexConnectState.SigningIn if signsOutFirst && state.pin != null ->
+        Message("Use Another Plex Account", USE_ANOTHER_IN_BROWSER) {
+            PlexButton("Open Plex's Page", onClick = actions.onOpenPage)
             TextButton(actions.onCancel) { Text("Cancel") }
         }
     is PlexConnectState.SigningIn -> Waiting("Waiting for Plex…", banner, actions, canReopen = state.pin != null)
@@ -290,10 +313,15 @@ private fun Picker(
                 )
             }
             if (state.servers.all { it.isAdded }) {
-                item { Text(ALL_PLEX_SERVERS_ADDED, Modifier.padding(horizontal = 8.dp), color = SashimiTextSecondary) }
+                item { Text(allPlexServersAddedText(state.opensAdded), Modifier.padding(horizontal = 8.dp), color = SashimiTextSecondary) }
             }
             items(state.servers, key = { it.id }) { offer ->
-                OfferRow(offer, isTicked = offer.id in state.ticked, isEnabled = !state.isAdding) { actions.onToggle(offer.id) }
+                OfferRow(
+                    offer,
+                    offer.id in state.ticked,
+                    isEnabled = !state.isAdding,
+                    opensAdded = state.opensAdded,
+                ) { actions.onToggle(offer.id) }
             }
             item {
                 Column(Modifier.padding(horizontal = 8.dp)) {
@@ -324,14 +352,20 @@ private fun OfferRow(
     offer: PlexServerOffer,
     isTicked: Boolean,
     isEnabled: Boolean,
+    opensAdded: Boolean,
     onToggle: () -> Unit,
 ) = Row(
     Modifier
         .fillMaxWidth()
         .clip(RoundedCornerShape(12.dp))
         .background(SashimiCard)
-        .toggleable(isTicked || offer.isAdded, enabled = isEnabled && !offer.isAdded, role = Role.Checkbox) { onToggle() }
-        .heightIn(min = 64.dp)
+        .then(
+            if (offer.isAdded && opensAdded) {
+                Modifier.clickable(enabled = isEnabled, onClickLabel = "Open", role = Role.Button, onClick = onToggle)
+            } else {
+                Modifier.toggleable(isTicked || offer.isAdded, isEnabled && !offer.isAdded, Role.Checkbox) { onToggle() }
+            },
+        ).heightIn(min = 64.dp)
         .padding(horizontal = 16.dp, vertical = 12.dp),
     Arrangement.spacedBy(16.dp),
     Alignment.CenterVertically,
@@ -343,8 +377,8 @@ private fun OfferRow(
         tint = if (isTicked) PlexGold else SashimiTextTertiary,
     )
     Column(Modifier.weight(1f)) {
-        val faded = offer.isAdded || !offer.isOnline
+        val faded = (offer.isAdded && !opensAdded) || !offer.isOnline
         Text(offer.title, color = if (faded) SashimiTextSecondary else MaterialTheme.colorScheme.onSurface)
-        Text(offer.detail, color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
+        Text(offer.detail(opensAdded), color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
     }
 }

@@ -122,7 +122,7 @@ internal fun hasUnfinishedDownloads(
     serverId: String?,
 ): Boolean = downloads.any { it.serverId == serverId && !it.isComplete }
 
-private const val UNFINISHED_DOWNLOADS_GO = "Finished downloads stay on your device. Unfinished ones are removed."
+internal const val UNFINISHED_DOWNLOADS_GO = "Finished downloads stay on your device. Unfinished ones are removed."
 
 internal fun signOutText(hasUnfinished: Boolean): String =
     "Sign out of this server? " + if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloaded content stays on your device."
