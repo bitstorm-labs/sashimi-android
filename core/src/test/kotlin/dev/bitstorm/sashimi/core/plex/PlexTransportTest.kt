@@ -1,0 +1,233 @@
+package dev.bitstorm.sashimi.core.plex
+
+import dev.bitstorm.sashimi.core.network.ServerFailure
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/** Who gets the token, what is tried again, and what an error says. */
+class PlexTransportTest {
+    @get:Rule val plex = FakePlex()
+
+    /** Another host: a redirect to it must not bring the token. */
+    @get:Rule val elsewhere = MockWebServer()
+
+    private val sections = "/library/sections"
+
+    private fun redirect(to: String) = MockResponse().setResponseCode(302).setHeader("Location", to)
+
+    @Test
+    fun `the token goes in a header with who is asking, and not in the address`() {
+        plex.fixture(sections, "sections")
+        runBlocking { plex.client().getUserViews() }
+        val request = plex.sent.single()
+        assertEquals(TEST_TOKEN, request.headers["X-Plex-Token"])
+        assertEquals("this-device", request.headers["X-Plex-Client-Identifier"])
+        assertEquals("Android", request.headers["X-Plex-Platform"])
+        assertEquals("1.2.3", request.headers["X-Plex-Version"])
+        assertEquals("application/json", request.headers["Accept"])
+        assertFalse(TEST_TOKEN in request.url.toString())
+    }
+
+    @Test
+    fun `a redirect to another server is not followed`() {
+        plex.answer(sections, redirect(elsewhere.url("/library/sections").toString()))
+        thrownBy<PlexError.Network> { plex.client().getUserViews() }
+        assertEquals(0, elsewhere.requestCount)
+    }
+
+    @Test
+    fun `nor is one from an address handed out by plex_tv`() {
+        plex.answer("/resources", redirect(elsewhere.url("/").toString()))
+        thrownBy<PlexError.Network> { PlexTvClient("account", TEST_IDENTITY, resourcesUrl = plex.url + "resources").servers() }
+        assertEquals(0, elsewhere.requestCount)
+    }
+
+    @Test
+    fun `a redirect on the server itself is`() {
+        plex.answer(sections, redirect("/moved"))
+        plex.fixture("/moved", "sections")
+        assertEquals(3, runBlocking { plex.client().getUserViews() }.size)
+        assertEquals(TEST_TOKEN, plex.sent("/moved").single().headers["X-Plex-Token"])
+        plex.answer(sections, redirect(sections))
+        thrownBy<PlexError.Network> { plex.client().getUserViews() }
+    }
+
+    @Test
+    fun `a read is tried again when the server has trouble, a refusal isn't`() {
+        plex.answer(sections, MockResponse().setResponseCode(503), MockResponse().setBody(PlexFixture.text("sections")))
+        assertEquals(3, runBlocking { plex.client().getUserViews() }.size)
+        plex.forget()
+        plex.status(sections, 500)
+        assertEquals(500, thrownBy<PlexError.HttpStatus> { plex.client().getUserViews() }.code)
+        assertEquals(3, plex.sent.size)
+        plex.forget()
+        plex.status(sections, 403)
+        thrownBy<PlexError.Forbidden> { plex.client().getUserViews() }
+        assertEquals(1, plex.sent.size)
+    }
+
+    @Test
+    fun `a read is tried again when the connection breaks`() {
+        val broken = MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+        val heard = mutableListOf<PlexClientFailure>()
+        val client = plex.client()
+        client.setOnFailure { heard += it }
+        plex.answer(sections, broken, broken, MockResponse().setBody(PlexFixture.text("sections")))
+        assertEquals(3, runBlocking { client.getUserViews() }.size)
+        assertEquals("nothing to do about one that worked in the end", emptyList<PlexClientFailure>(), heard)
+    }
+
+    @Test
+    fun `a write goes out once, even when the connection breaks`() {
+        plex.answer("/:/scrobble", MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        thrownBy<PlexError.Network> { plex.client().markPlayed("1") }
+        assertEquals(1, plex.sent.size)
+        plex.forget()
+        plex.status("/:/scrobble", 503)
+        thrownBy<PlexError.HttpStatus> { plex.client().markPlayed("1") }
+        assertEquals(1, plex.sent.size)
+    }
+
+    @Test
+    fun `the owner hears of a refused token and of no answer, once each`() {
+        val heard = mutableListOf<PlexClientFailure>()
+        val client = plex.client()
+        client.setOnFailure { heard += it }
+        plex.status(sections, 401)
+        thrownBy<PlexError.Unauthorized> { client.getUserViews() }
+        plex.status(sections, 404)
+        thrownBy<PlexError.HttpStatus> { client.getUserViews() }
+        plex.answer(sections, MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST))
+        thrownBy<PlexError.Network> { client.getUserViews() }
+        assertEquals(listOf(PlexClientFailure.UNAUTHORIZED, PlexClientFailure.NETWORK), heard)
+    }
+
+    @Test
+    fun `a new token and address reach whoever holds the client`() {
+        val client = plex.client(baseUrl = "https://old.test:32400/")
+        client.repoint(plex.url)
+        client.refresh("new token&")
+        plex.fixture(sections, "sections")
+        runBlocking { client.getUserViews() }
+        assertEquals("new token&", plex.sent.single().headers["X-Plex-Token"])
+        assertEquals("plex:machine|account", client.storageKey)
+        assertTrue(client.buildURL("/a?b=c")!!.endsWith("/a?b=c&X-Plex-Token=new%20token%26"))
+    }
+
+    @Test
+    fun `a request refused with a token since replaced goes out with the new one`() {
+        val client = plex.client()
+        plex.answer(sections, MockResponse().setResponseCode(401), MockResponse().setBody(PlexFixture.text("sections")))
+        val web = plex.web.dispatcher
+        plex.web.dispatcher =
+            object : okhttp3.mockwebserver.Dispatcher() {
+                override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                    client.refresh("new")
+                    return web.dispatch(request)
+                }
+            }
+        assertEquals(3, runBlocking { client.getUserViews() }.size)
+        assertEquals(listOf(TEST_TOKEN, "new"), plex.sent.map { it.headers["X-Plex-Token"] })
+    }
+
+    @Test
+    fun `a server behind a path of its own keeps it`() {
+        plex.fixture("/plex/library/sections", "sections")
+        assertEquals(3, runBlocking { plex.client(plex.url + "plex/").getUserViews() }.size)
+    }
+
+    @Test
+    fun `an error never says where or with what`() {
+        val client = plex.client(baseUrl = "http://unknown-host.test:1/")
+        val errors =
+            listOf(
+                thrownBy<PlexError> { client.getUserViews() },
+                thrownBy<PlexError> { plex.client().getUserViews() },
+            )
+        for (error in errors) {
+            val whole = error.stackTraceToString()
+            assertFalse(whole, "unknown-host" in whole)
+            assertFalse(whole, TEST_TOKEN in whole)
+            assertNull(error.cause)
+        }
+    }
+
+    @Test
+    fun `each error says what somebody can do`() {
+        assertEquals(ServerFailure.UNREACHABLE, PlexError.Network.serverFailure)
+        assertEquals(ServerFailure.UNREACHABLE, PlexError.HttpStatus(502).serverFailure)
+        assertEquals(ServerFailure.GONE, PlexError.HttpStatus(404).serverFailure)
+        assertEquals(ServerFailure.NOT_ALLOWED, PlexError.NoLongerShared.serverFailure)
+        assertEquals(ServerFailure.ERROR, PlexError.HttpStatus(500).serverFailure)
+        assertEquals("Plex answered with status 500.", PlexError.HttpStatus(500).userMessage)
+    }
+
+    // Pictures
+
+    @Test
+    fun `a picture is sized by the server and has no token in its address`() {
+        val url = plex.client(baseUrl = "https://home.test:32400").imageURL("47673", "Primary", 400, "17")!!
+        assertEquals(
+            "https://home.test:32400/photo/:/transcode?width=400&height=600&minSize=1&upscale=1" +
+                "&url=%2Flibrary%2Fmetadata%2F47673%2Fthumb%2F17",
+            url,
+        )
+        val client = plex.client()
+
+        fun picture(type: String) = client.imageURL("1", type, 320, null)?.substringAfter("height=")
+        assertEquals("180&minSize=1&upscale=1&url=%2Flibrary%2Fmetadata%2F1%2Fart", picture("Backdrop"))
+        assertEquals(picture("Backdrop"), picture("Thumb"))
+        assertEquals("160&minSize=1&upscale=1&url=%2Flibrary%2Fmetadata%2F1%2FclearLogo", picture("Logo"))
+        assertNull(client.imageURL("1", "Disc", 320, null))
+    }
+
+    @Test
+    fun `somebody's picture is where plex_tv says`() {
+        val thumb = "https://people.test/one.jpg"
+        assertEquals(thumb, plex.client().personImageURL("5", tag = thumb))
+        assertEquals(thumb, plex.client().imageURL("5", "Primary", 100, thumb))
+        assertNull(plex.client().personImageURL("5", tag = "17"))
+        assertNull(plex.client().personImageURL("5"))
+    }
+
+    @Test
+    fun `a scrubbing picture is asked for by its moment`() {
+        val client = plex.client(baseUrl = "https://home.test")
+        assertEquals("https://home.test/library/parts/83566/indexes/sd/30000", client.trickplayTileURL("83566", 3))
+        assertNull(client.trickplayTileURL("../x", 3))
+    }
+
+    @Test
+    fun `the image loader's token goes to its own server, also through a redirect`() {
+        val client = plex.client()
+        val images =
+            OkHttpClient
+                .Builder()
+                .addNetworkInterceptor(PlexImageAuthInterceptor { listOfNotNull(client.credential) })
+                .build()
+
+        fun load(url: String) = images.newCall(Request.Builder().url(url).build()).execute().use { it.code }
+        plex.json("/photo/:/transcode", "picture")
+        assertEquals(200, load(client.imageURL("1")!!))
+        assertEquals(TEST_TOKEN, plex.sent.single().headers["X-Plex-Token"])
+
+        elsewhere.enqueue(MockResponse())
+        assertEquals(200, load(elsewhere.url("/poster.jpg").toString()))
+        assertNull(elsewhere.takeRequest().getHeader("X-Plex-Token"))
+
+        elsewhere.enqueue(MockResponse())
+        plex.answer("/photo/:/transcode", redirect(elsewhere.url("/away.jpg").toString()))
+        assertEquals(200, load(client.imageURL("1")!!))
+        assertNull(elsewhere.takeRequest().getHeader("X-Plex-Token"))
+    }
+}
