@@ -177,6 +177,29 @@ class PlexConnectionTest {
         }
 
     @Test
+    fun `nor does one that begins to answer and stops`() =
+        runBlocking {
+            val store = signedIn()
+            plex.answer("/resources", plex.stalled("["))
+            val start = System.nanoTime()
+            assertTrue(access(store, wait = 300).find(machine, listOf(home), ACCOUNT) is PlexAccess.Reached)
+            assertTrue(System.nanoTime() - start < 5_000_000_000)
+        }
+
+    @Test
+    fun `an address that begins to answer and stops doesn't hold up the race`() =
+        runBlocking {
+            plex.answer("/stuck/identity", plex.stalled())
+            plex.fixture("/identity", "identity")
+            val stuck = PlexConnectionInfo(plex.url + "stuck", isLocal = true)
+            val good = PlexConnectionInfo(plex.url, isLocal = true)
+            val probe = PlexConnectionPicker.forServer(machine, TEST_IDENTITY)
+            val start = System.nanoTime()
+            assertEquals(good, probe.pick(listOf(stuck, good)))
+            assertTrue(System.nanoTime() - start < 5_000_000_000)
+        }
+
+    @Test
     fun `no longer shared is told apart from signed out and from out of reach`() =
         runBlocking {
             val store = signedIn()

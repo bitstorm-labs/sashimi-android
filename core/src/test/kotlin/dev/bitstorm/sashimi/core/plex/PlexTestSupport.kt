@@ -78,6 +78,9 @@ class FakePlex : ExternalResource() {
         code: Int,
     ) = answer(path, MockResponse().setResponseCode(code))
 
+    /** The headers and the beginning of a body, whose rest never comes. */
+    fun stalled(body: String = "{") = MockResponse().setBody(body).setHeader("Content-Length", "1000")
+
     fun forget() = synchronized(received) { received.clear() }
 
     val url: String get() = web.url("/").toString()

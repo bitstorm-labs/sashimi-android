@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.plex
 
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.MockResponse
@@ -13,6 +14,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 
 /** Who gets the token, what is tried again, and what an error says. */
 class PlexTransportTest {
@@ -85,6 +87,35 @@ class PlexTransportTest {
         plex.answer(sections, broken, broken, MockResponse().setBody(PlexFixture.text("sections")))
         assertEquals(3, runBlocking { client.getUserViews() }.size)
         assertEquals("nothing to do about one that worked in the end", emptyList<PlexClientFailure>(), heard)
+    }
+
+    @Test
+    fun `a call is given up while its answer is still coming in`() =
+        runBlocking {
+            plex.answer(sections, plex.stalled())
+            val start = System.nanoTime()
+            assertNull(withTimeoutOrNull(300) { plex.client().getUserViews() })
+            assertTrue("it let go at once", System.nanoTime() - start < 5_000_000_000)
+        }
+
+    @Test
+    fun `an answer that takes too long isn't waited for again`() {
+        plex.answer(sections, plex.stalled())
+        val http = OkHttpClient.Builder().callTimeout(200, TimeUnit.MILLISECONDS).build()
+        val client = PlexClient("machine", "account", plex.url, TEST_TOKEN, TEST_IDENTITY, http, retryDelaysMillis = listOf(1, 1))
+        thrownBy<PlexError.Network> { client.getUserViews() }
+        assertEquals(1, plex.sent.size)
+    }
+
+    @Test
+    fun `an answer without an end isn't read to it`() {
+        val server = PlexServer(plex.url, TEST_TOKEN, PlexHttp(TEST_IDENTITY, maxAnswerBytes = 1_000), listOf(1, 1))
+        val long = """{"MediaContainer":{"title":"${"x".repeat(1_000)}"}}"""
+        plex.answer(sections, MockResponse().setBody(long))
+        thrownBy<PlexError.Decoding> { server.fetch(sections) }
+        plex.answer(sections, MockResponse().setChunkedBody(long, 100))
+        thrownBy<PlexError.Decoding> { server.fetch(sections) }
+        assertEquals("nor asked for again", 2, plex.sent.size)
     }
 
     @Test

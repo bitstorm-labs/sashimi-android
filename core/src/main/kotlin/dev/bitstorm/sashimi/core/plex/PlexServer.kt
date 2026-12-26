@@ -4,7 +4,7 @@ import kotlinx.coroutines.delay
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.io.IOException
-import java.net.SocketTimeoutException
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 
 /** What a [PlexClient] tells its owner, who can find the server again ([PlexServerAccess]). */
@@ -154,7 +154,7 @@ internal class PlexServer(
             throw e
         } catch (e: IOException) {
             // Another wait as long as the first would only keep somebody waiting.
-            if (retriesBreaks && e !is SocketTimeoutException && e !is PlexHttp.LeftServer) throw WorthRetrying()
+            if (retriesBreaks && e !is InterruptedIOException && e !is PlexHttp.LeftServer) throw WorthRetrying()
             onFailure?.invoke(PlexClientFailure.NETWORK)
             // OkHttp's message has the address in it.
             throw PlexError.Network

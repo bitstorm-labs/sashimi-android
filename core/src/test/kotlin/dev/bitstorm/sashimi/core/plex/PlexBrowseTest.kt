@@ -115,14 +115,28 @@ class PlexBrowseTest {
     fun `a random order is drawn once, and then read by ids in that order`() =
         runBlocking {
             plex.fixture(all, "section-movies-all")
-            assertEquals(listOf("46147", "45513", "40705"), client.getItemIds(films, movies, "Random"))
-            assertEquals("random", plex.sent.single().query("sort"))
-            assertNull(plex.sent.single().headers["X-Plex-Container-Size"])
+            val inOrder = listOf("46147", "45513", "40705")
+            assertEquals(inOrder, client.getItemIds(films, movies, "SortName"))
+            val drawn = (1..20).map { client.getItemIds(films, movies, "Random") }
+            assertTrue(drawn.all { it.sorted() == inOrder.sorted() })
+            assertTrue(drawn.distinct().size > 1)
+            assertNull("Plex would draw each part apart", plex.sent.last().query("sort"))
             plex.fixture("/library/metadata/40705,9,46147", "section-movies-all")
             val page = client.getItems(ids = listOf("40705", "9", "46147"), limit = 3)
             assertEquals(listOf("40705", "46147"), page.items.map { it.id })
             plex.status("/library/metadata/9", 404)
             assertTrue(client.getItems(ids = listOf("9")).items.isEmpty())
+        }
+
+    @Test
+    fun `all of a big library's ids are read in parts`() =
+        runBlocking {
+            fun ids(range: IntRange) = MockResponse().setBody(items(*range.map { """{"ratingKey":"$it"}""" }.toTypedArray()))
+            plex.answer(all, ids(1..1_000), ids(1_001..1_500))
+            assertEquals((1..1_500).map { "$it" }, client.getItemIds(films, movies, "SortName"))
+            assertEquals(listOf("0", "1000"), plex.sent(all).map { it.headers["X-Plex-Container-Start"] })
+            plex.answer(all, ids(1..1_000))
+            assertEquals("one that always starts over", 1_000, client.getItemIds(films, movies, "SortName").size)
         }
 
     @Test

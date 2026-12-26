@@ -1,8 +1,7 @@
 package dev.bitstorm.sashimi.core.plex
 
 import dev.bitstorm.sashimi.core.playback.BandwidthProbeMath
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runInterruptible
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -34,42 +33,41 @@ internal class PlexBandwidth(
                 .callTimeout(BandwidthProbeMath.MAX_DURATION_MS + CONNECT_ALLOWANCE_MS, TimeUnit.MILLISECONDS)
                 .build()
         return try {
-            runInterruptible(Dispatchers.IO) { time(client.newCall(request)) }
+            val call = client.newCall(request)
+            call.await { response -> time(response).also { call.cancel() } }
         } catch (_: IOException) {
             null
         }
     }
 
     /** As [dev.bitstorm.sashimi.core.network.JellyfinClient.measureBandwidth] times it. */
-    private fun time(call: okhttp3.Call): Int? =
-        call.execute().use { response ->
-            if (!response.isSuccessful) return null
-            val input = response.body.byteStream()
-            val buffer = ByteArray(BUFFER_BYTES)
-            var total = 0L
-            var steadyBytes = 0L
-            var first = 0L
-            var steadyStart = 0L
-            var last = 0L
-            while (total < BandwidthProbeMath.MAX_BYTES) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                last = System.nanoTime() / NANOS_PER_MS
-                if (first == 0L) first = last
-                total += read
-                if (last - first >= BandwidthProbeMath.WARMUP_MS) {
-                    if (steadyStart == 0L) steadyStart = last else steadyBytes += read
-                }
-                if (last - first >= BandwidthProbeMath.MAX_DURATION_MS) break
+    private fun time(response: Response): Int? {
+        if (!response.isSuccessful) return null
+        val input = response.body.byteStream()
+        val buffer = ByteArray(BUFFER_BYTES)
+        var total = 0L
+        var steadyBytes = 0L
+        var first = 0L
+        var steadyStart = 0L
+        var last = 0L
+        while (total < BandwidthProbeMath.MAX_BYTES) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            last = System.nanoTime() / NANOS_PER_MS
+            if (first == 0L) first = last
+            total += read
+            if (last - first >= BandwidthProbeMath.WARMUP_MS) {
+                if (steadyStart == 0L) steadyStart = last else steadyBytes += read
             }
-            call.cancel()
-            BandwidthProbeMath.bitsPerSecond(
-                totalBytes = total,
-                totalMs = last - first,
-                steadyBytes = steadyBytes,
-                steadyMs = if (steadyStart == 0L) 0 else last - steadyStart,
-            )
+            if (last - first >= BandwidthProbeMath.MAX_DURATION_MS) break
         }
+        return BandwidthProbeMath.bitsPerSecond(
+            totalBytes = total,
+            totalMs = last - first,
+            steadyBytes = steadyBytes,
+            steadyMs = if (steadyStart == 0L) 0 else last - steadyStart,
+        )
+    }
 
     /**
      * The first file big enough, in the film libraries and then the shows' episodes; or the

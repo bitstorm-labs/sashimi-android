@@ -60,11 +60,27 @@ internal class PlexBrowse(
         val parentId = query.parentId ?: throw PlexError.Unsupported
         val section = PlexTranslator.sectionKey(parentId) ?: return children(parentId, query, 0, Int.MAX_VALUE).items.map { it.id }
         val filters = sectionFilters(section, query) ?: return emptyList()
-        val sort = sort(query.sortBy, query.sortOrder, isSection = true)
-        return server
-            .fetch("/library/sections/$section/all", filters + listOfNotNull(sort?.let { "sort" to it }))
-            .metadata
-            .mapNotNull { it.ratingKey }
+        // Drawn here: Plex would draw anew for each part of the list.
+        val isRandom = query.sortBy == "Random"
+        val sort = if (isRandom) null else sort(query.sortBy, query.sortOrder, isSection = true)
+        val ids = linkedSetOf<String>()
+        var start = 0
+        while (true) {
+            val part =
+                server
+                    .fetch(
+                        "/library/sections/$section/all",
+                        filters + listOfNotNull(sort?.let { "sort" to it }),
+                        start,
+                        IDS_AT_ONCE,
+                    ).metadata
+            val before = ids.size
+            part.mapNotNullTo(ids) { it.ratingKey }
+            // A server that takes no notice of the start would go on for ever.
+            if (part.size < IDS_AT_ONCE || ids.size == before) break
+            start += part.size
+        }
+        return if (isRandom) ids.shuffled(random) else ids.toList()
     }
 
     /** These titles, in this order. One that is gone is left out. */
@@ -325,6 +341,8 @@ internal class PlexBrowse(
     }
 
     companion object {
+        /** A whole library in one answer can be more than a small box has room for. */
+        const val IDS_AT_ONCE = 1_000
         private const val CHILDREN = "/children"
         private const val ALL_LEAVES = "/allLeaves"
         private const val NOT_FOUND = 404

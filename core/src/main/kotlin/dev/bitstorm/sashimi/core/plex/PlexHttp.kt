@@ -1,9 +1,7 @@
 package dev.bitstorm.sashimi.core.plex
 
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl
@@ -14,7 +12,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** How this app names itself to Plex: the same "Sashimi" device the PIN sign-in made. None of it is a secret. */
@@ -58,6 +55,7 @@ internal class PlexReply(
 internal class PlexHttp(
     val identity: PlexIdentity,
     base: OkHttpClient = defaultClient,
+    private val maxAnswerBytes: Long = MAX_ANSWER_BYTES,
 ) {
     val client: OkHttpClient =
         base
@@ -81,28 +79,35 @@ internal class PlexHttp(
                 token?.let { header(TOKEN, it) }
             }.build()
 
-    /** Throws [PlexError.Unauthorized] for a 401 and an [IOException] when there is no answer. */
+    /**
+     * Throws [PlexError.Unauthorized] for a 401, [PlexError.Decoding] for an answer longer than
+     * any of Plex's, and an [IOException] when there is no answer.
+     */
     suspend fun send(
         request: Request,
         client: OkHttpClient = this.client,
-    ): PlexReply =
-        withContext(Dispatchers.IO) {
-            var next = request
-            repeat(MAX_REDIRECTS + 1) {
-                val redirect =
-                    client.newCall(next).await().use { response ->
-                        val target = redirectTarget(response)
-                        when {
-                            response.code == UNAUTHORIZED -> throw PlexError.Unauthorized
-                            target == null -> return@withContext PlexReply(response.code, response.body.bytes())
-                            else -> target
-                        }
-                    }
-                if (!sameOrigin(redirect, request.url)) throw LeftServer()
-                next = next.newBuilder().url(redirect).build()
+    ): PlexReply {
+        var next = request
+        repeat(MAX_REDIRECTS + 1) {
+            when (val answer = client.newCall(next).await(::read)) {
+                is PlexReply -> return answer
+                is HttpUrl -> {
+                    if (!sameOrigin(answer, request.url)) throw LeftServer()
+                    next = next.newBuilder().url(answer).build()
+                }
             }
-            throw LeftServer()
         }
+        throw LeftServer()
+    }
+
+    /** The answer, or the address it sends us to. */
+    private fun read(response: Response): Any {
+        if (response.code == UNAUTHORIZED) throw PlexError.Unauthorized
+        redirectTarget(response)?.let { return it }
+        val body = response.body.source()
+        if (body.request(maxAnswerBytes + 1)) throw PlexError.Decoding
+        return PlexReply(response.code, body.readByteArray())
+    }
 
     private fun redirectTarget(response: Response): HttpUrl? {
         if (response.code !in REDIRECTS) return null
@@ -116,6 +121,9 @@ internal class PlexHttp(
         const val TOKEN = "X-Plex-Token"
         private const val UNAUTHORIZED = 401
         private const val MAX_REDIRECTS = 5
+
+        /** More than any list asked for here, and still what a small box has room for. */
+        const val MAX_ANSWER_BYTES = 32L * 1024 * 1024
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         /** A server at home that is off should say so soon; a big library may take a while to list. */
@@ -172,7 +180,11 @@ internal class PlexHttp(
     }
 }
 
-private suspend fun Call.await(): Response =
+/**
+ * What [read] makes of the answer. The body is read before this returns, on OkHttp's thread, so
+ * that giving up also ends an answer that has begun and doesn't go on.
+ */
+internal suspend fun <T> Call.await(read: (Response) -> T): T =
     suspendCancellableCoroutine { waiting ->
         waiting.invokeOnCancellation { cancel() }
         enqueue(
@@ -180,14 +192,12 @@ private suspend fun Call.await(): Response =
                 override fun onFailure(
                     call: Call,
                     e: IOException,
-                ) {
-                    if (!waiting.isCancelled) waiting.resumeWithException(e)
-                }
+                ) = waiting.resumeWithException(e)
 
                 override fun onResponse(
                     call: Call,
                     response: Response,
-                ) = waiting.resume(response) { _, unread, _ -> unread.close() }
+                ) = waiting.resumeWith(runCatching { response.use(read) })
             },
         )
     }
