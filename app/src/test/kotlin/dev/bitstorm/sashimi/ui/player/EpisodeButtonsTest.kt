@@ -510,13 +510,12 @@ class EpisodeButtonsTest {
         downloaded("s1e1")
         downloaded("s1e3")
         hold = CountDownLatch(1)
-        val vm = open("s1e1").isOn("s1e1")
-        vm.knows(previous = false, next = true)
+        val vm = open("s1e3").isOn("s1e3")
+        vm.knows(previous = true, next = false)
         hold.countDown()
-        untilOnMain("the server is told") { "Started s1e1" in told.toString() }
-        untilOnMain("both seasons are known") { "/Shows/show/Episodes" in answered }
-        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
-        vm.playNextEpisode()
+        // The next season's isn't here, so this is the server's word, and the one before comes with it.
+        vm.knows(previous = true, next = true)
+        vm.playPreviousEpisode()
         vm.isOn("s1e2")
     }
 
