@@ -177,6 +177,10 @@ class CastRelay private constructor(
         if (!title.begin(socket)) return answer.empty(NOT_FOUND)
 
         return try {
+            // A part doesn't show what the whole is.
+            if (request.range != null && entry.kind == RelayKind.MEDIA && entry.isPlaylistInside == null) {
+                fetch(title, entry, "bytes=0-${LOOK_BYTES - 1}") { if (it.code == OK || it.code == PARTIAL) look(entry, it) }
+            }
             fetch(title, entry, request.range) { response ->
                 if (response.code != OK && response.code != PARTIAL) {
                     answer.empty(if (response.code in TOLD) response.code else BAD_GATEWAY)
@@ -185,7 +189,7 @@ class CastRelay private constructor(
                     val text = RelayPlaylist.rewrite(text(response), response.request.url, title::nameOf)
                     if (title.isToldIn(text)) throw UnusablePlaylist()
                     answer.whole(text.encodeToByteArray(), PLAYLIST_TYPE)
-                } else if (isPlaylist(response)) {
+                } else if (isPlaylist(entry, response, isWhole = request.range == null)) {
                     // Named as a piece. Passed on as it is it would tell the TV the server's addresses.
                     throw UnusablePlaylist()
                 } else {
@@ -240,12 +244,27 @@ class CastRelay private constructor(
         }
     }
 
-    private fun isPlaylist(response: Response): Boolean {
+    private fun isPlaylist(
+        entry: RelayEntry,
+        response: Response,
+        isWhole: Boolean,
+    ): Boolean {
         val type = response.body.contentType()
         if (type != null && "mpegurl" in type.subtype.lowercase()) return true
-        // Peeked at: the rest is passed on from its first byte.
-        val start = response.peekBody(PLAYLIST_START.length + 3L).string()
-        return start.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith(PLAYLIST_START)
+        if (isWhole) look(entry, response)
+        // Not known is as good as yes.
+        return entry.isPlaylistInside != false
+    }
+
+    /** Peeked at: the rest is passed on from its first byte. */
+    private fun look(
+        entry: RelayEntry,
+        response: Response,
+    ) {
+        val bytes = response.peekBody(LOOK_BYTES).bytes()
+        val start = bytes.decodeToString().trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+        // No video, sound or subtitle begins with this much of nothing.
+        entry.isPlaylistInside = start.startsWith(PLAYLIST_START) || (start.isEmpty() && bytes.size.toLong() == LOOK_BYTES)
     }
 
     private fun text(response: Response): String {
@@ -260,6 +279,7 @@ class CastRelay private constructor(
         private const val BACKLOG = 16
         private val METHODS = setOf("GET", "HEAD", "OPTIONS")
         private val PATH = Regex("""/([A-Za-z0-9_-]{43})/(\d{1,5})\.[a-z0-9]{1,6}""")
+        private const val LOOK_BYTES = 64L
         private const val PLAYLIST_START = "#EXTM3U"
         private const val PLAYLIST_TYPE = "application/vnd.apple.mpegurl"
         private const val OK = 200

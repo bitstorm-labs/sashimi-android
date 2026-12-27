@@ -149,9 +149,9 @@ class CastRelayTest {
 
     @Test
     fun `a part of a piece is passed on as a part`() {
+        val asked = mutableListOf<RecordedRequest>()
         answers["/v/seg/0.ts"] = { request ->
-            assertEquals("bytes=100-199", request.getHeader("Range"))
-            assertEquals("identity", request.getHeader("Accept-Encoding"))
+            asked += request
             bytes(piece.copyOfRange(100, 200)).setResponseCode(206).setHeader("Content-Range", "bytes 100-199/200000")
         }
         ask(first(last(relay.serve(source())!!)), headers = mapOf("Range" to "bytes=100-199")).use {
@@ -160,6 +160,8 @@ class CastRelayTest {
             assertEquals("bytes", it.header("Accept-Ranges"))
             assertTrue(piece.copyOfRange(100, 200).contentEquals(it.body.bytes()))
         }
+        assertEquals("bytes=100-199", asked.last().getHeader("Range"))
+        assertEquals(listOf("identity"), asked.map { it.getHeader("Accept-Encoding") }.distinct())
     }
 
     @Test
@@ -522,6 +524,66 @@ class CastRelayTest {
                 assertEquals(type, 502, it.code)
                 assertEquals("", it.body.string())
             }
+        }
+    }
+
+    @Test
+    fun `asking for a part of it, or space before it, doesn't hide a playlist named as a piece`() {
+        val list = "#EXTM3U\n#EXTINF:6,\nhttp://127.0.0.1/x?$TOKEN\n".repeat(5)
+        for (content in listOf(list, "\n".repeat(20) + list, " ".repeat(200) + list)) {
+            answers["/v/seg/0.ts"] = { asked ->
+                val part = asked.getHeader("Range")?.removePrefix("bytes=")?.split('-')
+                if (part == null) {
+                    bytes(content.encodeToByteArray())
+                } else {
+                    val from = part[0].toIntOrNull() ?: (content.length - part[1].toInt())
+                    val to =
+                        part[1].toIntOrNull()?.takeIf { part[0].isNotEmpty() }?.coerceAtMost(content.length - 1) ?: (content.length - 1)
+                    bytes(content.substring(from, to + 1).encodeToByteArray())
+                        .setResponseCode(206)
+                        .setHeader("Content-Range", "bytes $from-$to/${content.length}")
+                }
+            }
+            for (range in listOf(null, "bytes=0-2", "bytes=1-", "bytes=9-40", "bytes=-30")) {
+                // A new title each time: nothing is known of its pieces.
+                val piece = first(last(relay.serve(source())!!))
+                repeat(2) {
+                    ask(piece, headers = range?.let { mapOf("Range" to it) }.orEmpty()).use {
+                        assertEquals("$range", 502, it.code)
+                        assertEquals("", it.body.string())
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a piece asked for in parts is looked at once`() {
+        val piece = first(last(relay.serve(source())!!))
+        val asked = mutableListOf<String?>()
+        answers["/v/seg/0.ts"] = {
+            asked += it.getHeader("Range")
+            bytes(this.piece.copyOf(70)).setResponseCode(206).setHeader("Content-Range", "bytes 5-74/200000")
+        }
+        repeat(3) { ask(piece, headers = mapOf("Range" to "bytes=5-74")).use { assertEquals(206, it.code) } }
+        assertEquals(listOf("bytes=0-63", "bytes=5-74", "bytes=5-74", "bytes=5-74"), asked)
+    }
+
+    @Test
+    fun `what a playlist or a redirect adds to the address isn't told either`() {
+        fun master(told: String) =
+            text("/v/master.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,NAME=\"$told\"\n/v/child.m3u8?pass=child%2Bsecret\n")
+        for (told in listOf("child+secret", "CHILD%2Bsecret")) {
+            master(told)
+            ask(relay.serve(source())!!).use { assertEquals(told, 502, it.code) }
+        }
+        master("fine")
+        for (told in listOf("child+secret", "moved-secret", "fine")) {
+            answers["/v/child.m3u8"] = {
+                MockResponse().setResponseCode(302).setHeader("Location", server.url("/v/moved.m3u8?pass=moved-secret").toString())
+            }
+            text("/v/moved.m3u8", "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\",NAME=\"$told\"\n#EXTINF:6,\nseg/0.ts\n")
+            ask(last(relay.serve(source())!!)).use { assertEquals(told, if (told == "fine") 200 else 502, it.code) }
         }
     }
 

@@ -17,6 +17,9 @@ internal class RelayEntry(
 ) {
     // Made anew each time: a film has thousands of these, and as text they are a good deal smaller.
     val url: HttpUrl get() = address.toHttpUrl()
+
+    /** Whether it begins as a playlist does; null until somebody has looked. */
+    @Volatile var isPlaylistInside: Boolean? = null
 }
 
 /**
@@ -40,25 +43,12 @@ internal class RelayTitle(
     private val origins = mutableListOf(start)
     private var isOver = false
 
-    /** The server, and what is long enough in the address to be a sign-in: as it is, and as it is written there. */
-    private val secrets: List<String> =
-        buildList {
-            // A short name can be a word as well: "media" is in many a tag.
-            if ('.' in start.host ||
-                ':' in start.host
-            ) {
-                add(start.host)
-            } else {
-                addAll(listOf("//${start.host}", "${start.host}:${start.port}"))
-            }
-            val values = (0 until start.querySize).mapNotNull(start::queryParameterValue)
-            val written =
-                start.encodedQuery
-                    .orEmpty()
-                    .split('&')
-                    .map { it.substringAfter('=', "") }
-            addAll((values + written).distinct().filter { it.length >= SECRET_LENGTH && !SIZE.matches(it) })
-        }
+    /** The servers, and what is long enough in their addresses to be a sign-in. */
+    private val secrets = mutableSetOf<String>()
+
+    init {
+        keepSecret(start)
+    }
 
     /** Where the TV begins. */
     val startName: String = nameOf(start, RelayKind.PLAYLIST)
@@ -82,13 +72,15 @@ internal class RelayTitle(
         return names.getOrPut(address to kind) {
             if (entries.size >= MAX_ENTRIES) throw UnusablePlaylist()
             entries += RelayEntry(address, kind)
+            if (kind == RelayKind.PLAYLIST) keepSecret(url)
             "${entries.lastIndex}.${ending(url, kind)}"
         }
     }
 
-    /** The server sent us on to [url], by https: from there it names the rest. */
+    /** The server sent us on to [url]. When that is by https, it names the rest from there. */
     @Synchronized
     fun arrivedAt(url: HttpUrl) {
+        keepSecret(url)
         if (origins.none { SameOrigin.isSame(url, it) } && SameOrigin.mayFollow(start, url)) origins += url
     }
 
@@ -135,10 +127,24 @@ internal class RelayTitle(
         }
     }
 
+    /** The server in [url] and the long values: as they are, and as they are written there. */
+    private fun keepSecret(url: HttpUrl) {
+        // A short name can be a word as well: "media" is in many a tag.
+        secrets += if ('.' in url.host || ':' in url.host) listOf(url.host) else listOf("//${url.host}", "${url.host}:${url.port}")
+        val values = (0 until url.querySize).mapNotNull(url::queryParameterValue)
+        val written =
+            url.encodedQuery
+                .orEmpty()
+                .split('&')
+                .map { it.substringAfter('=', "") }
+        (values + written).filterTo(secrets) { it.length >= SECRET_LENGTH && !SIZE.matches(it) }
+    }
+
     /**
-     * Whether [text] says where the title comes from, or anything long enough in its address to be a sign-in. Whatever
+     * Whether [text] says where the title comes from, or anything long enough in its addresses to be a sign-in. Whatever
      * is kept of a playlist is the server's own words.
      */
+    @Synchronized
     fun isToldIn(text: String): Boolean = secrets.any { text.contains(it, ignoreCase = true) }
 
     private companion object {
