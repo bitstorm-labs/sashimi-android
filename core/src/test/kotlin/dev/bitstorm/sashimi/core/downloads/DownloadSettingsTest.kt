@@ -886,11 +886,13 @@ class DownloadSettingsTest {
         watchedOffline()
         watchAgain(0.01)
         until { row(jellyfin)!!.localPositionTicks == HOUR / 100 }
-        // Days later, on the same trip.
+        // Days later, on the same trip. What a new start tells by itself could else still be the place before this one.
+        authenticated.value = false
         restart()
         watchAgain(0.5)
         until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
         jellyfinKnows()
+        authenticated.value = true
         use(TestNetwork.WIFI)
         until { isSettled() }
         assertEquals("watched once, then where they are now", listOf(HOUR, HOUR / 2), told())

@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
 
 /** A Wi-Fi or wired network this device is on, by its own [address] there. */
 class LocalNetwork(
-    private val address: Inet4Address,
+    val address: Inet4Address,
     private val prefixLength: Int,
     /** A socket on this very network, whatever carries the device's other traffic. */
     val open: () -> DatagramSocket,
