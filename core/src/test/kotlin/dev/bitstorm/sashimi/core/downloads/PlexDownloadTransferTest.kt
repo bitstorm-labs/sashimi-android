@@ -241,6 +241,31 @@ class PlexDownloadTransferTest {
     }
 
     @Test
+    fun `a refusal is asked about again when the person retries, and not before`() {
+        val sections = "/library/sections"
+        plex.json(sections, """{"MediaContainer":{"Directory":[{"key":"1","allowSync":false}]}}""")
+        insert(DownloadQuality.ORIGINAL)
+        assertEquals("WorkManager isn't to try again", Result.failure(), download(attempt = 0))
+        assertFalse("nor is there anything to wait for", check())
+        plex.now += 60 * 60_000
+        check()
+        fails(PlexDownloadRefusal.OWNER_FORBIDS.message)
+        assertEquals(1, plex.sent(sections).size)
+        assertEquals("no worker is left", emptyList<WorkInfo>(), work())
+
+        // At once after another no: the owner may have changed it a moment ago.
+        insert(DownloadQuality.ORIGINAL)
+        download()
+        fails(PlexDownloadRefusal.OWNER_FORBIDS.message)
+        plex.fixture(sections, "sections")
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        manager.retry(key)
+        until { row()!!.downloadStatus != DownloadStatus.FAILED }
+        download()
+        assertEquals(row()!!.errorMessage, DownloadStatus.COMPLETED, row()!!.downloadStatus)
+    }
+
+    @Test
     fun `trouble on the way is tried again, then said without the address`() {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.Network }

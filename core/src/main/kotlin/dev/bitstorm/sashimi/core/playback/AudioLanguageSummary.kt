@@ -3,6 +3,20 @@ package dev.bitstorm.sashimi.core.playback
 import dev.bitstorm.sashimi.core.model.MediaStream
 import java.util.Locale
 
+/** What a track's language is called, for a [code] as servers tag it. Null when the track doesn't say. */
+fun languageName(
+    code: String?,
+    locale: Locale = Locale.getDefault(),
+): String? {
+    val normalized = LanguageMatcher.normalize(code)?.takeIf { it != "und" } ?: return null
+    return Locale
+        .forLanguageTag(normalized)
+        .getDisplayLanguage(locale)
+        .takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
+        ?.replaceFirstChar { it.titlecase(locale) }
+        ?: normalized.uppercase(locale)
+}
+
 /**
  * What the detail page's audio-language chip says (#219): the language that
  * will play and how many OTHER audio languages the item has ("English  +1").
@@ -21,14 +35,7 @@ data class AudioLanguageSummary(
     val otherLanguages: Int,
 ) {
     fun label(locale: Locale = Locale.getDefault()): String {
-        val normalized = LanguageMatcher.normalize(languageCode) ?: languageCode
-        val name =
-            Locale
-                .forLanguageTag(normalized)
-                .getDisplayLanguage(locale)
-                .takeIf { it.isNotBlank() && !it.equals(normalized, ignoreCase = true) }
-                ?.replaceFirstChar { it.titlecase(locale) }
-                ?: languageCode.uppercase(locale)
+        val name = languageName(languageCode, locale) ?: languageCode.uppercase(locale)
         return if (otherLanguages > 0) "$name  +$otherLanguages" else name
     }
 

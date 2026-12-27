@@ -80,6 +80,9 @@ internal class PlexDownloads(
             lock.withLock {
                 last?.takeIf { now() - it.second < PERMISSION_MS } ?: now().let { askedAt -> (ask() to askedAt).also { last = it } }
             }
+
+        /** For one that says no: a person who tries again right after it was changed has to get the new one. */
+        suspend fun forget() = lock.withLock { last = null }
     }
 
     private val libraries = AskedOnce { server.fetch("/library/sections").directories }
@@ -95,14 +98,14 @@ internal class PlexDownloads(
         val library = metadata.librarySectionId?.toString() ?: refuse(PlexDownloadRefusal.UNCLEAR)
         val (sections, sectionsAskedAt) = libraries.get()
         when (sections.firstOrNull { it.key == library }?.allowSync) {
-            null -> refuse(PlexDownloadRefusal.UNCLEAR)
-            false -> refuse(PlexDownloadRefusal.OWNER_FORBIDS)
+            null -> refuse(PlexDownloadRefusal.UNCLEAR, libraries)
+            false -> refuse(PlexDownloadRefusal.OWNER_FORBIDS, libraries)
             true -> Unit
         }
         val (plexPass, passAskedAt) = pass.get()
         when (plexPass) {
-            PlexPass.UNKNOWN -> refuse(PlexDownloadRefusal.UNCLEAR)
-            PlexPass.NONE -> refuse(PlexDownloadRefusal.NEEDS_PLEX_PASS)
+            PlexPass.UNKNOWN -> refuse(PlexDownloadRefusal.UNCLEAR, pass)
+            PlexPass.NONE -> refuse(PlexDownloadRefusal.NEEDS_PLEX_PASS, pass)
             PlexPass.ACTIVE -> Unit
         }
         if (metadata.media.any { it.parts.size > 1 }) refuse(PlexDownloadRefusal.SEVERAL_FILES)
@@ -301,6 +304,14 @@ internal class PlexDownloads(
 
     private fun requireSecure() {
         if (!server.baseUrl.startsWith("https://", ignoreCase = true)) refuse(PlexDownloadRefusal.NOT_SECURE)
+    }
+
+    private suspend fun refuse(
+        reason: PlexDownloadRefusal,
+        answer: AskedOnce<*>,
+    ): Nothing {
+        answer.forget()
+        refuse(reason)
     }
 
     private fun refuse(reason: PlexDownloadRefusal): Nothing = throw PlexDownloadRefused(reason)

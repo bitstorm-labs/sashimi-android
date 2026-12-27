@@ -65,7 +65,7 @@ class PlexDownloadsTest {
     fun `without a Plex Pass there is none, and not knowing isn't having one`() {
         pass = { PlexPass.NONE }
         assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS, refusal())
-        plex.now += 5 * 60_000
+        // Asked at once: they may just have got one.
         pass = { PlexPass.UNKNOWN }
         assertEquals(PlexDownloadRefusal.UNCLEAR, refusal())
     }

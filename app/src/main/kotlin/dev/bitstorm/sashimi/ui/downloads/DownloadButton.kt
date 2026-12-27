@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.downloads
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,6 +35,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.MediaStream
+import dev.bitstorm.sashimi.core.playback.languageName
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -237,14 +239,25 @@ internal fun DownloadSubtitleDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 subtitles.forEach { subtitle ->
-                    TextButton(onClick = { onPick(subtitle) }) {
-                        Text(subtitle.displayTitle ?: subtitle.title ?: subtitle.language ?: "Subtitle")
-                    }
+                    SubtitleChoice(
+                        subtitle.displayTitle ?: subtitle.title ?: languageName(subtitle.language) ?: "Subtitle",
+                    ) { onPick(subtitle) }
                 }
-                TextButton(onClick = { onPick(null) }) { Text("No Subtitles") }
+                SubtitleChoice("No Subtitles") { onPick(null) }
             }
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** As wide as the dialog, or a short name would be centred in its button and start further in than the others. */
+@Composable
+private fun SubtitleChoice(
+    name: String,
+    onClick: () -> Unit,
+) {
+    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+        Text(name, modifier = Modifier.fillMaxWidth())
+    }
 }

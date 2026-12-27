@@ -4,6 +4,7 @@ import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
+import dev.bitstorm.sashimi.core.playback.languageName
 import dev.bitstorm.sashimi.core.plex.PlexClient
 import dev.bitstorm.sashimi.core.plex.PlexClientProfile
 import dev.bitstorm.sashimi.core.plex.PlexDownloadRefusal
@@ -206,7 +207,13 @@ internal class PlexDownloadSource(
     private fun inVideo(stream: MediaStream): DownloadedSubtitle? {
         val index = stream.index ?: return null
         val language = stream.language ?: "und"
-        return DownloadedSubtitle(index, language, stream.displayTitle ?: stream.title ?: language, fileName = "", isInVideo = true)
+        return DownloadedSubtitle(
+            index,
+            language,
+            stream.displayTitle ?: stream.title ?: languageName(language) ?: "Subtitle",
+            fileName = "",
+            isInVideo = true,
+        )
     }
 
     companion object {

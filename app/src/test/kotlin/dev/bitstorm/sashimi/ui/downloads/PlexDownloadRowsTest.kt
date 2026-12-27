@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -94,14 +95,17 @@ class PlexDownloadRowsTest {
         compose.setContent {
             SashimiTheme {
                 DownloadSubtitleDialog(
-                    listOf(MediaStream(index = 3, displayTitle = "English (SRT)"), MediaStream(index = 4, language = "deu")),
+                    listOf(MediaStream(index = 3, displayTitle = "English (SRT)"), MediaStream(index = 4, language = "tha")),
                     onDismiss = {},
                     onPick = { picked += it?.index },
                 )
             }
         }
         compose.onNode(isDialog()).save("downloads-2-subtitles")
-        listOf("English (SRT)", "deu", "No Subtitles").forEach { compose.onNodeWithText(it).performClick() }
+        val choices = listOf("English (SRT)", "Thai", "No Subtitles")
+        val edges = choices.map { compose.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot().left }
+        assertEquals("they begin at one edge", 1, edges.toSet().size)
+        choices.forEach { compose.onNodeWithText(it).performClick() }
         assertEquals(listOf(3, 4, null), picked)
     }
 
