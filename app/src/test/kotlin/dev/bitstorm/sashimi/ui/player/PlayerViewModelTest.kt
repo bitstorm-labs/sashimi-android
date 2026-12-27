@@ -17,8 +17,11 @@ import androidx.work.WorkManager
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.DownloadRepository
+import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.InMemoryKeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.InMemoryTierEncodeLedger
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
@@ -79,6 +82,8 @@ private const val FAILS = "fails"
 /** Nobody there: a proxy answers for the server. */
 private const val AWAY = "away"
 
+private const val RUNTIME = 18_000_000_000L
+
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
  * negotiation against a local server. No media is served: every stream
@@ -105,9 +110,13 @@ class PlayerViewModelTest {
     /** The item's own lookup waits here; open unless a test closes it. */
     @Volatile private var item = CountDownLatch(0)
 
+    /** Where the server has the first episode. */
+    private var firstLeftAtTicks = 0L
+
     private fun episode(number: Int) =
         """{"Id":"e$number","Name":"Episode $number","Type":"Episode","SeriesName":"Show","SeriesId":"s1","SeasonId":"se1",""" +
-            """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000}"""
+            """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000,""" +
+            """"UserData":{"PlaybackPositionTicks":${if (number == 1) firstLeftAtTicks else 0},"Played":false}}"""
 
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
@@ -252,8 +261,10 @@ class PlayerViewModelTest {
         return vm
     }
 
-    private fun startedAtSeconds(negotiation: String) =
-        Regex(""""StartTimeTicks":(\d+)""").find(negotiation)!!.groupValues[1].toLong() / 10_000_000
+    private fun startedAtTicks(negotiation: String) =
+        Regex(""""StartTimeTicks":(\d+)""").find(negotiation)?.run { groupValues[1].toLong() } ?: 0
+
+    private fun startedAtSeconds(negotiation: String) = startedAtTicks(negotiation) / 10_000_000
 
     private val PlayerViewModel.channelName get() = channel.value?.channel?.name
 
@@ -357,8 +368,9 @@ class PlayerViewModelTest {
     @Test
     fun `nobody there, the next programme waits for them`() {
         airs["a"] = airing("e2", offsetSeconds = 0, isBreak = true)
-        val vm = watching("a")
-        vm.onBackgrounded()
+        // Gone before it looks for the next one: it asks only then whether anybody is there.
+        val vm = viewModel(itemId = "", channelId = "a").also { it.onBackgrounded() }
+        until("the break is on") { !vm.state.value.isLoading }
         airs["a"] = airing("e2")
         repeat(2_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
         assertTrue("not a stream for an empty room", negotiations.isEmpty())
@@ -617,6 +629,181 @@ class PlayerViewModelTest {
             check(System.nanoTime() < deadline) { "never: $what" }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
             Thread.sleep(2)
+        }
+    }
+
+    // A position is a title's own only once its media is in the player.
+
+    private fun downloaded(
+        id: String,
+        atTicks: Long,
+    ) {
+        val key = DownloadKey("a", id)
+        val video = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        DownloadFileManager(app).videoFile(key, "video.mkv").writeBytes(video)
+        val row =
+            DownloadedItemEntity(
+                itemId = id,
+                name = id,
+                itemType = "Episode",
+                runTimeTicks = RUNTIME,
+                status = DownloadStatus.COMPLETED.wireName,
+                videoFileName = "video.mkv",
+                localPositionTicks = atTicks,
+                dateAdded = 1,
+                serverId = "a",
+            )
+        runBlocking { db.downloadDao().upsert(row) }
+    }
+
+    private fun saved(id: String) = runBlocking { db.downloadDao().get("a", id)!!.let { it.localPositionTicks to it.pendingProgressSync } }
+
+    /** Ends the first episode, and holds back what the server says about the second while it is opened. */
+    private fun PlayerViewModel.endsAndOpensTheNext() {
+        player.pause()
+        player.seekTo(1_000)
+        onPlaybackEnded()
+        until("the next is offered") { state.value.upNext != null }
+        // Not before: its picture would be looked for in the app itself, which isn't there.
+        downloaded("e2", RUNTIME / 4)
+        until("its end is saved") { saved("e1").first == RUNTIME }
+        this@PlayerViewModelTest.item = CountDownLatch(1)
+        val before = itemRequests.size
+        playUpNext()
+        until("it is looked up") { itemRequests.drop(before).any { it.endsWith("/e2") } }
+    }
+
+    /** What the player still says belongs to the first one. */
+    private fun PlayerViewModel.saysWhereItIs() {
+        playerListener.onIsPlayingChanged(false)
+        onPlaybackEnded()
+    }
+
+    private fun closedAndSettled() {
+        store.clear()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        Thread.sleep(200)
+    }
+
+    @Test
+    fun `closing while the next download is opened leaves its position alone`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.endsAndOpensTheNext()
+        vm.saysWhereItIs()
+        closedAndSettled()
+        assertEquals(RUNTIME / 4 to false, saved("e2"))
+        assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
+    }
+
+    @Test
+    fun `a quality picked while the next download is opened isn't for the end of the last one`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.endsAndOpensTheNext()
+        assertTrue("there is nothing to pick for until then", vm.state.value.isLoading)
+        vm.selectQuality(QualityOption.P720)
+        item.countDown()
+        until("it is on") { negotiations.isNotEmpty() && !vm.state.value.isLoading }
+        assertEquals(0L, startedAtSeconds(negotiations.single()))
+        closedAndSettled()
+        assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
+        assertTrue("${saved("e2")}", saved("e2").first < RUNTIME / 4)
+    }
+
+    @Test
+    fun `one picked on the way to the next stream isn't either`() {
+        firstLeftAtTicks = 1_000_000_000
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        assertEquals(1_000_000_000L, startedAtTicks(negotiations.single()))
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("it is on its way") { vm.state.value.isLoading }
+        vm.selectQuality(QualityOption.P720)
+        until("it is on") { vm.item.value?.id == "e2" && !vm.state.value.isLoading }
+        assertTrue("$negotiations", negotiations.drop(1).all { startedAtTicks(it) == 0L })
+    }
+
+    @Test
+    fun `nor is one picked as the same one starts again`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(1_500)
+        vm.selectQuality(QualityOption.P720)
+        until("it is streamed") { negotiations.size == 1 && !vm.state.value.isLoading && vm.player.mediaItemCount > 0 }
+        assertEquals(15_000_000L, startedAtTicks(negotiations.single()))
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        // The download is looked up again meanwhile.
+        vm.replayEnded()
+        vm.selectQuality(QualityOption.P480)
+        until("it is on again") { negotiations.size > 1 && !vm.state.value.isLoading && vm.player.mediaItemCount > 0 }
+        assertEquals(0L, startedAtTicks(negotiations.last()))
+    }
+
+    @Test
+    fun `closing while a download is opened keeps where it was left`() {
+        downloaded("e1", RUNTIME / 4)
+        item = CountDownLatch(1)
+        viewModel()
+        until("it is looked up") { itemRequests.isNotEmpty() }
+        closedAndSettled()
+        assertEquals(RUNTIME / 4 to false, saved("e1"))
+    }
+
+    @Test
+    fun `nor does a stream say anything about the next one before it is there`() {
+        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        val told = CopyOnWriteArrayList<String>()
+        val http =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if ("/Sessions" in request.url.encodedPath || "PlayedItems" in request.url.encodedPath) {
+                        told += request.url.encodedPath + " " + Buffer().also { request.body?.writeTo(it) }.readUtf8()
+                    }
+                    // The next one is never negotiated to the end.
+                    if (request.url.encodedPath == "/Items/e2/PlaybackInfo") Thread.sleep(1_000)
+                    chain.proceed(request)
+                }.build()
+        val vm = viewModel(http = http)
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("it is looked up") { vm.state.value.isLoading }
+        vm.saysWhereItIs()
+        closedAndSettled()
+        assertTrue("$told", told.any { "e1" in it })
+        assertEquals(emptyList<String>(), told.filter { "e2" in it })
+    }
+
+    @Test
+    fun `a watched download starts at the beginning, one left halfway where it was`() {
+        for ((at, seconds) in listOf(RUNTIME to 0L, RUNTIME * 95 / 100 to 0L, 5_000_000L to 500L)) {
+            downloaded("e1", at)
+            val vm = viewModel()
+            var from = -1L
+            until("it is on") {
+                if (vm.player.mediaItemCount > 0 && from < 0) {
+                    from = vm.player.currentPosition
+                    vm.player.pause()
+                }
+                from >= 0 && !vm.state.value.isLoading
+            }
+            assertTrue("$at: $from", from in seconds..seconds + 200)
+            assertNull(vm.state.value.upNext)
+            store.clear()
+            until("its position is saved") { saved("e1").second }
         }
     }
 

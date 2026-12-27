@@ -42,5 +42,12 @@ class DownloadRepository(
         ticks: Long,
     ) = dao.savePlaybackPosition(key.serverId, key.itemId, ticks)
 
-    suspend fun clearSyncFlag(key: DownloadKey) = dao.clearSyncFlag(key.serverId, key.itemId)
+    suspend fun saveSubtitles(
+        key: DownloadKey,
+        subtitles: List<DownloadedSubtitle>,
+    ) = dao.saveSubtitles(key.serverId, key.itemId, DownloadedItemEntity.encodeSubtitles(subtitles))
+
+    /** False when [told] is somewhere else by now. */
+    suspend fun clearSyncFlag(told: DownloadedItemEntity): Boolean =
+        dao.clearSyncFlag(told.serverId, told.itemId, told.localPositionTicks) > 0
 }

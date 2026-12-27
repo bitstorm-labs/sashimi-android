@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -322,16 +323,7 @@ fun SettingsScreen(
                     val free by produceState(0L, downloads.size, completedCount) {
                         value = withContext(Dispatchers.IO) { ServiceLocator.downloadManager.availableDiskSpace() }
                     }
-                    InfoRow("Storage used", DownloadProgress.formatBytes(used))
-                    InfoRow("Available space", DownloadProgress.formatBytes(free))
-                    TextButton(
-                        onClick = { showDeleteAll = true },
-                        contentPadding =
-                            androidx.compose.foundation.layout
-                                .PaddingValues(vertical = 8.dp),
-                    ) {
-                        Text("Delete All Downloads", color = Color.Red)
-                    }
+                    DownloadSettings(settings, used, free, onDeleteAll = { showDeleteAll = true })
                 }
             }
 
@@ -461,6 +453,39 @@ private fun InfoRow(
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
         Text(value, color = SashimiTextSecondary, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** What Apple's Settings has under Downloads. */
+@Composable
+internal fun DownloadSettings(
+    settings: AppSettings,
+    usedBytes: Long,
+    freeBytes: Long,
+    onDeleteAll: () -> Unit,
+) {
+    val overMobileData by settings.downloadOverMobileData.collectAsStateWithLifecycle()
+    val deletesWatched by settings.deleteDownloadsAfterWatching.collectAsStateWithLifecycle()
+    Column {
+        InfoRow("Storage used", DownloadProgress.formatBytes(usedBytes))
+        InfoRow("Available space", DownloadProgress.formatBytes(freeBytes))
+        SwitchRow(
+            "Download over Mobile Data",
+            overMobileData,
+            settings::setDownloadOverMobileData,
+            subtitle = "When off, downloads wait for Wi-Fi that isn't a hotspot or marked as metered. A VPN can count as metered too.",
+        )
+        SwitchRow(
+            "Delete Downloads After Watching",
+            deletesWatched,
+            settings::setDeleteDownloadsAfterWatching,
+            subtitle =
+                "Removes a download once you've watched it to the end, or stopped past about 90%, " +
+                    "and its server counts it as watched.",
+        )
+        TextButton(onClick = onDeleteAll, contentPadding = PaddingValues(vertical = 8.dp)) {
+            Text("Delete All Downloads", color = Color.Red)
+        }
     }
 }
 

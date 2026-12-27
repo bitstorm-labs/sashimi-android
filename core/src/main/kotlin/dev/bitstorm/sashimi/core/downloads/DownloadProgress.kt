@@ -176,7 +176,7 @@ data class ActiveDownloadText(
         fun of(
             row: DownloadedItemEntity,
             live: LiveTransfer?,
-            online: Boolean,
+            wait: DownloadWait?,
         ): ActiveDownloadText {
             val known = row.progress.takeIf { it >= 0 }?.toFloat()
             val note =
@@ -185,11 +185,17 @@ data class ActiveDownloadText(
                     DownloadPhase.RETRYING -> "Retrying after the connection dropped."
                     else -> null
                 }
+            val waiting =
+                when (wait) {
+                    DownloadWait.NETWORK -> "Waiting for network"
+                    DownloadWait.WIFI -> "Waiting for Wi-Fi"
+                    null -> null
+                }
             return when (row.downloadStatus) {
                 DownloadStatus.QUEUED ->
                     ActiveDownloadText(
                         when {
-                            !online -> "Waiting for network"
+                            waiting != null -> waiting
                             live?.phase == DownloadPhase.PREPARING_ON_SERVER -> "The server is preparing the video…"
                             live?.phase == DownloadPhase.PREPARING_AGAIN -> "The server couldn't prepare the video. Trying again soon."
                             else -> "Queued"
@@ -200,7 +206,7 @@ data class ActiveDownloadText(
                 DownloadStatus.PREPARING ->
                     ActiveDownloadText(
                         when {
-                            !online -> "Waiting for network"
+                            waiting != null -> waiting
                             live?.phase == DownloadPhase.RETRYING -> "Retrying…"
                             else -> "Preparing…"
                         },
@@ -219,8 +225,8 @@ data class ActiveDownloadText(
                             null
                         }
                     val status =
-                        if (!online) {
-                            "Waiting for network · ${DownloadProgress.formatBytes(row.downloadedBytes)}"
+                        if (waiting != null) {
+                            "$waiting · ${DownloadProgress.formatBytes(row.downloadedBytes)}"
                         } else {
                             DownloadProgress.label(row.downloadedBytes, snapshot, live?.bytesPerSecond)
                         }
