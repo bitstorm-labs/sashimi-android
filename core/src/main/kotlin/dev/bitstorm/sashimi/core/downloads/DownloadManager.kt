@@ -8,7 +8,12 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
+import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
+import dev.bitstorm.sashimi.core.playback.DeviceProfile
+import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
+import dev.bitstorm.sashimi.core.plex.PlexClient
+import dev.bitstorm.sashimi.core.plex.PlexError
+import dev.bitstorm.sashimi.core.plex.PlexQueueEntry
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.session.InMemoryRemovedServers
 import dev.bitstorm.sashimi.core.session.RemovedServers
@@ -25,14 +30,13 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 
 /**
  * Orchestrates the downloads engine: enqueue/cancel/retry/delete, the max-2
@@ -71,27 +75,25 @@ class DownloadManager(
     private val tierEncodes: TierEncodeLedger,
     /** Removals to finish if the app was killed before [serverRemoved] could. */
     private val removedServers: RemovedServers = InMemoryRemovedServers(),
+    /** What Plex servers are preparing for this device. */
+    private val plexEntries: PlexDownloadEntries = PlexDownloadEntries(InMemoryPlexDownloadRecordStore()),
+    /** What this device plays by itself; decides what is taken from a Plex server as it is. */
+    offlineProfile: () -> DeviceProfile = { DeviceProfileBuilder(AndroidCodecCapabilities(context.applicationContext)).build(NO_CAP) },
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
     private val promoteMutex = Mutex()
+    private val deleting = Mutex()
 
-    private val http =
-        OkHttpClient
-            .Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(60, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.MILLISECONDS)
-            .build()
+    private val http = DownloadHttp()
+    private val plexState = PlexDownloadState(plexEntries, nowMillis, offlineProfile)
 
-    /**
-     * The video body itself gets a much longer read timeout. A transcoded
-     * download's first byte waits for the server's ffmpeg to start, and a
-     * software 4K HEVC encode on a loaded server can take over a minute to get
-     * going (and can run slower than the network afterwards), so the 60 s
-     * timeout failed downloads that would have completed.
-     */
-    private val videoHttp = http.newBuilder().readTimeout(VIDEO_READ_TIMEOUT_MINUTES, TimeUnit.MINUTES).build()
+    /** Only a download from a Plex server has a Plex client; one that names no server is Jellyfin's. */
+    private fun sourceFor(client: MediaServerClient): DownloadSource =
+        if (client is PlexClient) PlexDownloadSource(client, plexState) else JellyfinDownloadSource(client, http)
+
+    private val preparing = PreparingDownloads(scope, ::checkWaiting) { DownloadWakeWorker.schedule(workManager) }
 
     /** Reactive snapshot of every download row for the UI. */
     val downloads: StateFlow<List<DownloadedItemEntity>> =
@@ -127,11 +129,14 @@ class DownloadManager(
         scope.launch {
             authenticated.first { it }
             syncPendingProgress()
+            deletePreparedVideos()
         }
         scope.launch {
             networkMonitor.isOnline.drop(1).collect { online ->
                 if (online) {
                     syncPendingProgress()
+                    deletePreparedVideos()
+                    checkWaiting(isEveryone = true)
                     promote()
                 }
             }
@@ -185,6 +190,41 @@ class DownloadManager(
         }
     }
 
+    /**
+     * Whether Original can be had for a title: this device plays the file by itself, or a Plex server can make it
+     * into one that it does without touching the picture. Fails closed.
+     */
+    suspend fun offersOriginal(
+        client: MediaServerClient,
+        itemId: String,
+    ): Boolean =
+        runCatchingCancellable {
+            val source = client.getPlaybackInfo(itemId).mediaSources?.firstOrNull()
+            when {
+                source == null -> false
+                client.pinned() is PlexClient -> plexState.player.playsPicture(source)
+                // Real device capabilities: the static allowlist alone
+                // offered AC-3 "Original" downloads on devices with no
+                // AC-3 decoder, producing a large unplayable file.
+                else -> DeviceMediaCompatibility.canDirectPlayOnDevice(source, codecs = AndroidCodecCapabilities())
+            }
+        }.getOrDefault(false)
+
+    /**
+     * The subtitles to choose one from, for a title a Plex server would have to convert: only one fits. Null when
+     * there is nothing to ask, as with a file that comes with all of its own.
+     */
+    suspend fun subtitlesToChoose(
+        client: MediaServerClient,
+        itemId: String,
+    ): DownloadSubtitleChoices? =
+        runCatchingCancellable {
+            val plex = client.pinned() as? PlexClient ?: return null
+            val (file, subtitles) = plex.downloads.subtitlesToChoose(itemId) ?: return null
+            val source = plex.getPlaybackInfo(itemId).mediaSources?.firstOrNull()
+            DownloadSubtitleChoices(file, subtitles, isAskedForOriginal = source == null || !plexState.player.playsFile(source))
+        }.getOrNull()
+
     private suspend fun insertQueued(
         item: BaseItemDto,
         quality: DownloadQuality,
@@ -232,6 +272,7 @@ class DownloadManager(
     private suspend fun removeRow(key: DownloadKey): Long? {
         val cancelled = repository.get(key)
         workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
+        preparing.forget(key)
         setLive(key, null)
         repository.delete(key)
         tierEncodes.unmark(key)
@@ -246,6 +287,7 @@ class DownloadManager(
         // A download whose schema-3 directory could not be moved still owns
         // it; drop it too, unless another server's row has the same item id.
         if (repository.all().none { it.itemId == key.itemId }) fileManager.deleteLegacyItemDirectory(key.itemId)
+        deletePreparedVideos()
         promote()
     }
 
@@ -254,16 +296,25 @@ class DownloadManager(
      * the others could never finish, because signing in again makes a new server.
      *
      * Returns once their rows are gone, so nothing of them can be saved as finished
-     * any more. The files follow as each worker lets go.
+     * any more. The files follow as each worker lets go, and what the server had prepared for them,
+     * which only [client], made with the sign-in that is gone from here, can still delete.
      */
-    suspend fun serverRemoved(serverId: String) {
+    suspend fun serverRemoved(
+        serverId: String,
+        client: MediaServerClient? = null,
+    ) {
         val cancelled =
             repository
                 .all()
                 .filter { it.serverId == serverId && !it.isComplete }
                 .map { it.key to removeRow(it.key) }
         removedServers.done(serverId)
-        cancelled.forEach { (key, dateAdded) -> scope.launch { removeFiles(key, dateAdded) } }
+        val wipes = cancelled.map { (key, dateAdded) -> scope.launch { removeFiles(key, dateAdded) } }
+        scope.launch {
+            wipes.joinAll()
+            if (client is PlexClient) deletePreparedVideos(serverId, client)
+            plexEntries.forget(serverId)
+        }
     }
 
     /**
@@ -282,6 +333,8 @@ class DownloadManager(
         if (now == null || now.dateAdded == deletedDateAdded) {
             repository.delete(key)
             tierEncodes.unmark(key)
+            preparing.forget(key)
+            plexEntries.end(key)
             if (ownsDirectory(key)) fileManager.deleteItemDirectory(key)
         } else if (ownsDirectory(key)) {
             fileManager.partialFile(key).delete()
@@ -300,6 +353,8 @@ class DownloadManager(
         scope.launch {
             val row = repository.get(key) ?: return@launch
             if (ownsDirectory(key)) fileManager.partialFile(key).delete()
+            preparing.forget(key)
+            plexEntries.startOver(key)
             repository.upsert(
                 row
                     .copy(
@@ -351,6 +406,7 @@ class DownloadManager(
             tierEncodes.clear()
             reconcileOrphanedFiles()
             deleted.forEach { wipeOnceIdle(it.key, it.dateAdded) }
+            deletePreparedVideos()
         }
 
     // MARK: - Scheduling
@@ -445,7 +501,8 @@ class DownloadManager(
                 .all()
                 .filter { it.downloadStatus == DownloadStatus.QUEUED && !DownloadLayout.isPlainItemId(it.itemId) }
                 .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, UNUSABLE_ID_MESSAGE) }
-            val items = repository.all()
+            // One the server is still preparing takes no place: there is nothing to do for it.
+            val items = repository.all().filterNot { it.downloadStatus == DownloadStatus.QUEUED && it.key in preparing }
             val running =
                 items
                     .filter {
@@ -522,52 +579,42 @@ class DownloadManager(
                 return@withContext androidx.work.ListenableWorker.Result
                     .failure()
             }
-            val quality = row.downloadQuality
-            val spec = DownloadUrlBuilder.requestFor(client, itemId, quality)
-            if (spec == null) {
-                failThisRun(if (client.isConfigured) "Could not build download URL" else "Not signed in")
-                return@withContext androidx.work.ListenableWorker.Result
-                    .failure()
-            }
-            val partial = fileManager.partialFile(key)
-            // A live transcode cannot be resumed by byte range: Jellyfin answers
-            // a Range request on it with a fresh 200 from byte 0. Say so instead
-            // of letting the bar silently jump back, and do not send a Range the
-            // server ignores. Originals (a static file) do resume.
-            val transcoded = quality.encode != null
-            val restarting = transcoded && partial.exists() && partial.length() > 0
-            if (restarting) partial.delete()
-            val startOffset = if (partial.exists()) partial.length() else 0L
-            val request = DownloadRequests.get(spec.url, spec.authorization, resumeFrom = startOffset)
-            setLive(
-                key,
-                LiveTransfer(
-                    phase =
-                        when {
-                            restarting -> DownloadPhase.RESTARTING
-                            attempt > 0 -> DownloadPhase.RETRYING
-                            else -> null
-                        },
-                ),
-            )
-            val estimatedTotal =
-                if (transcoded) {
-                    val sourceVideoBitrate =
-                        runCatchingCancellable { client.getPlaybackInfo(itemId) }
-                            .getOrNull()
-                            ?.mediaSources
-                            ?.firstOrNull()
-                            ?.mediaStreams
-                            ?.firstOrNull { it.type == "Video" }
-                            ?.bitRate
-                            ?.toLong()
-                    DownloadProgress.estimatedTotalBytes(quality, row.runTimeTicks, sourceVideoBitrate)
-                } else {
-                    null
-                }
-            val rate = TransferRate()
+            val source = sourceFor(client)
 
             try {
+                val step = source.next(row)
+                if (step is DownloadStep.Later) {
+                    waitForServer(key, row, step)
+                    onWorkFinished()
+                    return@withContext androidx.work.ListenableWorker.Result
+                        .success()
+                }
+                step as DownloadStep.Fetch
+                val quality = step.quality
+                if (quality != row.downloadQuality) {
+                    // Said as it is: this title can't be had as it was asked for.
+                    repository.get(key)?.takeIf { it.dateAdded == row.dateAdded }?.let {
+                        repository.upsert(it.copy(quality = quality.wireName))
+                    }
+                }
+                step.origin?.let { fileManager.keepPartialOnlyOf(key, it) }
+                val partial = fileManager.partialFile(key)
+                val restarting = !step.canResume && partial.exists() && partial.length() > 0
+                if (restarting) partial.delete()
+                val startOffset = if (partial.exists()) partial.length() else 0L
+                setLive(
+                    key,
+                    LiveTransfer(
+                        phase =
+                            when {
+                                restarting -> DownloadPhase.RESTARTING
+                                attempt > 0 -> DownloadPhase.RETRYING
+                                else -> null
+                            },
+                    ),
+                )
+                val estimatedTotal = step.estimatedTotal()
+                val rate = TransferRate()
                 repository.updateProgress(
                     key,
                     DownloadStatus.DOWNLOADING,
@@ -575,14 +622,14 @@ class DownloadManager(
                     startOffset,
                     if (restarting) estimatedTotal ?: 0 else row.totalBytes,
                 )
-                videoHttp.newCall(request).execute().use { response ->
+                step.open(startOffset).use { response ->
                     if (!response.isSuccessful) {
                         when (DownloadResponses.failure(response.code, response.header("Content-Range"), startOffset)) {
                             DownloadResponses.Failure.ALREADY_COMPLETE -> {
                                 // The partial is the whole file (the worker died
                                 // after the last byte, before the rename).
                                 setLive(key, null)
-                                if (stillWanted(key, row)) finalize(row, partial, client)
+                                if (stillWanted(key, row)) finalize(row, partial, source, step.videoName)
                                 onWorkFinished()
                                 return@withContext androidx.work.ListenableWorker.Result
                                     .success()
@@ -633,7 +680,11 @@ class DownloadManager(
                                 }
                                 val read = input.read(buffer)
                                 if (read < 0) break
-                                output.write(buffer, 0, read)
+                                try {
+                                    output.write(buffer, 0, read)
+                                } catch (e: java.io.IOException) {
+                                    throw DownloadNotWritten(e)
+                                }
                                 written += read
                                 val now = System.currentTimeMillis()
                                 if (now - lastPersist >= PROGRESS_PERSIST_MS) {
@@ -651,12 +702,18 @@ class DownloadManager(
                                     repository.updateProgress(key, DownloadStatus.DOWNLOADING, fraction, written, snapshot?.totalBytes ?: 0)
                                     val thisAttempt = written - (if (append) startOffset else 0)
                                     val phase = _live.value[key]?.phase?.takeIf { thisAttempt < PHASE_CLEAR_BYTES }
-                                    setLive(key, LiveTransfer(bytesPerSecond = rate.sample(written, now), phase = phase))
+                                    setLive(
+                                        key,
+                                        LiveTransfer(rate.sample(written, now), phase, hasRealSize = snapshot?.isEstimate == false),
+                                    )
                                     onProgress(notifyTitle, if (fraction >= 0) (fraction * 100).toInt() else -1)
                                 }
                             }
                         }
                     }
+
+                    // Over HTTP/2 a file cut short ends like a whole one.
+                    if (written < total) throw java.io.IOException("The file ended early")
 
                     // An empty 200 (a conversion that died before its first byte, say)
                     // used to be saved as a finished, unplayable download.
@@ -666,14 +723,15 @@ class DownloadManager(
                             .failure()
                     }
 
-                    // Recorded only when every byte came from this request. A
-                    // resumed transcode (not something Jellyfin does, but not
-                    // ours to assume) could begin with bytes the old URL made.
+                    // Recorded only when every byte came from this request, or the
+                    // tier is a file that can be resumed. A resumed transcode (not
+                    // something Jellyfin does, but not ours to assume) could begin
+                    // with bytes the old URL made.
                     setLive(key, null)
                     // Cancelled while the last bytes arrived: write nothing back.
                     if (stillWanted(key, row)) {
-                        if (quality != DownloadQuality.ORIGINAL && !append) tierEncodes.mark(key)
-                        finalize(row, partial, client)
+                        if (quality != DownloadQuality.ORIGINAL && (!append || step.canResume)) tierEncodes.mark(key)
+                        finalize(row, partial, source, step.videoName)
                     }
                     onWorkFinished()
                     androidx.work.ListenableWorker.Result
@@ -682,8 +740,9 @@ class DownloadManager(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                val failure = if (isStopped()) null else source.failure(e)
                 when {
-                    isStopped() ->
+                    failure == null ->
                         androidx.work.ListenableWorker.Result
                             .retry()
                     !stillWanted(key, row) -> {
@@ -695,21 +754,118 @@ class DownloadManager(
                     // another go before it becomes a red "failed" row; the row
                     // stays in flight (and keeps its slot) while WorkManager
                     // backs off, and reads "Retrying…" when it runs again.
-                    e is java.io.IOException && attempt < MAX_NETWORK_RETRIES -> {
+                    failure is DownloadFailure.Passing && attempt < MAX_NETWORK_RETRIES -> {
                         setLive(key, LiveTransfer(phase = DownloadPhase.RETRYING))
                         repository.updateStatus(key, DownloadStatus.PREPARING)
                         androidx.work.ListenableWorker.Result
                             .retry()
                     }
+                    failure is DownloadFailure.AskAgain -> {
+                        waitForServer(key, row, DownloadStep.Later(waitMs = SOON_MS, isPreparing = true))
+                        onWorkFinished()
+                        androidx.work.ListenableWorker.Result
+                            .success()
+                    }
                     else -> {
-                        setLive(key, null)
-                        failThisRun(e.message ?: "Download failed")
+                        failThisRun(
+                            when (failure) {
+                                is DownloadFailure.Passing -> failure.message
+                                is DownloadFailure.Lasting -> failure.message
+                                DownloadFailure.AskAgain -> ""
+                            },
+                        )
                         androidx.work.ListenableWorker.Result
                             .failure()
                     }
                 }
             }
         }
+
+    // MARK: - Waiting for a server that prepares
+
+    /**
+     * Back in the queue, with no worker and none of the places, until the server is ready. A Plex server can take
+     * hours for a film, and prepares others meanwhile.
+     */
+    private suspend fun waitForServer(
+        key: DownloadKey,
+        row: DownloadedItemEntity,
+        step: DownloadStep.Later,
+    ) {
+        if (!stillWanted(key, row)) return setLive(key, null)
+        preparing.wait(key, step.waitMs)
+        setLive(key, LiveTransfer(phase = DownloadPhase.PREPARING_ON_SERVER.takeIf { step.isPreparing }))
+        repository.updateStatus(key, DownloadStatus.QUEUED)
+    }
+
+    /**
+     * Asks about the videos whose time has come, or with [isEveryone] about all, and starts the ones that are ready.
+     * True while there are more to wait for.
+     */
+    suspend fun checkWaiting(isEveryone: Boolean = false): Boolean {
+        recovery.join()
+        val added = repository.all().associate { it.key to it.dateAdded }
+        for (key in preparing.due(isEveryone).sortedBy { added[it] }) {
+            transferLock(key).withLock { check(key) }
+        }
+        promote()
+        return preparing.isNotEmpty()
+    }
+
+    private suspend fun check(key: DownloadKey) {
+        val row = repository.get(key)?.takeIf { it.downloadStatus == DownloadStatus.QUEUED } ?: return preparing.forget(key)
+        val client = clientFor(row.serverId) ?: return fail(key, SIGNED_OUT_MESSAGE)
+        val source = sourceFor(client)
+        try {
+            when (val step = source.next(row, isCheck = true)) {
+                is DownloadStep.Later -> waitForServer(key, row, step)
+                // Its worker asks again, and fetches it.
+                is DownloadStep.Fetch -> {
+                    preparing.forget(key)
+                    setLive(key, null)
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            when (val failure = source.failure(e)) {
+                is DownloadFailure.Lasting -> if (stillWanted(key, row)) fail(key, failure.message) else setLive(key, null)
+                // The server goes on without us.
+                else -> preparing.wait(key, UNREACHABLE_WAIT_MS)
+            }
+        }
+    }
+
+    /** The download is over, so the server needn't keep a video for it, nor one it had to prepare again. */
+    private fun endPreparing(key: DownloadKey) {
+        plexEntries.end(key)
+        if (plexEntries.done().isNotEmpty()) scope.launch { deletePreparedVideos() }
+    }
+
+    /** Best effort, one at a time: what is left is tried again when the app starts or is back online. */
+    private suspend fun deletePreparedVideos() {
+        plexEntries.done().map { it.serverId }.distinct().forEach { serverId ->
+            (clientFor(serverId) as? PlexClient)?.let { deletePreparedVideos(serverId, it) }
+        }
+    }
+
+    private suspend fun deletePreparedVideos(
+        serverId: String,
+        client: PlexClient,
+    ) = deleting.withLock {
+        for (entry in plexEntries.done().filter { it.serverId == serverId }) {
+            try {
+                client.downloads.remove(PlexQueueEntry(entry.queue, entry.item))
+            } catch (_: PlexError.Network) {
+                return@withLock
+            } catch (_: PlexError.Unauthorized) {
+                return@withLock
+            } catch (_: PlexError) {
+                // Refused: it would be the next time too. The server drops what nobody fetches.
+            }
+            plexEntries.deleted(entry)
+        }
+    }
 
     /** False once [row]'s download was cancelled (its row deleted, or replaced by a new queueing). */
     private suspend fun stillWanted(
@@ -725,25 +881,28 @@ class DownloadManager(
     private suspend fun finalize(
         started: DownloadedItemEntity,
         partial: File,
-        client: MediaServerClient,
+        source: DownloadSource,
+        videoName: String,
     ) {
         val key = started.key
-        // Always mp4: the tiers transcode to it, and Original is only admitted
-        // for mp4/m4v/mov sources (DeviceMediaCompatibility), never mkv.
-        val videoName = "video.mp4"
         val target = fileManager.videoFile(key, videoName)
         // A failed move used to be ignored and the row marked finished with no
         // playable file behind it.
         if (!DownloadFileManager.promote(partial, target)) {
             // Not fail(): the caller still runs onWorkFinished once for this attempt.
             if (stillWanted(key, started)) {
-                repository.updateStatus(key, DownloadStatus.FAILED, "Couldn't save the download. Check free space and try again.")
+                repository.updateStatus(key, DownloadStatus.FAILED, NOT_SAVED_MESSAGE)
             }
             return
         }
 
-        downloadImages(key, client)
-        val subtitles = downloadSubtitles(key, client)
+        fileManager.forgetPartialOrigin(key)
+        // Fetched again in another form, the one it replaces has another name.
+        started.videoFileName?.takeIf { it != videoName }?.let { fileManager.localFile(key, it)?.delete() }
+
+        source.savePictures(started, fileManager)
+        val subtitles = source.saveSubtitles(started, videoName) { fileManager.subtitleFile(key, it) }
+        endPreparing(key)
 
         val size = fileManager.itemSize(key)
         val row = repository.get(key)
@@ -785,97 +944,13 @@ class DownloadManager(
         }
     }
 
-    /** Best-effort poster/backdrop/series-poster fetch (Swift OfflineImageHelper). */
-    private suspend fun downloadImages(
-        key: DownloadKey,
-        client: MediaServerClient,
-    ) {
-        val itemId = key.itemId
-        val connection = client.connection() ?: return
-        val row = repository.get(key)
-        val authorization = connection.authorization
-        fetchImage(connection.imageURL(itemId, "Primary", 400), authorization, fileManager.imageFile(key, DownloadFileManager.POSTER_NAME))
-        fetchImage(
-            connection.imageURL(itemId, "Backdrop", 1280),
-            authorization,
-            fileManager.imageFile(key, DownloadFileManager.BACKDROP_NAME),
-        )
-        if (row?.downloadItemType == dev.bitstorm.sashimi.core.model.ItemType.EPISODE) {
-            row.seriesId?.let { seriesId ->
-                fetchImage(
-                    connection.imageURL(seriesId, "Primary", 400),
-                    authorization,
-                    fileManager.imageFile(key, DownloadFileManager.SERIES_POSTER_NAME),
-                )
-            }
-        }
-    }
-
-    /**
-     * Fetches every external-deliverable **text** subtitle stream as WebVTT
-     * alongside the video (Swift `downloadSubtitles`), storing each under the
-     * item's `subtitles/` directory. Image-based tracks (PGS/VOBSUB/DVD) are
-     * skipped — they can't be rendered as text and the VTT endpoint can't extract
-     * them. Returns the persisted descriptors for the completed row.
-     */
-    private suspend fun downloadSubtitles(
-        key: DownloadKey,
-        client: MediaServerClient,
-    ): List<DownloadedSubtitle> {
-        val itemId = key.itemId
-        val connection = client.connection() ?: return emptyList()
-        val info = runCatchingCancellable { client.getPlaybackInfo(itemId) }.getOrNull() ?: return emptyList()
-        val source = info.mediaSources?.firstOrNull() ?: return emptyList()
-
-        val results = mutableListOf<DownloadedSubtitle>()
-        for (stream in source.subtitleStreams) {
-            val index = stream.index ?: continue
-            if (!isTextSubtitle(stream.codec)) continue
-            val language = stream.language ?: stream.displayTitle ?: "und"
-            val url = DownloadUrlBuilder.subtitleUrl(connection.serverUrl, itemId, index) ?: continue
-            val fileName = DownloadLayout.subtitleFileName(index, language)
-            val target = fileManager.subtitleFile(key, fileName)
-            val ok = fetchImage(url, connection.authorization, target)
-            if (ok && target.length() > 0) {
-                results.add(
-                    DownloadedSubtitle(
-                        subtitleIndex = index,
-                        language = language,
-                        displayTitle = stream.displayTitle ?: language,
-                        fileName = fileName,
-                    ),
-                )
-            }
-        }
-        return results
-    }
-
-    /** True for text-based subtitle codecs (renderable as VTT); false for image tracks. */
-    private fun isTextSubtitle(codec: String?): Boolean = SubtitleCodecs.isText(codec)
-
-    private fun fetchImage(
-        url: String,
-        authorization: String,
-        target: File,
-    ): Boolean =
-        runCatchingCancellable {
-            val request = DownloadRequests.get(url, authorization)
-            http.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    // Via a temp file: a transfer cut off mid-way used to leave a
-                    // truncated poster or subtitle that finalize accepted.
-                    response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
-                } else {
-                    false
-                }
-            }
-        }.getOrDefault(false)
-
     private suspend fun fail(
         key: DownloadKey,
         message: String,
     ) {
         setLive(key, null)
+        preparing.forget(key)
+        endPreparing(key)
         repository.updateStatus(key, DownloadStatus.FAILED, message)
         onWorkFinished()
     }
@@ -961,8 +1036,13 @@ class DownloadManager(
     companion object {
         private const val PROGRESS_PERSIST_MS = 1_500L
 
-        /** See [videoHttp]. */
-        private const val VIDEO_READ_TIMEOUT_MINUTES = 5L
+        private const val NO_CAP = Int.MAX_VALUE
+
+        /** Not at once: the worker that found out has to be gone, or WorkManager keeps it and drops the next. */
+        private const val SOON_MS = 1_000L
+
+        /** Until a server that prepares a video, and didn't answer just now, is asked again. */
+        private const val UNREACHABLE_WAIT_MS = 60_000L
 
         /** Network failures retried (with WorkManager's backoff) before a download is marked failed. */
         private const val MAX_NETWORK_RETRIES = 3
@@ -973,6 +1053,8 @@ class DownloadManager(
         /** Shown when a download's server has no session, or refuses the one it has. */
         const val SIGNED_OUT_MESSAGE = "This download's server is signed out. Reconnect it in Settings, then retry."
         const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
+
+        const val NOT_SAVED_MESSAGE = "Couldn't save the download. Check free space and try again."
 
         const val EMPTY_FILE_MESSAGE = "The server sent an empty file. Try again, or pick another quality."
 

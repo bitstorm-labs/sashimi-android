@@ -24,6 +24,8 @@ class BackupRulesTest {
             "sharedpref:download_tier_encodes.xml",
             "sharedpref:sashimi_download_folds.xml",
             "sharedpref:sashimi_device.xml",
+            "sharedpref:sashimi_plex_subtitles.xml",
+            "sharedpref:sashimi_plex_downloads.xml",
         )
 
     private fun excludes(

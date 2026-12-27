@@ -249,6 +249,7 @@ private fun ContextMenuDownload(
         QualityDialog(
             item = item,
             client = ServiceLocator.client,
+            asksSubtitle = true,
             onDismiss = onDone,
             onPick = { quality ->
                 picked = quality

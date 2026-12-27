@@ -1,6 +1,9 @@
 package dev.bitstorm.sashimi.ui.downloads
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
@@ -17,23 +20,24 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.bitstorm.sashimi.core.downloads.DeviceMediaCompatibility
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadSubtitleChoices
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
-import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
+import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.server.MediaServerClient
-import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
+import kotlinx.coroutines.launch
 
 /**
  * Per-item download control, ported from the Swift `DownloadButton` state
@@ -79,6 +83,7 @@ fun DownloadButton(
         QualityDialog(
             item = item,
             client = client,
+            asksSubtitle = true,
             onDismiss = { showQualityDialog = false },
             onPick = { quality ->
                 showQualityDialog = false
@@ -150,33 +155,41 @@ internal fun DownloadButtonIcon(row: DownloadedItemEntity?) {
 }
 
 /**
- * Quality confirmation dialog. Resolves the Original gate on open: fetches the
- * item's PlaybackInfo and runs [DeviceMediaCompatibility.canDirectPlayOnDevice];
- * Original is only offered when compatible (fail-closed on any error).
+ * Quality confirmation dialog. Resolves the Original gate on open; Original is
+ * only offered when it plays offline on this device (fail-closed on any error).
  */
 @Composable
 fun QualityDialog(
     item: BaseItemDto,
     /** The item's own server (not necessarily the active one). */
     client: MediaServerClient,
+    /** For one title: which subtitle goes along, where the server can only put one in. A season takes what each has. */
+    asksSubtitle: Boolean = false,
     onDismiss: () -> Unit,
     onPick: (DownloadQuality) -> Unit,
 ) {
+    val manager = ServiceLocator.downloadManager
+    val scope = rememberCoroutineScope()
     var originalAllowed by remember(item.id) { mutableStateOf<Boolean?>(null) }
+    var subtitleChoices by remember(item.id) { mutableStateOf<DownloadSubtitleChoices?>(null) }
+    var qualityAwaitingSubtitle by remember(item.id) { mutableStateOf<DownloadQuality?>(null) }
 
     LaunchedEffect(item.id) {
-        originalAllowed =
-            runCatchingCancellable {
-                val source = client.getPlaybackInfo(item.id).mediaSources?.firstOrNull()
-                source != null &&
-                    DeviceMediaCompatibility.canDirectPlayOnDevice(
-                        source,
-                        // Real device capabilities: the static allowlist alone
-                        // offered AC-3 "Original" downloads on devices with no
-                        // AC-3 decoder, producing a large unplayable file.
-                        codecs = AndroidCodecCapabilities(),
-                    )
-            }.getOrDefault(false)
+        if (asksSubtitle) subtitleChoices = manager.subtitlesToChoose(client, item.id)
+        originalAllowed = manager.offersOriginal(client, item.id)
+    }
+
+    val waiting = qualityAwaitingSubtitle
+    val choices = subtitleChoices
+    if (waiting != null && choices != null) {
+        DownloadSubtitleDialog(choices.subtitles, onDismiss) { subtitle ->
+            scope.launch {
+                // Refused (somebody else's server may not let them), the video comes without.
+                subtitle?.index?.let { client.storeTrackPicks(choices.mediaSourceId, audioStreamIndex = null, subtitleStreamIndex = it) }
+                onPick(waiting)
+            }
+        }
+        return
     }
 
     val qualities =
@@ -189,9 +202,11 @@ fun QualityDialog(
             if (originalAllowed == null) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
             } else {
-                androidx.compose.foundation.layout.Column {
+                Column {
                     qualities.forEach { q ->
-                        TextButton(onClick = { onPick(q) }) {
+                        TextButton(onClick = {
+                            if (subtitleChoices?.isAskedFor(q) == true) qualityAwaitingSubtitle = q else onPick(q)
+                        }) {
                             Text("${q.displayName} — ${q.subtitle}")
                         }
                     }
@@ -202,6 +217,31 @@ fun QualityDialog(
                         )
                     }
                 }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Null for none. */
+@Composable
+internal fun DownloadSubtitleDialog(
+    subtitles: List<MediaStream>,
+    onDismiss: () -> Unit,
+    onPick: (MediaStream?) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Subtitles") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                subtitles.forEach { subtitle ->
+                    TextButton(onClick = { onPick(subtitle) }) {
+                        Text(subtitle.displayTitle ?: subtitle.title ?: subtitle.language ?: "Subtitle")
+                    }
+                }
+                TextButton(onClick = { onPick(null) }) { Text("No Subtitles") }
             }
         },
         confirmButton = {},

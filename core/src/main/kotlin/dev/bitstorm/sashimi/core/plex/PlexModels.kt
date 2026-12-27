@@ -321,9 +321,12 @@ internal data class PlexDirectory(
     val title: String?,
     val type: String?,
     val size: Int?,
+    /** Of a library: whether the server's owner lets this account download from it. */
+    val allowSync: Boolean? = null,
 ) {
     companion object {
-        fun from(o: JsonObject) = PlexDirectory(o.text("key"), o.text("fastKey"), o.text("title"), o.text("type"), o.count("size"))
+        fun from(o: JsonObject) =
+            PlexDirectory(o.text("key"), o.text("fastKey"), o.text("title"), o.text("type"), o.count("size"), o.bool("allowSync"))
     }
 }
 
@@ -403,6 +406,26 @@ internal object PlexJson {
         val name = listOf(user.text("username"), user.text("title")).firstOrNull { !it.isNullOrBlank() }.orEmpty()
         return PlexAccount(uuid, name.trim(), user.text("thumb"))
     }
+
+    /** Whether the account of `/api/v2/user` has a Plex Pass that is paid for; null when plex.tv doesn't say. */
+    fun isPlexPassActive(text: String): Boolean? {
+        val user = parse(text) as? JsonObject ?: throw PlexError.Decoding
+        return (user["subscription"] as? JsonObject)?.bool("active")
+    }
+
+    /** The queue in the answer to `POST /downloadQueue`. */
+    fun downloadQueueId(text: String): Int = firstId(text, "DownloadQueue")
+
+    /** The one title just added to a queue. */
+    fun addedQueueItemId(text: String): Int = firstId(text, "AddedQueueItems")
+
+    /** How far the server is with the one title asked about; null when it has none. */
+    fun queueItemStatus(text: String): String? = mediaContainer(text).list("DownloadQueueItem") { it.text("status") }.firstOrNull()
+
+    private fun firstId(
+        text: String,
+        list: String,
+    ): Int = mediaContainer(text).list(list) { it.int("id") }.firstOrNull() ?: throw PlexError.Decoding
 
     private fun mediaContainer(text: String): JsonObject =
         (parse(text) as? JsonObject)?.get("MediaContainer") as? JsonObject ?: throw PlexError.Decoding

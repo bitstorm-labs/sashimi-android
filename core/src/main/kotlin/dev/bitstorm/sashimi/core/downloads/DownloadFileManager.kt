@@ -33,6 +33,24 @@ class DownloadFileManager(
     /** The in-progress partial file a resumable download streams into. */
     fun partialFile(key: DownloadKey): File = File(itemDirectory(key), PARTIAL_NAME)
 
+    /** What [partialFile] is a part of, for a server whose file can change between two tries. */
+    private fun partialOriginFile(key: DownloadKey): File = File(itemDirectory(key), PARTIAL_ORIGIN_NAME)
+
+    /** Drops a partial that isn't of [origin], and notes that the next one is. */
+    fun keepPartialOnlyOf(
+        key: DownloadKey,
+        origin: String,
+    ) {
+        val note = partialOriginFile(key)
+        if (note.exists() && note.readText() == origin) return
+        partialFile(key).delete()
+        note.writeText(origin)
+    }
+
+    fun forgetPartialOrigin(key: DownloadKey) {
+        partialOriginFile(key).delete()
+    }
+
     fun imageFile(
         key: DownloadKey,
         fileName: String,
@@ -200,6 +218,7 @@ class DownloadFileManager(
         }
 
         const val PARTIAL_NAME = "video.part"
+        const val PARTIAL_ORIGIN_NAME = "video.part.origin"
         const val POSTER_NAME = "poster.jpg"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val SERIES_POSTER_NAME = "series_poster.jpg"

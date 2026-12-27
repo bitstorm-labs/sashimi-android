@@ -156,6 +156,9 @@ enum class DownloadPhase {
      * already received are discarded.
      */
     RESTARTING,
+
+    /** The server is making the video; there is nothing to fetch until it has. */
+    PREPARING_ON_SERVER,
 }
 
 /** What an in-flight row in the Downloads screen says, from its row and live state. Pure. */
@@ -181,7 +184,15 @@ data class ActiveDownloadText(
                 }
             return when (row.downloadStatus) {
                 DownloadStatus.QUEUED ->
-                    ActiveDownloadText(if (online) "Queued" else "Waiting for network", note, known)
+                    ActiveDownloadText(
+                        when {
+                            !online -> "Waiting for network"
+                            live?.phase == DownloadPhase.PREPARING_ON_SERVER -> "The server is preparing the video…"
+                            else -> "Queued"
+                        },
+                        note,
+                        known,
+                    )
                 DownloadStatus.PREPARING ->
                     ActiveDownloadText(
                         when {
@@ -193,11 +204,13 @@ data class ActiveDownloadText(
                         known,
                     )
                 else -> {
-                    // A transcoded tier never has a real Content-Length, so
-                    // its total is always the estimate (marked "~").
+                    // A tier Jellyfin converts never has a real Content-Length, so
+                    // its total is always the estimate (marked "~"). One that a Plex
+                    // server has prepared is a file, and has.
+                    val isEstimate = row.downloadQuality.encode != null && live?.hasRealSize != true
                     val snapshot =
                         if (known != null && row.totalBytes > 0) {
-                            DownloadProgress.Snapshot(known.toDouble(), row.totalBytes, isEstimate = row.downloadQuality.encode != null)
+                            DownloadProgress.Snapshot(known.toDouble(), row.totalBytes, isEstimate = isEstimate)
                         } else {
                             null
                         }
@@ -218,4 +231,6 @@ data class ActiveDownloadText(
 data class LiveTransfer(
     val bytesPerSecond: Long? = null,
     val phase: DownloadPhase? = null,
+    /** The total came from the server, whatever the quality. */
+    val hasRealSize: Boolean = false,
 )

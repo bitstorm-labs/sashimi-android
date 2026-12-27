@@ -28,6 +28,9 @@
   5. sashimi_plex_subtitles.xml is what this device still has to put back on a
      Plex server. Another device would put it back a second time.
 
+  6. sashimi_plex_downloads.xml is what a Plex server prepares for this device's
+     download list, which does not travel either (3).
+
   Settings are still backed up, which is the part a user actually wants
   restored.
 -->
@@ -42,6 +45,7 @@
         <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
         <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
+        <exclude domain="sharedpref" path="sashimi_plex_downloads.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
@@ -53,5 +57,6 @@
         <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
         <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
+        <exclude domain="sharedpref" path="sashimi_plex_downloads.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -134,6 +134,25 @@ internal class PlexHttp(
         throw LeftServer()
     }
 
+    /**
+     * As [send], for an answer too long to hold: with its body still to be read, and whatever its status. Blocks,
+     * and the caller closes it.
+     */
+    fun open(
+        request: Request,
+        client: OkHttpClient,
+    ): Response {
+        var next = request
+        repeat(MAX_REDIRECTS + 1) {
+            val response = client.newCall(next).execute()
+            val target = redirectTarget(response) ?: return response
+            response.close()
+            if (!sameOrigin(target, request.url)) throw LeftServer()
+            next = next.newBuilder().url(target).build()
+        }
+        throw LeftServer()
+    }
+
     /** The answer, or the address it sends us to. */
     private fun read(response: Response): Any {
         if (response.code == UNAUTHORIZED) throw PlexError.Unauthorized

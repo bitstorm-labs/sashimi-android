@@ -130,6 +130,9 @@ internal class PlexServer(
         }
     }
 
+    /** Whether this server answers at the address in use. Throws an [IOException] when nobody does. */
+    suspend fun isThere(): Boolean = http.isAt(baseUrl, machineIdentifier)
+
     /** Somebody else is at the address. Says nothing of where. */
     private class AnotherServer : IOException("Another server answers there")
 

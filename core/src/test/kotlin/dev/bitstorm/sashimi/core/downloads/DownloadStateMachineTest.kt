@@ -408,7 +408,7 @@ class DownloadStateMachineTest {
             scope = scope,
             main = EmptyCoroutineContext,
             removedServers = removedServers,
-            onServerRemoved = { manager.serverRemoved(it) },
+            onServerRemoved = { server, _ -> manager.serverRemoved(server.id) },
         ).also { it.restoreSession() }
     }
 

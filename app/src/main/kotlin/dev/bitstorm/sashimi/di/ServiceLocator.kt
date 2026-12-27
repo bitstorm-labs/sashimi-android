@@ -22,6 +22,8 @@ import dev.bitstorm.sashimi.core.downloads.DownloadSchema
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.NetworkMonitor
+import dev.bitstorm.sashimi.core.downloads.PlexDownloadEntries
+import dev.bitstorm.sashimi.core.downloads.PrefsPlexDownloadRecordStore
 import dev.bitstorm.sashimi.core.downloads.PrefsTierEncodeLedger
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
@@ -388,7 +390,10 @@ object ServiceLocator {
                 scope = appScope,
                 main = Dispatchers.Main,
                 removedServers = serverStore,
-                onServerRemoved = { downloadManager.serverRemoved(it) },
+                // The sign-in is gone from the store by then, and what a Plex server has prepared needs it.
+                onServerRemoved = { server, credential ->
+                    downloadManager.serverRemoved(server.id, credential?.let { serverClients.dedicated(server, it) })
+                },
                 onAccount = { seerr.useAccount(it) },
                 onAccountGone = { account, signedOut -> seerr.forgetAccount(account, keepsAddress = signedOut) },
                 // Goes on while the phone sleeps: a code can be approved on another device meanwhile.
@@ -541,6 +546,7 @@ object ServiceLocator {
                 scope = appScope,
                 tierEncodes = PrefsTierEncodeLedger(app),
                 removedServers = serverStore,
+                plexEntries = PlexDownloadEntries(PrefsPlexDownloadRecordStore(app)),
             )
         startKeepNextEpisodes(app)
     }
@@ -692,6 +698,7 @@ object ServiceLocator {
             version = AppVersion(BuildConfig.VERSION_NAME).number,
             scope = appScope,
             putBacks = PrefsPlexPutBackStore(app),
+            plexPass = { plexAccount.plexPass(it) },
             nowMillis = SystemClock::elapsedRealtime,
         )
     }

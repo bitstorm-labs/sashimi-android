@@ -1073,7 +1073,7 @@ private fun BulkDownloadMenu(
             onClick = { choose(BulkDownloadAction.SERIES_UNWATCHED) },
         )
         DropdownMenuItem(text = { Text(BulkDownloadAction.SERIES.label) }, onClick = { choose(BulkDownloadAction.SERIES) })
-        if (seriesId != null && episodes.isNotEmpty()) {
+        if (seriesId != null && episodes.isNotEmpty() && server.client.capabilities.keepNextEpisodes) {
             val keeping =
                 dev.bitstorm.sashimi.ui.downloads
                     .keepNextCount(flow, seriesId)

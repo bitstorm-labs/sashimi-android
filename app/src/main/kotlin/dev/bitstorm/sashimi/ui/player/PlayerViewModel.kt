@@ -611,21 +611,23 @@ class PlayerViewModel(
         val subConfigs = mutableListOf<MediaItem.SubtitleConfiguration>()
         val subTracks = mutableListOf<SubtitleTrack>()
         for (sub in entity?.subtitles.orEmpty()) {
-            val file = downloads.localSubtitleFile(key, sub.fileName) ?: continue
-            subConfigs.add(
-                MediaItem.SubtitleConfiguration
-                    .Builder(android.net.Uri.fromFile(file))
-                    .setMimeType(MimeTypes.TEXT_VTT)
-                    .setLanguage(sub.language)
-                    .setId(PlayerTracks.addedSubtitleId(sub.subtitleIndex))
-                    .build(),
-            )
+            if (!sub.isInVideo) {
+                val file = downloads.localSubtitleFile(key, sub.fileName) ?: continue
+                subConfigs.add(
+                    MediaItem.SubtitleConfiguration
+                        .Builder(android.net.Uri.fromFile(file))
+                        .setMimeType(MimeTypes.TEXT_VTT)
+                        .setLanguage(sub.language)
+                        .setId(PlayerTracks.addedSubtitleId(sub.subtitleIndex))
+                        .build(),
+                )
+            }
             subTracks.add(
                 SubtitleTrack(
                     index = sub.subtitleIndex,
                     displayName = sub.displayTitle,
                     languageCode = sub.language,
-                    isExternal = true,
+                    isExternal = !sub.isInVideo,
                 ),
             )
         }
@@ -1126,7 +1128,7 @@ class PlayerViewModel(
         // Subtitles. A burned-in track is in the picture, not a player track.
         builder.clearOverridesOfType(C.TRACK_TYPE_TEXT)
         val wanted = desiredSubtitleTrack()
-        val isInFile = source?.carriesEmbeddedSubtitles == true && wanted?.isExternal == false
+        val isInFile = (isLocalPlayback || source?.carriesEmbeddedSubtitles == true) && wanted?.isExternal == false
         val group =
             when {
                 wanted == null -> null

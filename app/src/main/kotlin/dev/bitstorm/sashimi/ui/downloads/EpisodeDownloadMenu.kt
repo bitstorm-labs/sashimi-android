@@ -180,14 +180,16 @@ fun EpisodeDownloadMenu(
                                 fromSeries { EpisodeDownloadPlanner.unwatchedInSeries(it, manager.downloads.value, serverId) }
                             },
                         )
-                        val keeping =
-                            dev.bitstorm.sashimi.ui.downloads
-                                .keepNextCount(flow, seriesId)
-                        DropdownMenuItem(
-                            text = { Text(KeepNextEpisodesOption.menuTitle(keeping)) },
-                            leadingIcon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
-                            onClick = { page = MenuPage.KEEP_NEXT },
-                        )
+                        if (client.capabilities.keepNextEpisodes) {
+                            val keeping =
+                                dev.bitstorm.sashimi.ui.downloads
+                                    .keepNextCount(flow, seriesId)
+                            DropdownMenuItem(
+                                text = { Text(KeepNextEpisodesOption.menuTitle(keeping)) },
+                                leadingIcon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
+                                onClick = { page = MenuPage.KEEP_NEXT },
+                            )
+                        }
                     }
                 }
                 MenuPage.NEXT_COUNT -> {
@@ -217,6 +219,7 @@ fun EpisodeDownloadMenu(
         QualityDialog(
             item = episode,
             client = client,
+            asksSubtitle = true,
             onDismiss = { showQualityDialog = false },
             onPick = { quality ->
                 showQualityDialog = false
