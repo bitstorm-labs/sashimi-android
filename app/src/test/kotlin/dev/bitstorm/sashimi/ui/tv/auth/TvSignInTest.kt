@@ -261,6 +261,8 @@ class TvSignInTest {
         tv.compose.waitForIdle()
         assertEquals("Connect", tv.focusedText())
         tv.compose.onNodeWithText("http://192.0.2.8:8096").assertIsDisplayed()
+        val address = tv.compose.onNodeWithText("http://192.0.2.8:8096").fetchSemanticsNode()
+        assertEquals("all of it in view", address.size.height.toFloat(), address.boundsInRoot.height, 1f)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("connect", done.last())
     }
