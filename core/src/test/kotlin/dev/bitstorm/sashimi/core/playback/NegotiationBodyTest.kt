@@ -84,6 +84,18 @@ class NegotiationBodyTest {
             assertEquals(2, body.getValue("AudioStreamIndex").jsonPrimitive.int)
         }
 
+    /** Jellyfin's HLS playlist covers the whole title: the start isn't in the address, and has no effect on it. */
+    @Test
+    fun `a conversion covers the whole title, so the player goes to the resume point`() =
+        runBlocking {
+            for (answer in listOf(TRANSCODE_1080, DIRECT_PLAY)) {
+                val source = engine { answer }.negotiate(itemId = "item-1", maxBitrate = 8_000_000, resumeTicks = 6_000_000_000)
+                assertEquals(answer == TRANSCODE_1080, source.isTranscoding)
+                assertEquals(600_000L, source.playerStartPositionMs)
+                assertEquals("nothing is added to the player's clock", 0L, source.timelineOffsetMs)
+            }
+        }
+
     @Test
     fun `unmeasured remote Auto asks for 20 Mbps on an unmetered link`() =
         runBlocking {

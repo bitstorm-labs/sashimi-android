@@ -6,35 +6,28 @@ import dev.bitstorm.sashimi.core.time.Ticks
  * Converts between the player's stream timeline and absolute positions in the
  * item.
  *
- * The two are not the same thing for a resumed transcode. Jellyfin bakes
- * `StartTimeTicks` into the `TranscodingUrl`, so the HLS stream it returns
- * physically begins at the resume point and its timeline is 0-based *there*.
- * Direct play and direct stream serve the whole file, so their timeline already
- * spans the item and the offset is zero.
- *
- * This lived inline and only half-existed: the initial seek was handled
- * correctly, but nothing added the offset back, so every consumer that meant
- * "how far into the item are we" was wrong by the resume offset. Resuming a
- * transcode at 1:30:00 and watching five minutes reported five minutes to the
- * server, discarding 85 minutes of progress for every client.
+ * They are the same for every stream the app plays now: a file, and an HLS
+ * conversion by Jellyfin or Plex, whose playlist covers the whole title wherever
+ * playback was asked to start. The offset is for a stream that physically begins
+ * at the resume point. Jellyfin's HLS was once taken for one: the picture then
+ * started at 0:00 while the app counted from the resume point, and saved that.
  */
 object ResumeTimeline {
     /**
      * Where the player should start on the stream's own timeline.
      *
-     * Zero for a resumed transcode, because the stream already starts there;
-     * the resume point for direct play and direct stream, which must seek.
+     * The resume point, or zero for a stream that already starts there.
      */
     fun playerStartMs(
-        isTranscoding: Boolean,
+        startsAtResume: Boolean,
         resumeTicks: Long,
-    ): Long = if (isTranscoding && resumeTicks > 0) 0L else (resumeTicks / Ticks.PER_MS).coerceAtLeast(0)
+    ): Long = if (startsAtResume && resumeTicks > 0) 0L else (resumeTicks / Ticks.PER_MS).coerceAtLeast(0)
 
     /** How far into the item the stream's timeline zero actually sits. */
     fun timelineOffsetMs(
-        isTranscoding: Boolean,
+        startsAtResume: Boolean,
         resumeTicks: Long,
-    ): Long = if (isTranscoding && resumeTicks > 0) resumeTicks / Ticks.PER_MS else 0L
+    ): Long = if (startsAtResume && resumeTicks > 0) resumeTicks / Ticks.PER_MS else 0L
 
     /** Player timeline position -> absolute position in the item. */
     fun absoluteMs(
