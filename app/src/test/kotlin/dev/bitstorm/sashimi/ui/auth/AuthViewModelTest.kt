@@ -503,16 +503,19 @@ class AuthViewModelTest {
                         startsWithQuickConnect = true,
                         localNetworks = { listOf(lan.network) },
                     )
-                vm.findServers()
-                vm.pickServer(found(vm))
-                advanceTimeBy(10_000) // Not until idle: a code would be asked about for ever.
-                assertEquals(emptyList<String>(), server.requested)
-                assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+                try {
+                    vm.findServers()
+                    vm.pickServer(found(vm))
+                    advanceTimeBy(10_000)
+                    assertEquals(emptyList<String>(), server.requested)
+                    assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
 
-                vm.connect()
-                runCurrent()
-                assertTrue("${server.requested}", server.requested.any { "/QuickConnect/Initiate" in it })
-                vm.cancelQuickConnect()
+                    vm.connect()
+                    runCurrent()
+                    assertTrue("${server.requested}", server.requested.any { "/QuickConnect/Initiate" in it })
+                } finally {
+                    vm.cancelQuickConnect() // A code is asked about for ever, and the test would wait for that.
+                }
             }
         }
 
