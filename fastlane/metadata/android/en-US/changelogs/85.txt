@@ -1,0 +1,4 @@
+• New setting: Download over Mobile Data. Off, downloads wait for Wi-Fi.
+• New setting: Delete Downloads After Watching. It is off until you turn it on.
+• Leaving as the next downloaded episode opens no longer marks it as watched.
+• The server now hears when you watched a download to the end.
