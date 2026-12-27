@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.plex
 
+import dev.bitstorm.sashimi.core.network.SameOrigin
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -141,30 +142,15 @@ internal class PlexHttp(
     fun open(
         request: Request,
         client: OkHttpClient,
-    ): Response {
-        var next = request
-        repeat(MAX_REDIRECTS + 1) {
-            val response = client.newCall(next).execute()
-            val target = redirectTarget(response) ?: return response
-            response.close()
-            if (!sameOrigin(target, request.url)) throw LeftServer()
-            next = next.newBuilder().url(target).build()
-        }
-        throw LeftServer()
-    }
+    ): Response = SameOrigin.open(request, client) { LeftServer() }
 
     /** The answer, or the address it sends us to. */
     private fun read(response: Response): Any {
         if (response.code == UNAUTHORIZED) throw PlexError.Unauthorized
-        redirectTarget(response)?.let { return it }
+        SameOrigin.redirectTarget(response)?.let { return it }
         val body = response.body.source()
         if (body.request(maxAnswerBytes + 1)) throw PlexError.Decoding
         return PlexReply(response.code, body.readByteArray())
-    }
-
-    private fun redirectTarget(response: Response): HttpUrl? {
-        if (response.code !in REDIRECTS) return null
-        return response.header("Location")?.let { response.request.url.resolve(it) }
     }
 
     /** The answer sent us away. Says nothing of where to. */
@@ -179,7 +165,6 @@ internal class PlexHttp(
 
         /** More than any list asked for here, and still what a small box has room for. */
         const val MAX_ANSWER_BYTES = 32L * 1024 * 1024
-        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
         /** A server at home that is off should say so soon; a big library may take a while to list. */
         val defaultClient: OkHttpClient by lazy {
@@ -196,7 +181,7 @@ internal class PlexHttp(
         fun sameOrigin(
             a: HttpUrl,
             b: HttpUrl,
-        ): Boolean = a.scheme == b.scheme && a.host == b.host && a.port == b.port
+        ): Boolean = SameOrigin.isSame(a, b)
 
         /**
          * [path] on [base], which may have a path of its own. Plex's paths can come with a query
