@@ -90,14 +90,15 @@ class ReceiverStreamTest {
 
     private val JsonObject.profile get() = getValue("DeviceProfile").jsonObject
 
-    /** The strictest of each kind. */
-    private fun JsonObject.limit(property: String): String? =
+    private fun JsonObject.limits(property: String): List<String> =
         profile
             .list("CodecProfiles")
             .flatMap { it.list("Conditions") }
             .filter { it.text("Property") == property }
-            .minByOrNull { it.text("Value").toIntOrNull() ?: 0 }
-            ?.text("Value")
+            .map { it.text("Value") }
+
+    /** The strictest of each kind. */
+    private fun JsonObject.limit(property: String): String? = limits(property).minByOrNull { it.toIntOrNull() ?: 0 }
 
     @Test
     fun `the film is made into the safe stream, whatever the phone and the settings say`() {
@@ -136,7 +137,8 @@ class ReceiverStreamTest {
         assertEquals("1280", asked.last().limit("Width"))
         negotiate(maxBitrate = 40_000_000, maxWidth = 3840)
         assertEquals("12000000", asked.last().text("MaxStreamingBitrate"))
-        assertEquals("1920", asked.last().limit("Width"))
+        // All of them: a Plex server is only told the first.
+        assertEquals(setOf("1920"), asked.last().limits("Width").toSet())
     }
 
     @Test
