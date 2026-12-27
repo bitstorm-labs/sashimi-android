@@ -26,12 +26,13 @@ class ItemEditTest {
     /** What changes in the film when it is saved with [how]. */
     private fun changes(how: ItemEdit.() -> ItemEdit): Map<String, String> {
         val sent = before.how().over(before, film)
+        assertEquals("sent only when edited", before.how().people != before.people, "People" in sent)
         return sent.filter { (field, value) -> film[field] != value }.mapValues { it.value.toString() }
     }
 
     @Test
     fun `what isn't edited goes back as it came, without what isn't metadata`() {
-        assertEquals(film - setOf("MediaSources", "UserData"), before.over(before, film).toMap())
+        assertEquals(film - setOf("MediaSources", "UserData", "People"), before.over(before, film).toMap())
         assertEquals("the day alone", "2014-05-01", before.premiereDate)
         assertEquals("7.2", before.communityRating)
     }
@@ -72,6 +73,46 @@ class ItemEditTest {
         )
     }
 
+    /** The server returns fewer people than it has, and replaces them all with what it is sent. */
+    @Test
+    fun `people nobody edited aren't sent, and an edited cast is sent whole`() {
+        assertFalse("People" in before.copy(overview = "New").over(before, film))
+        val back = before.copy(people = emptyList()).copy(people = before.people)
+        assertFalse("edited and put back", "People" in back.over(before, film))
+        assertEquals("[]", before.copy(people = emptyList()).over(before, film)["People"].toString())
+        val added = before.copy(people = before.people + EditedPerson("Per Dal", "", "Director")).over(before, film)
+        assertEquals(listOf("Ida Berg", "Per Dal"), ItemEdit.of(added).people.map { it.name })
+    }
+
+    @Test
+    fun `artists are left out as well, which the server also returns in part`() {
+        val album = json("""{"Name":"x","Genres":[],"Tags":[],"ProviderIds":{},"ArtistItems":[{"Name":"A"}],"AlbumArtists":[]}""")
+        assertEquals("""{"Name":"x","Genres":[],"Tags":[],"ProviderIds":{}}""", before.over(before, album).toString())
+    }
+
+    @Test
+    fun `decimals go back to the digit`() {
+        val sent = json("""{"Name":"x","CommunityRating":7.9,"CriticRating":81.0,"AspectRatio":2.39,"Width":2.390}""")
+        val found = ItemEdit.of(sent)
+        val body = found.copy(overview = "New").over(found, sent).toString()
+        for (number in listOf(""""CommunityRating":7.9,""", """"CriticRating":81.0,""", """"AspectRatio":2.39,""", """"Width":2.390,""")) {
+            assertTrue("$number in $body", number in body)
+        }
+        assertEquals(mapOf("CommunityRating" to "7.9"), changes { copy(communityRating = "7.9") })
+    }
+
+    @Test
+    fun `what was wrong before doesn't keep the rest from being saved`() {
+        val odd = json("""{"Name":"x","ProductionYear":0,"CommunityRating":85.5,"PremiereDate":"unknown"}""")
+        val found = ItemEdit.of(odd)
+        val edited = found.copy(overview = "New")
+        assertTrue(edited.isValid(found))
+        val sent = edited.over(found, odd)
+        for (field in listOf("ProductionYear", "CommunityRating", "PremiereDate")) assertEquals(odd[field], sent[field])
+        assertTrue("nothing new that is wrong, though", edited.copy(year = "1").isYearWrong(found))
+        assertTrue("and it can be put right", edited.copy(year = "2014", communityRating = "", premiereDate = "").isValid(found))
+    }
+
     @Test
     fun `an emptied provider id goes, and the others stay`() {
         assertEquals(mapOf("ProviderIds" to """{"TmdbCollection":"9"}"""), changes { copy(providerIds = providerIds + ("Tmdb" to " ")) })
@@ -102,13 +143,17 @@ class ItemEditTest {
 
     @Test
     fun `what can't be saved`() {
-        assertTrue(before.isValid)
-        assertTrue(before.copy(year = "", premiereDate = "", communityRating = "").isValid)
+        assertTrue(before.isValid(before))
+        assertTrue(before.copy(year = "", premiereDate = "", communityRating = "").isValid(before))
         assertTrue(before.copy(name = " ").isNameMissing)
-        for (year in listOf("14", "abcd", "20145")) assertTrue(year, before.copy(year = year).isYearWrong)
-        for (date in listOf("2014", "2014-13-01", "1.5.2014")) assertTrue(date, before.copy(premiereDate = date).isDateWrong)
-        for (rating in listOf("11", "-1", "good")) assertTrue(rating, before.copy(communityRating = rating).isRatingWrong)
-        assertFalse(before.copy(name = "").isValid || before.copy(year = "1").isValid || before.copy(premiereDate = "1").isValid)
-        assertFalse(before.copy(communityRating = "99").isValid)
+        for (year in listOf("14", "abcd", "20145")) assertTrue(year, before.copy(year = year).isYearWrong(before))
+        for (date in listOf("2014", "2014-13-01", "1.5.2014")) assertTrue(date, before.copy(premiereDate = date).isDateWrong(before))
+        for (rating in listOf("11", "-1", "good")) assertTrue(rating, before.copy(communityRating = rating).isRatingWrong(before))
+        assertFalse(
+            before.copy(name = "").isValid(before) ||
+                before.copy(year = "1").isValid(before) ||
+                before.copy(premiereDate = "1").isValid(before),
+        )
+        assertFalse(before.copy(communityRating = "99").isValid(before))
     }
 }

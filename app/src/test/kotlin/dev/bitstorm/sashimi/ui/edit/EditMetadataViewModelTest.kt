@@ -61,6 +61,21 @@ class EditMetadataViewModelTest {
         }
 
     @Test
+    fun `one word can be put right in a title with an odd year, and its cast isn't sent`() =
+        rule.test {
+            val vm = EditMetadataViewModel("f", server.client, gate)
+            val rest = """"ProductionYear":0,"CommunityRating":85.5,"Genres":[],"Tags":[],"ProviderIds":{}"""
+            server.routes[got] = 200 to """{"Id":"f","Name":"Low Tide","Overview":"Teh sea",$rest,"People":[{"Name":"Ida Berg"}]}"""
+            vm.load()
+            advanceUntilIdle()
+            vm.change { it.copy(overview = "The sea") }
+            assertTrue(vm.state.value.canSave)
+            vm.save()
+            advanceUntilIdle()
+            assertEquals(listOf("""{"Id":"f","Name":"Low Tide","Overview":"The sea",$rest}"""), saved)
+        }
+
+    @Test
     fun `what can't be right isn't sent`() =
         rule.test {
             val vm = model()

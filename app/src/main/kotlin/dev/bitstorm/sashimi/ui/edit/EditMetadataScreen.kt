@@ -141,7 +141,7 @@ internal fun EditMetadataPage(
                             focus.clearFocus()
                             onSave()
                         },
-                        enabled = state.canSave || (isTyping && !state.isSaving && state.edit.isValid),
+                        enabled = state.canSave || (isTyping && !state.isSaving && state.edit.isValid(state.before)),
                     ) { Text(if (state.isSaving) "Saving…" else "Save") }
                 }
             }
@@ -159,7 +159,7 @@ internal fun EditMetadataPage(
             when {
                 state.failure != null -> CannotLoad(state.failure.after("Couldn't load the metadata."), onRetry)
                 edit == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> Fields(edit, if (state.isSaving) ({}) else onChange) { isTyping = it }
+                else -> Fields(edit, state.before, if (state.isSaving) ({}) else onChange) { isTyping = it }
             }
         }
     }
@@ -168,6 +168,7 @@ internal fun EditMetadataPage(
 @Composable
 private fun Fields(
     edit: ItemEdit,
+    before: ItemEdit?,
     onChange: ((ItemEdit) -> ItemEdit) -> Unit,
     onTyping: (Boolean) -> Unit,
 ) = Column(
@@ -202,7 +203,7 @@ private fun Fields(
             "Year",
             edit.year,
             Modifier.weight(1f),
-            error = "Four digits".takeIf { edit.isYearWrong },
+            error = "Four digits".takeIf { edit.isYearWrong(before) },
             keyboard = KeyboardType.Number,
         ) { v ->
             onChange { it.copy(year = v) }
@@ -212,7 +213,7 @@ private fun Fields(
             edit.premiereDate,
             Modifier.weight(1.4f),
             hint = "2014-05-01",
-            error = "Like 2014-05-01".takeIf { edit.isDateWrong },
+            error = "Like 2014-05-01".takeIf { edit.isDateWrong(before) },
         ) { v -> onChange { it.copy(premiereDate = v) } }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -220,7 +221,7 @@ private fun Fields(
             "Rating",
             edit.communityRating,
             Modifier.weight(1f),
-            error = "From 0 to 10".takeIf { edit.isRatingWrong },
+            error = "From 0 to 10".takeIf { edit.isRatingWrong(before) },
             keyboard = KeyboardType.Decimal,
         ) { v -> onChange { it.copy(communityRating = v) } }
         Field(

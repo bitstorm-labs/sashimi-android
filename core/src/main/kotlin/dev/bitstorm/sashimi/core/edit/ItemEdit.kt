@@ -58,10 +58,18 @@ data class ItemEdit(
     fun toggleLock(field: LockableField) = copy(locked = if (isLocked(field)) locked - field.wire else locked + field.wire)
 
     val isNameMissing get() = name.isBlank()
-    val isYearWrong get() = year.isNotBlank() && year.trim().toIntOrNull() !in YEARS
-    val isDateWrong get() = premiereDate.isNotBlank() && dateOrNull() == null
-    val isRatingWrong get() = communityRating.isNotBlank() && (ratingOrNull()?.let { it in 0.0..MAX_RATING } != true)
-    val isValid get() = !isNameMissing && !isYearWrong && !isDateWrong && !isRatingWrong
+
+    // What the server has [before] goes back as it came, so an odd year there keeps nothing else from being saved.
+    fun isYearWrong(before: ItemEdit?) = year != before?.year && year.isNotBlank() && year.trim().toIntOrNull() !in YEARS
+
+    fun isDateWrong(before: ItemEdit?) = premiereDate != before?.premiereDate && premiereDate.isNotBlank() && dateOrNull() == null
+
+    fun isRatingWrong(before: ItemEdit?) =
+        communityRating != before?.communityRating &&
+            communityRating.isNotBlank() &&
+            (ratingOrNull()?.let { it in 0.0..MAX_RATING } != true)
+
+    fun isValid(before: ItemEdit?) = !isNameMissing && !isYearWrong(before) && !isDateWrong(before) && !isRatingWrong(before)
 
     private fun dateOrNull() = runCatchingCancellable { LocalDate.parse(premiereDate.trim()) }.getOrNull()
 
@@ -69,13 +77,14 @@ data class ItemEdit(
 
     /**
      * What to send: [onto], the title as the server has it now, with what differs from [before] put in.
-     * The server replaces a title with what it gets, so all the rest has to go back as it came.
+     * The server replaces a title with what it gets, so all the rest has to go back as it came, but for
+     * [RETURNED_IN_PART].
      */
     fun over(
         before: ItemEdit,
         onto: JsonObject,
     ): JsonObject {
-        val fields = onto.toMutableMap()
+        val fields = (onto - RETURNED_IN_PART).toMutableMap()
 
         fun <T> change(
             field: String,
@@ -114,6 +123,12 @@ data class ItemEdit(
 
         /** Said about a title, but not a part of its metadata: the files and how far somebody is. */
         private val NOT_METADATA = setOf("MediaSources", "MediaStreams", "Chapters", "Trickplay", "UserData")
+
+        /**
+         * Lists the server leaves some out of: people hidden from this person, or without an entry of their own.
+         * It replaces a whole list with what it is sent, and keeps its own when it is sent none.
+         */
+        private val RETURNED_IN_PART = setOf("People", "ArtistItems", "AlbumArtists")
 
         fun of(item: JsonObject): ItemEdit =
             ItemEdit(
