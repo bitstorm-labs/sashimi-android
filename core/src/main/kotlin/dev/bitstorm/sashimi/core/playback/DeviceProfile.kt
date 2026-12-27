@@ -88,9 +88,9 @@ data class SubtitleProfile(
 
 /**
  * The getPlaybackInfo POST body. Mirrors the Swift request, with two Android
- * additions the reference did client-side: [startTimeTicks] (so a transcode
- * bakes the resume offset into its TranscodingUrl instead of streaming from 0
- * and seeking) and [audioStreamIndex] / [subtitleStreamIndex] (so the server
+ * additions the reference did client-side: [startTimeTicks] (where playback
+ * will start; an HLS conversion covers the whole title all the same, so the
+ * player still has to seek) and [audioStreamIndex] / [subtitleStreamIndex] (so the server
  * transcodes the chosen audio track). MaxStreamingBitrate is sent both here and
  * inside [deviceProfile] deliberately (server-version dependent).
  */

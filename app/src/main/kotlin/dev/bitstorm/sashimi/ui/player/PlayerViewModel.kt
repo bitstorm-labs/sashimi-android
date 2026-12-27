@@ -1277,15 +1277,16 @@ class PlayerViewModel(
     /**
      * How far into the ITEM playback is, in milliseconds.
      *
-     * `player.currentPosition` is relative to the stream's timeline, and for a
-     * resumed transcode that timeline starts at the resume point rather than at
-     * zero (see PlaybackSource.timelineOffsetMs). Everything that means "how far
-     * into the item" -- progress reports, re-negotiation, segment matching, the
-     * scrubber -- must go through this, never through the raw player position.
+     * `player.currentPosition` is relative to the stream's timeline. Every
+     * stream played now covers the whole title, so the two are the same; one
+     * that begins elsewhere has an offset (see [ResumeTimeline]). While a stream
+     * is being replaced the place is held here as well. Everything that means
+     * "how far into the item" -- progress reports, re-negotiation, segment
+     * matching, the scrubber -- must go through this, never through the raw
+     * player position.
      *
-     * Getting this wrong silently destroyed progress: resuming a transcode at
-     * 1:30:00 and watching five minutes reported five minutes to the server,
-     * discarding 85 minutes for every client.
+     * Getting this wrong silently destroys progress: every client goes on from
+     * the place that is reported.
      */
     val absolutePositionMs: Long
         get() = handoff.heldPositionMs ?: ResumeTimeline.absoluteMs(timelineOffsetMs, player.currentPosition)
@@ -1320,10 +1321,9 @@ class PlayerViewModel(
     /**
      * Seek to an absolute position in the item, e.g. from the scrubber.
      *
-     * A resumed transcode's stream physically begins at the resume point, so a
-     * target before that point does not exist on the current timeline and has to
-     * be re-negotiated. Previously the scrubber seeked the raw player timeline,
-     * which silently clamped any backward scrub to the resume point.
+     * A conversion covers the whole title, as a file does, so this is a plain
+     * seek. Only a stream with an offset ([ResumeTimeline]) has nothing before
+     * its start, and a target there has to be re-negotiated.
      *
      * A target past the end is no place in the item. Going there would end it and count it as watched, so it is ignored.
      */
@@ -1353,9 +1353,8 @@ class PlayerViewModel(
 
     /**
      * Rewind / Forward by [deltaMs] from the player chrome or PiP. Through the
-     * absolute position, not player.seekBack(): a resumed transcode's timeline
-     * starts at the resume point, so Rewind in its first 10 s was clamped at
-     * the stream start and did less than 10 s. Forward goes no further than the end, and so ends the item there.
+     * absolute position, not player.seekBack(), which knows neither an offset
+     * nor a place that is held while the stream is replaced. Forward goes no further than the end, and so ends the item there.
      */
     fun skipBy(deltaMs: Long) {
         seekToAbsolute(ResumeTimeline.skipTargetMs(absolutePositionMs, deltaMs, endMs))
@@ -1687,7 +1686,7 @@ class PlayerViewModel(
             onPlaybackEnded()
         } else {
             // Media segments are absolute item times; seekTo works on the
-            // stream's timeline, so an offset transcode needs the conversion.
+            // stream's timeline, which is the same unless the stream has an offset.
             player.seekTo(toTimelineMs(targetMs))
         }
     }
