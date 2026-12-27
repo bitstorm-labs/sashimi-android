@@ -74,6 +74,13 @@ interface DownloadDao {
         ticks: Long,
     )
 
+    @Query("UPDATE downloaded_items SET chaptersJson = :chapters WHERE serverId = :serverId AND itemId = :itemId")
+    suspend fun saveChapters(
+        serverId: String,
+        itemId: String,
+        chapters: String,
+    )
+
     @Query("UPDATE downloaded_items SET pendingProgressSync = 0 WHERE serverId = :serverId AND itemId = :itemId")
     suspend fun clearSyncFlag(
         serverId: String,
@@ -87,7 +94,7 @@ abstract class DownloadDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version. A bump needs a migration in [migrations]; a test checks every version has a path. */
-        const val VERSION = 4
+        const val VERSION = 5
 
         const val NAME = "sashimi_downloads.db"
 
@@ -109,7 +116,8 @@ abstract class DownloadDatabase : RoomDatabase() {
                 .build()
 
         /** Every migration, oldest first; see [migration3To4] for [legacyServerId]. */
-        fun migrations(legacyServerId: () -> String): List<Migration> = listOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(legacyServerId))
+        fun migrations(legacyServerId: () -> String): List<Migration> =
+            listOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(legacyServerId), MIGRATION_4_5)
 
         /**
          * Adds [DownloadedItemEntity.subtitlesJson]. Version 1 never reached a
@@ -131,6 +139,14 @@ abstract class DownloadDatabase : RoomDatabase() {
             object : Migration(2, 3) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE downloaded_items ADD COLUMN serverId TEXT")
+                }
+            }
+
+        /** Adds [DownloadedItemEntity.chaptersJson]. */
+        val MIGRATION_4_5: Migration =
+            object : Migration(4, 5) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE downloaded_items ADD COLUMN chaptersJson TEXT")
                 }
             }
 

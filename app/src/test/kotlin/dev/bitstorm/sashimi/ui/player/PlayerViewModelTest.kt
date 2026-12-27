@@ -109,6 +109,10 @@ class PlayerViewModelTest {
         """{"Id":"e$number","Name":"Episode $number","Type":"Episode","SeriesName":"Show","SeriesId":"s1","SeasonId":"se1",""" +
             """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000}"""
 
+    /** As Jellyfin: with the item, and not in a list of episodes. */
+    private fun chaptersOf(number: Int) =
+        ""","Chapters":[{"StartPositionTicks":0,"Name":"Opening $number"},{"StartPositionTicks":6000000000,"Name":"Storm $number"}]"""
+
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
 
@@ -179,7 +183,13 @@ class PlayerViewModelTest {
                             itemRequests += path
                             item.await(20, TimeUnit.SECONDS)
                             val number = path.last().digitToInt()
-                            if (itemStatus == 200) json(episode(number)) else MockResponse().setResponseCode(itemStatus)
+                            if (itemStatus ==
+                                200
+                            ) {
+                                json(episode(number).dropLast(1) + chaptersOf(number) + "}")
+                            } else {
+                                MockResponse().setResponseCode(itemStatus)
+                            }
                         }
                         path == "/Shows/s1/Episodes" -> json("""{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2}""")
                         else -> MockResponse().setResponseCode(404)
@@ -870,6 +880,21 @@ class PlayerViewModelTest {
         vm.onRebuilding()
         vm.onForegrounded()
         assertFalse(vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `the next episode has its own chapters, though its list doesn't say them`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertEquals(listOf("Opening 1" to 0L, "Storm 1" to 600_000L), vm.chapters.value.map { it.title to it.startMs })
+        vm.onPlaybackEnded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("the second one's") {
+            vm.chapters.value
+                .firstOrNull()
+                ?.title == "Opening 2"
+        }
     }
 
     @Test

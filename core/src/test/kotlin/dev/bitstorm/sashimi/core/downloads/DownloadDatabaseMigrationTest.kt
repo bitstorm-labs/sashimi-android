@@ -6,10 +6,12 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,7 +20,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Opens a real schema-3 database with Room at schema 4. Room validates the
+ * Opens a real schema-3 database with Room at the schema of now. Room validates the
  * migrated table against [DownloadedItemEntity] and throws on any difference,
  * so a migration that loses a column, a constraint or the key fails here.
  */
@@ -104,10 +106,10 @@ class DownloadDatabaseMigrationTest {
         )
     }
 
-    private fun openV4(legacyServerId: String): DownloadDatabase =
+    private fun openMigrated(legacyServerId: String): DownloadDatabase =
         Room
             .databaseBuilder(context, DownloadDatabase::class.java, name)
-            .addMigrations(DownloadDatabase.MIGRATION_2_3, DownloadDatabase.migration3To4 { legacyServerId })
+            .addMigrations(*DownloadDatabase.migrations { legacyServerId }.toTypedArray())
             .allowMainThreadQueries()
             .build()
 
@@ -119,7 +121,7 @@ class DownloadDatabaseMigrationTest {
                 db.insertV3("stamped", serverId = "server-b")
             }
 
-            val db = openV4(legacyServerId = "server-a")
+            val db = openMigrated(legacyServerId = "server-a")
             val rows = db.downloadDao().getAll().associateBy { it.itemId }
             db.close()
 
@@ -146,7 +148,7 @@ class DownloadDatabaseMigrationTest {
         runBlocking {
             createV3 { db -> db.insertV3("legacy", serverId = null) }
 
-            val db = openV4(legacyServerId = DownloadKey.UNKNOWN_SERVER)
+            val db = openMigrated(legacyServerId = DownloadKey.UNKNOWN_SERVER)
             val row = db.downloadDao().get(DownloadKey.UNKNOWN_SERVER, "legacy")
             db.close()
 
@@ -158,7 +160,7 @@ class DownloadDatabaseMigrationTest {
         runBlocking {
             createV3 { db -> db.insertV3("shared-id", serverId = "server-a") }
 
-            val db = openV4(legacyServerId = "server-a")
+            val db = openMigrated(legacyServerId = "server-a")
             val dao = db.downloadDao()
             dao.upsert(DownloadedItemEntity(itemId = "shared-id", name = "Other copy", serverId = "server-b"))
             dao.savePlaybackPosition("server-b", "shared-id", 99)
@@ -205,6 +207,25 @@ class DownloadDatabaseMigrationTest {
             db.close()
 
             assertEquals(listOf("v2-row"), rows.map { it.itemId })
+        }
+
+    @Test
+    fun `a schema 4 database opens with its rows, and room for chapters`() =
+        runBlocking {
+            create(4, DownloadSchema.CREATE_V4_TABLE.replace("downloaded_items_v4", "downloaded_items")) {
+                it.insertV3("v4-row", serverId = "server-a", subtitlesJson = "[]")
+            }
+
+            val db = DownloadDatabase.open(context, legacyServerId = { "x" }, name = name)
+            val dao = db.downloadDao()
+            assertNull(dao.getAll().single().chapters)
+            dao.saveChapters("server-a", "v4-row", DownloadedItemEntity.encodeChapters(listOf(ChapterInfo(5, "Opening")))!!)
+            val row = dao.getAll().single()
+            db.close()
+
+            assertEquals(listOf(ChapterInfo(5, "Opening")), row.chapters)
+            assertEquals("video.mp4", row.videoFileName)
+            assertEquals("server-a", row.serverId)
         }
 
     /**

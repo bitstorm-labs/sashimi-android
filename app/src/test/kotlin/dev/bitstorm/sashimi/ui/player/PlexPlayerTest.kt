@@ -29,6 +29,7 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
 import dev.bitstorm.sashimi.core.playback.FixedCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.InMemoryTrackMemoryStore
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.playback.VideoDecodeSupport
@@ -444,5 +445,20 @@ class PlexPlayerTest {
         val vm = playing()
         vm.selectSubtitle(TEXT)
         untilOnMain("it is on") { vm.shownText() == "de" }
+    }
+
+    @Test
+    fun `a download has its chapters without the server, and one from before they were saved gets them from it`() {
+        downloaded("one-subtitle.mp4", emptyList())
+        assertEquals("nobody ever told", emptyList<PlayerChapter>(), playing().chapters.value)
+
+        plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
+            val chapters = """"Chapter": [{"tag": "Harbour", "startTimeOffset": 0}, {"startTimeOffset": 600000}],"""
+            it.replace("\"viewCount\": 1,", chapters)
+        }
+        val chapters = playing().chapters.value
+        assertEquals(listOf(PlayerChapter("Harbour", 0), PlayerChapter(null, 600_000)), chapters)
+        plex.status("/library/metadata/${PlexHouse.FILM}", 503)
+        assertEquals(chapters, playing().chapters.value)
     }
 }

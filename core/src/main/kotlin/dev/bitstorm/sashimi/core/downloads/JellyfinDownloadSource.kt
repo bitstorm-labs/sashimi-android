@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -68,6 +69,8 @@ internal class JellyfinDownloadSource(
             fetch(connection.imageURL(itemId, type, maxWidth), connection.authorization, target)
         }.isSuccess
     }
+
+    override suspend fun chapters(itemId: String): List<ChapterInfo>? = client.chapters(itemId)
 
     /**
      * Fetches every external-deliverable **text** subtitle stream as WebVTT

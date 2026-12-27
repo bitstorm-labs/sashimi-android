@@ -50,16 +50,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,6 +92,7 @@ import androidx.media3.ui.PlayerView
 import dev.bitstorm.sashimi.MainActivity
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.playback.AudioTrack
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.SkipCountdown
 import dev.bitstorm.sashimi.core.playback.StreamInfo
@@ -103,10 +100,8 @@ import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
-import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.NoRemindersFor
-import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -114,7 +109,6 @@ import dev.bitstorm.sashimi.ui.theme.SashimiWarning
 import dev.bitstorm.sashimi.ui.util.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
-import java.util.Locale
 
 internal val SpeedOptions = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
 
@@ -154,6 +148,7 @@ fun PlayerScreen(
             factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadServerId, channelId = channelId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
+    val chapters by vm.chapters.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.playbackEnded) {
         if (state.playbackEnded) onExit()
@@ -216,8 +211,9 @@ fun PlayerScreen(
 
     // Auto-hide the overlay 5s after it is shown (while playing).
     var controlsUsed by remember { mutableIntStateOf(0) }
-    LaunchedEffect(overlayVisible, showSettings, controlsUsed) {
-        if (overlayVisible && !showSettings) {
+    var controlsHeld by remember { mutableStateOf(false) }
+    LaunchedEffect(overlayVisible, showSettings, controlsUsed, controlsHeld) {
+        if (overlayVisible && !showSettings && !controlsHeld) {
             delay(OVERLAY_HIDE_MS)
             overlayVisible = false
         }
@@ -307,9 +303,11 @@ fun PlayerScreen(
         ) {
             PlayerOverlay(
                 state = state,
+                chapters = chapters,
                 vm = vm,
                 onClose = onExit,
                 onOpenSettings = { showSettings = true },
+                onHeld = { controlsHeld = it },
             )
         }
 
@@ -337,7 +335,11 @@ fun PlayerScreen(
         // (it used to sit on the seek bar and its time label).
         state.skipSegment?.takeIf { !inPip && state.upNext == null }?.let { segment ->
             val lift by animateDpAsState(
-                if (overlayVisible && !state.isLoading) SKIP_PILL_CONTROLS_LIFT else 0.dp,
+                when {
+                    !overlayVisible || state.isLoading -> 0.dp
+                    chapters.isEmpty() -> SKIP_PILL_CONTROLS_LIFT
+                    else -> SKIP_PILL_CONTROLS_LIFT + ChapterRowHeight
+                },
                 label = "skipLift",
             )
             SkipCountdownPill(
@@ -397,9 +399,11 @@ fun PlayerScreen(
 @Composable
 private fun PlayerOverlay(
     state: PlayerUiState,
+    chapters: List<PlayerChapter>,
     vm: PlayerViewModel,
     onClose: () -> Unit,
     onOpenSettings: () -> Unit,
+    onHeld: (Boolean) -> Unit,
 ) {
     // The scrim covers the whole window (including behind the system bars, so the
     // bars stay legible over bright video), but the controls inside it are inset
@@ -467,7 +471,17 @@ private fun PlayerOverlay(
             }
 
             // Bottom scrubber.
-            Scrubber(vm, modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp))
+            val trickplay by vm.trickplay.collectAsStateWithLifecycle()
+            PlayerScrubber(
+                chapters = chapters,
+                currentMs = { vm.absolutePositionMs },
+                totalMs = { vm.absoluteDurationMs },
+                onSeek = vm::seekToAbsolute,
+                onHeld = onHeld,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
+            ) { positionMs, durationMs ->
+                TrickplayPreview(vm.client, trickplay, positionMs, durationMs, Modifier.fillMaxWidth().padding(bottom = 8.dp))
+            }
         }
     }
 }
@@ -489,61 +503,6 @@ private fun PlayPauseButton(vm: PlayerViewModel) {
             tint = Color.White,
             modifier = Modifier.size(56.dp),
         )
-    }
-}
-
-@OptIn(UnstableApi::class)
-@Composable
-private fun Scrubber(
-    vm: PlayerViewModel,
-    modifier: Modifier = Modifier,
-) {
-    var positionMs by remember { mutableLongStateOf(0L) }
-    var durationMs by remember { mutableLongStateOf(0L) }
-    var scrubbing by remember { mutableStateOf(false) }
-    var scrubValue by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            if (!scrubbing) {
-                // Absolute, not raw player position: a resumed transcode's
-                // timeline starts at the resume point, so the raw values would
-                // render a 2-hour film mid-way through as "0:00 / 0:30".
-                positionMs = vm.absolutePositionMs
-                durationMs = vm.absoluteDurationMs
-            }
-            delay(SCRUBBER_POLL_MS)
-        }
-    }
-
-    val trickplay by vm.trickplay.collectAsStateWithLifecycle()
-    Column(modifier) {
-        if (scrubbing) {
-            TrickplayPreview(vm.client, trickplay, scrubValue.toLong(), durationMs, Modifier.fillMaxWidth().padding(bottom = 8.dp))
-        }
-        Slider(
-            value = if (scrubbing) scrubValue else positionMs.toFloat(),
-            onValueChange = {
-                scrubbing = true
-                scrubValue = it
-            },
-            onValueChangeFinished = {
-                vm.seekToAbsolute(scrubValue.toLong())
-                positionMs = scrubValue.toLong()
-                scrubbing = false
-            },
-            valueRange = 0f..(durationMs.toFloat().coerceAtLeast(1f)),
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = Color.White,
-                    activeTrackColor = SashimiAccent,
-                    inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                ),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(elapsed(if (scrubbing) scrubValue.toLong() else positionMs), color = Color.White, fontSize = 12.sp)
-            Text(elapsed(durationMs), color = Color.White, fontSize = 12.sp)
-        }
     }
 }
 
@@ -778,9 +737,6 @@ private fun ChoiceChip(
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }
 
-/** The scrubber's times, in the device's own digits. */
-private fun elapsed(ms: Long): String = ClockFormat.elapsed(ms / MS_PER_SECOND, Locale.getDefault())
-
 // MARK: - Activity helpers (PiP)
 
 @Composable
@@ -815,9 +771,6 @@ private fun PlayerServerUnavailable(onExit: () -> Unit) {
     }
 }
 
-private const val MS_PER_SECOND = 1_000L
-
 /** How long the controls stay up once shown, while playing. */
 private const val OVERLAY_HIDE_MS = 5_000L
 private const val PLAY_STATE_POLL_MS = 200L
-private const val SCRUBBER_POLL_MS = 500L

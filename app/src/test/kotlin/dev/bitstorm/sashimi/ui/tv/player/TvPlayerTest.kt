@@ -48,6 +48,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.model.MediaSegmentType
 import dev.bitstorm.sashimi.core.playback.AudioTrack
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.StreamInfo
 import dev.bitstorm.sashimi.core.playback.StreamMethod
@@ -124,11 +125,14 @@ class TvPlayerTest {
         ),
     )
 
+    private var chapters by mutableStateOf(emptyList<PlayerChapter>())
+
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
 
     private fun rows(menu: PlayerMenu): List<TvMenuRow> =
         when (menu) {
             PlayerMenu.INFO -> emptyList()
+            PlayerMenu.CHAPTERS -> chapterRows(chapters, positionMs) { done += "seek $it" }
             PlayerMenu.SPEED -> speedRows(state) { done += "speed $it" }
             PlayerMenu.SUBTITLES -> subtitleRows(state) { done += "subtitle $it" }
             PlayerMenu.QUALITY -> qualityRows(state) { done += "quality ${it.label}" }
@@ -264,6 +268,7 @@ class TvPlayerTest {
                 }
             },
             use24Hour = false,
+            chapters = chapters,
             menuRows = ::rows,
             video = { covered ->
                 videoIsCovered = covered
@@ -300,6 +305,52 @@ class TvPlayerTest {
         assertTrue("four seconds after the last key", controlsShow())
         pass(2_000)
         assertFalse(controlsShow())
+    }
+
+    private fun withChapters() {
+        chapters =
+            listOf("Opening" to 0L, "The Storm" to 18L, null to 30L, "Harbour" to 45L)
+                .map { (title, minutes) -> PlayerChapter(title, minutes * MINUTE_MS) }
+    }
+
+    @Test
+    fun `a title with chapters has a button for them, and picking one goes there`() {
+        withChapters()
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        tv.screenshot("player-chapters-bar")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Chapters")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Chapter 2 · The Storm")
+        tv.text("18:00").assertIsDisplayed()
+        tv.screenshot("player-chapters")
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("Chapter 4 · Harbour")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("seek ${45 * MINUTE_MS}"), done)
+        assertFocused("Chapters")
+    }
+
+    @Test
+    fun `without chapters there is no button for them`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        tv.compose.onNodeWithContentDescription("Speed").assertIsDisplayed()
+        tv.compose.onNodeWithContentDescription("Chapters").assertDoesNotExist()
+    }
+
+    @Test
+    fun `while scrubbing the chapter there is named, and read out`() {
+        withChapters()
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.text("Chapter 2 · The Storm").assertDoesNotExist()
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.text("Chapter 2 · The Storm").assertIsDisplayed()
+        assertTrue(tv.focusedState(), tv.focusedState().orEmpty().endsWith("Chapter 2 · The Storm"))
+        tv.screenshot("player-chapters-scrubbing")
     }
 
     @Test

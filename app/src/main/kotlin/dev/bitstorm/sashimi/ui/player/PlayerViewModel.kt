@@ -60,6 +60,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackFailureMapping
 import dev.bitstorm.sashimi.core.playback.PlaybackRecoveryPlan
 import dev.bitstorm.sashimi.core.playback.PlaybackReports
 import dev.bitstorm.sashimi.core.playback.PlaybackSource
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.ProgressReporter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.RecoveryDecision
@@ -82,6 +83,7 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.UpNextEvent
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.core.playback.UpgradeDecision
+import dev.bitstorm.sashimi.core.playback.playerChapters
 import dev.bitstorm.sashimi.core.plex.PlexError
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.MediaServerClient
@@ -300,10 +302,16 @@ class PlayerViewModel(
     /** What is playing, for a screen that shows more of it than [PlayerUiState]'s title. */
     val item: StateFlow<BaseItemDto?> = _item.asStateFlow()
 
+    private val _chapters = MutableStateFlow<List<PlayerChapter>>(emptyList())
+
+    /** The current item's, or none. */
+    val chapters: StateFlow<List<PlayerChapter>> = _chapters.asStateFlow()
+
     private var currentItem: BaseItemDto? = null
         set(value) {
             field = value
             _item.value = value
+            _chapters.value = value?.playerChapters.orEmpty()
             // Every item change (initial load, local playback, auto-play-next)
             // re-resolves the scrub thumbnails; null when it has none.
             _trickplay.value = value?.let { TrickplayMath.select(it.id, it.trickplay, preferredMediaSourceId = it.id) }
@@ -592,6 +600,7 @@ class PlayerViewModel(
                     return
                 }
         currentItem = item
+        if (serverItem != null) downloads.saveChapters(key, serverItem.chapters)
         startTracks(item)
         stallDetector.reset()
 
@@ -1704,10 +1713,21 @@ class PlayerViewModel(
             // Streaming now: positions must stop going to the previous
             // episode's download row.
             localKey = null
+            loadChapters(next)
             // The quality pick carries on to the next episode, as on
             // Apple and Roku: a step down for a weak link still holds.
             val quality = _state.value.selectedQuality
             prepare(next, startTicks = 0, quality, forceTranscode = quality.forcesTranscode)
+        }
+    }
+
+    /** A list of episodes comes without their chapters. */
+    private fun loadChapters(listed: BaseItemDto) {
+        if (listed.chapters != null) return
+        scope.launch {
+            // Without an answer it plays just the same, with no marks on the bar.
+            val item = runCatchingCancellable { client.getItem(listed.id) }.getOrNull() ?: return@launch
+            if (currentItem?.id == listed.id) _chapters.value = item.playerChapters
         }
     }
 

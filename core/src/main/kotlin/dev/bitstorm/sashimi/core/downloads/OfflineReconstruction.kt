@@ -111,6 +111,7 @@ object OfflineReconstruction {
             overview = entity.overview,
             runTimeTicks = entity.runTimeTicks,
             productionYear = entity.productionYear,
+            chapters = entity.chapters,
             userData =
                 if (entity.localPositionTicks > 0) {
                     UserItemDataDto(playbackPositionTicks = entity.localPositionTicks)

@@ -8,6 +8,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
@@ -932,6 +933,7 @@ class DownloadManager(
 
         source.savePictures(started, fileManager)
         val subtitles = source.saveSubtitles(started, videoName) { fileManager.subtitleFile(key, it) }
+        val chapters = DownloadedItemEntity.encodeChapters(source.chapters(started.itemId))
         endPreparing(key)
 
         val size = fileManager.itemSize(key)
@@ -945,6 +947,7 @@ class DownloadManager(
                     totalBytes = size,
                     videoFileName = videoName,
                     subtitlesJson = DownloadedItemEntity.encodeSubtitles(subtitles),
+                    chaptersJson = chapters ?: row.chaptersJson,
                     posterFileName =
                         if (fileManager
                                 .imageFile(
@@ -1014,6 +1017,15 @@ class DownloadManager(
 
     /** The stored download row for an item (for offline title/metadata reconstruction). */
     suspend fun downloadedItem(key: DownloadKey): DownloadedItemEntity? = repository.get(key)
+
+    /** For playing [key] without the server. One downloaded before chapters were saved gets them this way. */
+    suspend fun saveChapters(
+        key: DownloadKey,
+        chapters: List<ChapterInfo>?,
+    ) {
+        val json = DownloadedItemEntity.encodeChapters(chapters) ?: return
+        if (repository.get(key)?.chaptersJson != json) repository.saveChapters(key, json)
+    }
 
     fun savePlaybackPosition(
         key: DownloadKey,
