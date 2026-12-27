@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.plex.FakePlex
 import dev.bitstorm.sashimi.core.plex.PlexError
+import dev.bitstorm.sashimi.core.plex.PlexFixture
 import dev.bitstorm.sashimi.core.plex.thrownBy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -100,6 +101,100 @@ class PlexEngineTest {
     fun `a subtitle the server wouldn't add isn't on`() {
         plex.status(PART, 403)
         assertEquals(-1, converted(subtitle = PICTURES).appliedSubtitleIndex)
+    }
+
+    private fun forTv(
+        subtitle: Int = -1,
+        shown: Int? = null,
+        maxBitrate: Int? = null,
+        receiver: ReceiverStream = ReceiverStream(),
+    ) = runBlocking {
+        engine.negotiate(
+            FILM,
+            maxBitrate = maxBitrate,
+            forceDirectPlay = true,
+            subtitleStreamIndex = subtitle,
+            defaultSubtitle = { tracks, _ -> tracks.firstOrNull { it.index == shown } },
+            receiver = receiver,
+        )
+    }
+
+    @Test
+    fun `a TV is sent H_264 with stereo, made anew`() {
+        val source = forTv()
+        val request = plex.sent(DECISION).last()
+        assertEquals(listOf("0", "0"), listOf("directPlay", "directStream").map(request::query))
+        assertEquals("12000", request.query("maxVideoBitrate"))
+        assertEquals("1920x1080", request.query("videoResolution"))
+        val extra = request.query("X-Plex-Client-Profile-Extra").orEmpty()
+        for (added in listOf("hevc", "ac3", "direct-play", "webvtt")) assertTrue(extra, added !in extra)
+        for (limit in listOf(
+            "scope=videoCodec&scopeName=h264&type=upperBound&name=video.width&value=1920",
+            "name=video.height&value=1080",
+            "name=video.bitDepth&value=8",
+            "name=video.level&value=41",
+            "name=video.frameRate&value=30",
+            "scope=videoAudioCodec&scopeName=aac&type=upperBound&name=audio.channels&value=2",
+        )) {
+            assertTrue("$limit in $extra", limit in extra)
+        }
+        assertTrue("Jellyfin's word", "enableTrickplay" !in source.streamUrl)
+        assertTrue("/start.m3u8?" in source.streamUrl)
+
+        plex.forget()
+        forTv(maxBitrate = 100_000_000, receiver = ReceiverStream.of("Google Nest Hub"))
+        assertEquals("6000", plex.sent(DECISION).last().query("maxVideoBitrate"))
+        assertEquals("1280x720", plex.sent(DECISION).last().query("videoResolution"))
+        val small =
+            plex
+                .sent(DECISION)
+                .last()
+                .query("X-Plex-Client-Profile-Extra")
+                .orEmpty()
+        assertTrue(small, "video.frameRate&value=30" in small && "video.level&value=41" in small)
+    }
+
+    @Test
+    fun `a TV gets every kind of subtitle in the picture`() {
+        for (index in listOf(TEXT, PICTURES, OWN_FILE)) {
+            plex.forget()
+            assertEquals(index, forTv(subtitle = index).appliedSubtitleIndex)
+            assertEquals("burn", plex.sent(DECISION).last().query("subtitles"))
+            plex.forget()
+            assertEquals(index, forTv(shown = index).appliedSubtitleIndex)
+            assertEquals("burn", plex.sent(DECISION).last().query("subtitles"))
+        }
+    }
+
+    @Test
+    fun `a TV isn't sent the file when Plex would`() {
+        plex.fixture(DECISION, "decision-directplay")
+        thrownBy<PlaybackError.NotConverted> { forTv() }
+    }
+
+    @Test
+    fun `a TV is sent nothing when Plex would copy the picture, or make it into something else`() {
+        val made = PlexFixture.text("decision-transcode")
+        val stream = made.lastIndexOf("\"Stream\"")
+        val changes =
+            listOf("\"decision\": \"transcode\"" to "\"decision\": \"copy\"", "\"codec\": \"h264\"" to "\"codec\": \"hevc\"")
+        for ((from, to) in changes) {
+            // The first stream is the picture.
+            plex.json(DECISION, made.take(stream) + made.drop(stream).replaceFirst(from, to))
+            thrownBy<PlaybackError.NotConverted> { forTv() }
+        }
+        plex.json(DECISION, made)
+        assertTrue(forTv().isTranscoding)
+    }
+
+    @Test
+    fun `MP3, which Plex may choose, is as good as AAC`() {
+        val made = PlexFixture.text("decision-transcode")
+        plex.json(
+            DECISION,
+            made.replace("\"codec\": \"eac3\"", "\"codec\": \"mp3\"").replace("\"audioCodec\": \"eac3\"", "\"audioCodec\": \"mp3\""),
+        )
+        assertTrue(forTv().isTranscoding)
     }
 
     @Test

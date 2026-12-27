@@ -152,6 +152,10 @@ class ActiveServerClient(
 
     override val extractsSubtitles get() = client.extractsSubtitles
 
+    override suspend fun conversionRights() = ask { it.conversionRights() }
+
+    override fun withoutScrubPictures(path: String) = client.withoutScrubPictures(path)
+
     override fun playDetails(playSessionId: String) = client.playDetails(playSessionId)
 
     override suspend fun storeTrackPicks(

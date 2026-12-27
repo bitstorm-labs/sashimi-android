@@ -47,6 +47,7 @@ import dev.bitstorm.sashimi.core.remote.OkHttpRemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteProtocol
 import dev.bitstorm.sashimi.core.remote.RemoteSocketConnector
 import dev.bitstorm.sashimi.core.remote.RemoteTarget
+import dev.bitstorm.sashimi.core.server.ConversionRights
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
@@ -1400,6 +1401,13 @@ class JellyfinClient(
 
     /** `GET /Users/Me`: the signed-in user with their policy (the admin gate). */
     suspend fun getCurrentUser(): CurrentUserDto = decode(execute("GET", "/Users/Me"))
+
+    override suspend fun conversionRights(): ConversionRights {
+        val policy = getCurrentUser().policy
+        return ConversionRights(video = policy?.mayConvertVideo != false, audio = policy?.mayConvertAudio != false)
+    }
+
+    override fun withoutScrubPictures(path: String): String = path + (if ('?' in path) "&" else "?") + "enableTrickplay=false"
 
     /** Every session the server saw in the last 16 minutes (all users, for an admin). */
     suspend fun getAdminSessions(): List<SessionInfoDto> =

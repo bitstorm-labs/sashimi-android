@@ -8,7 +8,7 @@ import kotlinx.serialization.Serializable
 // live Jellyfin 12.2 server (see the plan in plans/sashimi-android). Fields the
 // server does not send (buffering, for one) are deliberately absent.
 
-/** `GET /Users/Me`: only the admin flag is read. */
+/** `GET /Users/Me`: only the admin flag and what may be converted are read. */
 @Serializable
 data class CurrentUserDto(
     @SerialName("Id") val id: String? = null,
@@ -19,6 +19,8 @@ data class CurrentUserDto(
 @Serializable
 data class UserPolicyDto(
     @SerialName("IsAdministrator") val isAdministrator: Boolean? = null,
+    @SerialName("EnableVideoPlaybackTranscoding") val mayConvertVideo: Boolean? = null,
+    @SerialName("EnableAudioPlaybackTranscoding") val mayConvertAudio: Boolean? = null,
 )
 
 /** One entry of `GET /Sessions`. */

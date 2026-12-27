@@ -43,8 +43,7 @@ data class PlexPlayDetails(
  *
  * **The conversion's timeline.** Its playlist always covers the whole title, from zero, so the
  * player seeks to the resume point on either kind of stream. No `offset` is sent, as on the
- * Apple and Roku apps, which seek the same way. That is unlike Jellyfin, whose converted
- * stream starts at the resume point.
+ * Apple and Roku apps, which seek the same way. Jellyfin's converted stream is no different.
  */
 internal class PlexPlayback(
     private val server: PlexServer,
@@ -116,7 +115,7 @@ internal class PlexPlayback(
                 streams.firstOrNull { it.type == "Subtitle" && it.index == index }
             }
         // A subtitle that is a file of its own is fetched apart, and the stream doesn't change for it.
-        val inStream = wanted?.takeIf { needsStream(it) }
+        val inStream = wanted?.takeIf { needsStream(it) || takesPictureOnly(request.profile) }
         val session = UUID.randomUUID().toString()
         val play = Play(chosen.part.id, now(), needsStored = inStream != null)
         // This stream takes over from any other of the file.
@@ -141,7 +140,7 @@ internal class PlexPlayback(
         play: Play,
     ): PlaybackInfoResponse {
         val streams = chosen.source.mediaStreams.orEmpty()
-        val burns = subtitle != null && isBurnedIn(subtitle)
+        val burns = subtitle != null && (isBurnedIn(subtitle) || takesPictureOnly(request.profile))
         val isSegmented = subtitle != null && !burns
 
         val video = streams.firstOrNull { it.type == "Video" }
@@ -311,6 +310,9 @@ internal class PlexPlayback(
     /** Styled ones inside the file, and pictures. Text is shown by the player. */
     private fun isBurnedIn(subtitle: MediaStream): Boolean =
         !SubtitleCodecs.isText(subtitle.codec) || (subtitle.isExternal != true && SubtitleCodecs.isStyled(subtitle.codec))
+
+    /** Whoever plays it shows no subtitle by itself, not even text: a TV. */
+    private fun takesPictureOnly(profile: DeviceProfile): Boolean = profile.subtitleProfiles.isEmpty()
 
     /** Plex hands out a subtitle that is a file. One inside the video's file comes with the stream or not at all. */
     private fun needsStream(subtitle: MediaStream): Boolean = subtitle.isExternal != true || !SubtitleCodecs.isText(subtitle.codec)

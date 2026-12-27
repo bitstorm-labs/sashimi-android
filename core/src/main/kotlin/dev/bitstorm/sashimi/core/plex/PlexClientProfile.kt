@@ -102,7 +102,7 @@ internal class PlexClientProfile(
         val limits =
             profile.codecProfiles
                 // One that counts for some films only can't be said to Plex.
-                .filter { it.type == "Video" && it.codec != null && it.applyConditions.isEmpty() }
+                .filter { it.codec != null && it.applyConditions.isEmpty() }
                 .flatMap(::limitations)
         val playable = profile.directPlayProfiles.flatMap { it.audioCodec.csv() }
         val surround = SURROUND.filter { takesSurround && it in playable }
@@ -136,17 +136,22 @@ internal class PlexClientProfile(
         return (listOf(target) + limits).joinToString("+")
     }
 
-    private fun limitations(limit: CodecProfile): List<String> =
-        limit.conditions.mapNotNull { condition ->
+    private fun limitations(limit: CodecProfile): List<String> {
+        val scope = if (limit.type == "VideoAudio") "videoAudioCodec" else "videoCodec"
+        return limit.conditions.mapNotNull { condition ->
             val name =
                 when (condition.property) {
+                    "AudioChannels" -> "audio.channels"
+                    "VideoFramerate" -> "video.frameRate"
+                    "VideoLevel" -> "video.level"
                     "Width" -> "video.width"
                     "Height" -> "video.height"
                     "VideoBitDepth" -> "video.bitDepth"
                     else -> return@mapNotNull null
                 }
-            "add-limitation(scope=videoCodec&scopeName=${limit.codec}&type=upperBound&name=$name&value=${condition.value})"
+            "add-limitation(scope=$scope&scopeName=${limit.codec}&type=upperBound&name=$name&value=${condition.value})"
         }
+    }
 
     companion object {
         private val SURROUND = listOf("ac3", "eac3")
