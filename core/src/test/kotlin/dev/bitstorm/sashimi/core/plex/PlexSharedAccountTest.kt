@@ -378,7 +378,7 @@ class PlexSharedAccountTest {
                     jellyfinClient.configure(serverUrl = "http://stub.local", accessToken = "other-token", userId = "other")
                 }
             assertTrue("nothing is sent as the other one", jellyfin.calls(unlinkCall).isEmpty())
-            assertEquals("known: $known", PlexSignOutResult.WATCHLIST_STILL_LINKED, result)
+            assertEquals("known: $known", PlexSignOutResult.STOPPED, result)
             assertEquals("moviefan", accounts.account.value?.username)
         }
     }

@@ -59,6 +59,8 @@ class PlexAccountViewModel(
                     PlexSignOutResult.WATCHLIST_STILL_LINKED ->
                         "Couldn't disconnect your Watchlist from Plex, so nothing has changed: your servers and Requests " +
                             "are still signed in too. Try again."
+                    // Whoever reads this may not be the one who began it.
+                    PlexSignOutResult.STOPPED -> PLEX_SIGN_OUT_STOPPED
                     PlexSignOutResult.STILL_SIGNED_IN -> "Couldn't sign out of Plex on this device. Try again."
                 }
             if (viewModelScope.isActive) _message.value = problem else problem?.let(sayElsewhere)
@@ -67,6 +69,8 @@ class PlexAccountViewModel(
 }
 
 internal const val SIGNING_OUT_OF_PLEX = "Signing out of Plex…"
+internal const val PLEX_SIGN_OUT_STOPPED =
+    "Signing out of Plex stopped because the server or user was changed. You're still signed in to Plex."
 
 /** What the account is for. */
 internal fun plexAccountText(hasWatchlist: Boolean): String =
