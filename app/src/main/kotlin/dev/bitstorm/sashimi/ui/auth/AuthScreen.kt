@@ -51,6 +51,7 @@ fun AuthScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val localServers by viewModel.localServers.collectAsStateWithLifecycle()
+    val savedServers by viewModel.savedServers.collectAsStateWithLifecycle()
     val quickConnect by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
     val showsCode = state.showLogin && quickConnect != QuickConnectSignInPhase.Idle
     LaunchedEffect(quickConnect) { if (quickConnect == QuickConnectSignInPhase.SignedIn) onComplete() }
@@ -104,10 +105,11 @@ fun AuthScreen(
                 onCancelAttempt = viewModel::cancelAttempt,
                 modifier = fieldModifier,
             )
-            FindServers(localServers, state.serverUrl, viewModel::findServers, viewModel::pickServer, fieldModifier)
+            FindServers(localServers, savedServers, state.serverUrl, viewModel::findServers, viewModel::pickServer, fieldModifier)
         } else if (showsCode) {
             QuickConnectEntry(
                 phase = quickConnect,
+                serverUrl = state.normalizedUrl.orEmpty(),
                 onNewCode = viewModel::startQuickConnect,
                 onCodeShown = viewModel::onQuickConnectCodeShown,
                 onCancel = viewModel::cancelQuickConnect,
@@ -117,6 +119,7 @@ fun AuthScreen(
             LoginEntry(
                 username = state.username,
                 password = state.password,
+                serverUrl = state.normalizedUrl.orEmpty(),
                 isUnencrypted = isUnencryptedServerUrl(state.normalizedUrl),
                 isConnecting = state.isConnecting,
                 onUsernameChange = viewModel::onUsernameChange,
@@ -196,6 +199,7 @@ private fun ServerEntry(
 private fun LoginEntry(
     username: String,
     password: String,
+    serverUrl: String,
     isUnencrypted: Boolean,
     isConnecting: Boolean,
     onUsernameChange: (String) -> Unit,
@@ -211,7 +215,13 @@ private fun LoginEntry(
         text = "Enter your credentials",
         color = SashimiTextSecondary,
         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = 24.dp),
+    )
+    Text(
+        text = serverUrl.substringAfter("://"),
+        color = SashimiTextSecondary,
+        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(bottom = 8.dp),
     )
     OutlinedTextField(
         value = username,

@@ -490,5 +490,31 @@ class AuthViewModelTest {
             }
         }
 
+    @Test
+    fun `on TV too, a server found gets no request before the person connects, and no code until then`() =
+        JellyfinOnLan("Attic").use { lan ->
+            rule.test {
+                serverWithQuickConnect(enabled = true)
+                val vm =
+                    AuthViewModel(
+                        client = client,
+                        session = session,
+                        quickConnectService = JellyfinQuickConnectSignInService(client, session),
+                        startsWithQuickConnect = true,
+                        localNetworks = { listOf(lan.network) },
+                    )
+                vm.findServers()
+                vm.pickServer(found(vm))
+                advanceUntilIdle()
+                assertEquals(emptyList<String>(), server.requested)
+                assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
+
+                vm.connect()
+                runCurrent()
+                assertTrue("${server.requested}", server.requested.any { "/QuickConnect/Initiate" in it })
+                vm.cancelQuickConnect()
+            }
+        }
+
     // endregion
 }

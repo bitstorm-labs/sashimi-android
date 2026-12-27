@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.server.LocalServerFinder
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -60,6 +61,9 @@ class AuthViewModel(
 
     private val finder = LocalServerFinder(viewModelScope, localNetworks)
 
+    /** To tell a server found from those saved. */
+    val savedServers: StateFlow<List<ServerConfig>> = session.servers
+
     /** The Jellyfin servers on this network, once somebody asked for them. */
     val localServers: StateFlow<LocalServerSearch> = finder.search
 
@@ -84,7 +88,7 @@ class AuthViewModel(
     /** Only ever on request. It holds nothing up: an address can be typed and connected to meanwhile. */
     fun findServers() = finder.start()
 
-    /** The same as typing its address: nothing has been sent to it yet, and [connect] checks it like any other. */
+    /** Only the same as typing its address: nothing is sent to it before the person has seen that, and connects. */
     fun pickServer(server: FoundServer) {
         if (_state.value.isConnecting) return
         onServerUrlChange(server.url)

@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import dev.bitstorm.sashimi.core.network.SignInMessages
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
@@ -19,6 +21,7 @@ import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.core.server.FoundServer
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import org.junit.Assert.assertEquals
@@ -47,6 +50,7 @@ class TvSignInTest {
     private var state by mutableStateOf(AuthUiState())
     private var phase: QuickConnectSignInPhase by mutableStateOf(QuickConnectSignInPhase.Idle)
     private var search by mutableStateOf(LocalServerSearch())
+    private var saved by mutableStateOf(emptyList<ServerConfig>())
     private val done = mutableListOf<String>()
     private var now = 0L
     private val shownCode = ShownCode { now }
@@ -73,7 +77,7 @@ class TvSignInTest {
     ) {
         this.state = state
         this.phase = phase
-        tv.show { TvSignIn(this.state, this.phase, actions, message, onLeave, search) }
+        tv.show { TvSignIn(this.state, this.phase, actions, message, onLeave, search, saved) }
     }
 
     private val connected = AuthUiState(showLogin = true, normalizedUrl = "http://jellyfin.test", quickConnectOffered = true)
@@ -222,7 +226,7 @@ class TvSignInTest {
         assertShows(MESSAGE)
     }
 
-    private fun found(count: Int) = List(count) { FoundServer("Server ${it + 1}", "http://192.0.2.${it + 1}:8096") }
+    private fun found(count: Int) = List(count) { FoundServer("Server ${it + 1}", "http://192.0.2.${it + 1}:8096", "$it") }
 
     @Test
     fun `with a remote alone, the servers on the network are found and one is picked`() {
@@ -252,16 +256,44 @@ class TvSignInTest {
             assertTrue("in view", tv.focusIsOnScreen())
         }
         tv.press(KEYCODE_DPAD_CENTER)
-        assertEquals("pick http://192.0.2.8:8096", done.last())
+        assertEquals("only filled in", listOf("find", "pick http://192.0.2.8:8096"), done)
+        state = AuthUiState(serverUrl = "http://192.0.2.8:8096")
+        tv.compose.waitForIdle()
+        assertEquals("Connect", tv.focusedText())
+        tv.compose.onNodeWithText("http://192.0.2.8:8096").assertIsDisplayed()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("connect", done.last())
+    }
 
-        // It says so on the server itself: the button that usually does is scrolled away.
-        state = AuthUiState(serverUrl = "http://192.0.2.8:8096", isConnecting = true)
+    @Test
+    fun `the code's page says when nothing is encrypted`() {
+        val warning = "This server uses http://, so your sign-in is sent unencrypted."
+        show(connected, QuickConnectSignInPhase.Waiting(CODE))
+        assertShows("Sign in to jellyfin.test")
+        assertShows(warning)
+        assertTrue(tv.focusedState().orEmpty().endsWith(warning))
+        state = connected.copy(normalizedUrl = "https://jellyfin.test")
         tv.compose.waitForIdle()
-        assertEquals("Server 8 192.0.2.8:8096 Connecting…", tv.focusedText())
-        state = state.copy(isConnecting = false, errorMessage = SignInMessages.UNREACHABLE)
+        assertShows(warning, times = 0)
+    }
+
+    @Test
+    fun `servers with one name are told apart`() {
+        saved = listOf(ServerConfig("saved", "Attic", "https://media.example.com", "alice", "u1", jellyfinId = "1"))
+        show(AuthUiState())
+        search =
+            LocalServerSearch(
+                Status.FINISHED,
+                listOf(FoundServer("Attic", "http://192.0.2.24:8096", "1"), FoundServer("Attic", "http://192.0.2.66:8096", "2")),
+            )
         tv.compose.waitForIdle()
-        assertTrue("where the message is", "Server URL" in tv.focusedText())
-        assertTrue(tv.focusIsOnScreen())
+        val name = "Same name as your saved server at media.example.com"
+        val twin = "Another server here has the same name"
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        assertEquals("Attic 192.0.2.24:8096 $name $twin", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Attic 192.0.2.66:8096 $name, but a different server $twin", tv.focusedText())
+        tv.screenshot("signin-servers-same-name")
     }
 
     @Test
@@ -305,7 +337,7 @@ class TvSignInTest {
         search =
             LocalServerSearch(
                 Status.FINISHED,
-                listOf(FoundServer("Lantern House", "http://192.0.2.10:8096"), FoundServer("Attic", "http://192.0.2.24:8096")),
+                listOf(FoundServer("Lantern House", "http://192.0.2.10:8096", "1"), FoundServer("Attic", "http://192.0.2.24:8096", "2")),
             )
         tv.press(KEYCODE_DPAD_DOWN, times = 3)
         tv.screenshot("signin-servers-found")
@@ -314,6 +346,9 @@ class TvSignInTest {
         state = named
         phase = QuickConnectSignInPhase.Waiting(CODE)
         tv.screenshot("signin-quick")
+        state = connected
+        tv.screenshot("signin-quick-http")
+        state = named
         phase = QuickConnectSignInPhase.Expired
         tv.screenshot("signin-quick-expired")
         phase = QuickConnectSignInPhase.Idle
@@ -330,7 +365,7 @@ class TvSignInTest {
         phase = QuickConnectSignInPhase.Expired
         tv.compose.waitForIdle()
         assertEquals("Get New Code", tv.focusedText())
-        assertEquals("Code expired", tv.focusedState())
+        assertTrue(tv.focusedState().orEmpty().startsWith("Code expired"))
         phase = QuickConnectSignInPhase.Idle
         state = connected.copy(errorMessage = "Wrong username or password.")
         tv.compose.waitForIdle()

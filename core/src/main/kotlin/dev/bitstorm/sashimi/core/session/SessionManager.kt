@@ -591,6 +591,7 @@ class SessionManager(
                 url = serverUrl,
                 username = user.name,
                 userId = user.id,
+                jellyfinId = user.serverId,
             )
         saveCredential(credential, server.id, replacing = null)
         _servers.value = _servers.value + server

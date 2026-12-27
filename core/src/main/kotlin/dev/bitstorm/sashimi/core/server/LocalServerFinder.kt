@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.server
 
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,10 +31,40 @@ import java.net.URI
 data class FoundServer(
     val name: String,
     val url: String,
+    /** What it says its Jellyfin id is. */
+    val id: String,
 ) {
     /** For the screen: where it is, whatever it calls itself. */
     val address: String get() = url.substringAfter("://")
+
+    /**
+     * What to say beside it when its name alone doesn't tell it from others: those [found] with it, and those
+     * [saved]. A saved server found at another address is most often the same one, reached from outside
+     * till now, so this only says where that is. An id that differs is said, one that is the same proves nothing.
+     */
+    fun notes(
+        found: List<FoundServer>,
+        saved: List<ServerConfig>,
+    ): List<String> {
+        val alike = saved.filter { it.name.sameNameAs(name) }
+        val here = alike.filter { it.url.trimEnd('/').equals(url, ignoreCase = true) }
+        val other = (here.ifEmpty { alike }).firstOrNull()
+        val hasOtherId = other?.jellyfinId.let { it != null && it != id }
+        return listOfNotNull(
+            when {
+                other == null -> null
+                here.isEmpty() ->
+                    "Same name as your saved server at ${other.url.trimEnd('/').substringAfter("://")}" +
+                        if (hasOtherId) ", but a different server" else ""
+                hasOtherId -> "Same name and address as your saved server, but a different server"
+                else -> null
+            },
+            "Another server here has the same name".takeIf { found.count { it.name.sameNameAs(name) } > 1 },
+        )
+    }
 }
+
+private fun String.sameNameAs(other: String) = plainName(this).equals(plainName(other), ignoreCase = true)
 
 data class LocalServerSearch(
     val status: Status = Status.IDLE,
@@ -197,16 +228,17 @@ internal fun foundServer(
     if (server.id.isBlank()) return null
     val url = "http://$sender:${httpPort(server.address) ?: DEFAULT_PORT}"
     if (url.toHttpUrlOrNull() == null) return null
-    // On one line and in the order it is read: a name can't pass for something else on the screen.
-    val name =
-        server.name
-            .map { if (it.isISOControl() || it.category in INVISIBLE) ' ' else it }
-            .joinToString("")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-            .take(MAX_NAME)
-    return FoundServer(name.ifEmpty { "Jellyfin" }, url)
+    return FoundServer(plainName(server.name).ifEmpty { "Jellyfin" }, url, server.id)
 }
+
+/** On one line and in the order it is read: a name can't pass for something else on the screen. */
+private fun plainName(name: String): String =
+    name
+        .map { if (it.isISOControl() || it.category in INVISIBLE) ' ' else it }
+        .joinToString("")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+        .take(MAX_NAME)
 
 private fun httpPort(address: String?): Int? {
     val uri = runCatching { URI(address?.let { if ("://" in it) it else "http://$it" } ?: return null) }.getOrNull() ?: return null

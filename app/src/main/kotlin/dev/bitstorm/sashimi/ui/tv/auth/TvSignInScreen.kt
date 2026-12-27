@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.auth
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,9 +46,12 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.server.FoundServer
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
+import dev.bitstorm.sashimi.ui.auth.UNENCRYPTED_SIGN_IN
 import dev.bitstorm.sashimi.ui.auth.WhileCodeIsShown
+import dev.bitstorm.sashimi.ui.auth.signInTo
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -59,6 +62,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import kotlinx.coroutines.launch
 
 private val FormWidth = 410.dp
 
@@ -76,7 +80,6 @@ class TvSignInActions(
     val onUseDifferentServer: () -> Unit = {},
     val onBackToAddress: () -> Unit = {},
     val onFindServers: () -> Unit = {},
-    /** Picked with the remote: goes there at once. */
     val onPickServer: (FoundServer) -> Unit = {},
 )
 
@@ -94,6 +97,7 @@ fun TvSignInScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val localServers by viewModel.localServers.collectAsStateWithLifecycle()
+    val savedServers by viewModel.savedServers.collectAsStateWithLifecycle()
     val phase by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
     LaunchedEffect(phase) { if (phase == QuickConnectSignInPhase.SignedIn) onComplete() }
     val actions =
@@ -111,13 +115,10 @@ fun TvSignInScreen(
                 onUseDifferentServer = viewModel::useDifferentServer,
                 onBackToAddress = viewModel::backToAddress,
                 onFindServers = viewModel::findServers,
-                onPickServer = {
-                    viewModel.pickServer(it)
-                    viewModel.connect()
-                },
+                onPickServer = viewModel::pickServer,
             )
         }
-    TvSignIn(state, phase, actions, message, onLeave, localServers)
+    TvSignIn(state, phase, actions, message, onLeave, localServers, savedServers)
 }
 
 @Composable
@@ -128,6 +129,7 @@ internal fun TvSignIn(
     message: String? = null,
     onLeave: (() -> Unit)? = null,
     localServers: LocalServerSearch = LocalServerSearch(),
+    savedServers: List<ServerConfig> = emptyList(),
 ) {
     val showsCode = state.showLogin && phase != QuickConnectSignInPhase.Idle
     BackHandler(enabled = onLeave != null || state.showLogin || state.isConnecting) {
@@ -139,7 +141,7 @@ internal fun TvSignIn(
         }
     }
     when {
-        !state.showLogin -> ServerStep(state, actions, message, localServers)
+        !state.showLogin -> ServerStep(state, actions, message, localServers, savedServers)
         showsCode -> QuickConnectStep(state, phase, actions, message)
         else -> PasswordStep(state, actions, message)
     }
@@ -177,15 +179,13 @@ private fun ServerStep(
     actions: TvSignInActions,
     message: String?,
     localServers: LocalServerSearch,
-) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(rememberScrollState())) {
+    savedServers: List<ServerConfig>,
+    scroll: ScrollState = rememberScrollState(),
+) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(scroll)) {
     val address = remember { FocusRequester() }
     LaunchedEffect(Unit) { address.requestFocus() }
-    var isPicked by remember { mutableStateOf(false) }
-    // What went wrong is said under the address, which a server far down the list has scrolled away.
-    LaunchedEffect(state.errorMessage) {
-        if (state.errorMessage != null && isPicked) address.requestFocus()
-        if (state.errorMessage != null) isPicked = false
-    }
+    val connect = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     Column(Modifier.padding(top = 28.dp).width(FormWidth)) {
         TvTextField(
             label = "Server URL",
@@ -197,16 +197,27 @@ private fun ServerStep(
             keyboardActions = KeyboardActions(onGo = { actions.onConnect() }),
         )
         Spacer(Modifier.height(20.dp))
-        SubmitButton("Connect", "Connecting…", ready = state.serverUrl.isNotBlank(), state, actions.onConnect)
+        SubmitButton(
+            "Connect",
+            "Connecting…",
+            ready = state.serverUrl.isNotBlank(),
+            state,
+            actions.onConnect,
+            Modifier.focusRequester(connect),
+        )
     }
     ErrorLine(state.errorMessage)
     TvFindServers(
         localServers,
-        connectingTo = state.serverUrl.takeIf { state.isConnecting },
+        savedServers,
         onFind = actions.onFindServers,
         onPick = {
-            isPicked = true
             actions.onPickServer(it)
+            // To see the whole address, and connect with one more press.
+            scope.launch {
+                scroll.scrollTo(0)
+                connect.requestFocus()
+            }
         },
         Modifier.padding(top = 14.dp, bottom = TvMargins.Vertical).width(FormWidth),
     )
@@ -293,11 +304,17 @@ private fun QuickConnectStep(
             QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress("Getting a code…")
         }
     }
+    val unencrypted = UNENCRYPTED_SIGN_IN.takeIf { isUnencryptedServerUrl(state.normalizedUrl) }
+    if (unencrypted != null) Text(unencrypted, color = SashimiTextSecondary, fontSize = 12.sp)
     val first = remember { FocusRequester() }
     // The retry button comes and goes: take focus with it, so there is always one to press.
     LaunchedEffect(retry != null) { first.requestFocus() }
     // TalkBack drops anything else announced as the focus moves to the button.
-    val focused = Modifier.focusRequester(first).semantics { stateDescription = spokenStatus(phase) }
+    val focused =
+        Modifier.focusRequester(first).semantics {
+            stateDescription =
+                listOfNotNull(spokenStatus(phase), unencrypted).joinToString(" ")
+        }
     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (retry != null) {
             TvButton(retry, actions.onStartQuickConnect, focused, style = TvButtonStyle.Large)
@@ -381,14 +398,15 @@ private fun SubmitButton(
     ready: Boolean,
     state: AuthUiState,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) = TvButton(
     text = if (state.isConnecting) busyText else text,
     onClick = { if (ready && !state.isConnecting) onClick() },
-    modifier = Modifier.width(FormWidth),
+    modifier = modifier.width(FormWidth),
     style = if (ready && !state.isConnecting) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
 )
 
-private fun signInTo(state: AuthUiState): String = "Sign in to " + state.normalizedUrl.orEmpty().substringAfter("://")
+private fun signInTo(state: AuthUiState): String = signInTo(state.normalizedUrl.orEmpty())
 
 private val SubtitleColor = Color(0xFFB4B4BA)
 private val ProgressColor get() = accentShade(Color(0xFFB28EDE))

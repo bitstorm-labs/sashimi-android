@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.server.FoundServer
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.FINDING_SERVERS
 import dev.bitstorm.sashimi.ui.auth.FIND_SERVERS
 import dev.bitstorm.sashimi.ui.auth.message
@@ -40,11 +41,11 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 
-/** The last thing on the address page, so a remote doesn't have to type one. */
+/** The last thing on the address page, so a remote doesn't have to type one. Picking one only fills in the address. */
 @Composable
 internal fun TvFindServers(
     search: LocalServerSearch,
-    connectingTo: String?,
+    saved: List<ServerConfig>,
     onFind: () -> Unit,
     onPick: (FoundServer) -> Unit,
     modifier: Modifier,
@@ -66,7 +67,7 @@ internal fun TvFindServers(
             fontSize = 14.sp,
         )
     }
-    for (server in search.servers) ServerRow(server, isConnecting = server.url == connectingTo) { onPick(server) }
+    for (server in search.servers) ServerRow(server, server.notes(search.servers, saved)) { onPick(server) }
     search.message()?.let {
         Text(
             it,
@@ -82,7 +83,7 @@ internal fun TvFindServers(
 @Composable
 private fun ServerRow(
     server: FoundServer,
-    isConnecting: Boolean,
+    notes: List<String>,
     onPick: () -> Unit,
 ) {
     val interaction = remember { TvInteractionSource() }
@@ -109,7 +110,7 @@ private fun ServerRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(server.address, color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+            for (note in notes) Text(note, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
-        if (isConnecting) Text("Connecting…", color = SashimiTextSecondary, fontSize = 13.sp)
     }
 }

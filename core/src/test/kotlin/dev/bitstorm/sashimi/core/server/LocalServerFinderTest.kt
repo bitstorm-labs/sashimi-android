@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.server
 
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -90,7 +91,7 @@ class LocalServerFinderTest {
         val search = finder(home(port), home(port)).finish()
         assertEquals(Status.FINISHED, search.status)
         assertEquals(
-            listOf(FoundServer("Attic", "http://127.0.0.1:8096"), FoundServer("Cellar", "http://127.0.0.1:8097")),
+            listOf(FoundServer("Attic", "http://127.0.0.1:8096", "1"), FoundServer("Cellar", "http://127.0.0.1:8097", "1")),
             search.servers.sortedBy { it.url },
         )
         assertEquals("127.0.0.1:8096", search.servers.minBy { it.url }.address)
@@ -219,6 +220,55 @@ class LocalServerFinderTest {
         assertEquals("Дача 書庫", name("Дача 書庫"))
         assertEquals("Jellyfin", name("""​ """))
         assertTrue(name("x".repeat(1_000))!!.length <= 60)
+    }
+
+    // endregion
+
+    // region Names that don't tell servers apart
+
+    private fun saved(
+        url: String,
+        jellyfinId: String? = "1",
+        name: String = "Attic",
+    ) = ServerConfig("saved", name, url, "alice", "u1", jellyfinId = jellyfinId)
+
+    private val attic = FoundServer("Attic", "http://192.0.2.9:8096", "1")
+
+    private fun notes(
+        vararg saved: ServerConfig,
+        found: List<FoundServer> = listOf(attic),
+    ) = attic.notes(found, saved.toList())
+
+    @Test
+    fun `a server on its own, or saved at this address, needs no word`() {
+        assertEquals(emptyList<String>(), notes())
+        assertEquals(emptyList<String>(), notes(saved("http://192.0.2.50:8096", name = "Cellar")))
+        assertEquals(emptyList<String>(), notes(saved("http://192.0.2.9:8096/")))
+        assertEquals(emptyList<String>(), notes(saved("http://192.0.2.9:8096", jellyfinId = null)))
+        // Saved at both of its addresses.
+        assertEquals(emptyList<String>(), notes(saved("https://media.example.com"), saved("http://192.0.2.9:8096")))
+    }
+
+    @Test
+    fun `one named like a saved server says where that is, and whether it is another`() {
+        val elsewhere = "Same name as your saved server at media.example.com"
+        assertEquals(listOf(elsewhere), notes(saved("https://media.example.com")))
+        assertEquals("saved before ids were", listOf(elsewhere), notes(saved("https://media.example.com/", jellyfinId = null)))
+        assertEquals("however it is written", listOf(elsewhere), notes(saved("https://media.example.com", name = " ATTIC")))
+        assertEquals(listOf("$elsewhere, but a different server"), notes(saved("https://media.example.com", jellyfinId = "2")))
+        assertEquals(
+            listOf("Same name and address as your saved server, but a different server"),
+            notes(saved("http://192.0.2.9:8096", jellyfinId = "2")),
+        )
+    }
+
+    @Test
+    fun `two found with one name say so, whatever their ids`() {
+        val twin = FoundServer("attic", "http://192.0.2.66:8096", "1")
+        val other = FoundServer("Cellar", "http://192.0.2.67:8096", "1")
+        assertEquals(emptyList<String>(), notes(found = listOf(attic, other)))
+        assertEquals(listOf("Another server here has the same name"), notes(found = listOf(attic, twin, other)))
+        assertEquals(2, notes(saved("https://media.example.com"), found = listOf(attic, twin)).size)
     }
 
     // endregion

@@ -336,6 +336,10 @@ def find_server():
     expect_focus(f"Lantern House {ADDRESS.split('//')[1]}", "finding the server, Down")
     picture("found-server")
     press(OK)
+    expect_focus("Connect", "picking the server")
+    if not shows(ADDRESS):
+        fail("the address of the server picked isn't on screen")
+    press(OK)
     wait("sign-in after picking the server", lambda: shows("Sign in to"), 30)
     say("Found the server on the network and picked it")
 

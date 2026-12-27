@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.core.server.FoundServer
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 
 internal const val FIND_SERVERS = "Find Servers on Network"
@@ -50,6 +51,7 @@ internal fun LocalServerSearch.message(): String? =
 @Composable
 internal fun FindServers(
     search: LocalServerSearch,
+    saved: List<ServerConfig>,
     serverUrl: String,
     onFind: () -> Unit,
     onPick: (FoundServer) -> Unit,
@@ -64,7 +66,9 @@ internal fun FindServers(
         }
         Text(if (isSearching) FINDING_SERVERS else FIND_SERVERS, Modifier.padding(start = 8.dp))
     }
-    for (server in search.servers) ServerRow(server, isPicked = server.url == serverUrl, { onPick(server) }, modifier)
+    for (server in search.servers) {
+        ServerRow(server, server.notes(search.servers, saved), isPicked = server.url == serverUrl, { onPick(server) }, modifier)
+    }
     search.message()?.let {
         Text(
             it,
@@ -79,6 +83,7 @@ internal fun FindServers(
 @Composable
 private fun ServerRow(
     server: FoundServer,
+    notes: List<String>,
     isPicked: Boolean,
     onPick: () -> Unit,
     modifier: Modifier,
@@ -96,6 +101,7 @@ private fun ServerRow(
     Column(Modifier.weight(1f)) {
         Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
         Text(server.address, color = SashimiTextSecondary, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+        for (note in notes) Text(note, color = SashimiTextSecondary, style = MaterialTheme.typography.bodySmall)
     }
     if (isPicked) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
 }
