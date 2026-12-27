@@ -15,6 +15,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
@@ -61,6 +62,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackFailureMapping
 import dev.bitstorm.sashimi.core.playback.PlaybackRecoveryPlan
 import dev.bitstorm.sashimi.core.playback.PlaybackReports
 import dev.bitstorm.sashimi.core.playback.PlaybackSource
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.ProgressReporter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.RecoveryDecision
@@ -83,6 +85,7 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.UpNextEvent
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.core.playback.UpgradeDecision
+import dev.bitstorm.sashimi.core.playback.playerChapters
 import dev.bitstorm.sashimi.core.plex.PlexError
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.MediaServerClient
@@ -186,6 +189,8 @@ class PlayerViewModel(
     private val downloadServerId: String?,
     /** The active server when the route opened, for an unscoped lookup. */
     private val activeServerId: () -> String?,
+    /** Whether a client is signed in where a download from this server came from; see [ServerScopedClients.isFor]. */
+    private val isFor: (client: MediaServerClient, serverId: String) -> Boolean,
     /** Told while this player plays, so the server can still reach it with Stop (#161). */
     private val remotePresence: RemoteControlPresence,
     /** Told while any player is open, so it deletes nothing being watched. */
@@ -301,10 +306,27 @@ class PlayerViewModel(
     /** What is playing, for a screen that shows more of it than [PlayerUiState]'s title. */
     val item: StateFlow<BaseItemDto?> = _item.asStateFlow()
 
-    private var currentItem: BaseItemDto? = null
+    private val _chapters = MutableStateFlow<List<PlayerChapter>>(emptyList())
+
+    /** The current item's, or none. */
+    val chapters: StateFlow<List<PlayerChapter>> = _chapters.asStateFlow()
+
+    /** The current item as its server gave it, with its chapters. */
+    private var chaptersOf: BaseItemDto? = null
         set(value) {
             field = value
+            _chapters.value = value?.playerChapters(videoEndMs).orEmpty()
+        }
+
+    /** Where the current item's own video ends, once a stream or file of it said so. */
+    private var videoEndMs: Long? = null
+
+    private var currentItem: BaseItemDto? = null
+        set(value) {
+            if (field?.id != value?.id) videoEndMs = null
+            field = value
             _item.value = value
+            chaptersOf = value
             // Every item change (initial load, local playback, auto-play-next)
             // re-resolves the scrub thumbnails; null when it has none.
             _trickplay.value = value?.let { TrickplayMath.select(it.id, it.trickplay, preferredMediaSourceId = it.id) }
@@ -352,9 +374,13 @@ class PlayerViewModel(
      */
     private var localKey: DownloadKey? = null
         set(value) {
+            if (value != field) isForeignDownload = value != null && !isFor(client, value.serverId)
             field = value
             downloads.nowPlaying(this, value)
         }
+
+    /** What plays is a download [client] can say nothing about, and must not be told about: it is only played from this device. */
+    private var isForeignDownload = false
 
     private val isLocalPlayback: Boolean get() = localKey != null
 
@@ -429,6 +455,17 @@ class PlayerViewModel(
                 // An empty player reaches ENDED too, when a media button
                 // prepares it between streams; that is not the item ending.
                 if (playbackState == Player.STATE_ENDED && player.mediaItemCount > 0) onPlaybackEnded()
+            }
+
+            override fun onTimelineChanged(
+                timeline: Timeline,
+                reason: Int,
+            ) {
+                val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 && !player.isCurrentMediaItemDynamic } ?: return
+                val endMs = timelineOffsetMs + duration
+                if (!isOwnMediaLoaded || endMs == videoEndMs) return
+                videoEndMs = endMs
+                chaptersOf = chaptersOf
             }
 
             override fun onPositionDiscontinuity(
@@ -575,7 +612,8 @@ class PlayerViewModel(
 
     /** The download to play for [id] and its video file, or null to stream. */
     private suspend fun localDownload(id: String): Pair<DownloadKey, java.io.File>? {
-        val key = downloads.playableDownload(id, downloadServerId, activeServerId()) ?: return null
+        val serverId = downloadServerId ?: localKey?.serverId?.takeIf { isForeignDownload }
+        val key = downloads.playableDownload(id, serverId, activeServerId()) ?: return null
         val file = downloads.openVideo(this, key) ?: return null
         return key to file
     }
@@ -594,8 +632,9 @@ class PlayerViewModel(
         val playbackItemId = key.itemId
         if (key != localKey) isOwnMediaLoaded = false
         localKey = key
-        // Reconstruct the item from the server when reachable, else from the store.
-        val serverItem = runCatchingCancellable { client.getItem(playbackItemId) }.getOrNull()
+        // Reconstruct the item from the server when reachable, else from the store. Another server would answer for
+        // another title or person, and be told how far this one got.
+        val serverItem = if (!isForeignDownload) runCatchingCancellable { client.getItem(playbackItemId) }.getOrNull() else null
         val item =
             serverItem
                 ?: downloads.downloadedItem(key)?.let { OfflineReconstruction.asBaseItemDto(it) }
@@ -604,6 +643,7 @@ class PlayerViewModel(
                     return
                 }
         currentItem = item
+        if (serverItem != null) downloads.saveChapters(key, serverItem.chapters)
         startTracks(item)
         stallDetector.reset()
 
@@ -1109,7 +1149,7 @@ class PlayerViewModel(
             .setSubtitle(now.subtitle)
             // Most system surfaces render the artist line, not the subtitle.
             .setArtist(now.subtitle)
-            .setArtworkUri(now.artworkUrl?.let(android.net.Uri::parse))
+            .setArtworkUri(now.artworkUrl?.takeUnless { isForeignDownload }?.let(android.net.Uri::parse))
             .setMediaType(
                 when {
                     trailerItemId != null -> MediaMetadata.MEDIA_TYPE_TRAILER
@@ -1215,9 +1255,11 @@ class PlayerViewModel(
      * target before that point does not exist on the current timeline and has to
      * be re-negotiated. Previously the scrubber seeked the raw player timeline,
      * which silently clamped any backward scrub to the resume point.
+     *
+     * A target past the end is no place in the item. Going there would end it and count it as watched, so it is ignored.
      */
     fun seekToAbsolute(absoluteMs: Long) {
-        if (channelId != null) return
+        if (channelId != null || isPastTheEnd(absoluteMs)) return
         val target = absoluteMs.coerceAtLeast(0)
         val item = currentItem
         if (item != null && ResumeTimeline.requiresRenegotiation(timelineOffsetMs, target)) {
@@ -1231,6 +1273,13 @@ class PlayerViewModel(
             return
         }
         player.seekTo(toTimelineMs(target))
+    }
+
+    /** The end itself isn't: the bar goes there. Nor is the moment by which an item is said to be longer than its video. */
+    private fun isPastTheEnd(ms: Long): Boolean {
+        val runtimeMs = absoluteDurationMs
+        val endMs = videoEndMs ?: runtimeMs
+        return runtimeMs > 0 && (ms > runtimeMs || (ms < runtimeMs && ms > endMs + END_SLACK_MS))
     }
 
     /**
@@ -1253,6 +1302,10 @@ class PlayerViewModel(
 
     fun selectQuality(quality: QualityOption) {
         val item = currentItem ?: return
+        if (isForeignDownload) {
+            showNotice(OTHER_SERVER_MESSAGE)
+            return
+        }
         // The viewer's pick is theirs: adaptive Auto never overrides it.
         adaptiveAuto.onViewerPick()
         val posTicks = goOnTicks
@@ -1561,7 +1614,7 @@ class PlayerViewModel(
         val endMs = (segment.endSeconds * 1000).toLong()
         // A credit-skip that lands within 2s of the end doesn't fire STATE_ENDED
         // on a seek, so run the end flow directly (Swift skipCurrentSegment).
-        if (durationMs > 0 && endMs >= durationMs - 2_000) {
+        if (durationMs > 0 && endMs >= durationMs - END_SLACK_MS) {
             onPlaybackEnded()
         } else {
             // Media segments are absolute item times; seekTo works on the
@@ -1635,7 +1688,7 @@ class PlayerViewModel(
         segmentTracker = null
         _state.update { it.copy(skipSegment = null) }
         // Jellyfin finds them in episodes only; Plex marks a film's credits too.
-        if (channelId != null || (item.type != ItemType.EPISODE && client.kind == ServerKind.JELLYFIN)) return
+        if (channelId != null || isForeignDownload || (item.type != ItemType.EPISODE && client.kind == ServerKind.JELLYFIN)) return
         segmentsJob =
             scope.launch {
                 val segments = runCatchingCancellable { client.getMediaSegments(item.id) }.getOrDefault(emptyList())
@@ -1729,10 +1782,21 @@ class PlayerViewModel(
             // Streaming now: positions must stop going to the previous
             // episode's download row.
             localKey = null
+            loadChapters(next)
             // The quality pick carries on to the next episode, as on
             // Apple and Roku: a step down for a weak link still holds.
             val quality = _state.value.selectedQuality
             prepare(next, startTicks = 0, quality, forceTranscode = quality.forcesTranscode)
+        }
+    }
+
+    /** A list of episodes comes without their chapters. */
+    private fun loadChapters(listed: BaseItemDto) {
+        if (listed.chapters != null) return
+        scope.launch {
+            // Without an answer it plays just the same, with no marks on the bar.
+            val item = runCatchingCancellable { client.getItem(listed.id) }.getOrNull() ?: return@launch
+            if (currentItem?.id == listed.id) chaptersOf = item
         }
     }
 
@@ -1781,6 +1845,7 @@ class PlayerViewModel(
             runCatchingCancellable { downloads.playableDownload(episode.id, localKey?.serverId ?: downloadServerId, activeServerId()) }
                 .getOrNull()
         key?.let { OfflineImages.localThumbnail(it) }?.let { return it }
+        if (isForeignDownload) return null
         return if (episode.imageTags?.containsKey("Primary") != false) {
             images.primary(episode, upNextArtWidth)
         } else {
@@ -1888,13 +1953,16 @@ class PlayerViewModel(
         if (value) dispatchUpNext(UpNextEvent.EnteredPip)
     }
 
+    private suspend fun <T> askServer(question: suspend () -> T): T? =
+        if (isForeignDownload) null else runCatchingCancellable { question() }.getOrNull()
+
     private suspend fun resolveNextEpisode(current: BaseItemDto): BaseItemDto? =
         AutoPlayNextResolver.resolve(
             current,
             // Null on failure, not empty: an empty list reads as "last episode
             // of the season" and rolled over to the next season's first.
-            episodesOf = { series, season -> runCatchingCancellable { client.getEpisodes(series, season) }.getOrNull() },
-            seasonsOf = { series -> runCatchingCancellable { client.getSeasons(series) }.getOrNull() },
+            episodesOf = { series, season -> askServer { client.getEpisodes(series, season) } },
+            seasonsOf = { series -> askServer { client.getSeasons(series) } },
             fallback = { series -> nextDownloadedEpisode(current, series) },
         )
 
@@ -2207,6 +2275,7 @@ class PlayerViewModel(
                 trailerItemId = trailerItemId,
                 downloadServerId = downloadServerId,
                 activeServerId = { ServiceLocator.session.activeServerId.value },
+                isFor = ServiceLocator.serverClients::isFor,
                 remotePresence = ServiceLocator.remotePresence,
                 keepNextSync = ServiceLocator.keepNextSync,
                 continueWatchingHides = ServiceLocator.continueWatchingHides,
@@ -2221,12 +2290,14 @@ class PlayerViewModel(
         private const val CONNECT_WATCHDOG_MS = 5_000L
         private const val REBUILD_GRACE_MS = 3_000L
         const val SEEK_INCREMENT_MS = 10_000L
+        private const val END_SLACK_MS = 2_000L
 
         const val OFF_AIR_MESSAGE = "This channel is off the air right now."
         private const val CHANNEL_BAR_MS = 6_000L
         private const val NEXT_PROGRAMME_TRIES = 5
         private const val NEXT_PROGRAMME_RETRY_MS = 5_000L
         private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
+        internal const val OTHER_SERVER_MESSAGE = "This download is from another server."
         const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 

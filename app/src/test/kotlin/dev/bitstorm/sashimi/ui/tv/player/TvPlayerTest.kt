@@ -25,13 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,6 +42,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -48,6 +52,7 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.model.MediaSegmentType
 import dev.bitstorm.sashimi.core.playback.AudioTrack
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.StreamInfo
 import dev.bitstorm.sashimi.core.playback.StreamMethod
@@ -61,6 +66,7 @@ import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -70,6 +76,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -124,11 +131,14 @@ class TvPlayerTest {
         ),
     )
 
+    private var chapters by mutableStateOf(emptyList<PlayerChapter>())
+
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
 
     private fun rows(menu: PlayerMenu): List<TvMenuRow> =
         when (menu) {
             PlayerMenu.INFO -> emptyList()
+            PlayerMenu.CHAPTERS -> chapterRows(chapters, positionMs) { done += "seek $it" }
             PlayerMenu.SPEED -> speedRows(state) { done += "speed $it" }
             PlayerMenu.SUBTITLES -> subtitleRows(state) { done += "subtitle $it" }
             PlayerMenu.QUALITY -> qualityRows(state) { done += "quality ${it.label}" }
@@ -146,11 +156,12 @@ class TvPlayerTest {
         }
 
     private var videoIsCovered = false
+    private var direction = LayoutDirection.Ltr
 
     private fun show() {
         move(Lifecycle.State.RESUMED)
         tv.show {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalLayoutDirection provides direction) {
                 Box(
                     Modifier.onKeyEvent {
                         actAsSystem(it.nativeKeyEvent)
@@ -264,6 +275,7 @@ class TvPlayerTest {
                 }
             },
             use24Hour = false,
+            chapters = chapters,
             menuRows = ::rows,
             video = { covered ->
                 videoIsCovered = covered
@@ -300,6 +312,88 @@ class TvPlayerTest {
         assertTrue("four seconds after the last key", controlsShow())
         pass(2_000)
         assertFalse(controlsShow())
+    }
+
+    private fun withChapters() {
+        chapters =
+            listOf("Opening" to 0L, "The Storm" to 18L, null to 30L, "Harbour" to 45L)
+                .map { (title, minutes) -> PlayerChapter(title, minutes * MINUTE_MS) }
+    }
+
+    @Test
+    fun `a title with chapters has a button for them, and picking one goes there`() {
+        withChapters()
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        tv.screenshot("player-chapters-bar")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Chapters")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertFocused("Chapter 2 · The Storm")
+        tv.text("18:00").assertIsDisplayed()
+        tv.screenshot("player-chapters")
+        tv.press(KEYCODE_DPAD_DOWN, times = 2)
+        assertFocused("Chapter 4 · Harbour")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("seek ${45 * MINUTE_MS}"), done)
+        assertFocused("Chapters")
+    }
+
+    /** Over the right half when they are [mirrored] and otherwise over the left, the bar is played. */
+    private fun assertMarked(mirrored: Boolean) {
+        chapters = listOf(PlayerChapter("A", 0), PlayerChapter("B", 39 * MINUTE_MS))
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        val image =
+            tv.compose
+                .onRoot()
+                .captureToImage()
+                .asAndroidBitmap()
+        val density = image.width / 960f
+
+        fun colour(
+            fraction: Float,
+            upDp: Int = 0,
+        ): Int {
+            val side = TvMargins.Side.value
+            val along = if (mirrored) 1 - fraction else fraction
+            return image.getPixel(((side + (960 - 2 * side) * along) * density).toInt(), ((540 - 81 - 8 - upDp) * density).toInt())
+        }
+        assertNotEquals("where the second one starts", colour(0.77f), colour(0.75f))
+        assertEquals("and nowhere else", colour(0.77f), colour(0.6f))
+        assertEquals("the thumb is where it plays", android.graphics.Color.WHITE, colour(20.87f / 52, upDp = 5))
+        assertNotEquals(android.graphics.Color.WHITE, colour(1 - 20.87f / 52, upDp = 5))
+        tv.screenshot(if (mirrored) "player-chapters-bar-rtl" else "player-chapters-marks")
+    }
+
+    @Test
+    fun `the bar is marked where chapters start`() = assertMarked(mirrored = false)
+
+    @Test
+    fun `right to left, the marks and the thumb are mirrored with the bar`() {
+        direction = LayoutDirection.Rtl
+        assertMarked(mirrored = true)
+    }
+
+    @Test
+    fun `without chapters there is no button for them`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP, times = 2)
+        tv.compose.onNodeWithContentDescription("Speed").assertIsDisplayed()
+        tv.compose.onNodeWithContentDescription("Chapters").assertDoesNotExist()
+    }
+
+    @Test
+    fun `while scrubbing the chapter there is named, and read out`() {
+        withChapters()
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.text("Chapter 2 · The Storm").assertDoesNotExist()
+        tv.hold(KEYCODE_DPAD_RIGHT, repeats = 5)
+        tv.release(KEYCODE_DPAD_RIGHT)
+        tv.text("Chapter 2 · The Storm").assertIsDisplayed()
+        assertTrue(tv.focusedState(), tv.focusedState().orEmpty().endsWith("Chapter 2 · The Storm"))
+        tv.screenshot("player-chapters-scrubbing")
     }
 
     @Test

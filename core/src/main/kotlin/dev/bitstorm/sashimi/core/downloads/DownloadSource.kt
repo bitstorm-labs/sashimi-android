@@ -1,6 +1,9 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.File
@@ -64,6 +67,9 @@ internal interface DownloadSource {
         maxWidth: Int,
         target: File,
     ): Boolean
+
+    /** Null when the server didn't say. */
+    suspend fun chapters(itemId: String): List<ChapterInfo>?
 
     /**
      * The subtitles there are for the video, each saved where [target] says or in the video itself. Null when the server
@@ -145,6 +151,10 @@ private fun posters(row: DownloadedItemEntity): List<Poster> =
 
 private const val POSTER_WIDTH = 400
 private const val BACKDROP_WIDTH = 1280
+
+/** As [DownloadSource.chapters], for either server. */
+internal suspend fun MediaServerClient.chapters(itemId: String): List<ChapterInfo>? =
+    runCatchingCancellable { getItem(itemId) }.getOrNull()?.let { it.chapters.orEmpty() }
 
 /** Thrown for a client that has nothing to be asked with. */
 internal class DownloadNotPossible(

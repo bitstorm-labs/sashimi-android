@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
@@ -219,6 +220,8 @@ internal class PlexDownloadSource(
             .onSuccess { picture -> if (picture != null) DownloadFileManager.writeAtomically(target) { it.write(picture) } }
             .isSuccess
     }
+
+    override suspend fun chapters(itemId: String): List<ChapterInfo>? = client.chapters(itemId)
 
     /** Those that are files of their own are saved; those inside the video are only named, for the player to find them there. */
     override suspend fun saveSubtitles(

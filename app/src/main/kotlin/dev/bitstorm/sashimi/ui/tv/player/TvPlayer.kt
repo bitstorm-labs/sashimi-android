@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.playback.Chapters
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerControlsLevel
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.PlayerRemoteEffect
@@ -104,6 +106,7 @@ internal fun TvPlayer(
     clock: TvPlayerClock,
     actions: TvPlayerActions,
     use24Hour: Boolean,
+    chapters: List<PlayerChapter>,
     menuRows: (PlayerMenu) -> List<TvMenuRow>,
     scrubPicture: @Composable BoxScope.(positionMs: Long) -> Unit = {},
     upNext: @Composable () -> Unit = {},
@@ -249,7 +252,8 @@ internal fun TvPlayer(
                         if (state.isLoading) {
                             state.switchingTo ?: "Loading"
                         } else {
-                            skips ?: scrubbedTo?.let(::spoken) ?: whereItIs(state.showPlayButton, positionMs)
+                            skips ?: scrubbedTo?.let { listOfNotNull(spoken(it), Chapters.nameAt(chapters, it)).joinToString(". ") }
+                                ?: whereItIs(state.showPlayButton, positionMs)
                         }
                     onClick { true.also { onClicked() } }
                 }.focusRequester(base)
@@ -260,6 +264,7 @@ internal fun TvPlayer(
             TvPlayerControls(
                 state = state,
                 item = item,
+                chapters = chapters,
                 level = shown.level,
                 clock = clock,
                 use24Hour = use24Hour,

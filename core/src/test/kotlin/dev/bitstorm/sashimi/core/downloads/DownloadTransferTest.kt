@@ -6,7 +6,10 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.WorkManager
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
+import dev.bitstorm.sashimi.core.playback.playerChapters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -166,6 +169,59 @@ class DownloadTransferTest {
             assertNull(files.localFile(key, "video.mp4"))
             // Retry then starts from byte 0 rather than asking for the same bad range.
             assertFalse(files.partialFile(key).exists())
+        }
+
+    @Test
+    fun `its chapters are saved with it, and it plays with them without the server`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setBody("video") }
+            routes["/Users/user/Items/item-1"] = {
+                MockResponse().setBody(
+                    """{"Id":"item-1","Name":"Movie","Chapters":[{"StartPositionTicks":0,"Name":"Opening"},""" +
+                        """{"StartPositionTicks":6000000000,"Name":"The Storm"}]}""",
+                )
+            }
+            download()
+            val offline = OfflineReconstruction.asBaseItemDto(repository.get(key)!!)
+            assertEquals(listOf(PlayerChapter("Opening", 0), PlayerChapter("The Storm", 600_000)), offline.playerChapters())
+        }
+
+    @Test
+    fun `a server that doesn't say its chapters doesn't fail the download`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            routes["/Items/item-1/Download"] = { MockResponse().setBody("video") }
+            download()
+            val row = repository.get(key)!!
+            assertEquals(DownloadStatus.COMPLETED, row.downloadStatus)
+            assertNull("so that they are saved when it says", row.chapters)
+        }
+
+    @Test
+    fun `fetched again without an answer, it keeps the ones it has`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            manager.saveChapters(key, listOf(ChapterInfo(0, "Opening"), ChapterInfo(6_000_000_000, "The Storm")))
+            routes["/Items/item-1/Download"] = { MockResponse().setBody("video") }
+            download()
+            assertEquals(listOf("Opening", "The Storm"), repository.get(key)!!.chapters?.map { it.name })
+        }
+
+    @Test
+    fun `the player is opened on the server whose download plays`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+
+            suspend fun plays(on: String) =
+                withTimeout(10_000) {
+                    while (manager.serverOfPlayable("item-1", activeServerId = "active") != on) delay(10)
+                }
+            assertEquals("nothing is finished", null, manager.serverOfPlayable("item-1", "active"))
+            repository.updateStatus(key, DownloadStatus.COMPLETED)
+            plays(on = key.serverId)
+            repository.upsert(repository.get(key)!!.copy(serverId = "active", dateAdded = Long.MAX_VALUE))
+            plays(on = "active")
         }
 
     @Test

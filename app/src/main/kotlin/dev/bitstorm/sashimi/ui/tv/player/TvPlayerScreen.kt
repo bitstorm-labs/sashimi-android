@@ -23,11 +23,14 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.ui.PlayerView
 import dev.bitstorm.sashimi.core.playback.AudioTrack
+import dev.bitstorm.sashimi.core.playback.Chapters
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
+import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
@@ -82,6 +85,7 @@ fun TvPlayerScreen(
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val item by vm.item.collectAsStateWithLifecycle()
+    val chapters by vm.chapters.collectAsStateWithLifecycle()
     val track by vm.trickplay.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val viewModes = ServiceLocator.appSettings.videoViewModes
@@ -179,9 +183,11 @@ fun TvPlayerScreen(
             clock = clock,
             actions = actions,
             use24Hour = use24Hour,
+            chapters = chapters,
             menuRows = { menu ->
                 when (menu) {
                     PlayerMenu.INFO -> emptyList()
+                    PlayerMenu.CHAPTERS -> chapterRows(chapters, vm.absolutePositionMs, vm::seekToAbsolute)
                     PlayerMenu.SPEED -> speedRows(state, vm::setSpeed)
                     PlayerMenu.SUBTITLES -> subtitleRows(state, vm::selectSubtitle)
                     PlayerMenu.QUALITY -> qualityRows(state, vm::selectQuality)
@@ -213,6 +219,21 @@ internal fun keepsScreenOn(
     state: PlayerUiState,
     isInBreak: Boolean = false,
 ): Boolean = state.error == null && (state.isLoading || isInBreak || !state.showPlayButton)
+
+internal fun chapterRows(
+    chapters: List<PlayerChapter>,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
+): List<TvMenuRow> {
+    val current = Chapters.indexAt(chapters, positionMs)
+    return chapters.mapIndexed { index, chapter ->
+        TvMenuRow(
+            Chapters.name(chapters, index),
+            isCurrent = index == current,
+            detail = ClockFormat.elapsed(chapter.startMs / 1_000),
+        ) { onSeek(chapter.startMs) }
+    }
+}
 
 internal fun speedRows(
     state: PlayerUiState,
