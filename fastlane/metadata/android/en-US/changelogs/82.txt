@@ -1,0 +1,2 @@
+• New: Plex servers. Sign in with Plex, pick your servers and watch, next to your Jellyfin servers. Please tell us what doesn't work.
+• Phones and tablets: tap a finished download to play it.
