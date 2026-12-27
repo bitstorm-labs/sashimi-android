@@ -101,7 +101,7 @@ class ServerScopedDownloadsTest {
                 }
 
             assertEquals(emptyList<String?>(), reported)
-            assertEquals(emptyList<DownloadKey>(), synced)
+            assertEquals(emptyList<DownloadedItemEntity>(), synced)
         }
 
     @Test
@@ -109,6 +109,6 @@ class ServerScopedDownloadsTest {
         runBlocking {
             val rows = listOf(DownloadedItemEntity(itemId = "on-b", name = "x", serverId = "b", pendingProgressSync = true))
             val synced = PendingProgressSync.sync(rows, clients::forRecord, serverData = { _, _ -> null }) { _, _, _ -> error("offline") }
-            assertEquals(emptyList<DownloadKey>(), synced)
+            assertEquals(emptyList<DownloadedItemEntity>(), synced)
         }
 }

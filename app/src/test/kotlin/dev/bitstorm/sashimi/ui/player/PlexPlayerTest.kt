@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.C
 import androidx.room.Room
@@ -11,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import dev.bitstorm.sashimi.PlexHouse
+import dev.bitstorm.sashimi.core.downloads.DownloadDao
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -45,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.MockResponse
@@ -52,6 +55,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,6 +67,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -112,10 +118,28 @@ class PlexPlayerTest {
             it.replace("\"viewCount\": 1,", "\"viewCount\": 1, \"viewOffset\": 600000,")
         }
 
+    private fun manager(
+        deletesWatched: Boolean,
+        dao: DownloadDao = db.downloadDao(),
+    ) = DownloadManager(
+        context = app,
+        repository = DownloadRepository(dao),
+        fileManager = DownloadFileManager(app),
+        clientFor = { plex.client },
+        networkMonitor = NetworkMonitor(app),
+        authenticated = MutableStateFlow(deletesWatched),
+        scope = scope,
+        tierEncodes = InMemoryTierEncodeLedger(),
+        deletesWatched = MutableStateFlow(deletesWatched),
+    )
+
     private fun playing(
         itemId: String = PlexHouse.FILM,
         plays: Boolean = false,
         deletesWatched: Boolean = false,
+        isInSight: Boolean = true,
+        manager: DownloadManager = manager(deletesWatched),
+        waits: Boolean = true,
     ): PlayerViewModel {
         val client = plex.client
         val nothing =
@@ -134,18 +158,7 @@ class PlexPlayerTest {
             openedOn = client,
             sharedEngine = PlaybackEngine(client, DeviceProfileBuilder(if (plays) everything else nothing)),
             settings = AppSettings(app),
-            downloads =
-                DownloadManager(
-                    context = app,
-                    repository = DownloadRepository(db.downloadDao()),
-                    fileManager = DownloadFileManager(app),
-                    clientFor = { client },
-                    networkMonitor = NetworkMonitor(app),
-                    authenticated = MutableStateFlow(deletesWatched),
-                    scope = scope,
-                    tierEncodes = InMemoryTierEncodeLedger(),
-                    deletesWatched = MutableStateFlow(deletesWatched),
-                ).also { manager = it },
+            downloads = manager.also { this.manager = it },
             itemId = itemId,
             startFromBeginning = false,
             trailerItemId = null,
@@ -166,7 +179,8 @@ class PlexPlayerTest {
             trackMemory = memory,
         ).also {
             store.put("player", it)
-            untilOnMain("it was asked for") { !it.state.value.isLoading }
+            if (!isInSight) it.onBackgrounded()
+            if (waits) untilOnMain("it was asked for") { !it.state.value.isLoading }
         }
     }
 
@@ -444,6 +458,64 @@ class PlexPlayerTest {
 
     @Test
     fun `with that setting on a watched download goes when its player is closed`() = assertFalse(staysWhenClosedAt(1.9))
+
+    @Test
+    fun `the downloads know where the player started, before it says where it is`() {
+        downloaded("two-subtitles.mkv", emptyList())
+        film()
+        // Out of sight it doesn't play by itself, and says nothing yet.
+        val vm = playing(deletesWatched = true, isInSight = false)
+        assertEquals(500L, vm.player.currentPosition)
+        vm.player.seekTo(1_900)
+        store.clear()
+        val key = DownloadKey("club", PlexHouse.FILM)
+        untilOnMain("it counts as watched") {
+            runBlocking { db.downloadDao().get("club", PlexHouse.FILM) } == null || DownloadFileManager(app).isWatched(key)
+        }
+    }
+
+    @Test
+    fun `one that is being deleted when it is opened is streamed`() {
+        downloaded("two-subtitles.mkv", emptyList())
+        film()
+        val isDeleting = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        val dao = db.downloadDao()
+        val slow =
+            object : DownloadDao by dao {
+                override suspend fun delete(
+                    serverId: String,
+                    itemId: String,
+                ) {
+                    isDeleting.countDown()
+                    goOn.await(20, TimeUnit.SECONDS)
+                    dao.delete(serverId, itemId)
+                }
+            }
+        val key = DownloadKey("club", PlexHouse.FILM)
+        val downloads = manager(deletesWatched = true, dao = slow)
+        // Watched, and its server knows.
+        runBlocking {
+            db.downloadDao().savePlaybackPosition("club", PlexHouse.FILM, 20_000_000)
+            db.downloadDao().clearSyncFlag("club", PlexHouse.FILM, 20_000_000)
+        }
+        DownloadFileManager(app).run { markWatched(videoFile(key, "two-subtitles.mkv")) }
+        scope.launch { downloads.syncPendingProgress() }
+        untilOnMain("it is being deleted") { isDeleting.count == 0L }
+        val vm = playing(manager = downloads, waits = false)
+        repeat(50) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(10)
+        }
+        goOn.countDown()
+        untilOnMain("it is on") { !vm.state.value.isLoading }
+        assertNotEquals(
+            "Downloaded",
+            vm.state.value.streamInfo
+                ?.label,
+        )
+        assertTrue(decisions().isNotEmpty())
+    }
 
     @Test
     fun `and one left halfway stays`() = assertTrue(staysWhenClosedAt(1.0))

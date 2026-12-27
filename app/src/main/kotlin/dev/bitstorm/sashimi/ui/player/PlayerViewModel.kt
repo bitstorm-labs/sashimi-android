@@ -1185,6 +1185,10 @@ class PlayerViewModel(
     val absolutePositionMs: Long
         get() = handoff.heldPositionMs ?: ResumeTimeline.absoluteMs(timelineOffsetMs, player.currentPosition)
 
+    /** Where another stream of the current title goes on. Until it is in the player, the player is still at the end of the last one. */
+    private val goOnTicks: Long
+        get() = (if (isOwnMediaLoaded) absolutePositionMs else lastGoodPositionMs) * Ticks.PER_MS
+
     /**
      * Runtime of the ITEM in milliseconds. For an offset transcode
      * `player.duration` is only the remaining runtime, so prefer the item's own
@@ -1251,7 +1255,7 @@ class PlayerViewModel(
         val item = currentItem ?: return
         // The viewer's pick is theirs: adaptive Auto never overrides it.
         adaptiveAuto.onViewerPick()
-        val posTicks = absolutePositionMs * Ticks.PER_MS
+        val posTicks = goOnTicks
         // A manual pick starts the ladder afresh from the new tier.
         recovery.reset()
         if (waitsForNextStream()) {
@@ -1476,7 +1480,7 @@ class PlayerViewModel(
         val item = currentItem
         if (source != null && item != null && source.isTranscoding && !waitsForNextStream()) {
             // A transcode bakes the audio track server-side → re-negotiate.
-            val posTicks = absolutePositionMs * Ticks.PER_MS
+            val posTicks = goOnTicks
             renegotiate {
                 prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = true)
             }
@@ -1527,7 +1531,7 @@ class PlayerViewModel(
                 // Into or out of the stream, which only the server can do.
                 serverSubtitle = SubtitleDecisions.needsServer(to, source?.carriesEmbeddedSubtitles == true)
                 if (item != null && !waitsForNextStream()) {
-                    val posTicks = absolutePositionMs * Ticks.PER_MS
+                    val posTicks = goOnTicks
                     if (serverSubtitle) showNotice("Adding subtitles to the video…")
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
                 }
@@ -1708,7 +1712,9 @@ class PlayerViewModel(
     private suspend fun advanceTo(next: BaseItemDto) {
         clearUpNext()
         isOwnMediaLoaded = false
+        lastGoodPositionMs = 0
         isHandlingEnd = false
+        _state.update { it.copy(isLoading = true) }
         currentItem = next
         startTracks(next)
         recovery.nextItem()
@@ -1828,6 +1834,7 @@ class PlayerViewModel(
         val item = currentItem ?: return
         clearUpNext()
         isOwnMediaLoaded = false
+        lastGoodPositionMs = 0
         isHandlingEnd = false
         recovery.reset()
         val local = localKey

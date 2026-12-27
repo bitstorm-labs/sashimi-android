@@ -345,7 +345,13 @@ class DownloadManager(
             fileManager.partialFile(key).delete()
         }
         if (ownsDirectory(key)) fileManager.forgetFailures(key)
-        repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused())
+        val queued = DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused()
+        repository.upsert(
+            // Where a failed one was watched to before is told first; see [queueAgain].
+            existing?.takeIf { it.pendingProgressSync }?.let {
+                queued.copy(localPositionTicks = it.localPositionTicks, pendingProgressSync = true)
+            } ?: queued,
+        )
     }
 
     /** A row about to be queued, or a failed one when its item id could not name a directory. */
@@ -1230,8 +1236,13 @@ class DownloadManager(
         positionTicks: Long,
         viewing: Viewing,
     ) = savingPositions.withLock {
-        repository.savePlaybackPosition(key, positionTicks)
-        if (deletesWatched.value) withContext(Dispatchers.IO) { noteWatched(key, viewing) }
+        val row = repository.get(key) ?: return@withLock
+        val isAtEnd = WatchedDownload.isWatched(row.copy(localPositionTicks = positionTicks))
+        if (isAtEnd) viewing.hasReachedEnd = true
+        // Opened again, perhaps by mistake: its server still has to hear that it was watched, and only this row knows.
+        val isEndUntold = row.pendingProgressSync && WatchedDownload.isWatched(row) && !viewing.hasReachedEnd
+        if (!isEndUntold) repository.savePlaybackPosition(key, positionTicks)
+        if (deletesWatched.value) withContext(Dispatchers.IO) { noteWatched(row, isAtEnd, viewing) }
     }
 
     /**
@@ -1258,8 +1269,11 @@ class DownloadManager(
     // MARK: - Delete after watching
 
     /** One time somebody watches a download, and the earliest they were in it. */
-    private class Viewing {
-        @Volatile var earliestTicks = Long.MAX_VALUE
+    private class Viewing(
+        @Volatile var earliestTicks: Long = Long.MAX_VALUE,
+    ) {
+        /** Since the player last began: whoever goes back from the end then isn't at it any more. */
+        @Volatile var hasReachedEnd = false
     }
 
     private val viewings = ConcurrentHashMap<DownloadKey, Viewing>()
@@ -1268,14 +1282,15 @@ class DownloadManager(
     private fun viewingAt(
         key: DownloadKey,
         ticks: Long,
-    ): Viewing = viewings.getOrPut(key, ::Viewing).also { it.earliestTicks = minOf(it.earliestTicks, ticks) }
+    ): Viewing = viewings.getOrPut(key) { Viewing() }.also { it.earliestTicks = minOf(it.earliestTicks, ticks) }
 
     /** The player begins [key] at [startTicks]. */
     fun startedPlaying(
         key: DownloadKey,
         startTicks: Long,
     ) {
-        viewingAt(key, startTicks)
+        // Another one, so that a position given before, and saved after this, still belongs to the last.
+        viewings[key] = Viewing(viewingAt(key, startTicks).earliestTicks)
     }
 
     /**
@@ -1312,18 +1327,19 @@ class DownloadManager(
     }
 
     /**
-     * Remembers whether [key] has been watched, from where the player is in it now. Only while the setting is on: what
+     * Remembers whether [row] has been watched, from where the player is in it now. Only while the setting is on: what
      * was watched before isn't deleted by turning it on. And only what was watched up to there this time: opened at its
      * end, or wound on to it from there, it wasn't.
      */
-    private suspend fun noteWatched(
-        key: DownloadKey,
+    private fun noteWatched(
+        row: DownloadedItemEntity,
+        isAtEnd: Boolean,
         viewing: Viewing,
     ) {
-        val row = repository.get(key)?.takeIf { it.isComplete } ?: return
-        val video = row.videoFileName?.let { fileManager.localFile(key, it) } ?: return
+        if (!row.isComplete) return
+        val video = row.videoFileName?.let { fileManager.localFile(row.key, it) } ?: return
         when {
-            !WatchedDownload.isWatched(row) -> fileManager.unmarkWatched(key)
+            !isAtEnd -> fileManager.unmarkWatched(row.key)
             !WatchedDownload.isWatched(row.copy(localPositionTicks = viewing.earliestTicks)) -> fileManager.markWatched(video)
         }
     }

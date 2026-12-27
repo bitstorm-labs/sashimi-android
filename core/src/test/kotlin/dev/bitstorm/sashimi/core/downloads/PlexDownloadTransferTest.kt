@@ -543,8 +543,9 @@ class PlexDownloadTransferTest {
         download()
         plex.statuses[1] = "available"
         plex.status("/downloadQueue/7/item/1/media", 404)
-        assertEquals(Result.success(), download(failures = 0))
+        assertEquals(Result.success(), download(failures = 2))
         assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
+        assertEquals("what the server prepares now has its own attempts", 0, files.failures(key))
     }
 
     @Test

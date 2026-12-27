@@ -81,10 +81,15 @@ interface DownloadDao {
         subtitlesJson: String?,
     )
 
-    @Query("UPDATE downloaded_items SET pendingProgressSync = 0 WHERE serverId = :serverId AND itemId = :itemId")
+    /** Only when it is still at [ticks], which its server was told: a position saved meanwhile hasn't been. */
+    @Query(
+        "UPDATE downloaded_items SET pendingProgressSync = 0 " +
+            "WHERE serverId = :serverId AND itemId = :itemId AND localPositionTicks = :ticks",
+    )
     suspend fun clearSyncFlag(
         serverId: String,
         itemId: String,
+        ticks: Long,
     )
 }
 

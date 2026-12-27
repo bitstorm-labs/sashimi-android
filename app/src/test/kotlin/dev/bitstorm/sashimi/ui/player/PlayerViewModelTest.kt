@@ -257,8 +257,10 @@ class PlayerViewModelTest {
         return vm
     }
 
-    private fun startedAtSeconds(negotiation: String) =
-        Regex(""""StartTimeTicks":(\d+)""").find(negotiation)!!.groupValues[1].toLong() / 10_000_000
+    private fun startedAtTicks(negotiation: String) =
+        Regex(""""StartTimeTicks":(\d+)""").find(negotiation)?.run { groupValues[1].toLong() } ?: 0
+
+    private fun startedAtSeconds(negotiation: String) = startedAtTicks(negotiation) / 10_000_000
 
     private val PlayerViewModel.channelName get() = channel.value?.channel?.name
 
@@ -362,8 +364,9 @@ class PlayerViewModelTest {
     @Test
     fun `nobody there, the next programme waits for them`() {
         airs["a"] = airing("e2", offsetSeconds = 0, isBreak = true)
-        val vm = watching("a")
-        vm.onBackgrounded()
+        // Gone before it looks for the next one: it asks only then whether anybody is there.
+        val vm = viewModel(itemId = "", channelId = "a").also { it.onBackgrounded() }
+        until("the break is on") { !vm.state.value.isLoading }
         airs["a"] = airing("e2")
         repeat(2_000) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
         assertTrue("not a stream for an empty room", negotiations.isEmpty())
@@ -688,6 +691,38 @@ class PlayerViewModelTest {
         closedAndSettled()
         assertEquals(RUNTIME / 4 to false, saved("e2"))
         assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
+    }
+
+    @Test
+    fun `a quality picked while the next download is opened isn't for the end of the last one`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.endsAndOpensTheNext()
+        assertTrue("there is nothing to pick for until then", vm.state.value.isLoading)
+        vm.selectQuality(QualityOption.P720)
+        item.countDown()
+        until("it is on") { negotiations.isNotEmpty() && !vm.state.value.isLoading }
+        assertEquals(0L, startedAtSeconds(negotiations.single()))
+        closedAndSettled()
+        assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
+        assertTrue("${saved("e2")}", saved("e2").first < RUNTIME / 4)
+    }
+
+    @Test
+    fun `one picked on the way to the next stream isn't either`() {
+        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(1_500)
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("it is on its way") { vm.state.value.isLoading }
+        vm.selectQuality(QualityOption.P720)
+        until("it is on") { vm.item.value?.id == "e2" && !vm.state.value.isLoading }
+        assertTrue("$negotiations", negotiations.drop(1).all { startedAtTicks(it) == 0L })
     }
 
     @Test

@@ -14,7 +14,9 @@ import dev.bitstorm.sashimi.core.plex.Devices
 import dev.bitstorm.sashimi.core.plex.FakePlex
 import dev.bitstorm.sashimi.core.plex.PlexFixture
 import dev.bitstorm.sashimi.core.plex.PlexPass
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -70,6 +72,9 @@ class DownloadSettingsTest {
     private val deletesWatched = MutableStateFlow(false)
     private val authenticated = MutableStateFlow(true)
     private val said = CopyOnWriteArrayList<String>()
+
+    /** Runs as a row is deleted. */
+    @Volatile private var deleting: suspend () -> Unit = {}
     private val jellyfin = DownloadKey("server-j", FILM)
     private val film = DownloadKey("server-p", FILM)
     private lateinit var db: DownloadDatabase
@@ -95,7 +100,19 @@ class DownloadSettingsTest {
                 .inMemoryDatabaseBuilder(context, DownloadDatabase::class.java)
                 .allowMainThreadQueries()
                 .build()
-        repository = DownloadRepository(db.downloadDao())
+        val dao = db.downloadDao()
+        repository =
+            DownloadRepository(
+                object : DownloadDao by dao {
+                    override suspend fun delete(
+                        serverId: String,
+                        itemId: String,
+                    ) {
+                        deleting()
+                        dao.delete(serverId, itemId)
+                    }
+                },
+            )
         files = DownloadFileManager(context)
         root.deleteRecursively()
         network = NetworkMonitor(context)
@@ -361,6 +378,12 @@ class DownloadSettingsTest {
         manager.retry(film)
         until { row(film)!!.downloadStatus == DownloadStatus.PREPARING }
         failsOnce()
+
+        repeat(2) { files.addFailure(film) }
+        assertEquals(Result.failure(), download(film))
+        manager.enqueueDownload(BaseItemDto(id = FILM, name = "Film"), DownloadQuality.ORIGINAL, film.serverId)
+        until { row(film)!!.downloadStatus == DownloadStatus.PREPARING }
+        failsOnce()
     }
 
     @Test
@@ -414,6 +437,44 @@ class DownloadSettingsTest {
             val isAll = last == all.lastIndex
             assertEquals("the rest is still to come", if (isAll) emptySet() else setOf(jellyfin), manager.leftOut.value)
             runBlocking { manager.cancel(jellyfin).join() }
+        }
+    }
+
+    @Test
+    fun `and before each from a Plex server`() {
+        overMobileData.value = false
+        val item = "/library/metadata/$FILM"
+        val subtitle = "/library/streams/1442535"
+        val title = PlexFixture.text("metadata-movie")
+        // Two pictures, what there is to fetch, and the subtitle.
+        val all = listOf("/photo/:/transcode", "/photo/:/transcode", item, subtitle)
+        for (last in all.indices) {
+            use(TestNetwork.WIFI)
+            val extras = CopyOnWriteArrayList<String>()
+            var hasVideo = false
+
+            fun answer(
+                path: String,
+                body: String,
+            ) = plex.answering(path) {
+                if (hasVideo) {
+                    extras += path
+                    if (extras.size == last + 1) use(TestNetwork.MOBILE)
+                }
+                MockResponse().setBody(body)
+            }
+            answer("/photo/:/transcode", "picture")
+            answer(item, title)
+            answer(subtitle, "1\n00:00:01,000 --> 00:00:02,000\nHello\n")
+            plex.answering(FILE) {
+                hasVideo = true
+                MockResponse().setBody("the film")
+            }
+            insert(film)
+            assertEquals(Result.success(), download(film))
+            assertEquals(all.take(last + 1), extras)
+            assertEquals("the rest is still to come", if (last == all.lastIndex) emptySet() else setOf(film), manager.leftOut.value)
+            runBlocking { manager.cancel(film).join() }
         }
     }
 
@@ -519,6 +580,30 @@ class DownloadSettingsTest {
         assertTrue(plex.sent.isEmpty())
         use(TestNetwork.WIFI)
         until { files.localFile(film, "poster.jpg") != null }
+    }
+
+    @Test
+    fun `the network is looked at before each of them, too`() {
+        overMobileData.value = false
+        use(TestNetwork.MOBILE)
+        settle()
+        val posters = CopyOnWriteArrayList<String>()
+        for (id in listOf(FILM, "show")) {
+            routes["/Items/$id/Images/Primary"] = {
+                posters += id
+                if (posters.size == 1) use(TestNetwork.MOBILE)
+                MockResponse().setBody("picture")
+            }
+        }
+        finished(jellyfin)
+        runBlocking { repository.upsert(row(jellyfin)!!.copy(itemType = "Episode", seriesId = "show")) }
+        use(TestNetwork.WIFI)
+        until { posters.isNotEmpty() }
+        settle()
+        assertEquals(listOf(FILM), posters)
+        use(TestNetwork.WIFI)
+        until { posters.size == 2 }
+        assertEquals("show", posters.last())
     }
 
     @Test
@@ -670,6 +755,26 @@ class DownloadSettingsTest {
     }
 
     @Test
+    fun `an end saved while an earlier position is on its way is told as well`() {
+        jellyfinKnows()
+        val stopped = routes["/Sessions/Playing/Stopped"]!!
+        routes["/Sessions/Playing/Stopped"] = {
+            if (stops.isEmpty()) {
+                manager.savePlaybackPosition(jellyfin, HOUR)
+                until { row(jellyfin)!!.localPositionTicks == HOUR }
+            }
+            stopped(it)
+        }
+        finished(jellyfin)
+        manager.nowPlaying(this, jellyfin)
+        manager.savePlaybackPosition(jellyfin, HOUR / 2)
+        until { row(jellyfin)!!.pendingProgressSync }
+        repeat(2) { runBlocking { manager.syncPendingProgress() } }
+        assertTrue("$stops", isPlayed)
+        assertFalse(row(jellyfin)!!.pendingProgressSync)
+    }
+
+    @Test
     fun `where the server draws the line later it stays until that is passed`() {
         jellyfinKnows(line = 0.98)
         deletesWatched.value = true
@@ -733,6 +838,78 @@ class DownloadSettingsTest {
         }
     }
 
+    /** Watched to its end where the server can't be reached, so that only the download knows. */
+    private fun watchedOffline() {
+        use(null)
+        finished(jellyfin)
+        watch(jellyfin, 1.0)
+        until { row(jellyfin)!!.localPositionTicks == HOUR }
+        assertTrue(row(jellyfin)!!.pendingProgressSync)
+    }
+
+    @Test
+    fun `fetched again, its server is still told that it was watched`() {
+        watchedOffline()
+        manager.retry(jellyfin)
+        until { row(jellyfin)!!.isActive }
+        assertEquals(HOUR, row(jellyfin)!!.localPositionTicks)
+        // It fails, and is asked for from its own page.
+        runBlocking { repository.updateStatus(jellyfin, DownloadStatus.FAILED, "No.") }
+        manager.enqueueDownload(BaseItemDto(id = FILM, name = "Film", runTimeTicks = HOUR), DownloadQuality.LOW, jellyfin.serverId)
+        until { row(jellyfin)!!.isActive }
+        jellyfinKnows()
+        use(TestNetwork.WIFI)
+        until { isPlayed }
+    }
+
+    @Test
+    fun `opened again by mistake it is still watched, once its server can be told`() {
+        deletesWatched.value = true
+        watchedOffline()
+        manager.nowPlaying(this, jellyfin)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, 0)
+        manager.savePlaybackPositionAndSync(jellyfin, HOUR / 100)
+        manager.nowPlaying(this, null)
+        settle()
+        assertEquals(HOUR to true, row(jellyfin)!!.let { it.localPositionTicks to it.pendingProgressSync })
+        jellyfinKnows()
+        use(TestNetwork.WIFI)
+        until { isPlayed && !row(jellyfin)!!.pendingProgressSync }
+        settle()
+        assertNotNull("somebody may be watching it again, so it isn't deleted", row(jellyfin))
+
+        // Now that it has been told, where they go on from is kept as ever.
+        manager.nowPlaying(this, jellyfin)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, HOUR / 2)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+    }
+
+    @Test
+    fun `played again from the start in the same player, too`() {
+        use(null)
+        finished(jellyfin)
+        manager.nowPlaying(this, jellyfin)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, HOUR)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, HOUR / 100)
+        settle()
+        assertEquals(HOUR, row(jellyfin)!!.localPositionTicks)
+    }
+
+    @Test
+    fun `wound back from its end it goes on from there`() {
+        use(null)
+        finished(jellyfin)
+        manager.nowPlaying(this, jellyfin)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, (HOUR * 0.97).toLong())
+        manager.savePlaybackPosition(jellyfin, HOUR / 2)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+    }
+
     @Test
     fun `opened at its end, a download hasn't been watched`() {
         jellyfinKnows()
@@ -763,9 +940,12 @@ class DownloadSettingsTest {
         authenticated.value = false
         deletesWatched.value = true
         finished(jellyfin)
-        watch(jellyfin, 1.0)
+        manager.nowPlaying(this, jellyfin)
+        manager.startedPlaying(jellyfin, 0)
+        manager.savePlaybackPosition(jellyfin, HOUR)
         until { files.isWatched(jellyfin) }
         manager.savePlaybackPosition(jellyfin, HOUR / 2)
+        manager.nowPlaying(this, null)
         until { !files.isWatched(jellyfin) }
 
         files.markWatched(files.videoFile(jellyfin, "video.mkv"))
@@ -825,5 +1005,31 @@ class DownloadSettingsTest {
         asItIsDeleted { }
         assertNull(row(jellyfin))
         assertNull(runBlocking { manager.openVideo(this@DownloadSettingsTest, jellyfin) })
+    }
+
+    @Test
+    fun `one that is being deleted is waited for, and then isn't opened`() {
+        val isDeleting = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        deleting = {
+            isDeleting.complete(Unit)
+            goOn.await()
+        }
+        var opening: Deferred<File?>? = null
+        asItIsDeleted {
+            opening =
+                scope.async {
+                    isDeleting.await()
+                    manager.openVideo(this@DownloadSettingsTest, jellyfin)
+                }
+            scope.launch {
+                isDeleting.await()
+                delay(300)
+                assertFalse("it waits", opening!!.isCompleted)
+                goOn.complete(Unit)
+            }
+        }
+        assertNull(runBlocking { withTimeout(10_000) { opening!!.await() } })
+        assertNull(row(jellyfin))
     }
 }
