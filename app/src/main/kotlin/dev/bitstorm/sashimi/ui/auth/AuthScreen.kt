@@ -50,6 +50,7 @@ fun AuthScreen(
     banner: String? = null,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val localServers by viewModel.localServers.collectAsStateWithLifecycle()
     val quickConnect by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
     val showsCode = state.showLogin && quickConnect != QuickConnectSignInPhase.Idle
     LaunchedEffect(quickConnect) { if (quickConnect == QuickConnectSignInPhase.SignedIn) onComplete() }
@@ -69,7 +70,7 @@ fun AuthScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val fieldModifier = Modifier.fillMaxWidth().widthIn(max = 480.dp)
+        val fieldModifier = Modifier.widthIn(max = 480.dp).fillMaxWidth()
 
         if (banner != null) {
             Text(
@@ -103,6 +104,7 @@ fun AuthScreen(
                 onCancelAttempt = viewModel::cancelAttempt,
                 modifier = fieldModifier,
             )
+            FindServers(localServers, state.serverUrl, viewModel::findServers, viewModel::pickServer, fieldModifier)
         } else if (showsCode) {
             QuickConnectEntry(
                 phase = quickConnect,

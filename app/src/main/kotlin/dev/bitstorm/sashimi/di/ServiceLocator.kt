@@ -55,9 +55,11 @@ import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
+import dev.bitstorm.sashimi.core.server.LocalNetwork
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.server.localNetworks
 import dev.bitstorm.sashimi.core.session.EncryptedTokenStore
 import dev.bitstorm.sashimi.core.session.PlexServerInfo
 import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
@@ -285,6 +287,10 @@ object ServiceLocator {
     lateinit var networkMonitor: NetworkMonitor
         private set
 
+    /** Where a sign-in looks for servers: the Wi-Fi and wired networks this device is on at that moment. */
+    lateinit var localNetworks: () -> List<LocalNetwork>
+        private set
+
     /** Volatile: written on the main thread, read by download workers on theirs. */
     @Volatile
     lateinit var downloadManager: DownloadManager
@@ -480,6 +486,7 @@ object ServiceLocator {
         startWrapped(app)
         startReminders(app)
         networkMonitor = NetworkMonitor(app)
+        localNetworks = { localNetworks(app) }
         // Unconfined: known the moment it changes, before the next request goes out.
         appScope.launch(Dispatchers.Unconfined) {
             networkMonitor.network.drop(1).collect { network ->

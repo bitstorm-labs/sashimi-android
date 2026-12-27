@@ -1,16 +1,21 @@
 package dev.bitstorm.sashimi.ui.auth
 
+import dev.bitstorm.sashimi.JellyfinOnLan
 import dev.bitstorm.sashimi.NoTokens
 import dev.bitstorm.sashimi.ViewModelRule
+import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.JellyfinQuickConnectSignInService
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.core.server.FoundServer
+import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -406,4 +411,84 @@ class AuthViewModelTest {
                 assertEquals(asked, server.requested.size)
             }
         }
+
+    // region Servers on the network
+
+    private fun finding(
+        lan: JellyfinOnLan,
+        probed: MutableList<String>,
+    ) = AuthViewModel(client, session, probe = { probed += it }, localNetworks = { listOf(lan.network) })
+
+    /** The network answers in its own time, which a test's clock knows nothing of. */
+    private fun TestScope.found(vm: AuthViewModel): FoundServer {
+        val end = System.nanoTime() + 10_000_000_000
+        while (vm.localServers.value.servers
+                .isEmpty() &&
+            System.nanoTime() < end
+        ) {
+            runCurrent()
+            Thread.sleep(10)
+        }
+        return vm.localServers.value.servers
+            .single()
+    }
+
+    @Test
+    fun `nobody is asked or contacted before the person says so`() =
+        JellyfinOnLan("Attic", port = 8097).use { lan ->
+            rule.test {
+                val probed = mutableListOf<String>()
+                val vm = finding(lan, probed)
+                assertEquals(LocalServerSearch(), vm.localServers.value)
+                assertEquals("without being asked", 0, lan.questions)
+
+                vm.findServers()
+                val server = found(vm)
+                assertEquals("found, and only listed", emptyList<String>(), probed)
+                assertEquals("", vm.state.value.serverUrl)
+
+                vm.pickServer(server)
+                assertEquals("http://127.0.0.1:8097", vm.state.value.serverUrl)
+                assertEquals("picked, and only filled in", emptyList<String>(), probed)
+
+                vm.connect()
+                advanceUntilIdle()
+                assertEquals("checked as a typed one is", listOf("http://127.0.0.1:8097"), probed)
+                assertTrue(vm.state.value.showLogin)
+                assertTrue("with its warning", isUnencryptedServerUrl(vm.state.value.normalizedUrl))
+                assertEquals("the search ends with its page", LocalServerSearch.Status.IDLE, vm.localServers.value.status)
+            }
+        }
+
+    @Test
+    fun `an address is typed and connected to while the search goes on`() =
+        JellyfinOnLan("Attic").use { lan ->
+            rule.test {
+                val probed = mutableListOf<String>()
+                val vm = finding(lan, probed)
+                vm.findServers()
+                vm.onServerUrlChange("typed.example.com")
+                val server = found(vm)
+                assertEquals("what is typed stays", "typed.example.com", vm.state.value.serverUrl)
+                vm.connect()
+                vm.pickServer(server)
+                assertEquals("also from a late press", "typed.example.com", vm.state.value.serverUrl)
+                advanceUntilIdle()
+                assertEquals(listOf("https://typed.example.com"), probed)
+            }
+        }
+
+    @Test
+    fun `a closed form forgets the servers it found`() =
+        JellyfinOnLan("Attic").use { lan ->
+            rule.test {
+                val vm = finding(lan, mutableListOf())
+                vm.findServers()
+                found(vm)
+                vm.reset()
+                assertEquals(LocalServerSearch(), vm.localServers.value)
+            }
+        }
+
+    // endregion
 }

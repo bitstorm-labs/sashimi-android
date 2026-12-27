@@ -12,15 +12,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -40,6 +44,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
+import dev.bitstorm.sashimi.core.server.FoundServer
+import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.WhileCodeIsShown
@@ -47,6 +53,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.accentShade
+import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
@@ -68,6 +75,9 @@ class TvSignInActions(
     val onCancelQuickConnect: () -> Unit = {},
     val onUseDifferentServer: () -> Unit = {},
     val onBackToAddress: () -> Unit = {},
+    val onFindServers: () -> Unit = {},
+    /** Picked with the remote: goes there at once. */
+    val onPickServer: (FoundServer) -> Unit = {},
 )
 
 /**
@@ -83,6 +93,7 @@ fun TvSignInScreen(
     onComplete: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val localServers by viewModel.localServers.collectAsStateWithLifecycle()
     val phase by viewModel.quickConnectPhase.collectAsStateWithLifecycle()
     LaunchedEffect(phase) { if (phase == QuickConnectSignInPhase.SignedIn) onComplete() }
     val actions =
@@ -99,9 +110,14 @@ fun TvSignInScreen(
                 onCancelQuickConnect = viewModel::cancelQuickConnect,
                 onUseDifferentServer = viewModel::useDifferentServer,
                 onBackToAddress = viewModel::backToAddress,
+                onFindServers = viewModel::findServers,
+                onPickServer = {
+                    viewModel.pickServer(it)
+                    viewModel.connect()
+                },
             )
         }
-    TvSignIn(state, phase, actions, message, onLeave)
+    TvSignIn(state, phase, actions, message, onLeave, localServers)
 }
 
 @Composable
@@ -111,6 +127,7 @@ internal fun TvSignIn(
     actions: TvSignInActions,
     message: String? = null,
     onLeave: (() -> Unit)? = null,
+    localServers: LocalServerSearch = LocalServerSearch(),
 ) {
     val showsCode = state.showLogin && phase != QuickConnectSignInPhase.Idle
     BackHandler(enabled = onLeave != null || state.showLogin || state.isConnecting) {
@@ -122,7 +139,7 @@ internal fun TvSignIn(
         }
     }
     when {
-        !state.showLogin -> ServerStep(state, actions, message)
+        !state.showLogin -> ServerStep(state, actions, message, localServers)
         showsCode -> QuickConnectStep(state, phase, actions, message)
         else -> PasswordStep(state, actions, message)
     }
@@ -133,9 +150,14 @@ private fun SignInPage(
     subtitle: String,
     topPadding: Dp,
     message: String?,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) = Column(
-    Modifier.fillMaxSize().background(SashimiBackground).padding(top = topPadding),
+    Modifier
+        .fillMaxSize()
+        .background(SashimiBackground)
+        .then(modifier)
+        .padding(top = topPadding),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
     Text("Sashimi", fontSize = 38.sp, lineHeight = 42.sp, fontWeight = FontWeight.Bold)
@@ -154,9 +176,16 @@ private fun ServerStep(
     state: AuthUiState,
     actions: TvSignInActions,
     message: String?,
-) = SignInPage("Enter your Jellyfin server address", topPadding = 100.dp, message) {
+    localServers: LocalServerSearch,
+) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(rememberScrollState())) {
     val address = remember { FocusRequester() }
     LaunchedEffect(Unit) { address.requestFocus() }
+    var isPicked by remember { mutableStateOf(false) }
+    // What went wrong is said under the address, which a server far down the list has scrolled away.
+    LaunchedEffect(state.errorMessage) {
+        if (state.errorMessage != null && isPicked) address.requestFocus()
+        if (state.errorMessage != null) isPicked = false
+    }
     Column(Modifier.padding(top = 28.dp).width(FormWidth)) {
         TvTextField(
             label = "Server URL",
@@ -171,6 +200,16 @@ private fun ServerStep(
         SubmitButton("Connect", "Connecting…", ready = state.serverUrl.isNotBlank(), state, actions.onConnect)
     }
     ErrorLine(state.errorMessage)
+    TvFindServers(
+        localServers,
+        connectingTo = state.serverUrl.takeIf { state.isConnecting },
+        onFind = actions.onFindServers,
+        onPick = {
+            isPicked = true
+            actions.onPickServer(it)
+        },
+        Modifier.padding(top = 14.dp, bottom = TvMargins.Vertical).width(FormWidth),
+    )
 }
 
 @Composable
