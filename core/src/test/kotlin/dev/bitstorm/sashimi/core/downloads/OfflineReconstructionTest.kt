@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.playback.EpisodeStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -141,5 +142,31 @@ class OfflineReconstructionTest {
                 episode("b", 1, 1, seriesId = "office-us", seriesName = "The Office"),
             )
         assertEquals(listOf("a"), OfflineReconstruction.episodesForSeries(items, "office-uk", "The Office").map { it.itemId })
+    }
+
+    @Test
+    fun `the episode before and after is the nearest one downloaded, specials first`() {
+        val items =
+            listOf(
+                episode("s2e1", 2, 1),
+                episode("s1e4", 1, 4),
+                episode("s1e1", 1, 1),
+                episode("special", 0, 3),
+                episode("on its way", 1, 2, status = DownloadStatus.DOWNLOADING),
+                episode("another show", 1, 3, seriesId = "series2", seriesName = "Another"),
+                episode("unnumbered", 1, 2).copy(episodeNumber = null),
+                movie("m"),
+            )
+
+        fun beside(id: String) =
+            EpisodeStep.entries.map { step ->
+                OfflineReconstruction.neighbour(items, OfflineReconstruction.asBaseItemDto(items.first { it.itemId == id }), step)?.id
+            }
+        assertEquals(listOf(null, "s1e1"), beside("special"))
+        assertEquals(listOf("special", "s1e4"), beside("s1e1"))
+        assertEquals(listOf("s1e1", "s2e1"), beside("s1e4"))
+        assertEquals(listOf("s1e4", null), beside("s2e1"))
+        assertEquals(listOf(null, null), beside("unnumbered"))
+        assertEquals(listOf(null, null), beside("m"))
     }
 }

@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
@@ -84,6 +85,13 @@ class PlaybackReports(
     /** Runs [block] after every report queued so far. */
     fun send(block: suspend () -> Unit) {
         queue.trySend(block)
+    }
+
+    /** Returns once every report made so far has been answered, or has failed. */
+    suspend fun settle() {
+        val done = CompletableDeferred<Unit>()
+        // A closed queue takes nothing more, and what it still has is sent without anyone waiting.
+        if (queue.trySend { done.complete(Unit) }.isSuccess) done.await()
     }
 
     /** No more reports: the queue drains what it has and stops. */

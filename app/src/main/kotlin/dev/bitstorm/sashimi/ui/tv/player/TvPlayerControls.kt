@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.outlined.Info
@@ -45,6 +46,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -57,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -78,6 +81,7 @@ import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.ui.detail.LogoImage
+import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.chapterMarks
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
@@ -136,6 +140,8 @@ internal fun TvPlayerControls(
     state: PlayerUiState,
     item: BaseItemDto?,
     chapters: List<PlayerChapter>,
+    episodes: EpisodeButtons?,
+    actions: TvPlayerActions,
     level: PlayerControlsLevel,
     clock: TvPlayerClock,
     use24Hour: Boolean,
@@ -164,7 +170,29 @@ internal fun TvPlayerControls(
         )
         if (scrub == null) {
             val menus = PlayerMenu.entries.filter { it != PlayerMenu.CHAPTERS || chapters.isNotEmpty() }
-            MenuButtons(menus, (level as? PlayerControlsLevel.Buttons)?.open, buttonsFocus, onMenu)
+            val open = (level as? PlayerControlsLevel.Buttons)?.open
+            // After the menus: going up to the row must not land on what leaves the episode.
+            val buttons =
+                menus.map { RowButton(it.title, it.icon, isOpen = it == open) { onMenu(it) } } +
+                    if (episodes == null) {
+                        emptyList()
+                    } else {
+                        listOf(
+                            RowButton(
+                                "Previous Episode",
+                                Icons.Filled.SkipPrevious,
+                                isEnabled = episodes.canPlayPrevious,
+                                onClick = actions.onPreviousEpisode,
+                            ),
+                            RowButton(
+                                "Next Episode",
+                                Icons.Filled.SkipNext,
+                                isEnabled = episodes.canPlayNext,
+                                onClick = actions.onNextEpisode,
+                            ),
+                        )
+                    }
+            ButtonsRow(buttons, buttonsFocus)
         }
         ProgressBar(scrub?.headMs ?: positionMs, durationMs, chapters, hasFocus = level !is PlayerControlsLevel.Buttons)
         if (scrub != null) {
@@ -265,39 +293,52 @@ private fun Title(text: String) =
 private fun Fact(text: String) =
     Text(text, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 
+private class RowButton(
+    val title: String,
+    val icon: ImageVector,
+    val isOpen: Boolean = false,
+    /** Dimmed, and passed over by the remote, when not. */
+    val isEnabled: Boolean = true,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun BoxScope.MenuButtons(
-    menus: List<PlayerMenu>,
-    open: PlayerMenu?,
+private fun BoxScope.ButtonsRow(
+    buttons: List<RowButton>,
     focusRequester: FocusRequester,
-    onMenu: (PlayerMenu) -> Unit,
 ) = Box(
     Modifier.align(Alignment.BottomEnd).padding(end = TvMargins.Side - 6.dp, bottom = 97.dp).width(
-        (
-            38 * menus.size +
-                9 * (menus.size - 1) +
-                12
-        ).dp,
+        (38 * buttons.size + 9 * (buttons.size - 1) + 12).dp,
     ),
 ) {
     TvRow(
-        items = menus,
-        key = { it.name },
+        items = buttons,
+        key = { it.title },
         focusRequester = focusRequester,
         contentPadding = PaddingValues(6.dp),
         spacing = 9.dp,
-    ) { menu, modifier ->
+    ) { button, modifier ->
         val interaction = remember { TvInteractionSource() }
-        val highlighted = interaction.isHighlighted()
+        val highlighted = interaction.isHighlighted() && button.isEnabled
         Box(
             modifier
                 .tvFocusScale(highlighted)
                 .tvFocusRing(highlighted, CircleShape)
                 .size(38.dp)
-                .background(if (menu == open) OpenButton else ClosedButton, CircleShape)
-                .tvClickable(interaction) { onMenu(menu) },
+                .alpha(if (button.isEnabled) 1f else 0.4f)
+                .background(if (button.isOpen) OpenButton else ClosedButton, CircleShape)
+                .then(
+                    if (button.isEnabled) {
+                        Modifier.tvClickable(
+                            interaction,
+                            onClick = button.onClick,
+                        )
+                    } else {
+                        Modifier.semantics(mergeDescendants = true) { disabled() }
+                    },
+                ),
             Alignment.Center,
-        ) { Icon(menu.icon, contentDescription = menu.title, Modifier.size(19.dp), tint = Color.White) }
+        ) { Icon(button.icon, contentDescription = button.title, Modifier.size(19.dp), tint = Color.White) }
     }
 }
 

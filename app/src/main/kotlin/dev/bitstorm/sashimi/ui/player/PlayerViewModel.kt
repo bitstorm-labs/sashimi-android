@@ -9,7 +9,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
@@ -54,6 +53,8 @@ import dev.bitstorm.sashimi.core.playback.BitrateLabel
 import dev.bitstorm.sashimi.core.playback.BitrateResolver
 import dev.bitstorm.sashimi.core.playback.EmbeddedSubtitleCache
 import dev.bitstorm.sashimi.core.playback.EndOfItemAction
+import dev.bitstorm.sashimi.core.playback.EpisodeNeighbours
+import dev.bitstorm.sashimi.core.playback.EpisodeStep
 import dev.bitstorm.sashimi.core.playback.LanguageMatcher
 import dev.bitstorm.sashimi.core.playback.PlayMethod
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
@@ -114,6 +115,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
@@ -235,6 +237,11 @@ class PlayerViewModel(
      */
     private val throughputMeter = ThroughputMeter()
 
+    private val _episodeButtons = MutableStateFlow<EpisodeButtons?>(null)
+
+    /** Previous and next episode, or null for what isn't an episode. Above the session, which asks at once. */
+    val episodeButtons: StateFlow<EpisodeButtons?> = _episodeButtons.asStateFlow()
+
     val player: ExoPlayer =
         ExoPlayer
             .Builder(app, SashimiRenderersFactory(app))
@@ -264,6 +271,23 @@ class PlayerViewModel(
             }
 
     /**
+     * The player as the system's own controls see it. Rewind and Forward go through [skipBy] like
+     * the chrome's, or a Rewind right after resuming a transcode is clamped at the stream start.
+     */
+    private val episodePlayer =
+        if (channelId != null) {
+            null
+        } else {
+            EpisodePlayer(
+                player,
+                buttons = { _episodeButtons.value },
+                onSkipBy = ::skipBy,
+                onPrevious = ::playPreviousEpisode,
+                onNext = ::playNextEpisode,
+            )
+        }
+
+    /**
      * Exposes the player to the system: Bluetooth/headset media buttons, the
      * output switcher, and on API 33+ the PiP window's controls. There is
      * deliberately no MediaSessionService: playback pauses when the app is
@@ -271,24 +295,11 @@ class PlayerViewModel(
      * Ids must be unique per process, and two player VMs can briefly coexist
      * (one route replacing another), hence the counter.
      */
-    private val mediaSession: MediaSession =
+    @VisibleForTesting
+    internal val mediaSession: MediaSession =
         MediaSession
-            // Media buttons and the API 33+ PiP window's seek controls call
-            // seekBack()/seekForward() on the session's player. Routed through
-            // skipBy like the chrome's, or a Rewind right after resuming a
-            // transcode is clamped at the stream start.
-            .Builder(
-                app,
-                if (channelId == null) {
-                    object : ForwardingPlayer(player) {
-                        override fun seekBack() = skipBy(-SEEK_INCREMENT_MS)
-
-                        override fun seekForward() = skipBy(SEEK_INCREMENT_MS)
-                    }
-                } else {
-                    UnseekablePlayer(player)
-                },
-            ).setId("sashimi-player-${sessionCounter.incrementAndGet()}")
+            .Builder(app, episodePlayer ?: UnseekablePlayer(player))
+            .setId("sashimi-player-${sessionCounter.incrementAndGet()}")
             // A Plex server's pictures take its token, which only the app's own image loader adds.
             .apply { if (client.kind == ServerKind.PLEX) setBitmapLoader(CacheBitmapLoader(AppBitmapLoader(app))) }
             .build()
@@ -323,9 +334,14 @@ class PlayerViewModel(
 
     private var currentItem: BaseItemDto? = null
         set(value) {
-            if (field?.id != value?.id) videoEndMs = null
+            if (value?.id != field?.id) {
+                videoEndMs = null
+                neighboursJob?.cancel()
+                neighbours = EpisodeNeighbours()
+            }
             field = value
             _item.value = value
+            updateEpisodeButtons()
             chaptersOf = value
             // Every item change (initial load, local playback, auto-play-next)
             // re-resolves the scrub thumbnails; null when it has none.
@@ -347,6 +363,26 @@ class PlayerViewModel(
     private var watchdogJob: Job? = null
     private var initialLoad: Job? = null
     private var isHandlingEnd = false
+        set(value) {
+            field = value
+            updateEpisodeButtons()
+        }
+
+    // MARK: Previous and next episode
+
+    /** Either side of [currentItem], once they are known. */
+    private var neighbours = EpisodeNeighbours()
+    private var neighboursJob: Job? = null
+
+    /** From a press of previous or next until that episode is there, or can't be: another press does nothing. */
+    private var isChangingEpisode = false
+        set(value) {
+            field = value
+            updateEpisodeButtons()
+        }
+
+    /** Only the title the player was opened for is started over; an episode gone to from it is resumed. */
+    private var startsOver = startFromBeginning
 
     // MARK: Up Next
     private var upNextTicker: Job? = null
@@ -650,9 +686,9 @@ class PlayerViewModel(
         val entity = downloads.downloadedItem(key)
 
         fun resume(ticks: Long?) = if (entity == null) ticks ?: 0 else WatchedDownload.resumeTicks(entity, ticks ?: 0)
-        val serverTicks = if (startFromBeginning) 0 else resume(item.userData?.playbackPositionTicks)
+        val serverTicks = if (startsOver) 0 else resume(item.userData?.playbackPositionTicks)
         val localTicks = resume(entity?.localPositionTicks)
-        val startTicks = startTicksOverride ?: if (!startFromBeginning && localTicks > serverTicks) localTicks else serverTicks
+        val startTicks = startTicksOverride ?: if (!startsOver && localTicks > serverTicks) localTicks else serverTicks
 
         // Auto-play-next from a stream onto a download: the stream's server
         // transcode is no longer anyone's, so end it now.
@@ -945,6 +981,7 @@ class PlayerViewModel(
         desiredAudioLanguage = settings.preferredAudioLanguage.value.takeIf { it.isNotEmpty() }
         desiredSubtitleIndex = PlayerUiState.OFF_SUBTITLE
         serverSubtitle = false
+        lookUpNeighbours(item)
     }
 
     /** The viewer's picks among this item's tracks, else what the settings say. */
@@ -1342,7 +1379,7 @@ class PlayerViewModel(
         }
         val local = localKey
         if (local != null) {
-            scope.launch {
+            renegotiate {
                 _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
                 val file = downloads.localVideoFile(local)
                 if (file != null) {
@@ -1757,12 +1794,16 @@ class PlayerViewModel(
     }
 
     /**
-     * Plays [next] in place of the item that just ended. Always run through
+     * Plays [next] in place of the item that just ended, or was left. Always run through
      * [renegotiate]: a bare launch left prepareJob unset, so a quality pick or
      * a stall recovery during the next episode's negotiation started a second
      * prepare() alongside it and orphaned one transcode on the server.
      */
-    private suspend fun advanceTo(next: BaseItemDto) {
+    private suspend fun advanceTo(
+        next: BaseItemDto,
+        /** Go on from where it was left, as when it is opened from its page. One that follows by itself starts at its start. */
+        resumes: Boolean = false,
+    ) {
         clearUpNext()
         isOwnMediaLoaded = false
         lastGoodPositionMs = 0
@@ -1782,12 +1823,101 @@ class PlayerViewModel(
             // Streaming now: positions must stop going to the previous
             // episode's download row.
             localKey = null
-            loadChapters(next)
+            // Asked for rather than taken from the list: it may have been left a moment ago.
+            val fresh = if (resumes) runCatchingCancellable { client.getItem(next.id) }.getOrNull() else null
+            if (fresh != null) currentItem = fresh
+            val item = fresh ?: next
+            loadChapters(item)
             // The quality pick carries on to the next episode, as on
             // Apple and Roku: a step down for a weak link still holds.
             val quality = _state.value.selectedQuality
-            prepare(next, startTicks = 0, quality, forceTranscode = quality.forcesTranscode)
+            prepare(item, if (resumes) resumeTicksFor(item, startsOver) else 0, quality, forceTranscode = quality.forcesTranscode)
         }
+    }
+
+    // MARK: - Previous and next episode
+
+    /** The next episode. On Up Next that is the one it shows. */
+    fun playNextEpisode() {
+        if (_state.value.upNext != null) playUpNext() else neighbours.next?.let(::leaveFor)
+    }
+
+    fun playPreviousEpisode() {
+        neighbours.previous?.let(::leaveFor)
+    }
+
+    /**
+     * From one episode to another, before the end: it is stopped, as when the player is closed, and not
+     * finished. Where it was left decides whether that counts as watched.
+     */
+    private fun leaveFor(episode: BaseItemDto) {
+        if (isChangingEpisode || isHandlingEnd) return
+        isChangingEpisode = true
+        stopProgressLoop()
+        watchdogJob?.cancel()
+        segmentsJob?.cancel()
+        segmentTracker = null
+        player.pause()
+        val posTicks = absolutePositionMs * Ticks.PER_MS
+        if (isOwnMediaLoaded) localKey?.let { downloads.savePlaybackPosition(it, posTicks) }
+        reports.retire(posTicks)
+        // Told already. What the player says from here on belongs to neither.
+        isOwnMediaLoaded = false
+        startsOver = false
+        _state.update {
+            it.copy(
+                isLoading = true,
+                error = null,
+                errorRetryable = false,
+                switchingTo = null,
+                skipSegment = null,
+                title = titleFor(episode),
+                subtitle = subtitleFor(episode),
+            )
+        }
+        val opening = initialLoad
+        renegotiate {
+            try {
+                // It isn't one that the next [renegotiate] ends.
+                opening?.cancelAndJoin()
+                val prior = currentSource
+                currentSource = null
+                handoff.retire(prior?.takeIf { it.isTranscoding }?.playSessionId, positionMs = 0)
+                // Going back soon after, it is resumed from here: the server has to know first.
+                withTimeoutOrNull(SETTLE_MS) { reports.settle() }
+                advanceTo(episode, resumes = true)
+            } finally {
+                isChangingEpisode = false
+            }
+        }
+    }
+
+    /** Beside playback, as the skips are: nothing waits for it. */
+    private fun lookUpNeighbours(item: BaseItemDto) {
+        neighboursJob?.cancel()
+        if (item.type != ItemType.EPISODE || trailerItemId != null || channelId != null) return
+        neighboursJob =
+            scope.launch {
+                val lists = mutableMapOf<String?, List<BaseItemDto>?>()
+
+                suspend fun beside(step: EpisodeStep) =
+                    neighbourOf(item, step) { series, season -> lists.getOrPut(season) { episodesOf(series, season) } }
+                neighbours = EpisodeNeighbours(beside(EpisodeStep.PREVIOUS), beside(EpisodeStep.NEXT))
+                updateEpisodeButtons()
+            }
+    }
+
+    private fun updateEpisodeButtons() {
+        val isEpisode = currentItem?.type == ItemType.EPISODE && trailerItemId == null && channelId == null
+        val isPlaying = !isChangingEpisode && !isHandlingEnd
+        val buttons =
+            EpisodeButtons(
+                canPlayPrevious = isPlaying && neighbours.previous != null,
+                canPlayNext = _state.value.upNext != null || (isPlaying && neighbours.next != null),
+            ).takeIf { isEpisode }
+        if (buttons == _episodeButtons.value) return
+        _episodeButtons.value = buttons
+        episodePlayer?.onButtonsChanged()
     }
 
     /** A list of episodes comes without their chapters. */
@@ -1808,6 +1938,7 @@ class PlayerViewModel(
     ) {
         upNextArtwork[next.id] = artworkFor(next)
         _state.update { it.copy(upNext = UpNextUi(UpNext.start(next, autoPlay), upNextArtwork[next.id])) }
+        updateEpisodeButtons()
         // The lookup took a moment, and the viewer may have left meanwhile.
         if (isBackgrounded) dispatchUpNext(UpNextEvent.Pause)
         lookUpFollowing(next)
@@ -1876,6 +2007,7 @@ class PlayerViewModel(
         followingJob = null
         upNextArtwork.clear()
         if (_state.value.upNext != null) _state.update { it.copy(upNext = null) }
+        updateEpisodeButtons()
     }
 
     /** Play: the shown episode now, countdown or not. */
@@ -1904,7 +2036,7 @@ class PlayerViewModel(
         recovery.reset()
         val local = localKey
         if (local != null) {
-            scope.launch {
+            renegotiate {
                 _state.update { it.copy(isLoading = true) }
                 val file = downloads.localVideoFile(local)
                 if (file != null) {
@@ -1956,34 +2088,43 @@ class PlayerViewModel(
     private suspend fun <T> askServer(question: suspend () -> T): T? =
         if (isForeignDownload) null else runCatchingCancellable { question() }.getOrNull()
 
-    private suspend fun resolveNextEpisode(current: BaseItemDto): BaseItemDto? =
+    private suspend fun resolveNextEpisode(current: BaseItemDto): BaseItemDto? = neighbourOf(current, EpisodeStep.NEXT, ::episodesOf)
+
+    // Null on failure, not empty: an empty list reads as "last episode
+    // of the season" and rolled over to the next season's first.
+    private suspend fun episodesOf(
+        seriesId: String,
+        seasonId: String?,
+    ) = askServer { client.getEpisodes(seriesId, seasonId) }
+
+    private suspend fun neighbourOf(
+        current: BaseItemDto,
+        step: EpisodeStep,
+        episodesOf: suspend (seriesId: String, seasonId: String?) -> List<BaseItemDto>?,
+    ): BaseItemDto? =
         AutoPlayNextResolver.resolve(
             current,
-            // Null on failure, not empty: an empty list reads as "last episode
-            // of the season" and rolled over to the next season's first.
-            episodesOf = { series, season -> askServer { client.getEpisodes(series, season) } },
+            step,
+            episodesOf = episodesOf,
             seasonsOf = { series -> askServer { client.getSeasons(series) } },
-            fallback = { series -> nextDownloadedEpisode(current, series) },
+            fallback = { downloadedNeighbour(current, step) },
         )
 
     /**
-     * Next episode resolved from the downloads database rather than the server.
+     * The episode beside [current] in the downloads database rather than on the server.
      *
-     * Every branch above needs getEpisodes/getSeasons, so offline they all
-     * return empty and auto-play-next simply never fired -- with a whole season
+     * Everything above needs getEpisodes/getSeasons, so offline they all
+     * return nothing and auto-play-next simply never fired -- with a whole season
      * downloaded, on the one occasion the feature matters most.
      */
-    private suspend fun nextDownloadedEpisode(
+    private suspend fun downloadedNeighbour(
         current: BaseItemDto,
-        seriesId: String,
+        step: EpisodeStep,
     ): BaseItemDto? {
         val all = runCatchingCancellable { downloads.allDownloads() }.getOrNull() ?: return null
         // Stay on the server whose download is playing.
         val rows = localKey?.let { key -> all.filter { it.serverId == key.serverId } } ?: all
-        val episodes = OfflineReconstruction.episodesForSeries(rows, seriesId, current.seriesName)
-        val position = episodes.indexOfFirst { it.itemId == current.id }
-        if (position < 0) return null
-        return episodes.getOrNull(position + 1)?.let(OfflineReconstruction::asBaseItemDto)
+        return OfflineReconstruction.neighbour(rows, current, step)
     }
 
     // MARK: - Channels
@@ -1995,10 +2136,10 @@ class PlayerViewModel(
             return (live - absolutePositionMs).coerceAtLeast(0)
         }
 
-    /** Whether a pick has to wait: the programme has ended and the next isn't there yet, or the viewer is leaving this channel. */
+    /** Whether a pick has to wait: the programme has ended and the next isn't there yet, or the viewer is leaving this channel or episode. */
     private fun waitsForNextStream(): Boolean {
         if (isChangingChannel) hasPickWaiting = true
-        return isChangingChannel || (channelId != null && (isHandlingEnd || tuned?.now?.isBreak == true))
+        return isChangingChannel || isChangingEpisode || (channelId != null && (isHandlingEnd || tuned?.now?.isBreak == true))
     }
 
     /**
@@ -2288,6 +2429,7 @@ class PlayerViewModel(
     companion object {
         private const val SEGMENT_POLL_MS = 500L
         private const val CONNECT_WATCHDOG_MS = 5_000L
+        private const val SETTLE_MS = 3_000L
         private const val REBUILD_GRACE_MS = 3_000L
         const val SEEK_INCREMENT_MS = 10_000L
         private const val END_SLACK_MS = 2_000L

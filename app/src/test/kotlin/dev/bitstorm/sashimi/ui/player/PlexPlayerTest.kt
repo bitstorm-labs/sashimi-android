@@ -393,6 +393,24 @@ class PlexPlayerTest {
     }
 
     @Test
+    fun `the next episode's button stops this one where it is, and doesn't mark it watched`() {
+        plex.fixture("/library/metadata/47783", "metadata-episode-dv")
+        plex.fixture("/library/metadata/47785", "metadata-episode-dv") { it.replace("47783", "47785") }
+        plex.fixture("/library/metadata/47782/children", "children-episodes")
+        plex.fixture("/library/metadata/47781/allLeaves", "children-episodes")
+        plex.json("/:/scrobble", "")
+        val vm = playing("47783")
+        untilOnMain("what follows is known") { vm.episodeButtons.value?.canPlayNext == true }
+        vm.player.pause()
+        vm.playNextEpisode()
+        untilOnMain("it is on") { vm.item.value?.id == "47785" && !vm.state.value.isLoading }
+        untilOnMain("the first is stopped") {
+            reports().any { it.query("ratingKey") == "47783" && it.query("state") == "stopped" }
+        }
+        assertEquals(emptyList<Any>(), plex.asked("/:/scrobble"))
+    }
+
+    @Test
     fun `an episode ends with the one after it`() {
         plex.fixture("/library/metadata/47783", "metadata-episode-dv")
         plex.fixture("/library/metadata/47782/children", "children-episodes")

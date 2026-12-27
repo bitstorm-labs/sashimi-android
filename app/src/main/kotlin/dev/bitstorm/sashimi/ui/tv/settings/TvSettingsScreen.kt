@@ -236,6 +236,7 @@ private fun rememberWatchlistPlex(hasWatchlist: Boolean): PlexSetting? {
 private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
     val maxBitrate by settings.maxBitrate.collectAsStateWithLifecycle()
     val autoPlayNext by settings.autoPlayNextEpisode.collectAsStateWithLifecycle()
+    val episodeButtons by settings.showEpisodeButtons.collectAsStateWithLifecycle()
     val autoSkipIntro by settings.autoSkipIntro.collectAsStateWithLifecycle()
     val autoSkipCredits by settings.autoSkipCredits.collectAsStateWithLifecycle()
     val forceDirectPlay by settings.forceDirectPlay.collectAsStateWithLifecycle()
@@ -248,6 +249,7 @@ private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
     return listOf(
         choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, maxBitrate, settings::setMaxBitrate),
         TvSettingRow.Switch("Auto-play next episode", autoPlayNext, onChange = settings::setAutoPlayNextEpisode),
+        TvSettingRow.Switch("Show Episode Navigation Controls", episodeButtons, onChange = settings::setShowEpisodeButtons),
         TvSettingRow.Switch("Auto-skip intro", autoSkipIntro, onChange = settings::setAutoSkipIntro),
         TvSettingRow.Switch("Auto-skip credits", autoSkipCredits, onChange = settings::setAutoSkipCredits),
         TvSettingRow.Switch(

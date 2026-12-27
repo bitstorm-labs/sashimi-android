@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.downloads
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
+import dev.bitstorm.sashimi.core.playback.EpisodeStep
 
 /**
  * A downloaded series grouped for the offline Home / detail views (Swift
@@ -73,6 +74,22 @@ object OfflineReconstruction {
             .filter { it.downloadItemType == ItemType.EPISODE }
             .filter { it.seriesId == seriesId || (it.seriesId == null && seriesName != null && it.seriesName == seriesName) }
             .sortedWith(compareBy({ it.seasonNumber ?: 0 }, { it.episodeNumber ?: 0 }))
+
+    /**
+     * The downloaded episode [step] away from [current] in its series. One without its season's and its own number has no
+     * place in the order: it is never the neighbour, and has none.
+     */
+    fun neighbour(
+        items: List<DownloadedItemEntity>,
+        current: BaseItemDto,
+        step: EpisodeStep,
+    ): BaseItemDto? {
+        val seriesId = current.seriesId ?: return null
+        val episodes =
+            episodesForSeries(items, seriesId, current.seriesName).filter { it.seasonNumber != null && it.episodeNumber != null }
+        val index = episodes.indexOfFirst { it.itemId == current.id }
+        return if (index < 0) null else episodes.getOrNull(index + step.by)?.let(::asBaseItemDto)
+    }
 
     /**
      * Synthetic season items (`offline-season-{n}`) covering the distinct season

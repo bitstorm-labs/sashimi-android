@@ -13,6 +13,7 @@ import android.view.KeyEvent.KEYCODE_MEDIA_NEXT
 import android.view.KeyEvent.KEYCODE_MEDIA_PAUSE
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY
 import android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+import android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS
 import android.view.KeyEvent.KEYCODE_MEDIA_REWIND
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -34,6 +35,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -61,6 +63,7 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
+import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
@@ -131,6 +134,7 @@ class TvPlayerTest {
         ),
     )
 
+    private var episodes by mutableStateOf<EpisodeButtons?>(null)
     private var chapters by mutableStateOf(emptyList<PlayerChapter>())
 
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
@@ -260,8 +264,11 @@ class TvPlayerTest {
                         done += "play next"
                         state = state.copy(upNext = null)
                     },
+                    onPreviousEpisode = { done += "previous episode" },
+                    onNextEpisode = { done += "next episode" },
                     onExit = { done += "exit" },
                 ),
+            episodes = episodes,
             upNext = {
                 state.upNext?.let {
                     UpNextScreen(
@@ -580,7 +587,8 @@ class TvPlayerTest {
             tv.compose.waitForIdle()
             tv.repeat(key)
             tv.release(key)
-            assertEquals(KeyEvent.keyCodeToString(key), emptyList<String>(), done + leftToSystem)
+            val once = if (key == KEYCODE_MEDIA_NEXT) listOf("play next") else emptyList()
+            assertEquals(KeyEvent.keyCodeToString(key), once, done + leftToSystem)
         }
     }
 
@@ -769,6 +777,72 @@ class TvPlayerTest {
         assertEquals(listOf("skip -10000"), done)
     }
 
+    @Test
+    fun `previous and next episode are at the end of the buttons`() {
+        episodes = EpisodeButtons(canPlayPrevious = true, canPlayNext = true)
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Info")
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Previous Episode")
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Next Episode")
+        pass(500)
+        tv.screenshot("player-episodes")
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("previous episode", "next episode"), done)
+    }
+
+    @Test
+    fun `at the first episode previous is dimmed and passed over`() {
+        episodes = EpisodeButtons(canPlayPrevious = false, canPlayNext = true)
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        tv.compose.onNodeWithContentDescription("Previous Episode").assertIsNotEnabled()
+        tv.press(KEYCODE_DPAD_RIGHT, times = 6)
+        assertFocused("Next Episode")
+        pass(500)
+        tv.screenshot("player-first-episode")
+    }
+
+    @Test
+    fun `after going on to the last episode the remote still works`() {
+        episodes = EpisodeButtons(canPlayPrevious = true, canPlayNext = true)
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 7)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("next episode"), done)
+        episodes = EpisodeButtons()
+        state = state.copy(isLoading = true)
+        tv.compose.waitForIdle()
+        item = item.copy(id = "last")
+        state = state.copy(isLoading = false)
+        episodes = EpisodeButtons(canPlayPrevious = true, canPlayNext = false)
+        tv.compose.waitForIdle()
+        assertFalse(controlsShow())
+        done.clear()
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("toggle"), done)
+        tv.press(KEYCODE_DPAD_UP)
+        assertTrue(controlsShow())
+        assertTrue("${tv.focusedWords()}", tv.focusedWords().isNotEmpty())
+    }
+
+    @Test
+    fun `without them the buttons are as they were`() {
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_UP)
+        assertFocused("Info")
+        tv.compose.onNodeWithContentDescription("Next Episode").assertDoesNotExist()
+        tv.compose.onNodeWithContentDescription("Previous Episode").assertDoesNotExist()
+    }
+
     private val upNext =
         UpNextUi(UpNext.start(BaseItemDto(id = "n", name = "The Keeper’s Frequency", type = ItemType.EPISODE), autoPlay = true))
 
@@ -777,10 +851,15 @@ class TvPlayerTest {
         show()
         state = state.copy(upNext = upNext)
         tv.compose.waitForIdle()
-        for (key in listOf(KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_FAST_FORWARD, KEYCODE_MEDIA_NEXT)) {
+        for (key in listOf(KEYCODE_MEDIA_PAUSE, KEYCODE_MEDIA_REWIND, KEYCODE_MEDIA_FAST_FORWARD, KEYCODE_MEDIA_PREVIOUS)) {
             assertTrue("$key is taken", takes(key))
         }
         assertEquals(emptyList<String>(), done)
+        assertTrue("Next is the one it shows", takes(KEYCODE_MEDIA_NEXT))
+        assertEquals(listOf("play next"), done)
+        done.clear()
+        state = state.copy(upNext = upNext)
+        tv.compose.waitForIdle()
         assertTrue(takes(KEYCODE_MEDIA_PLAY))
         state = state.copy(upNext = upNext)
         tv.compose.waitForIdle()

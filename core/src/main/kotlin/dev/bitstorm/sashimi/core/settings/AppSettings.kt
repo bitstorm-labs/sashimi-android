@@ -67,6 +67,11 @@ class AppSettings(
     private val _autoPlayNextEpisode = MutableStateFlow(prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true))
     val autoPlayNextEpisode: StateFlow<Boolean> = _autoPlayNextEpisode.asStateFlow()
 
+    private val _showEpisodeButtons = MutableStateFlow(prefs.getBoolean(KEY_EPISODE_BUTTONS, false))
+
+    /** Previous and next episode in the player. Off unless asked for, and not synced, as on Apple. */
+    val showEpisodeButtons: StateFlow<Boolean> = _showEpisodeButtons.asStateFlow()
+
     private val _autoSkipIntro = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false))
     val autoSkipIntro: StateFlow<Boolean> = _autoSkipIntro.asStateFlow()
 
@@ -190,6 +195,8 @@ class AppSettings(
 
     fun setAutoPlayNextEpisode(value: Boolean) = putBoolean(_autoPlayNextEpisode, KEY_AUTO_PLAY_NEXT, value)
 
+    fun setShowEpisodeButtons(value: Boolean) = putBoolean(_showEpisodeButtons, KEY_EPISODE_BUTTONS, value)
+
     fun setAutoSkipIntro(value: Boolean) = putBoolean(_autoSkipIntro, KEY_AUTO_SKIP_INTRO, value)
 
     fun setAutoSkipCredits(value: Boolean) = putBoolean(_autoSkipCredits, KEY_AUTO_SKIP_CREDITS, value)
@@ -282,6 +289,7 @@ class AppSettings(
         private const val KEY_USE_EPISODE_RATINGS = "useEpisodeRatings"
         private const val KEY_MAX_BITRATE = "maxBitrate"
         private const val KEY_AUTO_PLAY_NEXT = "autoPlayNextEpisode"
+        private const val KEY_EPISODE_BUTTONS = "showEpisodeNavigationControls"
         private const val KEY_AUTO_SKIP_INTRO = "autoSkipIntro"
         private const val KEY_AUTO_SKIP_CREDITS = "autoSkipCredits"
         private const val KEY_RESUME_THRESHOLD = "resumeThresholdSeconds"

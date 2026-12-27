@@ -86,6 +86,8 @@ fun TvPlayerScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val item by vm.item.collectAsStateWithLifecycle()
     val chapters by vm.chapters.collectAsStateWithLifecycle()
+    val episodes by vm.episodeButtons.collectAsStateWithLifecycle()
+    val showsEpisodes by ServiceLocator.appSettings.showEpisodeButtons.collectAsStateWithLifecycle()
     val track by vm.trickplay.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val viewModes = ServiceLocator.appSettings.videoViewModes
@@ -111,6 +113,8 @@ fun TvPlayerScreen(
             onSkipSegment = vm::skipCurrentSegment,
             onRetry = vm::retryPlayback,
             onPlayNext = vm::playUpNext,
+            onPreviousEpisode = vm::playPreviousEpisode,
+            onNextEpisode = vm::playNextEpisode,
             onExit = onExit,
         )
     val images = remember(vm) { ImageUrlBuilder { vm.client } }
@@ -195,6 +199,7 @@ fun TvPlayerScreen(
                     PlayerMenu.AUDIO -> audioRows(state, vm::selectAudioTrack)
                 }
             },
+            episodes = episodes.takeIf { showsEpisodes },
             scrubPicture = { positionMs ->
                 track?.let { trickplay ->
                     val frame = TrickplayMath.frameAt(trickplay.info, positionMs)

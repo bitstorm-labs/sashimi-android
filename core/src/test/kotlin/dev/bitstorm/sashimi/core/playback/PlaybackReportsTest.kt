@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -119,5 +121,18 @@ class PlaybackReportsTest {
         reports.retire(950) // closing after the end: nothing current, nothing more to report
         reports.close()
         assertEquals(listOf("Playing A playing@0", "Stopped A playing@900"), awaitReceived(3))
+    }
+
+    @Test
+    fun `it is settled once the server has answered every report, and at once when closed`() {
+        slowPausedMs = 300
+        val reports = PlaybackReports(scope)
+        reports.start(reporter("a"), 0)
+        reports.progress(10, isPaused = true)
+        reports.retire(20)
+        runBlocking { withTimeout(5_000) { reports.settle() } }
+        assertEquals("Stopped a playing@20", synchronized(received) { received.last() })
+        reports.close()
+        runBlocking { withTimeout(1_000) { reports.settle() } }
     }
 }
