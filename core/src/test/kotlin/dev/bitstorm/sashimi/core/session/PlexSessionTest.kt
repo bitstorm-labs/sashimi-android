@@ -563,4 +563,15 @@ class PlexSessionTest {
         session.answerUnshared(removes = true)
         assertEquals(listOf("home"), moved)
     }
+
+    @Test
+    fun `taking servers away, as signing out of Plex does, isn't the app moving by itself`() {
+        save(club, home)
+        val session = start()
+        val moved = mutableListOf<String>()
+        CoroutineScope(Dispatchers.Unconfined).launch { session.movedTo.collect { moved += it.id } }
+        session.removeServer("club")
+        assertEquals("home", session.activeServerId.value)
+        assertEquals(emptyList<String>(), moved)
+    }
 }
