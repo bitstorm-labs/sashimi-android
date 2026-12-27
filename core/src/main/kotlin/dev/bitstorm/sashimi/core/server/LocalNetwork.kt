@@ -19,10 +19,11 @@ class LocalNetwork(
 ) {
     /**
      * The network's own and the general one: a network without a way to the internet has no route for
-     * the general one, and some servers listen on only one of them.
+     * the general one, and some servers listen on only one of them. The network's own comes last: the
+     * emulator answers from the address asked last, and Android drops an answer from 255.255.255.255.
      */
     val broadcasts: List<InetAddress> =
-        listOf(inet(address.toInt() or mask().inv()), inet(-1))
+        listOf(inet(-1), inet(address.toInt() or mask().inv()))
 
     /** Whether [sender] is on this network. Answers from anywhere else are nobody's here. */
     fun contains(sender: InetAddress): Boolean = sender is Inet4Address && (sender.toInt() xor address.toInt()) and mask() == 0

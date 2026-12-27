@@ -61,7 +61,7 @@ class LocalNetworkTest {
         manager.setLinkProperties(network, links)
     }
 
-    private fun broadcasts() = localNetworks(app).map { it.broadcasts.first().hostAddress }
+    private fun broadcasts() = localNetworks(app).map { it.broadcasts.last().hostAddress }
 
     @Test
     fun `Wi-Fi and wired networks are asked, each on its own`() {
@@ -89,7 +89,7 @@ class LocalNetworkTest {
     fun `who is on a network`() {
         fun inet(address: String) = InetAddress.getByName(address)
         val network = LocalNetwork(inet("192.168.5.77") as Inet4Address, 22, open = { error("not opened") })
-        assertEquals(listOf("192.168.7.255", "255.255.255.255"), network.broadcasts.map { it.hostAddress })
+        assertEquals(listOf("255.255.255.255", "192.168.7.255"), network.broadcasts.map { it.hostAddress })
         assertTrue(network.contains(inet("192.168.4.1")))
         assertTrue(network.contains(inet("192.168.7.254")))
         assertFalse(network.contains(inet("192.168.8.1")))
