@@ -553,6 +553,13 @@ class PlexDownloadTransferTest {
     }
 
     @Test
+    fun `subtitles saved by an earlier version are still files of their own`() {
+        val json = """[{"subtitleIndex":3,"language":"eng","displayTitle":"English","fileName":"3_eng.vtt"}]"""
+        val saved = film(DownloadQuality.ORIGINAL).copy(subtitlesJson = json).subtitles.single()
+        assertEquals(DownloadedSubtitle(3, "eng", "English", "3_eng.vtt", isInVideo = false), saved)
+    }
+
+    @Test
     fun `what is kept of the server's queue outlives the app, without a sign-in in it`() {
         val prefs = PrefsPlexDownloadRecordStore(context)
         val video = PlexPreparedVideo(7, 1, "high", added = 5, subtitle = DownloadedSubtitle(3, "en", "English", "", isInVideo = true))
