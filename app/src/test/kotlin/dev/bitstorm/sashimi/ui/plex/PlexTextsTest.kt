@@ -77,8 +77,22 @@ class PlexTextsTest {
             plexSignOutText(PlexSignOutImpact(0, false, false, isWatchlistUnknown = true))
                 .endsWith("Your Watchlist's link to Plex, if it has one: its server didn't answer."),
         )
-        val row = plexAccountRow(PlexAccount("2", "birch"), message = null, hasWatchlist = false, all) {}
+        val row = plexAccountRow(PlexAccount("2", "birch"), message = null, hasWatchlist = false, all, hasUnfinished = false) {}
         assertEquals("birch", row.value)
+        assertEquals(
+            "a TV has no Downloads page",
+            plexSignOutText(all),
+            row.confirms.values
+                .single()
+                .text,
+        )
+        val unfinished = plexAccountRow(PlexAccount("2", "birch"), message = null, hasWatchlist = false, all, hasUnfinished = true) {}
+        assertTrue(
+            unfinished.confirms.values
+                .single()
+                .text
+                .contains("Unfinished ones are removed."),
+        )
         assertEquals("asks first", row.choices.map { it.label }.toSet(), row.confirms.keys)
     }
 

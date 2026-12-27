@@ -68,16 +68,11 @@ class PlexSharedAccountTest {
             it.setServerAddress(SeerrFixtures.SERVER)
         }
 
-    private val linker =
-        WatchlistPlexLinker(
-            WatchlistService(
-                JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(jellyfin).build()).also {
-                    it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
-                },
-            ),
-            scope,
-            isAdmin = { true },
-        )
+    private val jellyfinClient =
+        JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(jellyfin).build()).also {
+            it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
+        }
+    private val linker = WatchlistPlexLinker(WatchlistService(jellyfinClient), scope, isAdmin = { true })
     private val watchlist = WatchlistConnectPlex(PlexPinSignIn(settings, ::plexPins, 0), linker, accounts)
 
     private fun plexTv(
@@ -302,6 +297,8 @@ class PlexSharedAccountTest {
     private fun signOutWhileLinking(
         linkedNow: String?,
         cut: Boolean = false,
+        known: String? = null,
+        whileWaiting: () -> Unit = {},
     ): PlexSignOutResult =
         runBlocking {
             plexTv()
@@ -322,8 +319,9 @@ class PlexSharedAccountTest {
                 answer.countDown()
                 link.join()
             }
-            val out = async(Dispatchers.IO) { PlexSignOut(accounts, session, seerr, linker).run(null) }
+            val out = async(Dispatchers.IO) { PlexSignOut(accounts, session, seerr, linker).run(known) }
             delay(100)
+            whileWaiting()
             answer.countDown()
             link.join()
             out.await()
@@ -366,6 +364,23 @@ class PlexSharedAccountTest {
         assertEquals("moviefan", accounts.account.value?.username)
         jellyfin.unreachable += "GET /SashimiLists/Watchlist"
         assertEquals("nor can it be looked at", PlexSignOutResult.WATCHLIST_STILL_LINKED, signOutWhileLinking("moviefan"))
+    }
+
+    /** What was linked is the Watchlist of whoever began signing out. */
+    @Test
+    fun `somebody else who has signed in to Jellyfin meanwhile keeps their link, and the first one's isn't forgotten`() {
+        jellyfin.routes[unlinkCall] = 200 to "{}"
+        jellyfin.routes[linkCall] = 200 to """{"username":"moviefan"}"""
+        for (known in listOf("moviefan", null)) {
+            jellyfinClient.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
+            val result =
+                signOutWhileLinking("moviefan", known = known) {
+                    jellyfinClient.configure(serverUrl = "http://stub.local", accessToken = "other-token", userId = "other")
+                }
+            assertTrue("nothing is sent as the other one", jellyfin.calls(unlinkCall).isEmpty())
+            assertEquals("known: $known", PlexSignOutResult.WATCHLIST_STILL_LINKED, result)
+            assertEquals("moviefan", accounts.account.value?.username)
+        }
     }
 
     @Test

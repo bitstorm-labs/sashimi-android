@@ -112,21 +112,29 @@ class WatchlistPlexLinker(
         drop()
     }
 
-    /** Does [work] once a link on its way has had its answer. None begun before this is done is made any more. */
-    internal suspend fun <T> signingOut(work: suspend () -> T): T {
-        endPlexSignIn()
-        return linking.withLock {
-            try {
-                work()
-            } finally {
-                endPlexSignIn()
+    /**
+     * Does [work] once a link on its way has had its answer. None begun before this is done is made any more.
+     * All of it is for whoever is signed in now, whom [work] gets: a request once somebody else is ends it.
+     */
+    internal suspend fun <T> signingOut(work: suspend (person: String) -> T): T {
+        val person = service.sessionKey()
+        return service.inThisSession {
+            endPlexSignIn()
+            linking.withLock {
+                try {
+                    work(person)
+                } finally {
+                    endPlexSignIn()
+                }
             }
         }
     }
 
-    /** Whom the Watchlist is linked to: [known], unless something was linked, or may have been. Errors reach the caller. */
-    internal suspend fun linkedAs(known: String?): String? =
-        if (mayBeLinkedFor == service.sessionKey()) service.view()?.plex?.username else known
+    /** Whom [person]'s Watchlist is linked to: [known], unless something was linked, or may have been. Errors reach the caller. */
+    internal suspend fun linkedAs(
+        known: String?,
+        person: String,
+    ): String? = if (mayBeLinkedFor == person) service.view()?.plex?.username else known
 
     /** Links with [token], from [turn]. Null when they signed out of Plex meanwhile, which sees to a link that was made. */
     private suspend fun link(

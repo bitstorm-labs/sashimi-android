@@ -32,6 +32,7 @@ import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
+import dev.bitstorm.sashimi.ui.plex.SIGNING_OUT_OF_PLEX
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsUi
@@ -41,6 +42,7 @@ import dev.bitstorm.sashimi.ui.settings.PlexSettingViewModel
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
 import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
 import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
+import dev.bitstorm.sashimi.ui.settings.hasUnfinishedDownloads
 import dev.bitstorm.sashimi.ui.settings.serverRowDetail
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
@@ -177,6 +179,8 @@ private const val PLEX_SIGN_OUT = "Sign Out of Plex"
 internal fun plexAccountRow(
     hasWatchlist: Boolean,
     vm: PlexAccountViewModel = viewModel(),
+    /** Whether one of these servers has downloads that aren't finished. */
+    hasUnfinished: @Composable (serverIds: Set<String>) -> Boolean = { rememberHasUnfinished(it) },
     /** Asks the Watchlist's server. */
     readWatchlist: @Composable (hasWatchlist: Boolean) -> PlexSetting? = { rememberWatchlistPlex(it) },
 ): TvSettingRow? {
@@ -186,7 +190,10 @@ internal fun plexAccountRow(
     val current = account ?: return null
     val watchlist = readWatchlist(hasWatchlist)
     val linkedAs = (watchlist as? PlexSetting.Connected)?.username
-    return plexAccountRow(current, message, watchlist != null, vm.impact(watchlist)) { vm.signOut(linkedAs) }
+    val isSigningOut by vm.isSigningOut.collectAsStateWithLifecycle()
+    val impact = vm.impact(watchlist)
+    val row = plexAccountRow(current, message, watchlist != null, impact, hasUnfinished(impact.serverIds)) { vm.signOut(linkedAs) }
+    return if (isSigningOut) TvSettingRow.Info(row.label, SIGNING_OUT_OF_PLEX) else row
 }
 
 internal fun plexAccountRow(
@@ -194,14 +201,27 @@ internal fun plexAccountRow(
     message: String?,
     hasWatchlist: Boolean,
     impact: PlexSignOutImpact,
+    hasUnfinished: Boolean,
+    text: String = plexSignOutText(impact, hasUnfinished = true.takeIf { hasUnfinished }),
     onSignOut: () -> Unit,
 ) = TvSettingRow.Choice(
     label = "Plex account",
     value = account.username,
     subtitle = message ?: plexAccountText(hasWatchlist),
     choices = listOf(TvMenuRow(PLEX_SIGN_OUT, onClick = onSignOut)),
-    confirms = mapOf(PLEX_SIGN_OUT to TvConfirm("Sign out of Plex?", plexSignOutText(impact), "Sign Out")),
+    confirms =
+        mapOf(
+            PLEX_SIGN_OUT to
+                TvConfirm("Sign out of Plex?", text, "Sign Out"),
+        ),
 )
+
+/** A TV has no Downloads page, so they are only named when signing out removes some. */
+@Composable
+private fun rememberHasUnfinished(serverIds: Set<String>): Boolean {
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
+    return serverIds.any { hasUnfinishedDownloads(downloads, it) }
+}
 
 /** Whom the Watchlist is linked to on Plex, read when Settings opens. */
 @Composable

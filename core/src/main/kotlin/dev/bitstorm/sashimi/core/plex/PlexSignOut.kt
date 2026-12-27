@@ -3,9 +3,13 @@ package dev.bitstorm.sashimi.core.plex
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.server.ServerKind
+import dev.bitstorm.sashimi.core.server.SessionOver
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** What Sign Out of Plex takes with it, and what it leaves. */
 data class PlexSignOutImpact(
@@ -73,9 +77,32 @@ class PlexSignOut(
         return linkedAs != null && (linkedAs.isBlank() || linkedAs.equals(name, ignoreCase = true))
     }
 
+    private val _isUnderWay = MutableStateFlow(false)
+
+    /** While [run] hasn't finished: it can wait for a server that is slow to answer. */
+    val isUnderWay: StateFlow<Boolean> = _isUnderWay.asStateFlow()
+
     suspend fun run(linkedAs: String?): PlexSignOutResult {
-        val account = accounts.saved()?.account
-        val result = watchlist.signingOut { signOut(linkedAs) }
+        _isUnderWay.value = true
+        try {
+            return signOutEverywhere(linkedAs)
+        } finally {
+            _isUnderWay.value = false
+        }
+    }
+
+    private suspend fun signOutEverywhere(linkedAs: String?): PlexSignOutResult {
+        var account: PlexAccount? = null
+        val result =
+            try {
+                watchlist.signingOut { person ->
+                    account = accounts.saved()?.account
+                    signOut(linkedAs, person)
+                }
+            } catch (_: SessionOver) {
+                // Somebody else uses Jellyfin by now, and only the one who left could disconnect their Watchlist.
+                PlexSignOutResult.WATCHLIST_STILL_LINKED
+            }
         if (result != PlexSignOutResult.SIGNED_OUT) return result
         if (seerr.isSignedInWithPlex) seerr.signOut()
         // The active one last, or each one removed would hand over to the next.
@@ -85,8 +112,12 @@ class PlexSignOut(
     }
 
     /** The step that can fail for want of a network comes first: signed out half-way is no use to anybody. */
-    private suspend fun signOut(linkedAs: String?): PlexSignOutResult {
-        val isUnlinked = runCatchingCancellable { if (isThisAccount(watchlist.linkedAs(linkedAs))) watchlist.disconnect() }.isSuccess
+    private suspend fun signOut(
+        linkedAs: String?,
+        person: String,
+    ): PlexSignOutResult {
+        val isUnlinked =
+            runCatchingCancellable { if (isThisAccount(watchlist.linkedAs(linkedAs, person))) watchlist.disconnect() }.isSuccess
         if (!isUnlinked) return PlexSignOutResult.WATCHLIST_STILL_LINKED
         if (!accounts.signOut()) return PlexSignOutResult.STILL_SIGNED_IN
         // A sign-in to Requests on its way with the token ends too.
