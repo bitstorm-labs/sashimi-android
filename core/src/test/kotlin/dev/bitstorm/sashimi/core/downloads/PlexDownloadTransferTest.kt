@@ -151,8 +151,12 @@ class PlexDownloadTransferTest {
     /** More than one attempt is over: what passes by itself isn't tried again here. */
     private fun download(
         key: DownloadKey = this.key,
-        attempt: Int = 3,
-    ): Result = runBlocking { withTimeout(30_000) { manager.performDownload(key, { false }, attempt) } }
+        failures: Int = 3,
+    ): Result {
+        files.forgetFailures(key)
+        repeat(failures) { files.addFailure(key) }
+        return runBlocking { withTimeout(30_000) { manager.performDownload(key, { false }) } }
+    }
 
     private fun until(condition: suspend () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) delay(10) } }
 
@@ -246,7 +250,7 @@ class PlexDownloadTransferTest {
             plex.now += 5 * 60_000
             change()
             insert(DownloadQuality.ORIGINAL)
-            assertEquals(Result.failure(), download(attempt = 0))
+            assertEquals(Result.failure(), download(failures = 0))
             fails(reason.message)
         }
         assertTrue(plex.sent(FILE).isEmpty())
@@ -257,7 +261,7 @@ class PlexDownloadTransferTest {
         val sections = "/library/sections"
         plex.json(sections, """{"MediaContainer":{"Directory":[{"key":"1","allowSync":false}]}}""")
         insert(DownloadQuality.ORIGINAL)
-        assertEquals("WorkManager isn't to try again", Result.failure(), download(attempt = 0))
+        assertEquals("WorkManager isn't to try again", Result.failure(), download(failures = 0))
         assertFalse("nor is there anything to wait for", check())
         plex.now += 60 * 60_000
         check()
@@ -306,9 +310,9 @@ class PlexDownloadTransferTest {
     fun `trouble on the way is tried again, then said without the address`() {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.Network }
-        assertEquals(Result.retry(), download(attempt = 0))
+        assertEquals(Result.retry(), download(failures = 0))
         assertEquals(DownloadStatus.PREPARING, row()!!.downloadStatus)
-        assertEquals(Result.failure(), download(attempt = 3))
+        assertEquals(Result.failure(), download(failures = 3))
         fails("Couldn't reach Plex.")
 
         pass = { PlexPass.ACTIVE }
@@ -320,9 +324,9 @@ class PlexDownloadTransferTest {
                 okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_END,
             ),
         )
-        assertEquals(Result.retry(), download(attempt = 0))
+        assertEquals(Result.retry(), download(failures = 0))
         assertEquals("what came is kept", 64L, files.partialFile(key).length())
-        download(attempt = 3)
+        download(failures = 3)
         fails("Couldn't reach Plex.")
     }
 
@@ -330,7 +334,7 @@ class PlexDownloadTransferTest {
     fun `a server that is signed out says to reconnect it`() {
         insert(DownloadQuality.ORIGINAL)
         plex.status(FILE, 401)
-        download(attempt = 0)
+        download(failures = 0)
         fails(DownloadManager.SIGNED_OUT_MESSAGE)
     }
 
@@ -339,7 +343,7 @@ class PlexDownloadTransferTest {
     @Test
     fun `a video still being prepared holds up nothing, and is fetched when it is ready`() {
         insert(DownloadQuality.MEDIUM)
-        assertEquals(Result.success(), download(attempt = 0))
+        assertEquals(Result.success(), download(failures = 0))
 
         val waiting = row()!!
         assertEquals(DownloadStatus.QUEUED, waiting.downloadStatus)
@@ -539,7 +543,7 @@ class PlexDownloadTransferTest {
         download()
         plex.statuses[1] = "available"
         plex.status("/downloadQueue/7/item/1/media", 404)
-        assertEquals(Result.success(), download(attempt = 0))
+        assertEquals(Result.success(), download(failures = 0))
         assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
     }
 
@@ -625,7 +629,7 @@ class PlexDownloadTransferTest {
     fun `with nobody signed in to Plex it says to do that first`() {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.NotSignedIn }
-        download(attempt = 0)
+        download(failures = 0)
         fails("Sign in with Plex first.")
     }
 
@@ -664,9 +668,14 @@ class PlexDownloadTransferTest {
                 ),
             )
         }
-        setOnline(false)
-        setOnline(true)
-        until { plex.sent("/photo/:/transcode").any { "47674" in it.url.toString() } }
+        until {
+            // More than once: gone and back in a moment can look to the manager as if nothing had happened.
+            setOnline(false)
+            Thread.sleep(20)
+            setOnline(true)
+            Thread.sleep(20)
+            plex.sent("/photo/:/transcode").any { "47674" in it.url.toString() }
+        }
         assertEquals(1, plex.sent("/photo/:/transcode").count { "47674" !in it.url.toString() })
     }
 

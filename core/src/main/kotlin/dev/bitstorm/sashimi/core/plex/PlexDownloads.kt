@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Whether somebody pays for Plex. Downloads need it. */
 enum class PlexPass { ACTIVE, NONE, UNKNOWN }
@@ -77,12 +78,20 @@ internal class PlexDownloads(
         private var last: Pair<T, Long>? = null
         private var isRefusal = false
 
+        /** Goes up when somebody asks again: a no to a question from before that isn't theirs. */
+        private val turn = AtomicInteger()
+        private var lastTurn = 0
+
         suspend fun get(): Pair<T, Long> =
             lock.withLock {
-                last?.takeIf { now() - it.second < if (isRefusal) REFUSAL_MS else PERMISSION_MS }
+                last
+                    ?.takeUnless { isRefusal && lastTurn != turn.get() }
+                    ?.takeIf { now() - it.second < if (isRefusal) REFUSAL_MS else PERMISSION_MS }
                     ?: now().let { askedAt ->
+                        val asksIn = turn.get()
                         val answer = ask() to askedAt
                         isRefusal = false
+                        lastTurn = asksIn
                         answer.also { last = it }
                     }
             }
@@ -90,14 +99,17 @@ internal class PlexDownloads(
         /** What it said was a no. */
         suspend fun refused() = lock.withLock { isRefusal = true }
 
-        suspend fun forgetRefusal() = lock.withLock { if (isRefusal) last = null }
+        /** Never waits for a server that is being asked right now. */
+        fun forgetRefusal() {
+            turn.incrementAndGet()
+        }
     }
 
     private val libraries = AskedOnce { server.fetch("/library/sections").directories }
     private val pass = AskedOnce(plexPass)
 
     /** The person tries again, and what said no may have been changed a moment ago. */
-    suspend fun forgetRefusals() {
+    fun forgetRefusals() {
         libraries.forgetRefusal()
         pass.forgetRefusal()
     }

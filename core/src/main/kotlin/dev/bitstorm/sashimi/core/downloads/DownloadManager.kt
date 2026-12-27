@@ -145,7 +145,7 @@ class DownloadManager(
      * Nothing of a download may be fetched on this network. Not said of a device that is only offline while mobile
      * data is allowed: what happens then hasn't changed.
      */
-    private fun isHeld(): Boolean = !allowsMobileData.value && !networkMonitor.isFree.value
+    internal fun isHeld(): Boolean = !allowsMobileData.value && !networkMonitor.isFree.value
 
     private val _leftOut = MutableStateFlow<Set<DownloadKey>>(emptySet())
 
@@ -159,9 +159,6 @@ class DownloadManager(
         fileManager.setLeftOut(key, isLeftOut)
         _leftOut.update { if (isLeftOut) it + key else it - key }
     }
-
-    /** How often WorkManager's count of a download's attempts went up without anything having gone wrong. */
-    private val pauses = ConcurrentHashMap<DownloadKey, Int>()
 
     private val _deletedAfterWatching = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -219,7 +216,10 @@ class DownloadManager(
         checkWaiting(isEveryone = true)
         for (row in repository.all()) {
             val isStarted = row.downloadStatus == DownloadStatus.PREPARING || row.downloadStatus == DownloadStatus.DOWNLOADING
-            if (isStarted && !transferLock(row.key).isLocked) enqueueWork(row.key, ExistingWorkPolicy.REPLACE)
+            if (isStarted && !transferLock(row.key).isLocked) {
+                fileManager.forgetFailures(row.key)
+                enqueueWork(row.key, ExistingWorkPolicy.REPLACE)
+            }
         }
         promote()
         fetchMissingPosters()
@@ -344,6 +344,7 @@ class DownloadManager(
         if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality) && ownsDirectory(key)) {
             fileManager.partialFile(key).delete()
         }
+        if (ownsDirectory(key)) fileManager.forgetFailures(key)
         repository.upsert(DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused())
     }
 
@@ -380,7 +381,6 @@ class DownloadManager(
         workManager.cancelUniqueWork(DownloadWorker.uniqueName(key))
         preparing.forget(key)
         setLive(key, null)
-        pauses -= key
         repository.delete(key)
         tierEncodes.unmark(key)
         return cancelled?.dateAdded
@@ -466,12 +466,18 @@ class DownloadManager(
 
     private suspend fun queueAgain(key: DownloadKey) {
         val row = repository.get(key) ?: return
-        if (ownsDirectory(key)) fileManager.partialFile(key).delete()
+        if (ownsDirectory(key)) {
+            fileManager.partialFile(key).delete()
+            fileManager.forgetFailures(key)
+        }
         preparing.forget(key)
         plexEntries.startOver(key)
         repository.upsert(
             row
                 .copy(
+                    // To be watched again, unless its server doesn't know yet that it was: then it is told first.
+                    localPositionTicks =
+                        if (row.pendingProgressSync) row.localPositionTicks else WatchedDownload.resumeTicks(row, row.localPositionTicks),
                     status = DownloadStatus.QUEUED.wireName,
                     progress = 0.0,
                     downloadedBytes = 0,
@@ -482,8 +488,7 @@ class DownloadManager(
     }
 
     /** The person asked for it now, so a no from a moment ago isn't the answer. Once for all that is asked for together. */
-    private suspend fun forgetRefusals(serverIds: Set<String?>) =
-        serverIds.forEach { (clientFor(it) as? PlexClient)?.downloads?.forgetRefusals() }
+    private fun forgetRefusals(serverIds: Set<String?>) = serverIds.forEach { (clientFor(it) as? PlexClient)?.downloads?.forgetRefusals() }
 
     /**
      * Fetches a pre-fix transcoded download again at the same quality. The old
@@ -646,7 +651,6 @@ class DownloadManager(
         key: DownloadKey,
         policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
     ) {
-        pauses -= key
         workManager.enqueueUniqueWork(DownloadWorker.uniqueName(key), policy, workRequest(key).build())
     }
 
@@ -671,8 +675,6 @@ class DownloadManager(
     suspend fun performDownload(
         key: DownloadKey,
         isStopped: () -> Boolean,
-        /** WorkManager's run attempt: 0 for the first run, more after a retry. */
-        attempt: Int = 0,
         onProgress: suspend (title: String, percent: Int) -> Unit = { _, _ -> },
     ): androidx.work.ListenableWorker.Result {
         // WorkManager may have started the process for this download, with
@@ -683,11 +685,8 @@ class DownloadManager(
         // Held for the whole transfer: a cancel waits for it before wiping the
         // files, and a re-queued download cannot write the same partial at once.
         return transferLock(key).withLock {
-            try {
-                transfer(key, isStopped, (attempt - (pauses[key] ?: 0)).coerceAtLeast(0), onProgress)
-            } finally {
-                if (isStopped()) pauses.merge(key, 1, Int::plus)
-            }
+            // Counted here: WorkManager's own number also goes up each time the download is stopped or held.
+            transfer(key, isStopped, withContext(Dispatchers.IO) { fileManager.failures(key) }, onProgress)
         }
     }
 
@@ -701,7 +700,6 @@ class DownloadManager(
             return androidx.work.ListenableWorker.Result
                 .success()
         }
-        pauses.merge(key, 1, Int::plus)
         repository.updateStatus(key, DownloadStatus.PREPARING)
         return androidx.work.ListenableWorker.Result
             .retry()
@@ -710,7 +708,7 @@ class DownloadManager(
     private suspend fun transfer(
         key: DownloadKey,
         isStopped: () -> Boolean,
-        attempt: Int,
+        failures: Int,
         onProgress: suspend (title: String, percent: Int) -> Unit,
     ): androidx.work.ListenableWorker.Result =
         withContext(Dispatchers.IO) {
@@ -765,7 +763,7 @@ class DownloadManager(
                         phase =
                             when {
                                 restarting -> DownloadPhase.RESTARTING
-                                attempt > 0 -> DownloadPhase.RETRYING
+                                failures > 0 -> DownloadPhase.RETRYING
                                 else -> null
                             },
                     ),
@@ -914,7 +912,8 @@ class DownloadManager(
                     // another go before it becomes a red "failed" row; the row
                     // stays in flight (and keeps its slot) while WorkManager
                     // backs off, and reads "Retrying…" when it runs again.
-                    failure is DownloadFailure.Passing && attempt < MAX_NETWORK_RETRIES -> {
+                    failure is DownloadFailure.Passing && failures < MAX_NETWORK_RETRIES -> {
+                        fileManager.addFailure(key)
                         setLive(key, LiveTransfer(phase = DownloadPhase.RETRYING))
                         repository.updateStatus(key, DownloadStatus.PREPARING)
                         androidx.work.ListenableWorker.Result
@@ -953,6 +952,7 @@ class DownloadManager(
         step: DownloadStep.Later,
     ) {
         if (!stillWanted(key, row)) return setLive(key, null)
+        fileManager.forgetFailures(key)
         preparing.wait(key, step.waitMs)
         setLive(key, LiveTransfer(phase = step.phase))
         repository.updateStatus(key, DownloadStatus.QUEUED)
@@ -1030,21 +1030,30 @@ class DownloadManager(
                     when {
                         isHeld() || !stillWanted(key, row) -> Unit
                         fileManager.isLeftOut(key) -> fetchLeftOut(row, source)
-                        isLacking() -> if (source.saveMissingPosters(row, fileManager)) askedForPosters += key
+                        isLacking() -> if (source.saveMissingPosters(row, fileManager) { !isHeld() }) askedForPosters += key
                     }
                 }
             }
         }
+
+    /** Asked before each file, and remembers a no: the network may be free again by the time the rest is done. */
+    private inner class MayFetch : () -> Boolean {
+        var saidNo = false
+            private set
+
+        override fun invoke(): Boolean = !isHeld().also { if (it) saidNo = true }
+    }
 
     private suspend fun fetchLeftOut(
         row: DownloadedItemEntity,
         source: DownloadSource,
     ) {
         val key = row.key
-        source.savePictures(row, fileManager)
-        val subtitles = source.saveSubtitles(row, row.videoFileName.orEmpty()) { fileManager.subtitleFile(key, it) }
+        val mayFetch = MayFetch()
+        source.savePictures(row, fileManager, mayFetch)
+        val subtitles = source.saveSubtitles(row, row.videoFileName.orEmpty(), mayFetch) { fileManager.subtitleFile(key, it) }
         // Interrupted, or no answer: again another time.
-        if (subtitles == null || isHeld() || !stillWanted(key, row)) return
+        if (subtitles == null || mayFetch.saidNo || !stillWanted(key, row)) return
         repository.saveSubtitles(key, subtitles)
         setLeftOut(key, false)
         endPreparing(key)
@@ -1111,20 +1120,18 @@ class DownloadManager(
         }
 
         fileManager.forgetPartialOrigin(key)
+        fileManager.forgetFailures(key)
         // Fetched again after it was watched, it is there to be watched again.
         fileManager.unmarkWatched(key)
         // Fetched again in another form, the one it replaces has another name.
         started.videoFileName?.takeIf { it != videoName }?.let { fileManager.localFile(key, it)?.delete() }
 
+        val mayFetch = MayFetch()
+        source.savePictures(started, fileManager, mayFetch)
         val subtitles =
-            if (isHeld()) {
-                null
-            } else {
-                source.savePictures(started, fileManager)
-                source.saveSubtitles(started, videoName) { fileManager.subtitleFile(key, it) }
-            } ?: source.knownSubtitles(key)
+            source.saveSubtitles(started, videoName, mayFetch) { fileManager.subtitleFile(key, it) } ?: source.knownSubtitles(key)
         // The video plays without them. What the server prepared stays until then: it says which subtitle is in it.
-        val isLeftOut = isHeld()
+        val isLeftOut = mayFetch.saidNo
         setLeftOut(key, isLeftOut)
         if (!isLeftOut) endPreparing(key)
 
@@ -1166,6 +1173,8 @@ class DownloadManager(
                 ),
             )
         }
+        // The network came back meanwhile, before there was a finished download to fetch the rest for.
+        if (isLeftOut && !isHeld()) scope.launch { fetchMissingPosters() }
     }
 
     private suspend fun fail(
@@ -1204,8 +1213,6 @@ class DownloadManager(
         return fileManager.localFile(key, name)
     }
 
-    suspend fun offlinePlaybackPositionTicks(key: DownloadKey): Long? = repository.get(key)?.localPositionTicks?.takeIf { it > 0 }
-
     /** The stored download row for an item (for offline title/metadata reconstruction). */
     suspend fun downloadedItem(key: DownloadKey): DownloadedItemEntity? = repository.get(key)
 
@@ -1214,15 +1221,17 @@ class DownloadManager(
         key: DownloadKey,
         positionTicks: Long,
     ) {
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { savePosition(key, positionTicks) }
+        val viewing = viewingAt(key, positionTicks)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { savePosition(key, positionTicks, viewing) }
     }
 
     private suspend fun savePosition(
         key: DownloadKey,
         positionTicks: Long,
+        viewing: Viewing,
     ) = savingPositions.withLock {
         repository.savePlaybackPosition(key, positionTicks)
-        if (deletesWatched.value) withContext(Dispatchers.IO) { noteWatched(key) }
+        if (deletesWatched.value) withContext(Dispatchers.IO) { noteWatched(key, viewing) }
     }
 
     /**
@@ -1235,8 +1244,9 @@ class DownloadManager(
         key: DownloadKey,
         positionTicks: Long,
     ) {
+        val viewing = viewingAt(key, positionTicks)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            savePosition(key, positionTicks)
+            savePosition(key, positionTicks, viewing)
             syncIfPossible()
         }
     }
@@ -1247,6 +1257,41 @@ class DownloadManager(
 
     // MARK: - Delete after watching
 
+    /** One time somebody watches a download, and the earliest they were in it. */
+    private class Viewing {
+        @Volatile var earliestTicks = Long.MAX_VALUE
+    }
+
+    private val viewings = ConcurrentHashMap<DownloadKey, Viewing>()
+
+    /** Taken when a position is given, not when it is saved: the player may be closed by then. */
+    private fun viewingAt(
+        key: DownloadKey,
+        ticks: Long,
+    ): Viewing = viewings.getOrPut(key, ::Viewing).also { it.earliestTicks = minOf(it.earliestTicks, ticks) }
+
+    /** The player begins [key] at [startTicks]. */
+    fun startedPlaying(
+        key: DownloadKey,
+        startTicks: Long,
+    ) {
+        viewingAt(key, startTicks)
+    }
+
+    /**
+     * The video of [key] for [player] to play, or null when it is gone. From here on it isn't deleted under the player:
+     * a deletion under way is waited for, and then there is no video.
+     */
+    suspend fun openVideo(
+        player: Any,
+        key: DownloadKey,
+    ): File? {
+        nowPlaying(player, key)
+        val video = savingPositions.withLock { localVideoFile(key) }
+        if (video == null) nowPlaying(player, null)
+        return video
+    }
+
     /**
      * [player] plays [key] now, or no download any more. A download is never deleted under a player, and may be once the
      * last one has let go of it.
@@ -1255,7 +1300,9 @@ class DownloadManager(
         player: Any,
         key: DownloadKey?,
     ) {
+        if (key != null && key !in playing.values) viewings -= key
         val before = if (key == null) playing.remove(player) else playing.put(player, key)
+        if (before != null && before !in playing.values) viewings -= before
         if (before == null || before == key || !deletesWatched.value) return
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // After the position it was left at.
@@ -1266,12 +1313,19 @@ class DownloadManager(
 
     /**
      * Remembers whether [key] has been watched, from where the player is in it now. Only while the setting is on: what
-     * was watched before isn't deleted by turning it on.
+     * was watched before isn't deleted by turning it on. And only what was watched up to there this time: opened at its
+     * end, or wound on to it from there, it wasn't.
      */
-    private suspend fun noteWatched(key: DownloadKey) {
+    private suspend fun noteWatched(
+        key: DownloadKey,
+        viewing: Viewing,
+    ) {
         val row = repository.get(key)?.takeIf { it.isComplete } ?: return
         val video = row.videoFileName?.let { fileManager.localFile(key, it) } ?: return
-        if (WatchedDownload.isWatched(row)) fileManager.markWatched(video) else fileManager.unmarkWatched(key)
+        when {
+            !WatchedDownload.isWatched(row) -> fileManager.unmarkWatched(key)
+            !WatchedDownload.isWatched(row.copy(localPositionTicks = viewing.earliestTicks)) -> fileManager.markWatched(video)
+        }
     }
 
     private suspend fun forgetWatched() =

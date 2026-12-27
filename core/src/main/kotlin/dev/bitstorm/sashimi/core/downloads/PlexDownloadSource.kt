@@ -224,14 +224,17 @@ internal class PlexDownloadSource(
     override suspend fun saveSubtitles(
         row: DownloadedItemEntity,
         videoName: String,
+        mayFetch: () -> Boolean,
         target: (fileName: String) -> File,
     ): List<DownloadedSubtitle>? {
+        if (!mayFetch()) return null
         val prepared = entries.of(row.key)
         val source = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull()?.mediaSources?.firstOrNull() ?: return null
         val (files, inside) = source.subtitleStreams.partition { it.isExternal == true }
         val saved =
             files.filter { SubtitleCodecs.isText(it.codec) }.mapNotNull { stream ->
                 val index = stream.index ?: return@mapNotNull null
+                if (!mayFetch()) return null
                 val vtt = client.fetchSubtitleVtt(row.itemId, index, source.id)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                 val described = inVideo(stream) ?: return@mapNotNull null
                 val name = DownloadLayout.subtitleFileName(index, described.language)

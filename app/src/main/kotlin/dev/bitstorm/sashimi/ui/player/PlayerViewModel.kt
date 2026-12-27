@@ -34,6 +34,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadLookup
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
+import dev.bitstorm.sashimi.core.downloads.WatchedDownload
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
@@ -357,6 +358,12 @@ class PlayerViewModel(
 
     private val isLocalPlayback: Boolean get() = localKey != null
 
+    /**
+     * The player holds the current title's own media. While the next one is looked up it still sits at the end of the
+     * last, and before the first at zero: such a position is nobody's, and is neither saved nor reported.
+     */
+    private var isOwnMediaLoaded = false
+
     // Desired track selections, (re)applied whenever the player's track list
     // changes (tracks aren't known until after prepare).
     private var desiredAudioLanguage: String? = null
@@ -569,7 +576,7 @@ class PlayerViewModel(
     /** The download to play for [id] and its video file, or null to stream. */
     private suspend fun localDownload(id: String): Pair<DownloadKey, java.io.File>? {
         val key = downloads.playableDownload(id, downloadServerId, activeServerId()) ?: return null
-        val file = downloads.localVideoFile(key) ?: return null
+        val file = downloads.openVideo(this, key) ?: return null
         return key to file
     }
 
@@ -585,6 +592,7 @@ class PlayerViewModel(
         startTicksOverride: Long? = null,
     ) {
         val playbackItemId = key.itemId
+        if (key != localKey) isOwnMediaLoaded = false
         localKey = key
         // Reconstruct the item from the server when reachable, else from the store.
         val serverItem = runCatchingCancellable { client.getItem(playbackItemId) }.getOrNull()
@@ -599,8 +607,11 @@ class PlayerViewModel(
         startTracks(item)
         stallDetector.reset()
 
-        val serverTicks = if (startFromBeginning) 0 else item.userData?.playbackPositionTicks ?: 0
-        val localTicks = downloads.offlinePlaybackPositionTicks(key) ?: 0
+        val entity = downloads.downloadedItem(key)
+
+        fun resume(ticks: Long?) = if (entity == null) ticks ?: 0 else WatchedDownload.resumeTicks(entity, ticks ?: 0)
+        val serverTicks = if (startFromBeginning) 0 else resume(item.userData?.playbackPositionTicks)
+        val localTicks = resume(entity?.localPositionTicks)
         val startTicks = startTicksOverride ?: if (!startFromBeginning && localTicks > serverTicks) localTicks else serverTicks
 
         // Auto-play-next from a stream onto a download: the stream's server
@@ -611,7 +622,6 @@ class PlayerViewModel(
 
         // Side-load any subtitles that were downloaded alongside the video as
         // local VTT tracks (Swift MobilePlayerView local subtitle configs).
-        val entity = downloads.downloadedItem(key)
         val subConfigs = mutableListOf<MediaItem.SubtitleConfiguration>()
         val subTracks = mutableListOf<SubtitleTrack>()
         for (sub in entity?.subtitles.orEmpty()) {
@@ -645,6 +655,8 @@ class PlayerViewModel(
                 .build()
         handoff.handOver()
         player.setMediaItem(mediaItem, startTicks / Ticks.PER_MS)
+        isOwnMediaLoaded = true
+        downloads.startedPlaying(key, startTicks)
         player.prepare()
 
         // The viewer's pick, else the user's preferences. The file's audio tracks aren't listed: only their language can be asked for.
@@ -821,6 +833,7 @@ class PlayerViewModel(
         throughputMeter.reset(cutOnLoadPause = !source.isTranscoding)
         handoff.handOver()
         player.setMediaItem(mediaItem, source.playerStartPositionMs)
+        isOwnMediaLoaded = true
         player.prepare()
         player.playWhenReady = !isBackgrounded
 
@@ -1587,7 +1600,7 @@ class PlayerViewModel(
         // Once the item has ended it has been reported finished (and a download's
         // full runtime saved). The pause that holds the picture under the Up Next
         // screen must not report a credits position after that.
-        if (isHandlingEnd) return
+        if (isHandlingEnd || !isOwnMediaLoaded) return
         val posTicks = absolutePositionMs * Ticks.PER_MS
         // Local playback builds no ProgressReporter, so this loop used to be a
         // complete no-op for downloaded items: the ONLY persistence point was
@@ -1641,7 +1654,8 @@ class PlayerViewModel(
     }
 
     internal fun onPlaybackEnded() {
-        if (isHandlingEnd) return
+        // Played on while the next one was looked up, the last one can end again.
+        if (isHandlingEnd || !isOwnMediaLoaded) return
         isHandlingEnd = true
         stopProgressLoop()
         // A credit skip ends the item while the player is still running the
@@ -1693,6 +1707,7 @@ class PlayerViewModel(
      */
     private suspend fun advanceTo(next: BaseItemDto) {
         clearUpNext()
+        isOwnMediaLoaded = false
         isHandlingEnd = false
         currentItem = next
         startTracks(next)
@@ -1812,6 +1827,7 @@ class PlayerViewModel(
     fun replayEnded() {
         val item = currentItem ?: return
         clearUpNext()
+        isOwnMediaLoaded = false
         isHandlingEnd = false
         recovery.reset()
         val local = localKey
@@ -2134,7 +2150,10 @@ class PlayerViewModel(
         // the server as the previous episode's stopped position, clobbering its
         // correct finished state.
         val local = localKey
-        if (local != null && trailerItemId == null) {
+        if (!isOwnMediaLoaded) {
+            // The one before has saved its end already: only that is still to be told.
+            downloads.syncNow()
+        } else if (local != null && trailerItemId == null) {
             // Saved, then posted to the server right away when online: the
             // stopped report for a download goes through the pending-sync path
             // (one report, not two), and no longer waits for the next foreground.

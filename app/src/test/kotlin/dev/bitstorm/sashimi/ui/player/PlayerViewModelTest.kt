@@ -17,8 +17,11 @@ import androidx.work.WorkManager
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.DownloadRepository
+import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.InMemoryKeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.InMemoryTierEncodeLedger
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
@@ -78,6 +81,8 @@ private const val FAILS = "fails"
 
 /** Nobody there: a proxy answers for the server. */
 private const val AWAY = "away"
+
+private const val RUNTIME = 18_000_000_000L
 
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
@@ -617,6 +622,130 @@ class PlayerViewModelTest {
             check(System.nanoTime() < deadline) { "never: $what" }
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
             Thread.sleep(2)
+        }
+    }
+
+    // A position is a title's own only once its media is in the player.
+
+    private fun downloaded(
+        id: String,
+        atTicks: Long,
+    ) {
+        val key = DownloadKey("a", id)
+        val video = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        DownloadFileManager(app).videoFile(key, "video.mkv").writeBytes(video)
+        val row =
+            DownloadedItemEntity(
+                itemId = id,
+                name = id,
+                itemType = "Episode",
+                runTimeTicks = RUNTIME,
+                status = DownloadStatus.COMPLETED.wireName,
+                videoFileName = "video.mkv",
+                localPositionTicks = atTicks,
+                dateAdded = 1,
+                serverId = "a",
+            )
+        runBlocking { db.downloadDao().upsert(row) }
+    }
+
+    private fun saved(id: String) = runBlocking { db.downloadDao().get("a", id)!!.let { it.localPositionTicks to it.pendingProgressSync } }
+
+    /** Ends the first episode, and holds back what the server says about the second while it is opened. */
+    private fun PlayerViewModel.endsAndOpensTheNext() {
+        player.pause()
+        player.seekTo(1_000)
+        onPlaybackEnded()
+        until("the next is offered") { state.value.upNext != null }
+        // Not before: its picture would be looked for in the app itself, which isn't there.
+        downloaded("e2", RUNTIME / 4)
+        until("its end is saved") { saved("e1").first == RUNTIME }
+        this@PlayerViewModelTest.item = CountDownLatch(1)
+        val before = itemRequests.size
+        playUpNext()
+        until("it is looked up") { itemRequests.drop(before).any { it.endsWith("/e2") } }
+    }
+
+    /** What the player still says belongs to the first one. */
+    private fun PlayerViewModel.saysWhereItIs() {
+        playerListener.onIsPlayingChanged(false)
+        onPlaybackEnded()
+    }
+
+    private fun closedAndSettled() {
+        store.clear()
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        Thread.sleep(200)
+    }
+
+    @Test
+    fun `closing while the next download is opened leaves its position alone`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.endsAndOpensTheNext()
+        vm.saysWhereItIs()
+        closedAndSettled()
+        assertEquals(RUNTIME / 4 to false, saved("e2"))
+        assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
+    }
+
+    @Test
+    fun `closing while a download is opened keeps where it was left`() {
+        downloaded("e1", RUNTIME / 4)
+        item = CountDownLatch(1)
+        viewModel()
+        until("it is looked up") { itemRequests.isNotEmpty() }
+        closedAndSettled()
+        assertEquals(RUNTIME / 4 to false, saved("e1"))
+    }
+
+    @Test
+    fun `nor does a stream say anything about the next one before it is there`() {
+        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        val told = CopyOnWriteArrayList<String>()
+        val http =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    val request = chain.request()
+                    if ("/Sessions" in request.url.encodedPath || "PlayedItems" in request.url.encodedPath) {
+                        told += request.url.encodedPath + " " + Buffer().also { request.body?.writeTo(it) }.readUtf8()
+                    }
+                    // The next one is never negotiated to the end.
+                    if (request.url.encodedPath == "/Items/e2/PlaybackInfo") Thread.sleep(1_000)
+                    chain.proceed(request)
+                }.build()
+        val vm = viewModel(http = http)
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("it is looked up") { vm.state.value.isLoading }
+        vm.saysWhereItIs()
+        closedAndSettled()
+        assertTrue("$told", told.any { "e1" in it })
+        assertEquals(emptyList<String>(), told.filter { "e2" in it })
+    }
+
+    @Test
+    fun `a watched download starts at the beginning, one left halfway where it was`() {
+        for ((at, seconds) in listOf(RUNTIME to 0L, RUNTIME * 95 / 100 to 0L, 5_000_000L to 500L)) {
+            downloaded("e1", at)
+            val vm = viewModel()
+            var from = -1L
+            until("it is on") {
+                if (vm.player.mediaItemCount > 0 && from < 0) {
+                    from = vm.player.currentPosition
+                    vm.player.pause()
+                }
+                from >= 0 && !vm.state.value.isLoading
+            }
+            assertTrue("$at: $from", from in seconds..seconds + 200)
+            assertNull(vm.state.value.upNext)
+            store.clear()
+            until("its position is saved") { saved("e1").second }
         }
     }
 

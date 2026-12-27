@@ -40,6 +40,12 @@ object WatchedDownload {
     /** Where the servers call a title watched, so that stopping in the credits counts. */
     fun isWatched(row: DownloadedItemEntity): Boolean = KeepNextEpisodesPlanner.download(row).isWatchedLocally
 
+    /** Where to go on from [ticks]. What was watched starts again: at its end there is nothing left to see. */
+    fun resumeTicks(
+        row: DownloadedItemEntity,
+        ticks: Long,
+    ): Long = if (isWatched(row.copy(localPositionTicks = ticks))) 0 else ticks
+
     fun notice(names: List<String>): String =
         names.singleOrNull()?.let { "Deleted $it after watching" } ?: "Deleted ${names.size} downloads after watching"
 }

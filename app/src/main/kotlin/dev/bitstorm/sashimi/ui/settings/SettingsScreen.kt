@@ -473,7 +473,7 @@ internal fun DownloadSettings(
             "Download over Mobile Data",
             overMobileData,
             settings::setDownloadOverMobileData,
-            subtitle = "When off, downloads wait for Wi-Fi that isn't a hotspot or marked as metered.",
+            subtitle = "When off, downloads wait for Wi-Fi that isn't a hotspot or marked as metered. A VPN can count as metered too.",
         )
         SwitchRow(
             "Delete Downloads After Watching",
