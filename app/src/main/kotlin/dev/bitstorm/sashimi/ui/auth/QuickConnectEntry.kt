@@ -23,15 +23,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 
+internal const val UNENCRYPTED_SIGN_IN = "This server uses http://, so your sign-in is sent unencrypted."
+
+internal fun signInTo(serverUrl: String): String = "Sign in to " + serverUrl.substringAfter("://")
+
 /** The Quick Connect code in place of the password fields (port of the iPhone app's). */
 @Composable
 internal fun QuickConnectEntry(
     phase: QuickConnectSignInPhase,
+    serverUrl: String,
     onNewCode: () -> Unit,
     onCodeShown: (Boolean) -> Unit,
     onCancel: () -> Unit,
@@ -41,6 +47,8 @@ internal fun QuickConnectEntry(
     verticalArrangement = Arrangement.spacedBy(16.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
 ) {
+    // Which server the code is for: approving it signs in there.
+    Text(signInTo(serverUrl), color = SashimiTextSecondary, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     if (phase is QuickConnectSignInPhase.Waiting) {
         WhileCodeIsShown(phase.code, onCodeShown)
         SelectionContainer {
@@ -58,6 +66,14 @@ internal fun QuickConnectEntry(
                 "(in Sashimi: Settings › Sign In a TV) and enter this code.",
             color = SashimiTextSecondary,
             style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+    }
+    if (isUnencryptedServerUrl(serverUrl)) {
+        Text(
+            UNENCRYPTED_SIGN_IN,
+            color = SashimiTextSecondary,
+            style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
         )
     }

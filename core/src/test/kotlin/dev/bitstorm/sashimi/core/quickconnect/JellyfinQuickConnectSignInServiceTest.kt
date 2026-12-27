@@ -263,6 +263,15 @@ class JellyfinQuickConnectSignInServiceTest {
         }
 
     @Test
+    fun `a new server is saved with its Jellyfin id`() =
+        runTest {
+            val (session, _) = signedInAtHome()
+            route("POST /Users/AuthenticateByName", 200, """{"User":{"Id":"user-b","Name":"Bob","ServerId":"j1"},"AccessToken":"t"}""")
+            session.login(CANDIDATE, "bob", "pw")
+            assertEquals("j1", servers.loadServers().single { it.url == CANDIDATE }.jellyfinId)
+        }
+
+    @Test
     fun `a refused exchange leaves the live session as it was`() =
         runTest {
             val (session, service) = signedInAtHome()

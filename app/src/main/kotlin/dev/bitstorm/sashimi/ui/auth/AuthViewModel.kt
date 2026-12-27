@@ -8,8 +8,13 @@ import dev.bitstorm.sashimi.core.network.signInFailureMessage
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInService
+import dev.bitstorm.sashimi.core.server.FoundServer
+import dev.bitstorm.sashimi.core.server.LocalNetwork
+import dev.bitstorm.sashimi.core.server.LocalServerFinder
+import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
+import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -45,12 +50,22 @@ class AuthViewModel(
     quickConnectService: QuickConnectSignInService? = null,
     /** Go straight to a code once connected (TV, where typing a password is slow), rather than waiting to be asked. */
     private val startsWithQuickConnect: Boolean = false,
+    /** The networks [findServers] asks on. */
+    localNetworks: () -> List<LocalNetwork> = { emptyList() },
 ) : ViewModel() {
     private val quickConnect = quickConnectService?.let { QuickConnectSignIn(it, viewModelScope) }
 
     /** The code screen shows for anything but [QuickConnectSignInPhase.Idle]. */
     val quickConnectPhase: StateFlow<QuickConnectSignInPhase> =
         quickConnect?.phase ?: MutableStateFlow(QuickConnectSignInPhase.Idle)
+
+    private val finder = LocalServerFinder(viewModelScope, localNetworks)
+
+    /** To tell a server found from those saved. */
+    val savedServers: StateFlow<List<ServerConfig>> = session.servers
+
+    /** The Jellyfin servers on this network, once somebody asked for them. */
+    val localServers: StateFlow<LocalServerSearch> = finder.search
 
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
@@ -61,8 +76,22 @@ class AuthViewModel(
     init {
         // As after a password: this outlives the screen, and what was typed before would come back.
         viewModelScope.launch {
-            quickConnectPhase.collect { if (it == QuickConnectSignInPhase.SignedIn) _state.value = AuthUiState() }
+            quickConnectPhase.collect { if (it == QuickConnectSignInPhase.SignedIn) startOver() }
         }
+    }
+
+    private fun startOver() {
+        finder.clear()
+        _state.value = AuthUiState()
+    }
+
+    /** Only ever on request. It holds nothing up: an address can be typed and connected to meanwhile. */
+    fun findServers() = finder.start()
+
+    /** Only the same as typing its address: nothing is sent to it before the person has seen that, and connects. */
+    fun pickServer(server: FoundServer) {
+        if (_state.value.isConnecting) return
+        onServerUrlChange(server.url)
     }
 
     fun onServerUrlChange(value: String) = _state.update { it.copy(serverUrl = value) }
@@ -84,7 +113,7 @@ class AuthViewModel(
     fun reset() {
         cancelAttempt()
         quickConnect?.cancel()
-        _state.value = AuthUiState()
+        startOver()
     }
 
     /** After an expired session: the same server and name again, so only the password is left to type. */
@@ -175,6 +204,7 @@ class AuthViewModel(
                 try {
                     probe(normalized) // reachability probe, bounded (#59)
                     val offersQuickConnect = quickConnect?.isAvailable(normalized) == true
+                    finder.stop() // its page is about to go
                     _state.update {
                         it.copy(
                             isConnecting = false,
@@ -216,7 +246,7 @@ class AuthViewModel(
                     session.login(serverUrl = url, username = username, password = password)
                     // This outlives the screen: kept, the form came back after a sign-out, or on
                     // the next Add Server, with this password still typed in.
-                    _state.value = AuthUiState()
+                    startOver()
                     onComplete()
                 } catch (e: CancellationException) {
                     throw e // cancelAttempt() already reset the form

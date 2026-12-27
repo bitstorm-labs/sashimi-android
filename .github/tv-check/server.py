@@ -1,5 +1,5 @@
 """A made-up Jellyfin for check.py: invented titles, generated pictures and video, this machine only."""
-import hashlib, json, os, re, time
+import hashlib, json, os, re, socket, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -196,5 +196,12 @@ class H(BaseHTTPRequestHandler):
         try: self.handle_any()
         except (BrokenPipeError, ConnectionResetError): pass
     do_GET = do_POST = do_DELETE = do_HEAD = safe
+def answer_searches():
+    """As Jellyfin does for apps that look for servers. What the emulator's TV broadcasts arrives here, on this machine."""
+    udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); udp.bind(("127.0.0.1", 7359))
+    while True:
+        asked, who = udp.recvfrom(1024)
+        if asked == b"Who is JellyfinServer?": udp.sendto(json.dumps({"Address": "http://127.0.0.1:18197", "Id": "fake", "Name": "Lantern House", "EndpointAddress": None}).encode(), who)
 if __name__ == "__main__":
+    threading.Thread(target=answer_searches, daemon=True).start()
     print("http://127.0.0.1:18197"); ThreadingHTTPServer(("127.0.0.1", 18197), H).serve_forever()

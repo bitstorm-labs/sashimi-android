@@ -98,6 +98,7 @@ private class FakeGateway : JellyfinAuthGateway {
     var authUserId = "user-1"
     var authUserName = "Alice"
     var authToken = "token-abc"
+    var authServerId: String? = null
     var clearCredentialsCalls = 0
     val currentToken: String? get() = currentCredential?.token
     var currentCredential: Credential? = null
@@ -189,7 +190,7 @@ private class FakeGateway : JellyfinAuthGateway {
         val failure = authFailure
         val answer =
             AuthenticationResult(
-                user = UserDto(id = authUserId, name = authUserName),
+                user = UserDto(id = authUserId, name = authUserName, serverId = authServerId),
                 accessToken = authToken,
                 serverId = "srv-1",
             )
@@ -413,6 +414,36 @@ class SessionManagerTest {
             assertEquals(emptyList<ServerConfig>(), sm.servers.value)
             assertEquals(emptyMap<String, String>(), stores.second.tokens)
             assertEquals(listOf("https://media.example.com token-abc device-0"), gateway.ended)
+        }
+
+    @Test
+    fun `signing in again to a saved server keeps what it calls itself`() =
+        runTest {
+            val (sm, gateway, stores) = manager()
+            sm.login("https://s.example.com", "alice", "pw")
+            assertNull(
+                sm.servers.value
+                    .single()
+                    .jellyfinId,
+            )
+            val saved = sm.servers.value.single()
+
+            stores.second.tokens.clear()
+            gateway.authServerId = "srv-1"
+            sm.login("https://s.example.com", "alice", "pw")
+            assertEquals(listOf(saved.copy(jellyfinId = "srv-1")), sm.servers.value)
+            assertEquals(sm.servers.value, stores.first.loadServers())
+
+            // One that doesn't say takes nothing away.
+            stores.second.tokens.clear()
+            gateway.authServerId = null
+            sm.login("https://s.example.com", "alice", "pw")
+            assertEquals(
+                "srv-1",
+                sm.servers.value
+                    .single()
+                    .jellyfinId,
+            )
         }
 
     @Test
