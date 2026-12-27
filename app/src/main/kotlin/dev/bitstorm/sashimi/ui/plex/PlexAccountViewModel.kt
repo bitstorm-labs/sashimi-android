@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Settings: the app's one Plex account. */
@@ -24,6 +25,8 @@ class PlexAccountViewModel(
     private val scope: CoroutineScope = ServiceLocator.appScope,
     /** Reads the account from the device. Where Plex isn't offered there is none to read. */
     private val load: suspend () -> Unit = { if (ServiceLocator.offersPlex) ServiceLocator.plexAccount.saved() },
+    /** Says it on whichever page is open, once Settings has been left. */
+    private val sayElsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     init {
         viewModelScope.launch { load() }
@@ -34,6 +37,9 @@ class PlexAccountViewModel(
     /** Why it is still signed in. */
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    /** It can take a while: a Watchlist's server may be slow to answer. */
+    val isSigningOut: StateFlow<Boolean> = plex.isUnderWay
+
     /** [watchlist]: the Watchlist's link to Plex, as far as it is known; null without a Watchlist. */
     fun impact(watchlist: PlexSetting?): PlexSignOutImpact =
         plex.impact(
@@ -41,10 +47,13 @@ class PlexAccountViewModel(
             isWatchlistUnknown = watchlist == PlexSetting.Unknown || watchlist == PlexSetting.Loading,
         )
 
+    /** Nothing while it is under way already. */
     fun signOut(linkedAs: String?) {
+        if (isSigningOut.value) return
         _message.value = null
-        scope.launch(Dispatchers.Main) {
-            _message.value =
+        // At once, so that the next press finds it under way.
+        scope.launch(Dispatchers.Main.immediate) {
+            val problem =
                 when (plex.run(linkedAs)) {
                     PlexSignOutResult.SIGNED_OUT -> null
                     PlexSignOutResult.WATCHLIST_STILL_LINKED ->
@@ -52,9 +61,12 @@ class PlexAccountViewModel(
                             "are still signed in too. Try again."
                     PlexSignOutResult.STILL_SIGNED_IN -> "Couldn't sign out of Plex on this device. Try again."
                 }
+            if (viewModelScope.isActive) _message.value = problem else problem?.let(sayElsewhere)
         }
     }
 }
+
+internal const val SIGNING_OUT_OF_PLEX = "Signing out of Plex…"
 
 /** What the account is for. */
 internal fun plexAccountText(hasWatchlist: Boolean): String =

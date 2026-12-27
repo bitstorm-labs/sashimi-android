@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -86,7 +87,6 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
-import dev.bitstorm.sashimi.ui.util.belowTabletStatusBar
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import dev.bitstorm.sashimi.ui.wrapped.routeTo
 import kotlinx.coroutines.launch
@@ -306,7 +306,8 @@ internal fun HomeTopBar(
     var menuOpen by remember { mutableStateOf(false) }
 
     Row(
-        modifier = Modifier.fillMaxWidth().belowTabletStatusBar().padding(horizontal = 16.dp, vertical = 4.dp),
+        // Nothing above the tabs, where the shell has made room already. Beside the rail nobody has.
+        modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box {
