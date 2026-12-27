@@ -4,8 +4,8 @@ import androidx.media3.common.Player
 
 /**
  * Hands the player from one stream to the next: every re-negotiation (a
- * quality or audio change, a backward scrub past a resumed transcode, a stall
- * recovery step, the next episode) goes through [retire] before it negotiates.
+ * quality or audio change, a stall recovery step, the next episode) goes
+ * through [retire] before it negotiates.
  *
  * The player used to keep the outgoing stream loaded, and playing, through the
  * whole negotiation. Its transcode had already been stopped, so its next
