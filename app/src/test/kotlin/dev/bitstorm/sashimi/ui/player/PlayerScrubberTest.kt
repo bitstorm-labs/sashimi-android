@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,6 +37,7 @@ import androidx.core.graphics.createBitmap
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -64,6 +66,7 @@ class PlayerScrubberTest {
             PlayerChapter("A Very Long Name for What Happens Once Everybody Has Gone Home", 45 * MINUTE_MS),
         ),
     )
+    private var isThere by mutableStateOf(true)
     private var positionMs = 12 * MINUTE_MS
     private val seeks = mutableListOf<Long>()
     private val held = mutableListOf<Boolean>()
@@ -72,17 +75,19 @@ class PlayerScrubberTest {
         compose.setContent {
             SashimiTheme {
                 Box(Modifier.fillMaxSize().background(Color(0xFF4A3050))) {
-                    PlayerScrubber(
-                        chapters = chapters,
-                        currentMs = { positionMs },
-                        totalMs = { 60 * MINUTE_MS },
-                        onSeek = {
-                            seeks += it
-                            positionMs = it
-                        },
-                        onHeld = { held += it },
-                        modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
-                    )
+                    if (isThere) {
+                        PlayerScrubber(
+                            chapters = chapters,
+                            currentMs = { positionMs },
+                            totalMs = { 60 * MINUTE_MS },
+                            onSeek = {
+                                seeks += it
+                                positionMs = it
+                            },
+                            onHeld = { held += it },
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -162,10 +167,94 @@ class PlayerScrubberTest {
     }
 
     @Test
-    fun `before the first one starts there is none to name`() {
+    fun `before the first one starts there is none to name, and the list opens all the same`() {
         chapters = listOf(PlayerChapter("A", 20 * MINUTE_MS), PlayerChapter("B", 45 * MINUTE_MS))
         show()
-        compose.onNodeWithContentDescription("Chapters").assertDoesNotExist()
+        val button = compose.onNodeWithContentDescription("Chapters")
+        assertFalse(SemanticsProperties.StateDescription in button.fetchSemanticsNode().config)
+        button.performClick()
+        compose.onNodeWithContentDescription("Playing now").assertDoesNotExist()
+        compose.onNodeWithText("Chapter 2 · B").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(45 * MINUTE_MS), seeks)
+    }
+
+    @Test
+    fun `a finger that rests on the bar keeps the controls too`() {
+        show()
+        bar.performTouchInput { down(center) }
+        compose.waitForIdle()
+        assertEquals(true, held.last())
+        bar.performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(false, held.last())
+    }
+
+    @Test
+    fun `controls that go away under a finger are let go`() {
+        show()
+        bar.performTouchInput {
+            down(center)
+            moveTo(center.copy(x = width * 0.8f))
+        }
+        compose.waitForIdle()
+        assertEquals(true, held.last())
+        isThere = false
+        compose.waitForIdle()
+        assertEquals(false, held.last())
+    }
+
+    @Test
+    fun `the controls go away by themselves, but not while they are held`() {
+        var isHeld by mutableStateOf(true)
+        var used by mutableIntStateOf(0)
+        var hidden = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent { HideWhenIdle(isShown = true, isHeld, used) { hidden++ } }
+        compose.mainClock.advanceTimeBy(20_000)
+        assertEquals("held", 0, hidden)
+        compose.runOnIdle { isHeld = false }
+        compose.mainClock.advanceTimeBy(4_000)
+        compose.runOnIdle { used++ }
+        compose.mainClock.advanceTimeBy(4_000)
+        assertEquals("used a moment ago", 0, hidden)
+        compose.mainClock.advanceTimeBy(2_000)
+        assertEquals(1, hidden)
+    }
+
+    @Test
+    fun `hundreds of chapters don't paint the bar over`() {
+        chapters = emptyList()
+        show()
+
+        /** Right of the thumb. */
+        fun colours(): List<Int> {
+            compose.waitForIdle()
+            val image = bar.captureToImage().asAndroidBitmap()
+            return (image.width * 40 / 100..image.width * 90 / 100).map { image.getPixel(it, image.height / 2) }
+        }
+        val unmarked = colours().distinct().single()
+        chapters = List(600) { PlayerChapter(null, it * 6_000L) }
+        val colours = colours()
+        val bare = colours.count { it == unmarked }
+        assertTrue("$bare of ${colours.size}", bare > colours.size / 2 && bare < colours.size)
+        picture("phone-chapters-hundreds")
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi", fontScale = 2f)
+    fun `on its side with large text, a list with long names opens at the one playing`() {
+        // The long ones come first, so the list is much longer up there.
+        chapters = List(30) { PlayerChapter(if (it < 15) "A Name That Takes Several Lines ".repeat(6) else "Song", it * MINUTE_MS) }
+        for (minute in listOf(14, 16, 29, 0)) {
+            positionMs = minute * MINUTE_MS + 1
+            if (minute == 14) show()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onNodeWithContentDescription("Chapters").performClick()
+            compose.onNodeWithContentDescription("Playing now", useUnmergedTree = true).assertIsDisplayed()
+            if (minute == 16) picture("phone-chapters-list-landscape")
+            compose.onNodeWithContentDescription("Playing now").performClick()
+        }
     }
 
     @Test

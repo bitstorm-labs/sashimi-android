@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.ui.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +41,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +61,7 @@ import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 import kotlin.math.abs
@@ -78,6 +86,7 @@ internal fun PlayerScrubber(
     var positionMs by remember { mutableLongStateOf(currentMs()) }
     var durationMs by remember { mutableLongStateOf(totalMs()) }
     var isScrubbing by remember { mutableStateOf(false) }
+    var isTouched by remember { mutableStateOf(false) }
     var isListOpen by remember { mutableStateOf(false) }
     var scrubbedTo by remember { mutableFloatStateOf(0f) }
 
@@ -91,7 +100,9 @@ internal fun PlayerScrubber(
         }
     }
     val held by rememberUpdatedState(onHeld)
-    LaunchedEffect(isScrubbing || isListOpen) { held(isScrubbing || isListOpen) }
+    // A finger that rests on the bar holds them too: it only scrubs once it moves.
+    val isHeld = isTouched || isScrubbing || isListOpen
+    LaunchedEffect(isHeld) { held(isHeld) }
     DisposableEffect(Unit) { onDispose { held(false) } }
 
     fun seek(toMs: Long) {
@@ -113,6 +124,7 @@ internal fun PlayerScrubber(
         if (isScrubbing) preview(shownMs, durationMs)
         Slider(
             state = slider,
+            modifier = Modifier.onTouch { isTouched = it },
             onValueChange = {
                 isScrubbing = true
                 scrubbedTo = it
@@ -125,15 +137,8 @@ internal fun PlayerScrubber(
             track = {
                 SliderDefaults.Track(
                     it,
-                    Modifier.chapterMarks(marks, thumbAt = {
-                        if (durationMs >
-                            0
-                        ) {
-                            shownMs.toFloat() / durationMs
-                        } else {
-                            0f
-                        }
-                    }),
+                    // The bar has a gap round the thumb.
+                    Modifier.chapterMarks(marks, 2.dp, clearOf = shownMs.toFloat() / durationMs.coerceAtLeast(1)),
                     colors = colors,
                 )
             },
@@ -141,7 +146,8 @@ internal fun PlayerScrubber(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(elapsed(shownMs), color = Color.White, fontSize = 12.sp)
             Box(Modifier.weight(1f).padding(horizontal = 8.dp), Alignment.Center) {
-                Chapters.indexAt(chapters, shownMs)?.let { current ->
+                if (chapters.isNotEmpty()) {
+                    val current = Chapters.indexAt(chapters, shownMs)
                     // The list opens from what is around it.
                     Box { ChapterList(chapters, current, isListOpen, onOpen = { isListOpen = it }, onPick = ::seek) }
                 }
@@ -151,15 +157,32 @@ internal fun PlayerScrubber(
     }
 }
 
-private fun Modifier.chapterMarks(
+/** Tells of a finger from when it is put down until it is lifted, and leaves what it does to others. */
+private fun Modifier.onTouch(tell: (Boolean) -> Unit) =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            tell(true)
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                tell(false)
+            }
+        }
+    }
+
+/** Where chapters start on a bar, [width] wide each and none within a thumb's reach of [clearOf]. */
+internal fun Modifier.chapterMarks(
     marks: List<Float>,
-    thumbAt: () -> Float,
+    width: Dp,
+    clearOf: Float? = null,
 ) = drawWithContent {
     drawContent()
-    val width = 2.dp.toPx()
-    for (mark in marks) {
-        // The bar has a gap round the thumb.
-        if (abs(mark - thumbAt()) * size.width < ThumbGap.toPx()) continue
+    val width = width.toPx()
+    for (mark in Chapters.apart(marks, least = 3 * width / size.width)) {
+        if (clearOf != null && abs(mark - clearOf) * size.width < ThumbGap.toPx()) continue
         val at = if (layoutDirection == LayoutDirection.Rtl) 1 - mark else mark
         drawRect(Color.Black.copy(alpha = 0.6f), Offset(size.width * at - width / 2, 0f), Size(width, size.height))
     }
@@ -168,25 +191,26 @@ private fun Modifier.chapterMarks(
 @Composable
 private fun ChapterList(
     chapters: List<PlayerChapter>,
-    current: Int,
+    /** Null before the first. */
+    current: Int?,
     isOpen: Boolean,
     onOpen: (Boolean) -> Unit,
     onPick: (Long) -> Unit,
 ) {
-    val name = Chapters.name(chapters, current)
+    val name = current?.let { Chapters.name(chapters, it) }
     Row(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button) { onOpen(true) }
             .semantics {
                 contentDescription = "Chapters"
-                stateDescription = name
+                name?.let { stateDescription = it }
             }.heightIn(min = ChapterRowHeight)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            name,
+            name ?: "Chapters",
             Modifier.weight(1f, fill = false).clearAndSetSemantics {},
             color = Color.White,
             fontSize = 12.sp,
@@ -197,15 +221,29 @@ private fun ChapterList(
         Icon(Icons.Filled.UnfoldMore, contentDescription = null, Modifier.size(16.dp), tint = Color.White)
     }
     val scroll = rememberScrollState()
+    // Where the one playing is in the list, once it is laid out: names can take several lines.
+    var currentRow by remember { mutableStateOf<IntRange?>(null) }
     LaunchedEffect(isOpen) {
-        if (!isOpen) return@LaunchedEffect
-        // Opens at the one playing: as far down the list as it is. The length is only known once it is laid out.
-        val length = snapshotFlow { scroll.maxValue }.first { it != Int.MAX_VALUE }
-        scroll.scrollTo(length * current / chapters.lastIndex.coerceAtLeast(1))
+        if (!isOpen) {
+            currentRow = null
+            return@LaunchedEffect
+        }
+        // Opens with the one playing in the middle.
+        val row = snapshotFlow { currentRow.takeIf { scroll.viewportSize > 0 } }.filterNotNull().first()
+        scroll.scrollTo((row.first + row.last - scroll.viewportSize) / 2)
     }
     DropdownMenu(isOpen, onDismissRequest = { onOpen(false) }, scrollState = scroll) {
         chapters.forEachIndexed { index, chapter ->
             DropdownMenuItem(
+                modifier =
+                    if (index == current) {
+                        Modifier.onPlaced {
+                            val top = it.positionInParent().y.toInt()
+                            currentRow = top..top + it.size.height
+                        }
+                    } else {
+                        Modifier
+                    },
                 text = {
                     Column {
                         Text(Chapters.name(chapters, index))

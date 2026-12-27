@@ -412,6 +412,8 @@ class DownloadSettingsTest {
                 "/Items/$FILM/PlaybackInfo",
                 "/Videos/$FILM/$FILM/Subtitles/2/Stream.vtt",
                 "/Videos/$FILM/$FILM/Subtitles/3/Stream.vtt",
+                // For the chapters.
+                "/Users/user/Items/$FILM",
             )
         for (last in all.indices) {
             use(TestNetwork.WIFI)
@@ -446,8 +448,8 @@ class DownloadSettingsTest {
         val item = "/library/metadata/$FILM"
         val subtitle = "/library/streams/1442535"
         val title = PlexFixture.text("metadata-movie")
-        // Two pictures, what there is to fetch, and the subtitle.
-        val all = listOf("/photo/:/transcode", "/photo/:/transcode", item, subtitle)
+        // Two pictures, what there is to fetch, the subtitle and the chapters.
+        val all = listOf("/photo/:/transcode", "/photo/:/transcode", item, subtitle, item)
         for (last in all.indices) {
             use(TestNetwork.WIFI)
             val extras = CopyOnWriteArrayList<String>()
@@ -524,6 +526,8 @@ class DownloadSettingsTest {
         // As it is when the network changed between the video and the rest.
         files.setLeftOut(key, true)
         listOf("poster.jpg", "backdrop.jpg").forEach { files.imageFile(key, it).delete() }
+        assertNull(row(key)!!.chapters)
+        served("/Users/user/Items/$FILM" to """{"Id":"$FILM","Name":"Film","Chapters":[{"StartPositionTicks":0,"Name":"Opening"}]}""")
         runBlocking { repository.saveSubtitles(key, emptyList()) }
         use(TestNetwork.MOBILE)
         asked.clear()
@@ -538,6 +542,7 @@ class DownloadSettingsTest {
         assertEquals("poster", files.localFile(key, "poster.jpg")!!.readText())
         assertEquals("backdrop", files.localFile(key, "backdrop.jpg")!!.readText())
         assertEquals(1, row(key)!!.subtitles.size)
+        assertEquals(listOf("Opening"), row(key)!!.chapters?.map { it.name })
         assertTrue(asked.none { it.requestUrl!!.encodedPath == path })
     }
 

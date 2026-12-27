@@ -165,6 +165,7 @@ class PlexPlayerTest {
             trailerItemId = null,
             downloadServerId = null,
             activeServerId = { "club" },
+            isFor = { _, serverId -> serverId == "club" },
             remotePresence = RemoteControlPresence(),
             keepNextSync =
                 KeepNextEpisodesSync(
@@ -565,11 +566,11 @@ class PlexPlayerTest {
         assertEquals("nobody ever told", emptyList<PlayerChapter>(), playing().chapters.value)
 
         plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
-            val chapters = """"Chapter": [{"tag": "Harbour", "startTimeOffset": 0}, {"startTimeOffset": 600000}],"""
+            val chapters = """"Chapter": [{"tag": "Harbour", "startTimeOffset": 0}, {"startTimeOffset": 1000}],"""
             it.replace("\"viewCount\": 1,", chapters)
         }
         val chapters = playing().chapters.value
-        assertEquals(listOf(PlayerChapter("Harbour", 0), PlayerChapter(null, 600_000)), chapters)
+        assertEquals(listOf(PlayerChapter("Harbour", 0), PlayerChapter(null, 1_000)), chapters)
         plex.status("/library/metadata/${PlexHouse.FILM}", 503)
         assertEquals(chapters, playing().chapters.value)
     }

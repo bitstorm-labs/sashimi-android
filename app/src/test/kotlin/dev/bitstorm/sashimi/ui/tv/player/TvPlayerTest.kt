@@ -25,13 +25,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -39,6 +42,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -62,6 +66,7 @@ import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -71,6 +76,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -150,11 +156,12 @@ class TvPlayerTest {
         }
 
     private var videoIsCovered = false
+    private var direction = LayoutDirection.Ltr
 
     private fun show() {
         move(Lifecycle.State.RESUMED)
         tv.show {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalLayoutDirection provides direction) {
                 Box(
                     Modifier.onKeyEvent {
                         actAsSystem(it.nativeKeyEvent)
@@ -330,6 +337,42 @@ class TvPlayerTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("seek ${45 * MINUTE_MS}"), done)
         assertFocused("Chapters")
+    }
+
+    /** Over the right half when they are [mirrored] and otherwise over the left, the bar is played. */
+    private fun assertMarked(mirrored: Boolean) {
+        chapters = listOf(PlayerChapter("A", 0), PlayerChapter("B", 39 * MINUTE_MS))
+        show()
+        tv.press(KEYCODE_DPAD_UP)
+        val image =
+            tv.compose
+                .onRoot()
+                .captureToImage()
+                .asAndroidBitmap()
+        val density = image.width / 960f
+
+        fun colour(
+            fraction: Float,
+            upDp: Int = 0,
+        ): Int {
+            val side = TvMargins.Side.value
+            val along = if (mirrored) 1 - fraction else fraction
+            return image.getPixel(((side + (960 - 2 * side) * along) * density).toInt(), ((540 - 81 - 8 - upDp) * density).toInt())
+        }
+        assertNotEquals("where the second one starts", colour(0.77f), colour(0.75f))
+        assertEquals("and nowhere else", colour(0.77f), colour(0.6f))
+        assertEquals("the thumb is where it plays", android.graphics.Color.WHITE, colour(20.87f / 52, upDp = 5))
+        assertNotEquals(android.graphics.Color.WHITE, colour(1 - 20.87f / 52, upDp = 5))
+        tv.screenshot(if (mirrored) "player-chapters-bar-rtl" else "player-chapters-marks")
+    }
+
+    @Test
+    fun `the bar is marked where chapters start`() = assertMarked(mirrored = false)
+
+    @Test
+    fun `right to left, the marks and the thumb are mirrored with the bar`() {
+        direction = LayoutDirection.Rtl
+        assertMarked(mirrored = true)
     }
 
     @Test

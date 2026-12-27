@@ -79,6 +79,7 @@ import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.chapterMarks
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -321,18 +322,14 @@ private fun BoxScope.ProgressBar(
         Alignment.CenterStart,
     ) {
         val shape = RoundedCornerShape(3.dp)
-        Box(Modifier.fillMaxWidth().height(if (hasFocus) 6.dp else 4.dp).background(Color.White.copy(alpha = 0.3f), shape)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White, shape))
-            Chapters.marks(chapters, durationMs).forEach { mark ->
-                Box(
-                    Modifier
-                        .centredAt(mark, keepInside = false)
-                        .width(1.5.dp)
-                        .fillMaxHeight()
-                        .background(Color.Black.copy(alpha = 0.6f)),
-                )
-            }
-        }
+        val marks = remember(chapters, durationMs) { Chapters.marks(chapters, durationMs) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(if (hasFocus) 6.dp else 4.dp)
+                .background(Color.White.copy(alpha = 0.3f), shape)
+                .chapterMarks(marks, 1.5.dp),
+        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White, shape)) }
         if (hasFocus) {
             Box(
                 Modifier
@@ -444,7 +441,7 @@ private fun Modifier.centredAt(
         layout(constraints.maxWidth, placeable.height) {
             val centred = (constraints.maxWidth * fraction - placeable.width / 2f).roundToInt()
             val last = (constraints.maxWidth - placeable.width).coerceAtLeast(0)
-            placeable.place(if (keepInside) centred.coerceIn(0, last) else centred, 0)
+            placeable.placeRelative(if (keepInside) centred.coerceIn(0, last) else centred, 0)
         }
     }
 

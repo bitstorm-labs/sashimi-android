@@ -135,7 +135,13 @@ fun PlayerScreen(
 ) {
     // Resolved once per route: a title from another server plays through that
     // server's own client and never repoints the shared one or switches servers.
-    val client = remember(serverId, downloadServerId) { ServiceLocator.playbackClientFor(serverId, downloadServerId) }
+    // Offline a route can't say whose download plays, and it may not be the active server's.
+    val downloadFrom =
+        remember(itemId, serverId, downloadServerId) {
+            val saysNothing = serverId == null && downloadServerId == null && trailerItemId == null && channelId == null
+            if (saysNothing) ServiceLocator.downloadServerFor(itemId) else downloadServerId
+        }
+    val client = remember(serverId, downloadFrom) { ServiceLocator.playbackClientFor(serverId, downloadFrom) }
     if (client == null) {
         PlayerServerUnavailable(onExit)
         return
@@ -145,7 +151,7 @@ fun PlayerScreen(
     val vm: PlayerViewModel =
         viewModel(
             key = "player-${serverId ?: "active"}-$itemId-${trailerItemId ?: ""}-${channelId ?: ""}",
-            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadServerId, channelId = channelId),
+            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadFrom, channelId = channelId),
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val chapters by vm.chapters.collectAsStateWithLifecycle()
@@ -209,15 +215,9 @@ fun PlayerScreen(
         vm.setInPip(inPip)
     }
 
-    // Auto-hide the overlay 5s after it is shown (while playing).
     var controlsUsed by remember { mutableIntStateOf(0) }
     var controlsHeld by remember { mutableStateOf(false) }
-    LaunchedEffect(overlayVisible, showSettings, controlsUsed, controlsHeld) {
-        if (overlayVisible && !showSettings && !controlsHeld) {
-            delay(OVERLAY_HIDE_MS)
-            overlayVisible = false
-        }
-    }
+    HideWhenIdle(isShown = overlayVisible, isHeld = showSettings || controlsHeld, controlsUsed) { overlayVisible = false }
 
     Box(
         Modifier
@@ -396,6 +396,22 @@ fun PlayerScreen(
 }
 
 @OptIn(UnstableApi::class)
+/** The controls go away five seconds after they were last [used], unless something holds them. */
+@Composable
+internal fun HideWhenIdle(
+    isShown: Boolean,
+    isHeld: Boolean,
+    used: Int,
+    onHide: () -> Unit,
+) {
+    val hide by rememberUpdatedState(onHide)
+    LaunchedEffect(isShown, isHeld, used) {
+        if (!isShown || isHeld) return@LaunchedEffect
+        delay(OVERLAY_HIDE_MS)
+        hide()
+    }
+}
+
 @Composable
 private fun PlayerOverlay(
     state: PlayerUiState,

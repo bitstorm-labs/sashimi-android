@@ -1059,6 +1059,7 @@ class DownloadManager(
         val mayFetch = MayFetch()
         source.savePictures(row, fileManager, mayFetch)
         val subtitles = source.saveSubtitles(row, row.videoFileName.orEmpty(), mayFetch) { fileManager.subtitleFile(key, it) }
+        if (mayFetch() && stillWanted(key, row)) saveChapters(key, source.chapters(row.itemId))
         // Interrupted, or no answer: again another time.
         if (subtitles == null || mayFetch.saidNo || !stillWanted(key, row)) return
         repository.saveSubtitles(key, subtitles)
@@ -1137,11 +1138,11 @@ class DownloadManager(
         source.savePictures(started, fileManager, mayFetch)
         val subtitles =
             source.saveSubtitles(started, videoName, mayFetch) { fileManager.subtitleFile(key, it) } ?: source.knownSubtitles(key)
+        val chapters = if (mayFetch()) DownloadedItemEntity.encodeChapters(source.chapters(started.itemId)) else null
         // The video plays without them. What the server prepared stays until then: it says which subtitle is in it.
         val isLeftOut = mayFetch.saidNo
         setLeftOut(key, isLeftOut)
         if (!isLeftOut) endPreparing(key)
-        val chapters = DownloadedItemEntity.encodeChapters(source.chapters(started.itemId))
 
         val size = fileManager.itemSize(key)
         val row = repository.get(key)
@@ -1214,6 +1215,15 @@ class DownloadManager(
         val row = DownloadLookup.playable(repository.all(), itemId, serverId, activeServerId) ?: return null
         return row.key.takeIf { localVideoFile(it) != null }
     }
+
+    /**
+     * The server whose download of [itemId] plays when nothing says which, or null when there is none. The player has
+     * to be opened on that server: its answers, and what it is told, are about the same title.
+     */
+    fun serverOfPlayable(
+        itemId: String,
+        activeServerId: String?,
+    ): String? = DownloadLookup.playable(downloads.value, itemId, serverId = null, activeServerId)?.serverId
 
     suspend fun localVideoFile(key: DownloadKey): File? {
         val row = repository.get(key) ?: return null
