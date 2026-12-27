@@ -1,0 +1,5 @@
+• Fixed: a video your Jellyfin server converts now goes on where you left it, not from the beginning.
+• New: chapters in the player.
+• New: buttons for the previous and next episode. Turn them on in Settings.
+• Specials no longer play in the middle of a season.
+• Downloads open at once without a connection.
