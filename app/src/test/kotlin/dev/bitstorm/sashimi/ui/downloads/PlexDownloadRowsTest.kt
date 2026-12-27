@@ -71,8 +71,8 @@ class PlexDownloadRowsTest {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val preparing = LiveTransfer(phase = DownloadPhase.PREPARING_ON_SERVER)
-                    ActiveRow(row("Low Water", DownloadStatus.QUEUED), preparing, online = true, onCancel = {}, poster = null)
-                    ActiveRow(row("Glass Harbour", DownloadStatus.QUEUED), null, online = true, onCancel = {}, poster = null)
+                    ActiveRow(row("Low Water", DownloadStatus.QUEUED), preparing, waiting = null, onCancel = {}, poster = null)
+                    ActiveRow(row("Glass Harbour", DownloadStatus.QUEUED), null, waiting = null, onCancel = {}, poster = null)
                     FailedRow(row("The Long Way Round", DownloadStatus.FAILED, refusal), {}, {}, poster = null)
                 }
             }

@@ -225,11 +225,9 @@ internal class PlexDownloadSource(
         row: DownloadedItemEntity,
         videoName: String,
         target: (fileName: String) -> File,
-    ): List<DownloadedSubtitle> {
+    ): List<DownloadedSubtitle>? {
         val prepared = entries.of(row.key)
-        val source =
-            runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull()?.mediaSources?.firstOrNull()
-                ?: return listOfNotNull(prepared?.subtitle)
+        val source = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull()?.mediaSources?.firstOrNull() ?: return null
         val (files, inside) = source.subtitleStreams.partition { it.isExternal == true }
         val saved =
             files.filter { SubtitleCodecs.isText(it.codec) }.mapNotNull { stream ->
@@ -242,6 +240,8 @@ internal class PlexDownloadSource(
             }
         return saved + if (prepared != null) listOfNotNull(prepared.subtitle) else inside.mapNotNull(::inVideo)
     }
+
+    override fun knownSubtitles(key: DownloadKey): List<DownloadedSubtitle> = listOfNotNull(entries.of(key)?.subtitle)
 
     private fun inVideo(stream: MediaStream): DownloadedSubtitle? {
         val index = stream.index ?: return null

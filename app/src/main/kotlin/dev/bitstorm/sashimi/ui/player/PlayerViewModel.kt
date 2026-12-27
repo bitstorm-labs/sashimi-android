@@ -350,6 +350,10 @@ class PlayerViewModel(
      * downloaded from two servers (#86).
      */
     private var localKey: DownloadKey? = null
+        set(value) {
+            field = value
+            downloads.nowPlaying(this, value)
+        }
 
     private val isLocalPlayback: Boolean get() = localKey != null
 
@@ -2136,6 +2140,8 @@ class PlayerViewModel(
             // (one report, not two), and no longer waits for the next foreground.
             downloads.savePlaybackPositionAndSync(local, posTicks)
         }
+        // After its position: one that was watched may be deleted from now on.
+        downloads.nowPlaying(this, null)
         // The stopped report + transcode teardown go through the report queue,
         // which runs on a detached scope so it survives the ViewModel being
         // cleared, after any report still queued; then release the player.

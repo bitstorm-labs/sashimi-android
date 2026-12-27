@@ -65,12 +65,15 @@ internal interface DownloadSource {
         target: File,
     ): Boolean
 
-    /** The subtitles there are for the video, each saved where [target] says or in the video itself. */
+    /** The subtitles there are for the video, each saved where [target] says or in the video itself. Null when the server didn't answer. */
     suspend fun saveSubtitles(
         row: DownloadedItemEntity,
         videoName: String,
         target: (fileName: String) -> File,
-    ): List<DownloadedSubtitle>
+    ): List<DownloadedSubtitle>?
+
+    /** Those known to be in the video without asking the server. */
+    fun knownSubtitles(key: DownloadKey): List<DownloadedSubtitle> = emptyList()
 }
 
 /** The clients every source fetches with. */

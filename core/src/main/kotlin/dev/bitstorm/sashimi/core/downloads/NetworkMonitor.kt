@@ -33,6 +33,11 @@ class NetworkMonitor(
      */
     val isMetered: StateFlow<Boolean> = _isMetered.asStateFlow()
 
+    private val _isFree = MutableStateFlow(currentlyFree())
+
+    /** Whether the network is one downloads may always use; see [DownloadNetworkRule.isFree]. False without one. */
+    val isFree: StateFlow<Boolean> = _isFree.asStateFlow()
+
     private val _network = MutableStateFlow(connectivityManager.activeNetwork)
 
     /** Which network the device is on, null for none: another Wi-Fi is another one, though both are online and unmetered. */
@@ -88,6 +93,19 @@ class NetworkMonitor(
     private fun update() {
         _isOnline.value = currentlyOnline()
         _isMetered.value = currentlyMetered()
+        // Last: whoever waits for it finds the rest up to date.
+        _isFree.value = currentlyFree()
+    }
+
+    private fun currentlyFree(): Boolean {
+        val caps = connectivityManager.activeNetwork?.let(connectivityManager::getNetworkCapabilities) ?: return false
+        return DownloadNetworkRule.isFree(
+            isMobile = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
+            isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
+            // Before Android 9 it isn't told, but then it is mobile data.
+            isRoaming =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING),
+        )
     }
 
     /** Unknown counts as metered, so nothing optional streams on a guess. */

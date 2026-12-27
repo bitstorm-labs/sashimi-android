@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.shell
 
+import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -244,6 +246,10 @@ private fun AppShell(
     val homeRows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        ServiceLocator.downloadManager.deletedAfterWatching.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     val destinations =
         dev.bitstorm.sashimi.core.home.PrimaryTab
             .phoneTabs(

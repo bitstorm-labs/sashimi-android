@@ -343,7 +343,7 @@ class PlexDownloadTransferTest {
 
         val waiting = row()!!
         assertEquals(DownloadStatus.QUEUED, waiting.downloadStatus)
-        assertEquals("The server is preparing the video…", ActiveDownloadText.of(waiting, manager.live.value[key], online = true).status)
+        assertEquals("The server is preparing the video…", ActiveDownloadText.of(waiting, manager.live.value[key], wait = null).status)
         assertTrue("there is more to wait for", check())
         assertEquals("no worker runs meanwhile", emptyList<WorkInfo>(), work())
 
@@ -484,7 +484,7 @@ class PlexDownloadTransferTest {
             plex.statuses[times + 2] = "error"
             assertTrue(check())
             assertNull("the server is left alone", entries.of(key))
-            val said = ActiveDownloadText.of(row()!!, manager.live.value[key], online = true).status
+            val said = ActiveDownloadText.of(row()!!, manager.live.value[key], wait = null).status
             assertEquals("The server couldn't prepare the video. Trying again soon.", said)
             now += minutes * 60_000 - 1
             check()
@@ -680,7 +680,7 @@ class PlexDownloadTransferTest {
         }
         assertEquals(3, plex.sent("/downloadQueue/7/add").size)
         assertEquals(DownloadStatus.QUEUED, row(keys[3])!!.downloadStatus)
-        assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], online = true).status)
+        assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], wait = null).status)
 
         // The one without a place knows it needs one: the server isn't asked about it all the time.
         plex.forget()

@@ -1,6 +1,9 @@
 package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.C
 import androidx.room.Room
@@ -49,6 +52,7 @@ import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,7 +60,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
@@ -98,6 +104,8 @@ class PlexPlayerTest {
         db.close()
     }
 
+    private lateinit var manager: DownloadManager
+
     /** Ten minutes into it. */
     private fun film() =
         plex.fixture("/library/metadata/${PlexHouse.FILM}", "metadata-movie") {
@@ -107,6 +115,7 @@ class PlexPlayerTest {
     private fun playing(
         itemId: String = PlexHouse.FILM,
         plays: Boolean = false,
+        deletesWatched: Boolean = false,
     ): PlayerViewModel {
         val client = plex.client
         val nothing =
@@ -132,10 +141,11 @@ class PlexPlayerTest {
                     fileManager = DownloadFileManager(app),
                     clientFor = { client },
                     networkMonitor = NetworkMonitor(app),
-                    authenticated = MutableStateFlow(false),
+                    authenticated = MutableStateFlow(deletesWatched),
                     scope = scope,
                     tierEncodes = InMemoryTierEncodeLedger(),
-                ),
+                    deletesWatched = MutableStateFlow(deletesWatched),
+                ).also { manager = it },
             itemId = itemId,
             startFromBeginning = false,
             trailerItemId = null,
@@ -407,6 +417,36 @@ class PlexPlayerTest {
             )
         }
     }
+
+    /** Whether it is still there once the player is closed at [seconds] of its two. */
+    private fun staysWhenClosedAt(seconds: Double): Boolean {
+        downloaded("two-subtitles.mkv", emptyList())
+        film()
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val wifi = ShadowNetworkCapabilities.newInstance()
+        shadowOf(wifi).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
+
+        fun row() = runBlocking { db.downloadDao().get("club", PlexHouse.FILM) }
+        val vm = playing(deletesWatched = true)
+        vm.player.pause()
+        vm.player.seekTo((seconds * 1000).toLong())
+        // Its position is saved while it plays, too, and may reach the server then.
+        manager.savePlaybackPosition(DownloadKey("club", PlexHouse.FILM), (seconds * 10_000_000).toLong())
+        runBlocking { manager.syncPendingProgress() }
+        assertNotNull("not under the player", row())
+
+        store.clear()
+        untilOnMain("the server knows") { row()?.pendingProgressSync != true }
+        runBlocking { manager.syncPendingProgress() }
+        return row() != null
+    }
+
+    @Test
+    fun `with that setting on a watched download goes when its player is closed`() = assertFalse(staysWhenClosedAt(1.9))
+
+    @Test
+    fun `and one left halfway stays`() = assertTrue(staysWhenClosedAt(1.0))
 
     private fun inVideo(
         index: Int,

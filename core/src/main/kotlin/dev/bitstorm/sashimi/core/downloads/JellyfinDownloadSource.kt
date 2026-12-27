@@ -80,9 +80,9 @@ internal class JellyfinDownloadSource(
         row: DownloadedItemEntity,
         videoName: String,
         target: (fileName: String) -> File,
-    ): List<DownloadedSubtitle> {
-        val connection = client.connection() ?: return emptyList()
-        val info = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull() ?: return emptyList()
+    ): List<DownloadedSubtitle>? {
+        val connection = client.connection() ?: return null
+        val info = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull() ?: return null
         val source = info.mediaSources?.firstOrNull() ?: return emptyList()
 
         val results = mutableListOf<DownloadedSubtitle>()

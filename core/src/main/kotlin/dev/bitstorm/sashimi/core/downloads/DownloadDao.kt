@@ -74,6 +74,13 @@ interface DownloadDao {
         ticks: Long,
     )
 
+    @Query("UPDATE downloaded_items SET subtitlesJson = :subtitlesJson WHERE serverId = :serverId AND itemId = :itemId")
+    suspend fun saveSubtitles(
+        serverId: String,
+        itemId: String,
+        subtitlesJson: String?,
+    )
+
     @Query("UPDATE downloaded_items SET pendingProgressSync = 0 WHERE serverId = :serverId AND itemId = :itemId")
     suspend fun clearSyncFlag(
         serverId: String,

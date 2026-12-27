@@ -547,6 +547,8 @@ object ServiceLocator {
                 tierEncodes = PrefsTierEncodeLedger(app),
                 removedServers = serverStore,
                 plexEntries = PlexDownloadEntries(PrefsPlexDownloadRecordStore(app)),
+                allowsMobileData = appSettings.downloadOverMobileData,
+                deletesWatched = appSettings.deleteDownloadsAfterWatching,
             )
         startKeepNextEpisodes(app)
     }

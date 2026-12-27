@@ -108,17 +108,17 @@ class DownloadProgressTest {
 
     @Test
     fun `active row text for every in-flight state`() {
-        assertEquals("Queued", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, online = true).status)
-        assertEquals("Waiting for network", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, online = false).status)
-        assertEquals("Preparing…", ActiveDownloadText.of(row(DownloadStatus.PREPARING), null, online = true).status)
-        val retrying = ActiveDownloadText.of(row(DownloadStatus.PREPARING), LiveTransfer(phase = DownloadPhase.RETRYING), online = true)
+        assertEquals("Queued", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = null).status)
+        assertEquals("Waiting for network", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = DownloadWait.NETWORK).status)
+        assertEquals("Preparing…", ActiveDownloadText.of(row(DownloadStatus.PREPARING), null, wait = null).status)
+        val retrying = ActiveDownloadText.of(row(DownloadStatus.PREPARING), LiveTransfer(phase = DownloadPhase.RETRYING), wait = null)
         assertEquals("Retrying…", retrying.status)
         assertTrue(retrying.note!!.contains("Retrying"))
         val downloading =
             ActiveDownloadText.of(
                 row(DownloadStatus.DOWNLOADING, progress = 0.43, downloaded = 182_000_000, total = 420_000_000),
                 LiveTransfer(bytesPerSecond = 3_100_000, phase = DownloadPhase.RESTARTING),
-                online = true,
+                wait = null,
             )
         assertEquals("43% · 182 MB of ~420 MB · 3.1 MB/s · about 1 min left", downloading.status)
         assertEquals(0.43f, downloading.fraction!!, 1e-6f)
@@ -128,7 +128,7 @@ class DownloadProgressTest {
             ActiveDownloadText.of(
                 row(DownloadStatus.DOWNLOADING, DownloadQuality.ORIGINAL, 0.5, 500_000_000, 1_000_000_000),
                 null,
-                online = true,
+                wait = null,
             )
         assertEquals("50% · 500 MB of 1.0 GB", original.status)
     }

@@ -42,5 +42,10 @@ class DownloadRepository(
         ticks: Long,
     ) = dao.savePlaybackPosition(key.serverId, key.itemId, ticks)
 
+    suspend fun saveSubtitles(
+        key: DownloadKey,
+        subtitles: List<DownloadedSubtitle>,
+    ) = dao.saveSubtitles(key.serverId, key.itemId, DownloadedItemEntity.encodeSubtitles(subtitles))
+
     suspend fun clearSyncFlag(key: DownloadKey) = dao.clearSyncFlag(key.serverId, key.itemId)
 }
