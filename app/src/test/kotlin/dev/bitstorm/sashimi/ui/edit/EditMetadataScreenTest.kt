@@ -110,6 +110,21 @@ class EditMetadataScreenTest {
     }
 
     @Test
+    fun `an odd year the server had is no reason not to save, until it is changed`() {
+        val odd = film.copy(year = "0", communityRating = "85.5")
+        state = EditMetadataState(odd, odd)
+        show()
+        field("Title").performTextReplacement("High Tide")
+        compose.onNodeWithText("Four digits").assertDoesNotExist()
+        compose.onNodeWithText("From 0 to 10").assertDoesNotExist()
+        compose.onNodeWithText("Save").assertIsEnabled().performClick()
+        assertEquals(odd.copy(name = "High Tide"), saved)
+        field("Year").performTextReplacement("1")
+        compose.onNodeWithText("Four digits").assertExists()
+        compose.onNodeWithText("Save").assertIsNotEnabled()
+    }
+
+    @Test
     fun `locks can be set and taken away`() {
         show()
         compose.onNodeWithContentDescription("Unlock Overview").performClick()

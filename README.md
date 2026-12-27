@@ -139,6 +139,9 @@ connection:
 
 - **Several servers and accounts.** Switch between them, each with its own
   sign-in and library settings.
+- **Find Servers on Network.** Lists the Jellyfin servers on your own network, so
+  the address needn't be typed. It looks only when you ask, and needs no
+  permission.
 - **Quick Connect.** Sign in with a code instead of a password. The phone app can
   also approve the code a TV shows.
 - **Deep links.** `sashimi://item/{id}` opens a detail screen and

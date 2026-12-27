@@ -300,7 +300,8 @@ def start(fresh=False):
     shell(f"am start {entry} -n {listed[-1]}")
 
 
-def connect():
+def connect(finds=False):
+    """To the server, by typing its address or by finding it on the network."""
     start(fresh=True)
     wait("choice between Jellyfin and Plex", lambda: shows("Sign in with Jellyfin") and shows("Sign in with Plex"), 90)
     time.sleep(2)
@@ -308,14 +309,39 @@ def connect():
     press(OK)
     wait("address page", lambda: shows("Enter your Jellyfin server address"))
     time.sleep(2)
+    if finds:
+        find_server()
+    else:
+        type_address()
+    wait("Quick Connect code", lambda: shows("4 8 2 9 1 5"))
+    time.sleep(2)
+
+
+def type_address():
     press(OK)
     wait("keyboard", keyboard_shows, 15)
     press(BACK)
     wait("keyboard to close with Back", lambda: not keyboard_shows(), 10)
     expect_focus("Server URL", "closing the keyboard")
     type_in(ADDRESS, lambda: shows("Sign in to"))
-    wait("Quick Connect code", lambda: shows("4 8 2 9 1 5"))
-    time.sleep(2)
+
+
+def find_server():
+    press(DOWN, DOWN)
+    expect_focus("Find Servers on Network", "Down twice on the address page")
+    press(OK)
+    wait("server on the network", lambda: shows("Lantern House"), 20)
+    wait("end of the search", lambda: shows("Find Servers on Network"), 20)
+    press(DOWN)
+    expect_focus(f"Lantern House {ADDRESS.split('//')[1]}", "finding the server, Down")
+    picture("found-server")
+    press(OK)
+    expect_focus("Connect", "picking the server")
+    if not shows(ADDRESS):
+        fail("the address of the server picked isn't on screen")
+    press(OK)
+    wait("sign-in after picking the server", lambda: shows("Sign in to"), 30)
+    say("Found the server on the network and picked it")
 
 
 def at_home():
@@ -380,7 +406,7 @@ def sign_in():
     say("Signed in with a password")
     still_answers()
 
-    connect()
+    connect(finds=True)
     urllib.request.urlopen(f"{SERVER}/__approve").read()
     wait("Home after approving the code", at_home)
     say("Signed in with Quick Connect")

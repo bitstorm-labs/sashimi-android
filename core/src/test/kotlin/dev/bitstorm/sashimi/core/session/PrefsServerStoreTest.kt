@@ -30,6 +30,18 @@ class PrefsServerStoreTest {
     }
 
     @Test
+    fun `a list saved before servers had a Jellyfin id is read, and written as it was`() {
+        val old = """[{"id":"a","name":"A","url":"https://a.example.com","username":"Al","userId":"user-a"}]"""
+        prefs.edit().putString("servers", old).commit()
+        val store = PrefsServerStore(ctx)
+        assertEquals(listOf(ServerConfig("a", "A", "https://a.example.com", "Al", "user-a")), store.loadServers())
+        store.saveServers(store.loadServers())
+        assertEquals(old, prefs.getString("servers", null))
+        store.saveServers(store.loadServers().map { it.copy(jellyfinId = "j") })
+        assertEquals("j", store.loadServers().single().jellyfinId)
+    }
+
+    @Test
     fun `a removal still to be finished is there after a restart, until it is done`() {
         PrefsServerStore(ctx).add("a")
         PrefsServerStore(ctx).add("b")
