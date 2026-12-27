@@ -51,6 +51,37 @@ class DownloadFileManager(
         partialOriginFile(key).delete()
     }
 
+    /** Whether a finished download's pictures and subtitles are still to be fetched; see [DownloadManager]. */
+    fun isLeftOut(key: DownloadKey): Boolean = localFile(key, LEFT_OUT_NAME) != null
+
+    fun setLeftOut(
+        key: DownloadKey,
+        isLeftOut: Boolean,
+    ) {
+        if (isLeftOut) File(itemDirectory(key), LEFT_OUT_NAME).createNewFile() else localFile(key, LEFT_OUT_NAME)?.delete()
+    }
+
+    /** How often a download's connection failed since it was asked for, also over a restart of the app. */
+    fun failures(key: DownloadKey): Int = localFile(key, FAILURES_NAME)?.length()?.toInt() ?: 0
+
+    fun addFailure(key: DownloadKey) = File(itemDirectory(key), FAILURES_NAME).appendText(".")
+
+    fun forgetFailures(key: DownloadKey) {
+        localFile(key, FAILURES_NAME)?.delete()
+    }
+
+    /** Whether a finished download was watched to its end, to be deleted once its server knows. */
+    fun isWatched(key: DownloadKey): Boolean = localFile(key, WATCHED_NAME) != null
+
+    /** Beside [video], which an older version may have left in another directory: a new one would keep it from being moved. */
+    fun markWatched(video: File) {
+        File(video.parentFile, WATCHED_NAME).createNewFile()
+    }
+
+    fun unmarkWatched(key: DownloadKey) {
+        localFile(key, WATCHED_NAME)?.delete()
+    }
+
     fun imageFile(
         key: DownloadKey,
         fileName: String,
@@ -219,6 +250,9 @@ class DownloadFileManager(
 
         const val PARTIAL_NAME = "video.part"
         const val PARTIAL_ORIGIN_NAME = "video.part.origin"
+        private const val LEFT_OUT_NAME = "extras.pending"
+        private const val WATCHED_NAME = "watched"
+        private const val FAILURES_NAME = "failures"
         const val POSTER_NAME = "poster.jpg"
         const val BACKDROP_NAME = "backdrop.jpg"
         const val SERIES_POSTER_NAME = "series_poster.jpg"

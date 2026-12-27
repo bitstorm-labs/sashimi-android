@@ -82,10 +82,11 @@ internal class JellyfinDownloadSource(
     override suspend fun saveSubtitles(
         row: DownloadedItemEntity,
         videoName: String,
+        mayFetch: () -> Boolean,
         target: (fileName: String) -> File,
-    ): List<DownloadedSubtitle> {
-        val connection = client.connection() ?: return emptyList()
-        val info = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull() ?: return emptyList()
+    ): List<DownloadedSubtitle>? {
+        val connection = client.connection()?.takeIf { mayFetch() } ?: return null
+        val info = runCatchingCancellable { client.getPlaybackInfo(row.itemId) }.getOrNull() ?: return null
         val source = info.mediaSources?.firstOrNull() ?: return emptyList()
 
         val results = mutableListOf<DownloadedSubtitle>()
@@ -95,6 +96,7 @@ internal class JellyfinDownloadSource(
             val language = stream.language ?: stream.displayTitle ?: "und"
             val url = DownloadUrlBuilder.subtitleUrl(connection.serverUrl, row.itemId, index) ?: continue
             val fileName = DownloadLayout.subtitleFileName(index, language)
+            if (!mayFetch()) return null
             val file = target(fileName)
             if (save(url, connection.authorization, file) && file.length() > 0) {
                 results.add(

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.ShownCode
@@ -35,7 +36,7 @@ class QuickConnectEntryTest {
     fun `a code counts while its page is open, also with the app in the background`() {
         var now = 0L
         val code = ShownCode { now }
-        compose.setContent { QuickConnectEntry(phase, onNewCode = {}, onCodeShown = code::onShown, onCancel = {}, Modifier) }
+        compose.setContent { QuickConnectEntry(phase, SERVER, onNewCode = {}, onCodeShown = code::onShown, onCancel = {}, Modifier) }
         code.onIssued(SERVER)
         go(QuickConnectSignInPhase.Waiting("482917"))
         compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
@@ -49,6 +50,24 @@ class QuickConnectEntryTest {
         now += 1
         go(QuickConnectSignInPhase.Requesting)
         assertTrue(code.wasPassedOver(SERVER))
+    }
+
+    @Test
+    fun `the page says which server the code is for, and when nothing is encrypted`() {
+        var server by mutableStateOf("http://192.0.2.9:8096")
+        compose.setContent { QuickConnectEntry(phase, server, onNewCode = {}, onCodeShown = {}, onCancel = {}, Modifier) }
+        for (each in listOf(
+            QuickConnectSignInPhase.Requesting,
+            QuickConnectSignInPhase.Waiting("482917"),
+            QuickConnectSignInPhase.Expired,
+        )) {
+            go(each)
+            compose.onNodeWithText("Sign in to 192.0.2.9:8096").assertExists()
+            compose.onNodeWithText("This server uses http://, so your sign-in is sent unencrypted.").assertExists()
+        }
+        server = "https://media.example.com"
+        compose.onNodeWithText("Sign in to media.example.com").assertExists()
+        compose.onNodeWithText("This server uses http://", substring = true).assertDoesNotExist()
     }
 
     private companion object {

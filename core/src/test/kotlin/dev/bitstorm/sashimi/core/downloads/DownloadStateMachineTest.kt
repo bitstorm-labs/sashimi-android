@@ -151,9 +151,13 @@ class DownloadStateMachineTest {
     )
 
     private suspend fun download(
-        attempt: Int = 0,
+        failures: Int = 0,
         isStopped: () -> Boolean = { false },
-    ): Result = withTimeout(30_000) { manager.performDownload(key, isStopped, attempt) }
+    ): Result {
+        files.forgetFailures(key)
+        repeat(failures) { files.addFailure(key) }
+        return withTimeout(30_000) { manager.performDownload(key, isStopped) }
+    }
 
     private suspend fun row() = repository.get(key)
 
@@ -239,7 +243,7 @@ class DownloadStateMachineTest {
             assertNull(savedVideo())
             assertEquals(DownloadStatus.DOWNLOADING, row()!!.downloadStatus)
 
-            assertEquals(Result.success(), download(attempt = 1))
+            assertEquals(Result.success(), download(failures = 1))
 
             assertEquals("bytes=$kept-", requests.last { it.requestUrl!!.encodedPath.endsWith("/Download") }.getHeader("Range"))
             assertArrayEquals(video, savedVideo())
@@ -251,13 +255,13 @@ class DownloadStateMachineTest {
             insertRow()
             serve { body(video).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
 
-            assertEquals(Result.retry(), download(attempt = 0))
+            assertEquals(Result.retry(), download())
 
             assertEquals(DownloadStatus.PREPARING, row()!!.downloadStatus)
             assertEquals(DownloadPhase.RETRYING, manager.live.value[key]?.phase)
 
             serve { MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) }
-            assertEquals(Result.failure(), download(attempt = 3))
+            assertEquals(Result.failure(), download(failures = 3))
 
             assertEquals(DownloadStatus.FAILED, row()!!.downloadStatus)
             assertNull(manager.live.value[key])

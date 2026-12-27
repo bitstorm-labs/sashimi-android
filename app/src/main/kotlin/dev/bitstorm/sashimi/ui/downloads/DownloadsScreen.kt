@@ -49,6 +49,7 @@ import dev.bitstorm.sashimi.core.downloads.ActiveDownloadText
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadWait
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.DownloadedShows
 import dev.bitstorm.sashimi.core.downloads.LiveTransfer
@@ -77,6 +78,8 @@ fun DownloadsScreen(
     val downloads by manager.downloads.collectAsStateWithLifecycle()
     val needingRedownload by manager.needingRedownload.collectAsStateWithLifecycle()
     val online by ServiceLocator.networkMonitor.isOnline.collectAsStateWithLifecycle()
+    val waiting by manager.waiting.collectAsStateWithLifecycle()
+    val leftOut by manager.leftOut.collectAsStateWithLifecycle()
     val live by manager.live.collectAsStateWithLifecycle()
 
     var showDeleteAll by remember { mutableStateOf(false) }
@@ -135,7 +138,7 @@ fun DownloadsScreen(
             if (active.isNotEmpty()) {
                 item { SectionHeader("Active") }
                 items(active, key = { it.listKey }) { row ->
-                    ActiveRow(row, live[row.key], online, onCancel = { manager.cancel(row.key) })
+                    ActiveRow(row, live[row.key], waiting, onCancel = { manager.cancel(row.key) })
                 }
             }
 
@@ -156,6 +159,7 @@ fun DownloadsScreen(
                     onPlay = { onPlay(it.key) },
                     onDelete = { pendingRemove = it },
                     posterOf = ::posterOf,
+                    waitingForWifi = if (waiting == DownloadWait.WIFI) leftOut else emptySet(),
                 )
             }
 
@@ -325,7 +329,7 @@ internal fun Modifier.plays(onClick: (() -> Unit)?): Modifier =
 internal fun ActiveRow(
     row: DownloadedItemEntity,
     live: LiveTransfer?,
-    online: Boolean,
+    waiting: DownloadWait?,
     onCancel: () -> Unit,
     poster: Any? = posterOf(row),
 ) {
@@ -333,7 +337,7 @@ internal fun ActiveRow(
         row = row,
         poster = poster,
         subtitle = {
-            val text = ActiveDownloadText.of(row, live, online)
+            val text = ActiveDownloadText.of(row, live, waiting)
             Text(text.status, color = SashimiTextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             text.note?.let { Text(it, color = SashimiTextTertiary, fontSize = 11.sp, maxLines = 2) }
             val fraction = text.fraction

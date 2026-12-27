@@ -71,12 +71,19 @@ internal interface DownloadSource {
     /** Null when the server didn't say. */
     suspend fun chapters(itemId: String): List<ChapterInfo>?
 
-    /** The subtitles there are for the video, each saved where [target] says or in the video itself. */
+    /**
+     * The subtitles there are for the video, each saved where [target] says or in the video itself. Null when the server
+     * didn't answer, or [mayFetch], asked before each file, said no.
+     */
     suspend fun saveSubtitles(
         row: DownloadedItemEntity,
         videoName: String,
+        mayFetch: () -> Boolean,
         target: (fileName: String) -> File,
-    ): List<DownloadedSubtitle>
+    ): List<DownloadedSubtitle>?
+
+    /** Those known to be in the video without asking the server. */
+    fun knownSubtitles(key: DownloadKey): List<DownloadedSubtitle> = emptyList()
 }
 
 /** The clients every source fetches with. */
@@ -103,20 +110,25 @@ internal class DownloadHttp {
     }
 }
 
-/** Poster, backdrop and an episode's series poster (Swift OfflineImageHelper). */
+/** Poster, backdrop and an episode's series poster (Swift OfflineImageHelper). [mayFetch] is asked before each. */
 internal suspend fun DownloadSource.savePictures(
     row: DownloadedItemEntity,
     files: DownloadFileManager,
+    mayFetch: () -> Boolean,
 ) {
-    for (poster in posters(row)) savePicture(poster.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, poster.name))
-    savePicture(row.itemId, "Backdrop", BACKDROP_WIDTH, files.imageFile(row.key, DownloadFileManager.BACKDROP_NAME))
+    for (poster in posters(row)) {
+        if (mayFetch()) savePicture(poster.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, poster.name))
+    }
+    if (mayFetch()) savePicture(row.itemId, "Backdrop", BACKDROP_WIDTH, files.imageFile(row.key, DownloadFileManager.BACKDROP_NAME))
 }
 
-/** Those a finished download has no file of. False when the server didn't answer. */
+/** Those a finished download has no file of. False when the server didn't answer, or [mayFetch] said no. */
 internal suspend fun DownloadSource.saveMissingPosters(
     row: DownloadedItemEntity,
     files: DownloadFileManager,
-): Boolean = missingPosters(row, files).all { savePicture(it.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, it.name)) }
+    mayFetch: () -> Boolean,
+): Boolean =
+    missingPosters(row, files).all { mayFetch() && savePicture(it.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, it.name)) }
 
 internal class Poster(
     val itemId: String,

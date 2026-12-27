@@ -55,6 +55,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val FILM = "47673"
 private const val FILE = "/library/parts/83566/1700000000/file.mkv"
@@ -151,8 +152,12 @@ class PlexDownloadTransferTest {
     /** More than one attempt is over: what passes by itself isn't tried again here. */
     private fun download(
         key: DownloadKey = this.key,
-        attempt: Int = 3,
-    ): Result = runBlocking { withTimeout(30_000) { manager.performDownload(key, { false }, attempt) } }
+        failures: Int = 3,
+    ): Result {
+        files.forgetFailures(key)
+        repeat(failures) { files.addFailure(key) }
+        return runBlocking { withTimeout(30_000) { manager.performDownload(key, { false }) } }
+    }
 
     private fun until(condition: suspend () -> Boolean) = runBlocking { withTimeout(10_000) { while (!condition()) delay(10) } }
 
@@ -256,7 +261,7 @@ class PlexDownloadTransferTest {
             plex.now += 5 * 60_000
             change()
             insert(DownloadQuality.ORIGINAL)
-            assertEquals(Result.failure(), download(attempt = 0))
+            assertEquals(Result.failure(), download(failures = 0))
             fails(reason.message)
         }
         assertTrue(plex.sent(FILE).isEmpty())
@@ -267,7 +272,7 @@ class PlexDownloadTransferTest {
         val sections = "/library/sections"
         plex.json(sections, """{"MediaContainer":{"Directory":[{"key":"1","allowSync":false}]}}""")
         insert(DownloadQuality.ORIGINAL)
-        assertEquals("WorkManager isn't to try again", Result.failure(), download(attempt = 0))
+        assertEquals("WorkManager isn't to try again", Result.failure(), download(failures = 0))
         assertFalse("nor is there anything to wait for", check())
         plex.now += 60 * 60_000
         check()
@@ -287,13 +292,38 @@ class PlexDownloadTransferTest {
         assertEquals(row()!!.errorMessage, DownloadStatus.COMPLETED, row()!!.downloadStatus)
     }
 
+    /** How often plex.tv was asked, for a season's episodes that are all refused. */
+    @Test
+    fun `a season that is refused asks once, and once more when the person retries all of it`() {
+        val asked = AtomicInteger()
+        pass = {
+            asked.incrementAndGet()
+            PlexPass.NONE
+        }
+        val episodes = (1..4).map { DownloadKey("server-p", if (it == 1) FILM else "4767$it") }
+        episodes.drop(1).forEach { plex.film(it.itemId) }
+        episodes.forEach { insert(DownloadQuality.ORIGINAL, it) }
+        episodes.forEach { download(it) }
+        episodes.forEach { assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS.message, row(it)!!.errorMessage) }
+        assertEquals(1, asked.get())
+
+        plex.now += 10_000
+        download()
+        assertEquals("a no doesn't last", 2, asked.get())
+
+        manager.retryAllFailed()
+        until { episodes.none { row(it)!!.downloadStatus == DownloadStatus.FAILED } }
+        episodes.forEach { download(it) }
+        assertEquals(3, asked.get())
+    }
+
     @Test
     fun `trouble on the way is tried again, then said without the address`() {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.Network }
-        assertEquals(Result.retry(), download(attempt = 0))
+        assertEquals(Result.retry(), download(failures = 0))
         assertEquals(DownloadStatus.PREPARING, row()!!.downloadStatus)
-        assertEquals(Result.failure(), download(attempt = 3))
+        assertEquals(Result.failure(), download(failures = 3))
         fails("Couldn't reach Plex.")
 
         pass = { PlexPass.ACTIVE }
@@ -305,9 +335,9 @@ class PlexDownloadTransferTest {
                 okhttp3.mockwebserver.SocketPolicy.DISCONNECT_AT_END,
             ),
         )
-        assertEquals(Result.retry(), download(attempt = 0))
+        assertEquals(Result.retry(), download(failures = 0))
         assertEquals("what came is kept", 64L, files.partialFile(key).length())
-        download(attempt = 3)
+        download(failures = 3)
         fails("Couldn't reach Plex.")
     }
 
@@ -315,7 +345,7 @@ class PlexDownloadTransferTest {
     fun `a server that is signed out says to reconnect it`() {
         insert(DownloadQuality.ORIGINAL)
         plex.status(FILE, 401)
-        download(attempt = 0)
+        download(failures = 0)
         fails(DownloadManager.SIGNED_OUT_MESSAGE)
     }
 
@@ -324,11 +354,11 @@ class PlexDownloadTransferTest {
     @Test
     fun `a video still being prepared holds up nothing, and is fetched when it is ready`() {
         insert(DownloadQuality.MEDIUM)
-        assertEquals(Result.success(), download(attempt = 0))
+        assertEquals(Result.success(), download(failures = 0))
 
         val waiting = row()!!
         assertEquals(DownloadStatus.QUEUED, waiting.downloadStatus)
-        assertEquals("The server is preparing the video…", ActiveDownloadText.of(waiting, manager.live.value[key], online = true).status)
+        assertEquals("The server is preparing the video…", ActiveDownloadText.of(waiting, manager.live.value[key], wait = null).status)
         assertTrue("there is more to wait for", check())
         assertEquals("no worker runs meanwhile", emptyList<WorkInfo>(), work())
 
@@ -374,6 +404,14 @@ class PlexDownloadTransferTest {
         assertEquals("it may have to wait again", Result.retry(), wake())
         assertEquals("the download goes on", 1, work().size)
         download()
+        assertEquals(Result.success(), wake())
+    }
+
+    @Test
+    fun `nothing is woken for a download that waits for no server`() {
+        insert(DownloadQuality.ORIGINAL)
+        assertEquals("it is only starting, and has its own worker", Result.success(), wake())
+        runBlocking { repository.updateStatus(key, DownloadStatus.QUEUED) }
         assertEquals(Result.success(), wake())
     }
 
@@ -461,7 +499,7 @@ class PlexDownloadTransferTest {
             plex.statuses[times + 2] = "error"
             assertTrue(check())
             assertNull("the server is left alone", entries.of(key))
-            val said = ActiveDownloadText.of(row()!!, manager.live.value[key], online = true).status
+            val said = ActiveDownloadText.of(row()!!, manager.live.value[key], wait = null).status
             assertEquals("The server couldn't prepare the video. Trying again soon.", said)
             now += minutes * 60_000 - 1
             check()
@@ -516,8 +554,9 @@ class PlexDownloadTransferTest {
         download()
         plex.statuses[1] = "available"
         plex.status("/downloadQueue/7/item/1/media", 404)
-        assertEquals(Result.success(), download(attempt = 0))
+        assertEquals(Result.success(), download(failures = 2))
         assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
+        assertEquals("what the server prepares now has its own attempts", 0, files.failures(key))
     }
 
     @Test
@@ -602,7 +641,7 @@ class PlexDownloadTransferTest {
     fun `with nobody signed in to Plex it says to do that first`() {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.NotSignedIn }
-        download(attempt = 0)
+        download(failures = 0)
         fails("Sign in with Plex first.")
     }
 
@@ -621,6 +660,38 @@ class PlexDownloadTransferTest {
     }
 
     @Test
+    fun `a poster the server doesn't have is asked for once while the app runs`() {
+        insert(DownloadQuality.ORIGINAL)
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        download()
+        plex.forget()
+        authenticated.value = true
+        until { plex.sent("/photo/:/transcode").isNotEmpty() }
+
+        // Looked at after the first, so once it is asked for the first has been passed over.
+        val later = DownloadKey("server-p", "47674")
+        files.videoFile(later, "video.mkv").writeText("another film")
+        runBlocking {
+            repository.upsert(
+                film(DownloadQuality.ORIGINAL, later).copy(
+                    status = DownloadStatus.COMPLETED.wireName,
+                    videoFileName = "video.mkv",
+                    dateAdded = 0,
+                ),
+            )
+        }
+        until {
+            // More than once: gone and back in a moment can look to the manager as if nothing had happened.
+            setOnline(false)
+            Thread.sleep(20)
+            setOnline(true)
+            Thread.sleep(20)
+            plex.sent("/photo/:/transcode").any { "47674" in it.url.toString() }
+        }
+        assertEquals(1, plex.sent("/photo/:/transcode").count { "47674" !in it.url.toString() })
+    }
+
+    @Test
     fun `three at a time on one server, and one the server has needs no place`() {
         val keys = (1..4).map { DownloadKey("server-p", "film$it") }
         keys.forEach {
@@ -630,7 +701,7 @@ class PlexDownloadTransferTest {
         }
         assertEquals(3, plex.sent("/downloadQueue/7/add").size)
         assertEquals(DownloadStatus.QUEUED, row(keys[3])!!.downloadStatus)
-        assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], online = true).status)
+        assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], wait = null).status)
 
         // The one without a place knows it needs one: the server isn't asked about it all the time.
         plex.forget()

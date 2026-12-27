@@ -123,6 +123,14 @@ class AppSettings(
     private val _use24HourTime = MutableStateFlow(prefs.getBoolean(KEY_USE_24_HOUR_TIME, false))
     val use24HourTime: StateFlow<Boolean> = _use24HourTime.asStateFlow()
 
+    /** Off, downloads wait for Wi-Fi. On until the user says otherwise, as before there was a choice. For this device only, as on Apple. */
+    private val _downloadOverMobileData = MutableStateFlow(prefs.getBoolean(KEY_DOWNLOAD_OVER_MOBILE_DATA, true))
+    val downloadOverMobileData: StateFlow<Boolean> = _downloadOverMobileData.asStateFlow()
+
+    /** For this device only, as on Apple. */
+    private val _deleteDownloadsAfterWatching = MutableStateFlow(prefs.getBoolean(KEY_DELETE_AFTER_WATCHING, false))
+    val deleteDownloadsAfterWatching: StateFlow<Boolean> = _deleteDownloadsAfterWatching.asStateFlow()
+
     /** Lists in the side menu and tab bar; hidden from Home & Side Menu, like a library. */
     private val _showLists = MutableStateFlow(prefs.getBoolean(KEY_SHOW_LISTS, true))
     val showLists: StateFlow<Boolean> = _showLists.asStateFlow()
@@ -212,6 +220,10 @@ class AppSettings(
 
     fun setUse24HourTime(value: Boolean) = putBoolean(_use24HourTime, KEY_USE_24_HOUR_TIME, value)
 
+    fun setDownloadOverMobileData(value: Boolean) = putBoolean(_downloadOverMobileData, KEY_DOWNLOAD_OVER_MOBILE_DATA, value)
+
+    fun setDeleteDownloadsAfterWatching(value: Boolean) = putBoolean(_deleteDownloadsAfterWatching, KEY_DELETE_AFTER_WATCHING, value)
+
     fun setShowLists(value: Boolean) = putBoolean(_showLists, KEY_SHOW_LISTS, value)
 
     fun setTvShuffleMode(value: TvShuffleMode) {
@@ -284,6 +296,8 @@ class AppSettings(
         private const val KEY_HOME_SHUFFLE_BUTTON = "homeShuffleButton"
         private const val KEY_HOME_SHUFFLE_LIBRARIES = "homeShuffleLibraries"
         private const val KEY_SHOW_LISTS = "showListsInSideMenu"
+        private const val KEY_DOWNLOAD_OVER_MOBILE_DATA = "downloadOverMobileData"
+        private const val KEY_DELETE_AFTER_WATCHING = "deleteDownloadsAfterWatching"
         private const val KEY_DEFAULT_VIEW_MODE = "defaultViewMode"
 
         /** Local keys that are synced; on Android each equals its shared key. */

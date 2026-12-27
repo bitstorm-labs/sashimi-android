@@ -65,9 +65,24 @@ class PlexDownloadsTest {
     fun `without a Plex Pass there is none, and not knowing isn't having one`() {
         pass = { PlexPass.NONE }
         assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS, refusal())
-        // Asked at once: they may just have got one.
+        plex.now += 10_000
         pass = { PlexPass.UNKNOWN }
         assertEquals(PlexDownloadRefusal.UNCLEAR, refusal())
+    }
+
+    @Test
+    fun `a no counts for a few seconds, unless the person asks again`() {
+        pass = { PlexPass.NONE }
+        assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS, refusal())
+        // They may just have got one.
+        pass = { PlexPass.ACTIVE }
+        plex.now += 9_999
+        assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS, refusal())
+        runBlocking { downloads.forgetRefusals() }
+        val allowed = runBlocking { downloads.title("47673") }
+        pass = { PlexPass.NONE }
+        runBlocking { downloads.forgetRefusals() }
+        assertEquals("a yes stays", allowed.allowedAt, runBlocking { downloads.title("47673") }.allowedAt)
     }
 
     @Test

@@ -18,6 +18,7 @@ class AuthViewModelFactory(
             session = session,
             quickConnectService = JellyfinQuickConnectSignInService(client, session),
             startsWithQuickConnect = forTelevision,
+            localNetworks = ServiceLocator.localNetworks,
         ) as T
     }
 }

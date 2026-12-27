@@ -49,12 +49,12 @@ class DownloadWorker(
         // Only the call is guarded (e.g. the app may not be allowed to start a foreground
         // service from the background). The foreground-service TYPE failure is thrown in
         // WorkManager's own service, which this cannot see: that is the manifest's job.
-        runCatchingCancellable { setForeground(foregroundInfo(notificationId, "Preparing download…", -1)) }
+        // Not for one that only finds out that it has to wait: the notification would come and go.
+        if (!manager.isHeld()) runCatchingCancellable { setForeground(foregroundInfo(notificationId, "Preparing download…", -1)) }
 
         return manager.performDownload(
             key = key,
             isStopped = { isStopped },
-            attempt = runAttemptCount,
             onProgress = { title, percent ->
                 runCatchingCancellable { setForeground(foregroundInfo(notificationId, title, percent)) }
             },

@@ -31,7 +31,7 @@ data class PlexServerInfo(
  * Tokens live in the encrypted token store, keyed by [id] ([CredentialKeys]); everything
  * else persists as JSON in the (unencrypted) server store.
  *
- * [kind] and [plex] are left out of a Jellyfin entry's JSON, which is what it was before they existed.
+ * [kind], [plex] and a missing [jellyfinId] are left out of a Jellyfin entry's JSON, which is what it was before they existed.
  */
 @Serializable
 data class ServerConfig(
@@ -44,6 +44,8 @@ data class ServerConfig(
     val kind: ServerKind = ServerKind.JELLYFIN,
     /** Set when [kind] is Plex. */
     val plex: PlexServerInfo? = null,
+    /** What a Jellyfin server calls itself to others. Null for one saved before this was kept. Anybody can say it: no proof of anything. */
+    val jellyfinId: String? = null,
 ) {
     /** "Server · username", as every Sashimi app lists it. */
     val label: String get() = if (username.isBlank()) name else "$name · $username"

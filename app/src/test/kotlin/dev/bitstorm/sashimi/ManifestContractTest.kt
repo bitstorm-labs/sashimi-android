@@ -100,6 +100,17 @@ class ManifestContractTest {
         assertFalse("and nothing is built anew", "gradlew" in publish)
     }
 
+    /** Finding and reaching a server at home needs no question to the person, until the target SDK says otherwise. */
+    @Test
+    fun `the local network needs no permission below a target SDK of 37, and one from then on`() {
+        val build = listOf("build.gradle.kts", "app/build.gradle.kts").map(::File).first { "targetSdk" in it.readText() }.readText()
+        val target = Regex("targetSdk = (\\d+)").find(build)!!.groupValues[1].toInt()
+        val asked = parse("AndroidManifest.xml").elements("uses-permission").map { it.name().substringAfterLast('.') }
+        assertEquals("ACCESS_LOCAL_NETWORK, with a question on the sign-in pages", target >= 37, "ACCESS_LOCAL_NETWORK" in asked)
+        val unneeded = setOf("NEARBY_WIFI_DEVICES", "CHANGE_WIFI_MULTICAST_STATE", "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION")
+        assertEquals(emptySet<String>(), unneeded intersect asked.toSet())
+    }
+
     @Test
     fun `components with an intent filter declare exported explicitly`() {
         val doc = parse("AndroidManifest.xml")

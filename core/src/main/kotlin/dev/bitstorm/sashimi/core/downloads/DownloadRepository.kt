@@ -47,5 +47,10 @@ class DownloadRepository(
         chapters: String,
     ) = dao.saveChapters(key.serverId, key.itemId, chapters)
 
-    suspend fun clearSyncFlag(key: DownloadKey) = dao.clearSyncFlag(key.serverId, key.itemId)
+    suspend fun saveSubtitles(
+        key: DownloadKey,
+        subtitles: List<DownloadedSubtitle>,
+    ) = dao.saveSubtitles(key.serverId, key.itemId, DownloadedItemEntity.encodeSubtitles(subtitles))
+
+    suspend fun clearSyncFlag(told: DownloadedItemEntity) = dao.clearSyncFlag(told.serverId, told.itemId, told.localPositionTicks)
 }

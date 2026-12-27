@@ -122,7 +122,7 @@ object PendingProgressSync {
 
     /**
      * Reports each pending row's stashed position to the server that row was
-     * downloaded from, and returns the keys of the rows settled (the caller
+     * downloaded from, and returns the rows settled (the caller
      * clears their flags): reported, or skipped because the server is ahead
      * (see [shouldReport]). A row whose server can't be resolved (removed, or
      * signed out), whose server state can't be read, or whose report fails
@@ -134,13 +134,13 @@ object PendingProgressSync {
         clientFor: (serverId: String?) -> C?,
         serverData: suspend (client: C, itemId: String) -> UserItemDataDto?,
         report: suspend (client: C, itemId: String, positionTicks: Long) -> Unit,
-    ): List<DownloadKey> =
+    ): List<DownloadedItemEntity> =
         itemsToSync(items).mapNotNull { row ->
             val client = clientFor(row.serverId) ?: return@mapNotNull null
             val server = runCatchingCancellable { serverData(client, row.itemId) }.getOrElse { return@mapNotNull null }
-            if (!shouldReport(row.localPositionTicks, server)) return@mapNotNull row.key
+            if (!shouldReport(row.localPositionTicks, server)) return@mapNotNull row
             val result = runCatchingCancellable { report(client, row.itemId, row.localPositionTicks) }
-            if (result.isSuccess) row.key else null
+            row.takeIf { result.isSuccess }
         }
 }
 

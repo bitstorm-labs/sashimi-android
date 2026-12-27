@@ -53,6 +53,8 @@ internal fun LazyListScope.completedDownloads(
     onPlay: (DownloadedItemEntity) -> Unit,
     onDelete: (DownloadedItemEntity) -> Unit,
     posterOf: (DownloadedItemEntity) -> Any?,
+    /** Those whose pictures and subtitles wait for Wi-Fi. */
+    waitingForWifi: Set<DownloadKey> = emptySet(),
 ) {
     // The keys keep the list in place while rows fold, finish or go.
     items(lines, key = { it.listKey }) { line ->
@@ -60,7 +62,7 @@ internal fun LazyListScope.completedDownloads(
             is DownloadedLine.Single ->
                 RowScaffold(
                     row = line.item,
-                    subtitle = { FileFacts(line.item, line.item.key in lowQuality, onRedownload) },
+                    subtitle = { FileFacts(line.item, line.item.key in lowQuality, onRedownload, line.item.key in waitingForWifi) },
                     trailing = { DeleteButton { onDelete(line.item) } },
                     poster = posterOf(line.item),
                     onClick = { onPlay(line.item) },
@@ -77,6 +79,7 @@ internal fun LazyListScope.completedDownloads(
                     onRedownload,
                     onPlay = { onPlay(line.item) },
                     onDelete = { onDelete(line.item) },
+                    isWaitingForWifi = line.item.key in waitingForWifi,
                 )
         }
     }
@@ -152,6 +155,7 @@ private fun EpisodeRow(
     onRedownload: ((DownloadedItemEntity) -> Unit)?,
     onPlay: () -> Unit,
     onDelete: () -> Unit,
+    isWaitingForWifi: Boolean,
 ) {
     Row(
         Modifier
@@ -173,7 +177,7 @@ private fun EpisodeRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            FileFacts(line.item, isLowQuality, onRedownload)
+            FileFacts(line.item, isLowQuality, onRedownload, isWaitingForWifi)
         }
         DeleteButton(onDelete)
     }
@@ -184,8 +188,10 @@ private fun FileFacts(
     row: DownloadedItemEntity,
     isLowQuality: Boolean,
     onRedownload: ((DownloadedItemEntity) -> Unit)?,
+    isWaitingForWifi: Boolean,
 ) {
     Text(DownloadProgress.formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
+    if (isWaitingForWifi) Text("Pictures and subtitles wait for Wi-Fi", color = SashimiTextSecondary, fontSize = 12.sp)
     if (isLowQuality) {
         Text(
             if (onRedownload != null) "Low quality file · Re-download" else "Low quality file",

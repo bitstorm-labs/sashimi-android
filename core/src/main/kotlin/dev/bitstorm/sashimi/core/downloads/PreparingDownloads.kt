@@ -6,6 +6,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -83,7 +84,7 @@ class DownloadWakeWorker(
     }
 
     companion object {
-        private const val NAME = "sashimi-download-wake"
+        const val NAME = "sashimi-download-wake"
         private const val WAIT_SECONDS = 60L
 
         /** Each time there is still something to wait for, the next is a minute further off. */
@@ -91,15 +92,16 @@ class DownloadWakeWorker(
             workManager: WorkManager,
             /** WorkManager still counts it as running, and would drop another. */
             isLastEnding: Boolean,
+            networkType: NetworkType,
         ) {
-            val request =
-                OneTimeWorkRequestBuilder<DownloadWakeWorker>()
-                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(WAIT_SECONDS, TimeUnit.SECONDS)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, WAIT_SECONDS, TimeUnit.SECONDS)
-                    .build()
             val policy = if (isLastEnding) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
-            workManager.enqueueUniqueWork(NAME, policy, request)
+            workManager.enqueueUniqueWork(NAME, policy, request(networkType).build())
         }
+
+        fun request(networkType: NetworkType): OneTimeWorkRequest.Builder =
+            OneTimeWorkRequestBuilder<DownloadWakeWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(networkType).build())
+                .setInitialDelay(WAIT_SECONDS, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, WAIT_SECONDS, TimeUnit.SECONDS)
     }
 }
