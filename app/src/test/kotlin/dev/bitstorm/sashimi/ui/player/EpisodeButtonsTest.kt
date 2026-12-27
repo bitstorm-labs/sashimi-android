@@ -261,8 +261,9 @@ class EpisodeButtonsTest {
     private fun downloaded(
         id: String,
         atMs: Long = 0,
+        serverId: String = "a",
     ) {
-        DownloadFileManager(app).videoFile(DownloadKey("a", id), "video.mkv").writeBytes(film)
+        DownloadFileManager(app).videoFile(DownloadKey(serverId, id), "video.mkv").writeBytes(film)
         val row =
             DownloadedItemEntity(
                 itemId = id,
@@ -277,7 +278,7 @@ class EpisodeButtonsTest {
                 videoFileName = "video.mkv",
                 localPositionTicks = atMs * 10_000,
                 dateAdded = 1,
-                serverId = "a",
+                serverId = serverId,
             )
         runBlocking { db.downloadDao().upsert(row) }
     }
@@ -511,6 +512,20 @@ class EpisodeButtonsTest {
         untilOnMain("it is told") { "Stopped s1e2 at 300" in told }
         assertEquals(1_000L, savedMs("s1e1"))
         assertEquals(1_000L * 10_000, positions["s1e1"])
+    }
+
+    @Test
+    fun `from another server's download it goes on to that server's`() {
+        downloaded("s1e1", serverId = "b")
+        downloaded("s1e2", atMs = 500, serverId = "b")
+        val vm = open("s1e1").isOn("s1e1")
+        vm.knows(previous = false, next = true)
+        // The active server's own, meanwhile: another title for all we know.
+        downloaded("s1e2", atMs = 1_200)
+        vm.playNextEpisode()
+        vm.isOn("s1e2")
+        assertTrue("$startedAtMs", startedAtMs in 500..800)
+        assertEquals(emptyList<String>(), told)
     }
 
     @Test

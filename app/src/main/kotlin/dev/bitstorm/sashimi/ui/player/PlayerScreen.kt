@@ -393,7 +393,6 @@ fun PlayerScreen(
     }
 }
 
-@OptIn(UnstableApi::class)
 /** The controls go away five seconds after they were last [used], unless something holds them. */
 @Composable
 internal fun HideWhenIdle(
@@ -410,6 +409,7 @@ internal fun HideWhenIdle(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun PlayerOverlay(
     state: PlayerUiState,

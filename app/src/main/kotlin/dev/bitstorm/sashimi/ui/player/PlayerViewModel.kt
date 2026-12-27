@@ -1282,6 +1282,10 @@ class PlayerViewModel(
     private val timelineOffsetMs: Long
         get() = currentSource?.timelineOffsetMs ?: 0L
 
+    /** Where the current item ends: a server may say that it is longer than its video. */
+    private val endMs: Long
+        get() = minOf(absoluteDurationMs, videoEndMs ?: Long.MAX_VALUE)
+
     /** Absolute item position -> a position on the current stream's timeline. */
     private fun toTimelineMs(absoluteMs: Long): Long = ResumeTimeline.timelineMs(timelineOffsetMs, absoluteMs)
 
@@ -1315,7 +1319,6 @@ class PlayerViewModel(
     /** The end itself isn't: the bar goes there. Nor is the moment by which an item is said to be longer than its video. */
     private fun isPastTheEnd(ms: Long): Boolean {
         val runtimeMs = absoluteDurationMs
-        val endMs = videoEndMs ?: runtimeMs
         return runtimeMs > 0 && (ms > runtimeMs || (ms < runtimeMs && ms > endMs + END_SLACK_MS))
     }
 
@@ -1323,10 +1326,10 @@ class PlayerViewModel(
      * Rewind / Forward by [deltaMs] from the player chrome or PiP. Through the
      * absolute position, not player.seekBack(): a resumed transcode's timeline
      * starts at the resume point, so Rewind in its first 10 s was clamped at
-     * the stream start and did less than 10 s.
+     * the stream start and did less than 10 s. Forward goes no further than the end, and so ends the item there.
      */
     fun skipBy(deltaMs: Long) {
-        seekToAbsolute(ResumeTimeline.skipTargetMs(absolutePositionMs, deltaMs, absoluteDurationMs))
+        seekToAbsolute(ResumeTimeline.skipTargetMs(absolutePositionMs, deltaMs, endMs))
     }
 
     // MARK: - Public actions (from the player chrome)
@@ -1340,7 +1343,7 @@ class PlayerViewModel(
     fun selectQuality(quality: QualityOption) {
         val item = currentItem ?: return
         if (isForeignDownload) {
-            showNotice(OTHER_SERVER_MESSAGE)
+            showNotice(if (client.isConfigured) OTHER_SERVER_MESSAGE else NO_SERVER_MESSAGE)
             return
         }
         // The viewer's pick is theirs: adaptive Auto never overrides it.
@@ -1647,16 +1650,16 @@ class PlayerViewModel(
     private fun performSkip(segment: MediaSegmentDto) {
         segmentTracker?.markSkipped(segment.id)
         _state.update { it.copy(skipSegment = null) }
-        val durationMs = absoluteDurationMs
-        val endMs = (segment.endSeconds * 1000).toLong()
-        // A credit-skip that lands within 2s of the end doesn't fire STATE_ENDED
+        val itemEndMs = endMs
+        val targetMs = (segment.endSeconds * 1000).toLong()
+        // A credit-skip that lands within 2s of the end, or past it, doesn't fire STATE_ENDED
         // on a seek, so run the end flow directly (Swift skipCurrentSegment).
-        if (durationMs > 0 && endMs >= durationMs - END_SLACK_MS) {
+        if (itemEndMs > 0 && targetMs >= itemEndMs - END_SLACK_MS) {
             onPlaybackEnded()
         } else {
             // Media segments are absolute item times; seekTo works on the
             // stream's timeline, so an offset transcode needs the conversion.
-            player.seekTo(toTimelineMs(endMs))
+            player.seekTo(toTimelineMs(targetMs))
         }
     }
 
@@ -2440,6 +2443,9 @@ class PlayerViewModel(
         private const val NEXT_PROGRAMME_RETRY_MS = 5_000L
         private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
         internal const val OTHER_SERVER_MESSAGE = "This download is from another server."
+
+        /** The server is no longer saved, or signed out. */
+        internal const val NO_SERVER_MESSAGE = "To change the quality, sign in to the server this download is from."
         const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
         const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
 

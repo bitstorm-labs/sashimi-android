@@ -92,6 +92,13 @@ class PlayerScrubberTest {
             }
         }
 
+    /** The bar's own colours, from left to right. */
+    private fun row(): List<Int> {
+        compose.waitForIdle()
+        val image = bar.captureToImage().asAndroidBitmap()
+        return List(image.width) { image.getPixel(it, image.height / 2) }
+    }
+
     private fun picture(name: String) {
         compose.waitForIdle()
         val file = File("build/tv-screenshots/$name.png").apply { parentFile?.mkdirs() }
@@ -164,6 +171,36 @@ class PlayerScrubberTest {
         assertEquals("and not without any", 0, interruptions())
         compose.onNodeWithContentDescription("Chapters").assertDoesNotExist()
         picture("phone-no-chapters")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-ldrtl-w411dp-h891dp-xhdpi")
+    fun `read from right to left, the marks are where the bar gets to them`() {
+        chapters = emptyList()
+        show()
+        val unmarked = row()
+        chapters = listOf(PlayerChapter("A", 0), PlayerChapter("B", 45 * MINUTE_MS))
+        val marks =
+            row()
+                .zip(unmarked)
+                .withIndex()
+                .filter { (_, colours) -> colours.first != colours.second }
+                .map { it.index }
+        // Not the one at the start: that is the bar's own end.
+        val mark = marks.filter { it < unmarked.size * 9 / 10 }.average() / unmarked.size
+        assertTrue("$mark", mark in 0.23..0.27)
+        picture("phone-chapters-rtl")
+    }
+
+    @Test
+    fun `there is none in the gap round the thumb`() {
+        chapters = listOf(PlayerChapter("A", 0), PlayerChapter("B", 50 * MINUTE_MS))
+        show()
+        val before = row()
+        for ((minute, isMarked) in listOf(11L to false, 13L to false, 9L to true, 15L to true)) {
+            chapters = listOf(PlayerChapter("A", 0), PlayerChapter("Near", minute * MINUTE_MS), PlayerChapter("B", 50 * MINUTE_MS))
+            assertEquals("$minute", isMarked, row() != before)
+        }
     }
 
     @Test

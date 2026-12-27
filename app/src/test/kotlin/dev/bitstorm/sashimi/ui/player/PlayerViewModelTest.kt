@@ -125,6 +125,9 @@ class PlayerViewModelTest {
         return ""","Chapters":$all"""
     }
 
+    /** The first episode's, when it has any. */
+    private var credits = ""
+
     private var chapterStartsMs = listOf(0L, 600_000L)
 
     private var episodes = 2
@@ -199,7 +202,7 @@ class PlayerViewModelTest {
                         }
                         path == "/MediaSegments/e1" -> {
                             segments.await(20, TimeUnit.SECONDS)
-                            json("""{"Items":[]}""")
+                            json("""{"Items":[$credits]}""")
                         }
                         Regex("/Users/u1/Items/e[123]").matches(path) -> {
                             itemRequests += path
@@ -1163,6 +1166,65 @@ class PlayerViewModelTest {
         vm.seekToAbsolute(RUNTIME / 10_000)
         until("the end of the bar is the end") { vm.state.value.upNext != null }
         until("and is watched") { saved("e1").first == RUNTIME }
+    }
+
+    /** Says to be half an hour long, and is two seconds. */
+    private fun longerThanItsVideo(): PlayerViewModel {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("it is on") { vm.player.duration in 1..10_000 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(500)
+        return vm
+    }
+
+    private fun PlayerViewModel.endsWatched() {
+        until("what is next is offered") { state.value.upNext != null }
+        until("it is watched") { saved("e1").first == RUNTIME }
+    }
+
+    @Test
+    fun `Forward ends a title that is shorter than the server says`() {
+        val vm = longerThanItsVideo()
+        vm.skipBy(10_000)
+        assertTrue("at once: ${vm.player.currentPosition}", vm.player.duration - vm.player.currentPosition < 10)
+        vm.player.play()
+        vm.endsWatched()
+    }
+
+    @Test
+    fun `Skip Credits does too`() {
+        credits = """{"Id":"c","ItemId":"e1","Type":"Outro","StartTicks":0,"EndTicks":6000000000}"""
+        val vm = longerThanItsVideo()
+        vm.player.play()
+        until("they are offered") { vm.state.value.skipSegment != null }
+        vm.player.pause()
+        vm.skipCurrentSegment()
+        vm.endsWatched()
+    }
+
+    @Test
+    fun `how long the last episode was says nothing of the next one`() {
+        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        val vm = viewModel()
+        until("the first one's length is known") { vm.player.duration in 1..10_000 && vm.chapters.value.isEmpty() }
+        vm.onPlaybackEnded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        // Its stream waits.
+        film = null
+        vm.playUpNext()
+        until("its chapters are there") { vm.chapters.value.map { it.title } == listOf("Opening 2", "Storm 2") }
+    }
+
+    @Test
+    fun `a download of a server that is gone says where to sign in for another quality`() {
+        signedInTo = emptySet()
+        downloaded("e1", 0)
+        val vm = viewModel(client = JellyfinClient("test"))
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.selectQuality(QualityOption.P720)
+        assertEquals(PlayerViewModel.NO_SERVER_MESSAGE, vm.state.value.notice)
+        assertFalse(vm.state.value.isLoading)
     }
 
     /** Opened while the phone thinks it is offline, say. */
