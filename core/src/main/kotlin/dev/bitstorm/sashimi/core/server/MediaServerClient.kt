@@ -233,8 +233,11 @@ interface MediaServerClient {
         allowVideoStreamCopy: Boolean = true,
     ): PlaybackInfoResponse
 
-    /** Zero on a converted stream is where it was asked to start, not the title's beginning: see [ResumeTimeline]. */
-    val conversionStartsAtResume: Boolean get() = true
+    /**
+     * True if zero on a converted stream were where it was asked to start: see [ResumeTimeline]. It isn't on
+     * either kind of server: the HLS playlist covers the whole title, and the player seeks.
+     */
+    val conversionStartsAtResume: Boolean get() = false
 
     /**
      * A text subtitle inside the video's file can be had by itself ([fetchSubtitleVtt]). Without it, it

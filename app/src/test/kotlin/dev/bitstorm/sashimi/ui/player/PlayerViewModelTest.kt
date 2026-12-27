@@ -84,6 +84,8 @@ private const val AWAY = "away"
 
 private const val RUNTIME = 18_000_000_000L
 
+private const val CONVERTED_SEGMENT_SECONDS = 3
+
 /**
  * The player's decisions, through the real ViewModel, ExoPlayer and
  * negotiation against a local server. No media is served: every stream
@@ -182,7 +184,7 @@ class PlayerViewModelTest {
                                         if (converts ||
                                             (convertsOnDemand && isForced)
                                         ) {
-                                            ""","TranscodingUrl":"/Videos/$id/converted.mkv""""
+                                            ""","TranscodingUrl":"/videos/$id/master.m3u8?PlaySessionId=ps${negotiations.size}""""
                                         } else {
                                             ""
                                         }
@@ -191,6 +193,11 @@ class PlayerViewModelTest {
                             )
                         }
                         "/Subtitles/" in path -> MockResponse().setBody("WEBVTT\n\n00:00.000 --> 00:02.000\n$path\n")
+                        path.startsWith("/videos/e") -> conversion(path)
+                        path.startsWith("/Sessions/Playing") -> {
+                            told += request.body.readUtf8()
+                            MockResponse().setResponseCode(204)
+                        }
                         path.startsWith("/Videos/e") && film != null -> MockResponse().setBody(Buffer().write(film!!))
                         path.startsWith("/Videos/e") -> {
                             streamRequests += path
@@ -199,7 +206,7 @@ class PlayerViewModelTest {
                         }
                         path == "/MediaSegments/e1" -> {
                             segments.await(20, TimeUnit.SECONDS)
-                            json("""{"Items":[]}""")
+                            json("""{"Items":[$intro]}""")
                         }
                         Regex("/Users/u1/Items/e[123]").matches(path) -> {
                             itemRequests += path
@@ -242,6 +249,45 @@ class PlayerViewModelTest {
     }
 
     private val paths = CopyOnWriteArrayList<String>()
+
+    /**
+     * What the player asked a conversion for, by number. They are [CONVERTED_SEGMENT_SECONDS] long. Nothing here
+     * can decode them, so it only takes the one it starts with.
+     */
+    private val convertedSegments = CopyOnWriteArrayList<Int>()
+
+    /** Whether the server has them. */
+    @Volatile private var conversionWorks = true
+
+    /** What the server was told about where playback is. */
+    private val told = CopyOnWriteArrayList<String>()
+
+    /** The first episode's intro, as the server lists it. */
+    private var intro = ""
+
+    /**
+     * As Jellyfin converts: the playlist covers the whole title wherever playback was asked to start,
+     * and nothing in the address says where that is.
+     */
+    private fun conversion(path: String): MockResponse {
+        val playlist = MockResponse().addHeader("Content-Type", "application/vnd.apple.mpegurl")
+        return when {
+            path.endsWith("/master.m3u8") -> playlist.setBody("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=4000000\nmain.m3u8\n")
+            path.endsWith("/main.m3u8") -> {
+                val all =
+                    List(
+                        (RUNTIME / 10_000_000 / CONVERTED_SEGMENT_SECONDS).toInt(),
+                    ) { "#EXTINF:$CONVERTED_SEGMENT_SECONDS.0,\nhls1/main/$it.ts\n" }
+                val head = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:$CONVERTED_SEGMENT_SECONDS\n"
+                playlist.setBody(head + "#EXT-X-MEDIA-SEQUENCE:0\n" + all.joinToString("") + "#EXT-X-ENDLIST\n")
+            }
+            else -> {
+                convertedSegments += path.substringAfterLast('/').removeSuffix(".ts").toInt()
+                if (!conversionWorks) return MockResponse().setResponseCode(404)
+                MockResponse().setBody(Buffer().write(checkNotNull(javaClass.getResource("/converted-segment.ts")).readBytes()))
+            }
+        }
+    }
 
     /** What each channel airs, by its id. Null is off the air. */
     private val airs = Collections.synchronizedMap(mutableMapOf<String, String?>())
@@ -964,6 +1010,121 @@ class PlayerViewModelTest {
         vm.onForegrounded()
         vm.player.play()
         assertTrue(vm.player.playWhenReady)
+    }
+
+    // MARK: - A conversion covers the whole title
+
+    /** Opens a converted first episode left at [seconds], and pauses it there. */
+    private fun convertedFrom(seconds: Long): PlayerViewModel {
+        converts = true
+        firstLeftAtTicks = seconds * 10_000_000
+        val vm = viewModel()
+        until("the picture is there") { vm.player.playbackState == Player.STATE_READY && !vm.state.value.isLoading }
+        vm.player.pause()
+        return vm
+    }
+
+    private fun assertPictureAt(
+        seconds: Long,
+        vm: PlayerViewModel,
+    ) {
+        assertEquals("the picture", seconds / CONVERTED_SEGMENT_SECONDS, convertedSegments.first().toLong())
+        assertTrue("the player: ${vm.player.currentPosition}", vm.player.currentPosition / 1_000 in seconds..seconds + 2)
+        assertEquals("what the app takes it for", vm.player.currentPosition, vm.absolutePositionMs)
+    }
+
+    private fun toldSeconds() =
+        told.mapNotNull {
+            Regex(""""PositionTicks":(\d+)""")
+                .find(it)
+                ?.groupValues
+                ?.get(1)
+                ?.toLong()
+                ?.div(10_000_000)
+        }
+
+    @Test
+    fun `a converted title goes on where it was left, and that is what the server is told`() {
+        val vm = convertedFrom(seconds = 600)
+        assertPictureAt(600, vm)
+        assertEquals(RUNTIME / 10_000, vm.player.duration)
+        vm.player.play()
+        until("it has played on") { vm.player.currentPosition > 612_000 }
+        vm.player.pause()
+        val at = vm.player.currentPosition / 1_000
+        until("it says how far it is") { toldSeconds().any { it >= 605 } }
+        store.clear()
+        until("it says it has stopped") { "/Sessions/Playing/Stopped" in paths }
+        assertTrue("$at: ${toldSeconds()}", toldSeconds().all { it in 600..at + 1 })
+    }
+
+    @Test
+    fun `going back past where a conversion was resumed is a jump in the same stream`() {
+        val vm = convertedFrom(seconds = 600)
+        vm.skipBy(-10_000)
+        assertEquals(590, vm.player.currentPosition / 1_000)
+        vm.seekToAbsolute(60_000)
+        assertEquals(60, vm.player.currentPosition / 1_000)
+        assertEquals(vm.player.currentPosition, vm.absolutePositionMs)
+        assertEquals("nothing was asked for again", 1, negotiations.size)
+    }
+
+    @Test
+    fun `an intro in a resumed conversion is skipped to its end`() {
+        intro = """{"Id":"i","Type":"Intro","StartTicks":5900000000,"EndTicks":6600000000}"""
+        val vm = convertedFrom(seconds = 600)
+        vm.player.play()
+        until("it is offered") { vm.state.value.skipSegment != null }
+        vm.skipCurrentSegment()
+        assertEquals(660, vm.player.currentPosition / 1_000)
+    }
+
+    @Test
+    fun `another quality or soundtrack goes on where the picture was`() {
+        sound = """"MediaStreams":[{"Type":"Audio","Index":1,"Language":"eng"},{"Type":"Audio","Index":2,"Language":"jpn"}]"""
+        val vm = convertedFrom(seconds = 0)
+        vm.seekToAbsolute(900_000)
+        val changes =
+            listOf<() -> Unit>(
+                { vm.selectQuality(QualityOption.P720) },
+                {
+                    vm.selectAudioTrack(
+                        vm.state.value.audioTracks
+                            .last(),
+                    )
+                },
+            )
+        for ((index, change) in changes.withIndex()) {
+            convertedSegments.clear()
+            change()
+            until("the new stream is there") {
+                negotiations.size == index + 2 && convertedSegments.isNotEmpty() && vm.player.playbackState == Player.STATE_READY
+            }
+            vm.player.pause()
+            assertPictureAt(900, vm)
+        }
+    }
+
+    @Test
+    fun `a conversion that fails is tried again from the same place, and the next episode starts at its beginning`() {
+        converts = true
+        firstLeftAtTicks = 6_000_000_000
+        conversionWorks = false
+        val vm = viewModel()
+        until("it is negotiated again") { negotiations.size > 1 }
+        conversionWorks = true
+        until("it is back") { vm.player.playbackState == Player.STATE_READY && !vm.state.value.isLoading }
+        vm.player.pause()
+        assertPictureAt(600, vm)
+        assertEquals("every time", setOf(200), convertedSegments.toSet())
+
+        convertedSegments.clear()
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("it is on") { convertedSegments.isNotEmpty() && vm.player.playbackState == Player.STATE_READY }
+        vm.player.pause()
+        assertPictureAt(0, vm)
     }
 
     // MARK: - The track that plays, not only the one that is ticked

@@ -130,22 +130,22 @@ picks an image track (PGS) it is burned into the transcode while the app shows
 "Off". `PlaybackEngine` always sends `-1` unless the user picked an image track
 on a transcode.
 
-### Jellyfin: a transcode timeline starts at zero
+### A converted stream covers the whole title
 
-When the server transcodes with `startTimeTicks`, the returned HLS timeline is
-0-based **at that offset**. So `player.currentPosition` is relative, and any
-consumer that treats it as absolute — progress reporting, re-negotiation,
-intro/credit segments, the scrubber, skip buttons — is wrong by the resume
-offset. `PlayerViewModel` converts through `ResumeTimeline`
-(`absolutePositionMs`, `seekToAbsolute`, `skipBy`); use those, never
-`player.currentPosition` or `player.seekTo` directly. (Fixed in #18.)
+Jellyfin's HLS playlist spans the full runtime whatever `StartTimeTicks` was asked for, and the
+`TranscodingUrl` doesn't contain it: the server adds it for non-HLS conversions only (10.8 to 12.x), and
+`DeviceProfile` asks for HLS alone. The player has to seek to the resume point, and `player.currentPosition`
+is the title's own. The app once assumed the opposite: the picture started at 0:00 and the resume point was
+added to every position it reported. The offset in `ResumeTimeline` is therefore always 0. Still go through
+`PlayerViewModel`'s `absolutePositionMs`, `seekToAbsolute` and `skipBy`: they also know where the viewer is
+between two streams. A stand-in server in a test has to serve the full-length playlist
+(`PlayerViewModelTest.conversion`).
 
-### Plex: one client for both kinds, and a timeline that starts at zero
+### Plex: one client for both kinds
 
 Screens hold `ServiceLocator.client`, whichever kind of server is active. What Plex can't do
 is hidden through `client.capabilities`; Jellyfin's own services ask `ServiceLocator.offers`
-first. A Plex conversion covers the whole film, so the player seeks to the resume point
-(`conversionStartsAtResume`), unlike the Jellyfin rule above. A subtitle inside the file comes
+first. A subtitle inside the file comes
 only with the stream, and Plex stores it on the account for that: a negotiated playback that
 isn't used has to be dropped (`dropPlayback`), or it holds that subtitle for five minutes.
 What was stored before is put back afterwards, also by the next launch (`PlexStoredSubtitles`).

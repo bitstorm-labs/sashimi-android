@@ -400,13 +400,10 @@ class PlaybackEngine(
         val startsAtResume = isTranscoding && asking.conversionStartsAtResume
         val details = playSessionId?.let(asking::playDetails)
         if (isTranscoding && playSessionId != null) encodes[playSessionId] = asking
-        // A transcode bakes StartTimeTicks into its TranscodingUrl, so the stream
-        // itself starts at the resume point → player starts at 0. Direct play /
-        // stream serve from the top, so the player seeks. So does a Plex conversion.
-        // The two halves of the same fact, kept together in ResumeTimeline: a
-        // resumed transcode's stream already starts at the resume point, so the
-        // player starts at 0 AND callers need that offset back to recover an
-        // absolute position. See PlaybackSource.timelineOffsetMs.
+        // Every stream covers the whole title, a conversion too, so the player
+        // seeks to the resume point and its clock is the title's own. Jellyfin
+        // puts StartTimeTicks in the address of a non-HLS conversion only, and
+        // the device profile asks for none.
         val playerStartMs = ResumeTimeline.playerStartMs(startsAtResume, resumeTicks)
         val timelineOffsetMs = ResumeTimeline.timelineOffsetMs(startsAtResume, resumeTicks)
 

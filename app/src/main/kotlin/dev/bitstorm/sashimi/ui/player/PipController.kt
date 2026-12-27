@@ -96,8 +96,8 @@ internal fun PipEffects(
                         if (intent.action != ACTION_PIP_CONTROL) return
                         when (intent.getStringExtra(EXTRA_ACTION)) {
                             PipAction.PLAY.name, PipAction.PAUSE.name -> Util.handlePlayPauseButtonAction(player)
-                            // Not player.seekBack(): on a resumed transcode the
-                            // stream timeline starts at the resume point.
+                            // Not player.seekBack(): through the title's own
+                            // position, as the buttons in the player.
                             PipAction.SEEK_BACK.name -> currentOnSkip(-PlayerViewModel.SEEK_INCREMENT_MS)
                             PipAction.SEEK_FORWARD.name -> currentOnSkip(PlayerViewModel.SEEK_INCREMENT_MS)
                         }

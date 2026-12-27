@@ -88,23 +88,17 @@ data class PlaybackSource(
     val container: String?,
     val playSessionId: String?,
     /**
-     * Position ExoPlayer should seek to on prepare, in milliseconds. Zero when a
-     * transcode already baked the StartTimeTicks into its TranscodingUrl (the
-     * stream itself starts there); the resume offset otherwise (direct play /
-     * direct stream, where the player must seek).
+     * Position ExoPlayer should seek to on prepare, in milliseconds: the resume
+     * point, for a conversion too, whose playlist covers the whole title.
      */
     val playerStartPositionMs: Long,
     /**
      * How far into the item the player's own timeline zero actually is, in
      * milliseconds.
      *
-     * Non-zero only for a resumed transcode: the server bakes StartTimeTicks
-     * into the TranscodingUrl, so the returned HLS timeline is 0-based *at the
-     * resume point*. That makes `player.currentPosition` a RELATIVE value, and
-     * every consumer that means "how far into the item are we" must add this
-     * back: progress reporting, re-negotiation, media-segment matching, and the
-     * scrubber. Zero for direct play and direct stream, whose timelines already
-     * span the whole item.
+     * Zero for everything Jellyfin and Plex send: direct play, direct stream and
+     * HLS conversions all span the whole item. Only a stream that itself began at
+     * the resume point would have one ([ResumeTimeline]).
      */
     val timelineOffsetMs: Long,
     val isTranscoding: Boolean,
