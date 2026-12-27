@@ -505,7 +505,7 @@ class AuthViewModelTest {
                     )
                 vm.findServers()
                 vm.pickServer(found(vm))
-                advanceUntilIdle()
+                advanceTimeBy(10_000) // Not until idle: a code would be asked about for ever.
                 assertEquals(emptyList<String>(), server.requested)
                 assertEquals(QuickConnectSignInPhase.Idle, vm.quickConnectPhase.value)
 
