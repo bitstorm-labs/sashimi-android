@@ -54,8 +54,7 @@ internal class EpisodePlayer(
         super
             .getAvailableCommands()
             .buildUpon()
-            // Taken away as well: the player itself offers the start of the title as what is before it.
-            .remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+            // The player itself offers it too: with no episode before this one it goes to the start.
             .addIf(Player.COMMAND_SEEK_TO_PREVIOUS, buttons()?.canPlayPrevious == true)
             .addIf(Player.COMMAND_SEEK_TO_NEXT, buttons()?.canPlayNext == true)
             .build()

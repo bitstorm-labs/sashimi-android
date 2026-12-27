@@ -32,9 +32,11 @@ import dev.bitstorm.sashimi.core.channels.programmeTitle
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadLookup
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
 import dev.bitstorm.sashimi.core.downloads.WatchedDownload
+import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
@@ -282,7 +284,7 @@ class PlayerViewModel(
                 player,
                 buttons = { _episodeButtons.value },
                 onSkipBy = ::skipBy,
-                onPrevious = ::playPreviousEpisode,
+                onPrevious = ::playPreviousOrRestart,
                 onNext = ::playNextEpisode,
             )
         }
@@ -414,6 +416,12 @@ class PlayerViewModel(
             field = value
             downloads.nowPlaying(this, value)
         }
+
+    /** Asks the server about the download that plays; see [askAboutDownload]. */
+    private var downloadJob: Job? = null
+
+    /** The viewer has gone somewhere in the download that plays, and stays there. */
+    private var hasMoved = false
 
     /** What plays is a download [client] can say nothing about, and must not be told about: it is only played from this device. */
     private var isForeignDownload = false
@@ -656,8 +664,9 @@ class PlayerViewModel(
 
     /**
      * Plays a completed download from local storage: no negotiation, restore the
-     * locally-saved position (preferring it over the server's when larger), and
-     * defer all progress reporting to the offline sync path.
+     * locally-saved position, and defer all progress reporting to the offline sync
+     * path. Nothing waits for the server, which can take seconds to be out of reach:
+     * see [askAboutDownload] for what it knows better.
      */
     private suspend fun prepareLocal(
         key: DownloadKey,
@@ -665,30 +674,21 @@ class PlayerViewModel(
         /** Start here instead of the saved position: Replay starts again at zero. */
         startTicksOverride: Long? = null,
     ) {
-        val playbackItemId = key.itemId
         if (key != localKey) isOwnMediaLoaded = false
         localKey = key
-        // Reconstruct the item from the server when reachable, else from the store. Another server would answer for
-        // another title or person, and be told how far this one got.
-        val serverItem = if (!isForeignDownload) runCatchingCancellable { client.getItem(playbackItemId) }.getOrNull() else null
-        val item =
-            serverItem
-                ?: downloads.downloadedItem(key)?.let { OfflineReconstruction.asBaseItemDto(it) }
-                ?: run {
-                    _state.update { it.copy(isLoading = false, error = "Could not load download.") }
-                    return
-                }
+        downloadJob?.cancel()
+        hasMoved = false
+        val entity =
+            downloads.downloadedItem(key) ?: run {
+                _state.update { it.copy(isLoading = false, error = "Could not load download.") }
+                return
+            }
+        val item = OfflineReconstruction.asBaseItemDto(entity)
         currentItem = item
-        if (serverItem != null) downloads.saveChapters(key, serverItem.chapters)
         startTracks(item)
         stallDetector.reset()
 
-        val entity = downloads.downloadedItem(key)
-
-        fun resume(ticks: Long?) = if (entity == null) ticks ?: 0 else WatchedDownload.resumeTicks(entity, ticks ?: 0)
-        val serverTicks = if (startsOver) 0 else resume(item.userData?.playbackPositionTicks)
-        val localTicks = resume(entity?.localPositionTicks)
-        val startTicks = startTicksOverride ?: if (!startsOver && localTicks > serverTicks) localTicks else serverTicks
+        val startTicks = startTicksOverride ?: if (startsOver) 0 else WatchedDownload.resumeTicks(entity, entity.localPositionTicks)
 
         // Auto-play-next from a stream onto a download: the stream's server
         // transcode is no longer anyone's, so end it now.
@@ -700,7 +700,7 @@ class PlayerViewModel(
         // local VTT tracks (Swift MobilePlayerView local subtitle configs).
         val subConfigs = mutableListOf<MediaItem.SubtitleConfiguration>()
         val subTracks = mutableListOf<SubtitleTrack>()
-        for (sub in entity?.subtitles.orEmpty()) {
+        for (sub in entity.subtitles) {
             if (!sub.isInVideo) {
                 val file = downloads.localSubtitleFile(key, sub.fileName) ?: continue
                 subConfigs.add(
@@ -751,25 +751,8 @@ class PlayerViewModel(
         // Not even for a moment once the viewer has left: asking to play stops other apps' music.
         player.playWhenReady = !isBackgrounded
 
-        // Watching a download while online: report to the server live, as a
-        // stream does, so other clients' Continue Watching keeps up. Only
-        // when the server answered just now; offline the stash-and-sync path
-        // below is all there is.
-        if (serverItem != null && trailerItemId == null) {
-            reports.start(
-                ProgressReporter(
-                    client = client,
-                    itemId = item.id,
-                    playSessionId = null,
-                    reportedPlayMethod = PlayMethod.DIRECT_PLAY.reportedPlayMethod,
-                    resumePositionTicks = startTicks,
-                ),
-                startTicks,
-            )
-            bringBackToContinueWatching(item)
-        } else {
-            reports.retire(startTicks)
-        }
+        reports.retire(startTicks)
+        askAboutDownload(entity, isFromItsPlace = startTicksOverride == null && !startsOver)
 
         _state.update {
             it.copy(
@@ -795,6 +778,49 @@ class PlayerViewModel(
         startProgressLoop()
     }
 
+    /**
+     * What the server knows of the download that plays, beside playback: its pictures and chapters, and where it was left
+     * on another device. From here on it is told of this one too, live as with a stream, so that other clients' Continue
+     * Watching keeps up. Without an answer the position is saved here and told later.
+     */
+    private fun askAboutDownload(
+        row: DownloadedItemEntity,
+        /** Goes on from where it was left, rather than from its start. */
+        isFromItsPlace: Boolean,
+    ) {
+        // Another server would answer for another title or person, and be told how far this one got.
+        if (isForeignDownload) return
+        val asked = android.os.SystemClock.elapsedRealtime()
+        downloadJob =
+            scope.launch {
+                val item = runCatchingCancellable { client.getItem(row.itemId) }.getOrNull() ?: return@launch
+                downloads.saveChapters(row.key, item.chapters)
+                if (localKey != row.key || !isOwnMediaLoaded || isHandlingEnd || isChangingEpisode) return@launch
+                currentItem = item
+                _state.update { it.copy(title = titleFor(item), subtitle = subtitleFor(item)) }
+                // An older download doesn't say all of where it belongs.
+                if (item.seriesId != row.seriesId || item.seasonId != row.seasonId) lookUpNeighbours(item)
+                val serverTicks = WatchedDownload.resumeTicks(row, item.userData?.playbackPositionTicks ?: 0)
+                if (isFromItsPlace && !hasMoved && serverTicks > absolutePositionMs * Ticks.PER_MS) {
+                    // Too late to take the viewer elsewhere. Not told either: that would take the server's place back.
+                    if (android.os.SystemClock.elapsedRealtime() - asked > SETTLE_MS) return@launch
+                    player.seekTo(serverTicks / Ticks.PER_MS)
+                }
+                val fromTicks = absolutePositionMs * Ticks.PER_MS
+                reports.start(
+                    ProgressReporter(
+                        client = client,
+                        itemId = item.id,
+                        playSessionId = null,
+                        reportedPlayMethod = PlayMethod.DIRECT_PLAY.reportedPlayMethod,
+                        resumePositionTicks = fromTicks,
+                    ),
+                    fromTicks,
+                )
+                bringBackToContinueWatching(item)
+            }
+    }
+
     /** Resume threshold: only auto-resume when saved position exceeds the setting. */
     private fun resumeTicksFor(
         item: BaseItemDto,
@@ -818,6 +844,8 @@ class PlayerViewModel(
     ) {
         _state.update { it.copy(isLoading = true, error = null, errorRetryable = false, playbackEnded = false) }
         stopProgressLoop()
+        // A pick can come before the next episode's own download is looked up: this isn't the place in the last one's.
+        if (localKey?.itemId != item.id) localKey = null
         // The stream being replaced is reported stopped now, and no reporter
         // exists until the new one plays: otherwise a play/pause during the
         // negotiation still posted progress under the old PlaySessionId, and
@@ -1301,6 +1329,7 @@ class PlayerViewModel(
      */
     fun seekToAbsolute(absoluteMs: Long) {
         if (channelId != null || isPastTheEnd(absoluteMs)) return
+        hasMoved = true
         val target = absoluteMs.coerceAtLeast(0)
         val item = currentItem
         if (item != null && ResumeTimeline.requiresRenegotiation(timelineOffsetMs, target)) {
@@ -1785,7 +1814,7 @@ class PlayerViewModel(
             // Looked up whatever the auto-play setting: with it off the Up Next
             // screen still offers the episode, just without a countdown.
             val autoPlay = settings.autoPlayNextEpisode.value
-            val next = if (trailerItemId == null && item != null) resolveNextEpisode(item) else null
+            val next = if (trailerItemId == null && item != null) neighbours.next ?: resolveNextEpisode(item) else null
             when (UpNext.onEnded(hasNext = next != null, autoPlay = autoPlay, inPip = inPip)) {
                 EndOfItemAction.EXIT -> _state.update { it.copy(playbackEnded = true) }
                 EndOfItemAction.AUTO_ADVANCE ->
@@ -1849,6 +1878,12 @@ class PlayerViewModel(
         neighbours.previous?.let(::leaveFor)
     }
 
+    /** A headset's or remote's key: the episode before, or where there is none the start of what plays. */
+    private fun playPreviousOrRestart() {
+        if (isChangingEpisode || isHandlingEnd || _state.value.isLoading) return
+        if (neighbours.previous != null) playPreviousEpisode() else seekToAbsolute(0)
+    }
+
     /**
      * From one episode to another, before the end: it is stopped, as when the player is closed, and not
      * finished. Where it was left decides whether that counts as watched.
@@ -1862,7 +1897,18 @@ class PlayerViewModel(
         segmentTracker = null
         player.pause()
         val posTicks = absolutePositionMs * Ticks.PER_MS
-        if (isOwnMediaLoaded) localKey?.let { downloads.savePlaybackPosition(it, posTicks) }
+        if (isOwnMediaLoaded) {
+            // Told at once either way, when there is somebody to tell.
+            localKey?.let {
+                if (reports.current ==
+                    null
+                ) {
+                    downloads.savePlaybackPositionAndSync(it, posTicks)
+                } else {
+                    downloads.savePlaybackPosition(it, posTicks)
+                }
+            }
+        }
         reports.retire(posTicks)
         // Told already. What the player says from here on belongs to neither.
         isOwnMediaLoaded = false
@@ -1901,6 +1947,12 @@ class PlayerViewModel(
         if (item.type != ItemType.EPISODE || trailerItemId != null || channelId != null) return
         neighboursJob =
             scope.launch {
+                if (isLocalPlayback) {
+                    // At once, whether or not the server can be reached. It may know of others between them.
+                    neighbours =
+                        EpisodeNeighbours(downloadedNeighbour(item, EpisodeStep.PREVIOUS), downloadedNeighbour(item, EpisodeStep.NEXT))
+                    updateEpisodeButtons()
+                }
                 val lists = mutableMapOf<String?, List<BaseItemDto>?>()
 
                 suspend fun beside(step: EpisodeStep) =

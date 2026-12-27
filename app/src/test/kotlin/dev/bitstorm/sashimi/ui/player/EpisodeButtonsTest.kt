@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -64,6 +66,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -93,6 +96,12 @@ class EpisodeButtonsTest {
 
     /** "Off" answers nothing, as for a phone away from home. */
     @Volatile private var isUp = true
+
+    /** Every answer waits here; open unless a test closes it. */
+    @Volatile private var hold = CountDownLatch(0)
+
+    /** The paths that have been answered. */
+    private val answered = CopyOnWriteArrayList<String>()
 
     /** How long it takes to note where something was stopped. */
     @Volatile private var stopTakesMs = 0L
@@ -139,6 +148,8 @@ class EpisodeButtonsTest {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     val url = request.requestUrl!!
                     val path = url.encodedPath
+                    hold.await(20, TimeUnit.SECONDS)
+                    answered += path
                     if (!isUp) return MockResponse().setResponseCode(503)
                     return when {
                         path.endsWith("/PlaybackInfo") -> {
@@ -170,6 +181,7 @@ class EpisodeButtonsTest {
 
     @After
     fun tearDown() {
+        hold.countDown()
         holds.values.forEach { it.countDown() }
         store.clear()
         server.shutdown()
@@ -270,6 +282,7 @@ class EpisodeButtonsTest {
                 name = id,
                 itemType = "Episode",
                 seriesId = "show",
+                seasonId = "s${id[1]}",
                 seriesName = "Show",
                 seasonNumber = id[1].digitToInt(),
                 episodeNumber = id[3].digitToInt(),
@@ -389,17 +402,16 @@ class EpisodeButtonsTest {
         vm.playPreviousEpisode()
         assertNull(vm.episodeButtons.value)
         assertFalse(vm.state.value.isLoading)
-        assertFalse(vm.mediaSession.player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
         assertFalse(vm.mediaSession.player.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT))
     }
 
     @Test
     fun `on Up Next, next is the episode it shows, and there is no previous`() {
+        // With it on it would go there by itself.
+        AppSettings(app).setAutoPlayNextEpisode(false)
         val vm = open("s1e2").isOn("s1e2")
         vm.knows(previous = true, next = true)
         vm.onPlaybackEnded()
-        assertEquals("until it is known what follows", EpisodeButtons(), vm.episodeButtons.value)
-        vm.playPreviousEpisode()
         untilOnMain("the next is offered") { vm.state.value.upNext != null }
         assertEquals(EpisodeButtons(canPlayPrevious = false, canPlayNext = true), vm.episodeButtons.value)
         vm.playPreviousEpisode()
@@ -425,7 +437,7 @@ class EpisodeButtonsTest {
             outside.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS) == previous &&
                 outside.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) == next
         }
-        offers(previous = false, next = true)
+        offers(previous = true, next = true)
         outside.seekToNext()
         untilOnMain("it goes on") { vm.item.value?.id == "s1e2" }
         vm.isOn("s1e2")
@@ -434,6 +446,120 @@ class EpisodeButtonsTest {
         untilOnMain("it goes back") { vm.item.value?.id == "s1e1" }
         vm.isOn("s1e1")
         outside.release()
+    }
+
+    @Test
+    fun `with no episode before it, a headset's previous starts it over`() {
+        for (id in listOf("film", "s1e1")) {
+            val vm = open(id).isOn(id)
+            if (id != "film") vm.knows(previous = false, next = true)
+            vm.player.seekTo(1_000)
+            assertTrue(vm.mediaSession.player.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS))
+            vm.mediaSession.player.seekToPrevious()
+            assertEquals(id, 0L, vm.player.currentPosition)
+            assertEquals(id, vm.item.value?.id)
+            store.clear()
+        }
+    }
+
+    @Test
+    fun `pressed again on the way, or at the end, it starts nothing over`() {
+        val vm = open("s1e2").isOn("s1e2")
+        vm.knows(previous = true, next = true)
+        vm.player.seekTo(1_000)
+        repeat(2) { vm.mediaSession.player.seekToPrevious() }
+        vm.isOn("s1e1").knows(previous = false, next = true)
+        assertTrue("$told", "Stopped s1e2 at 1000" in told)
+        vm.player.seekTo(1_000)
+        vm.onPlaybackEnded()
+        vm.mediaSession.player.seekToPrevious()
+        assertEquals(1_000L, vm.player.currentPosition)
+    }
+
+    /** Neither the network's own time nor the retries' are waited for: the server never answers. */
+    @Test
+    fun `a download opens at once, and has its neighbours at once, whatever the server does`() {
+        for (id in listOf("s1e1", "s1e2", "s1e3")) downloaded(id, atMs = 500)
+        hold = CountDownLatch(1)
+
+        fun quickly(
+            what: String,
+            then: () -> Unit,
+        ) {
+            val start = SystemClock.elapsedRealtime()
+            then()
+            val took = SystemClock.elapsedRealtime() - start
+            assertTrue("$what took $took ms", took < 5_000)
+        }
+        val vm = open("s1e2")
+        quickly("opening") { vm.isOn("s1e2") }
+        assertTrue("$startedAtMs", startedAtMs in 500..800)
+        quickly("finding the others") { vm.knows(previous = true, next = true) }
+        vm.playNextEpisode()
+        quickly("going on") { vm.isOn("s1e3").knows(previous = true, next = false) }
+        vm.playPreviousEpisode()
+        vm.isOn("s1e2").knows(previous = true, next = true)
+        // Its picture would be looked for in the app itself, which isn't there.
+        runBlocking { db.downloadDao().delete("a", "s1e3") }
+        vm.onPlaybackEnded()
+        quickly("Up Next") { untilOnMain("it is offered") { vm.state.value.upNext != null } }
+    }
+
+    @Test
+    fun `an answer that comes later has the last word on what is beside a download`() {
+        downloaded("s1e1")
+        downloaded("s1e3")
+        hold = CountDownLatch(1)
+        val vm = open("s1e1").isOn("s1e1")
+        vm.knows(previous = false, next = true)
+        hold.countDown()
+        untilOnMain("the server is told") { "Started s1e1" in told.toString() }
+        untilOnMain("both seasons are known") { "/Shows/show/Episodes" in answered }
+        repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        vm.playNextEpisode()
+        vm.isOn("s1e2")
+    }
+
+    @Test
+    fun `a download goes on from where another device left it, unless the viewer has gone elsewhere`() {
+        positions["s1e1"] = 12_000_000
+        downloaded("s1e1", atMs = 300)
+        open("s1e1").isOn("s1e1").let { vm -> untilOnMain("it goes there") { vm.player.currentPosition in 1_200..1_500 } }
+        untilOnMain("it is told so") { told.any { it.startsWith("Started s1e1 at 12") } }
+        store.clear()
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(10)
+        }
+
+        positions["s1e1"] = 12_000_000
+        downloaded("s1e1", atMs = 300)
+        told.clear()
+        hold = CountDownLatch(1)
+        val vm = open("s1e1").isOn("s1e1")
+        vm.seekToAbsolute(700)
+        hold.countDown()
+        untilOnMain("it is told where that is") { "Started s1e1 at 700" in told }
+        assertEquals(700L, vm.player.currentPosition)
+    }
+
+    @Test
+    fun `an answer that comes too late moves nobody, and the server keeps its place`() {
+        positions["s1e1"] = 12_000_000
+        downloaded("s1e1", atMs = 300)
+        hold = CountDownLatch(1)
+        val vm = open("s1e1").isOn("s1e1")
+        val at = vm.player.currentPosition
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        hold.countDown()
+        untilOnMain("it has answered") { "/Users/u1/Items/s1e1" in answered }
+        repeat(50) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(2)
+        }
+        assertEquals(at, vm.player.currentPosition)
+        assertEquals(emptyList<String>(), told)
+        assertEquals(12_000_000L, positions["s1e1"])
     }
 
     @Test

@@ -15,6 +15,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
+import dev.bitstorm.sashimi.core.downloads.DownloadDao
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -39,6 +40,7 @@ import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -616,7 +618,7 @@ class PlayerViewModelTest {
             downloads =
                 DownloadManager(
                     context = app,
-                    repository = DownloadRepository(db.downloadDao()),
+                    repository = DownloadRepository(heldDao(db.downloadDao())),
                     fileManager = DownloadFileManager(app),
                     clientFor = { client },
                     networkMonitor = NetworkMonitor(app),
@@ -675,6 +677,11 @@ class PlayerViewModelTest {
                 itemId = id,
                 name = id,
                 itemType = "Episode",
+                seriesId = "s1",
+                seriesName = "Show",
+                seasonId = "se1",
+                seasonNumber = 1,
+                episodeNumber = id.drop(1).toInt(),
                 runTimeTicks = RUNTIME,
                 status = DownloadStatus.COMPLETED.wireName,
                 videoFileName = "video.mkv",
@@ -685,9 +692,32 @@ class PlayerViewModelTest {
         runBlocking { db.downloadDao().upsert(row) }
     }
 
+    /** The download that is held as the player opens it. */
+    @Volatile private var held: String? = null
+
+    /** At which look at its row: the second is for its file, and the third once that is there. */
+    private var heldAt = 3
+    private val isHeld = CompletableDeferred<Unit>()
+    private val goOn = CompletableDeferred<Unit>()
+    private val looks = AtomicInteger()
+
+    private fun heldDao(dao: DownloadDao) =
+        object : DownloadDao by dao {
+            override suspend fun get(
+                serverId: String,
+                itemId: String,
+            ): DownloadedItemEntity? {
+                if (itemId == held && looks.incrementAndGet() >= heldAt) {
+                    isHeld.complete(Unit)
+                    goOn.await()
+                }
+                return dao.get(serverId, itemId)
+            }
+        }
+
     private fun saved(id: String) = runBlocking { db.downloadDao().get("a", id)!!.let { it.localPositionTicks to it.pendingProgressSync } }
 
-    /** Ends the first episode, and holds back what the server says about the second while it is opened. */
+    /** Ends the first episode, and holds back the second while it is opened. */
     private fun PlayerViewModel.endsAndOpensTheNext() {
         player.pause()
         player.seekTo(1_000)
@@ -696,10 +726,9 @@ class PlayerViewModelTest {
         // Not before: its picture would be looked for in the app itself, which isn't there.
         downloaded("e2", RUNTIME / 4)
         until("its end is saved") { saved("e1").first == RUNTIME }
-        this@PlayerViewModelTest.item = CountDownLatch(1)
-        val before = itemRequests.size
+        held = "e2"
         playUpNext()
-        until("it is looked up") { itemRequests.drop(before).any { it.endsWith("/e2") } }
+        until("it is looked up") { isHeld.isCompleted }
     }
 
     /** What the player still says belongs to the first one. */
@@ -734,12 +763,27 @@ class PlayerViewModelTest {
         vm.endsAndOpensTheNext()
         assertTrue("there is nothing to pick for until then", vm.state.value.isLoading)
         vm.selectQuality(QualityOption.P720)
-        item.countDown()
+        goOn.complete(Unit)
         until("it is on") { negotiations.isNotEmpty() && !vm.state.value.isLoading }
         assertEquals(0L, startedAtSeconds(negotiations.single()))
         closedAndSettled()
         assertEquals("the first one stays finished", RUNTIME to true, saved("e1"))
         assertTrue("${saved("e2")}", saved("e2").first < RUNTIME / 4)
+    }
+
+    /** What plays then is the next one, streamed. */
+    @Test
+    fun `one picked before that download's file is found isn't saved as the last one's place`() {
+        heldAt = 2
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.endsAndOpensTheNext()
+        vm.selectQuality(QualityOption.P720)
+        goOn.complete(Unit)
+        until("it is on") { negotiations.isNotEmpty() && !vm.state.value.isLoading }
+        closedAndSettled()
+        assertEquals(RUNTIME to true, saved("e1"))
     }
 
     @Test
@@ -780,9 +824,9 @@ class PlayerViewModelTest {
     @Test
     fun `closing while a download is opened keeps where it was left`() {
         downloaded("e1", RUNTIME / 4)
-        item = CountDownLatch(1)
+        held = "e1"
         viewModel()
-        until("it is looked up") { itemRequests.isNotEmpty() }
+        until("it is looked up") { isHeld.isCompleted }
         closedAndSettled()
         assertEquals(RUNTIME / 4 to false, saved("e1"))
     }
@@ -831,8 +875,7 @@ class PlayerViewModelTest {
             }
             assertTrue("$at: $from", from in seconds..seconds + 200)
             assertNull(vm.state.value.upNext)
-            store.clear()
-            until("its position is saved") { saved("e1").second }
+            closedAndSettled()
         }
     }
 

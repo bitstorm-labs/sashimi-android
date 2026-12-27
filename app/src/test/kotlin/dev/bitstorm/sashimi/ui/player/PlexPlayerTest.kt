@@ -462,17 +462,20 @@ class PlexPlayerTest {
         shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
 
         fun row() = runBlocking { db.downloadDao().get("club", PlexHouse.FILM) }
+
+        // The player asks the server too, and goes on from there on this thread.
+        fun sync() = scope.launch { manager.syncPendingProgress() }.let { job -> untilOnMain("it is told") { job.isCompleted } }
         val vm = playing(deletesWatched = true)
         vm.player.pause()
         vm.player.seekTo((seconds * 1000).toLong())
         // Its position is saved while it plays, too, and may reach the server then.
         manager.savePlaybackPosition(DownloadKey("club", PlexHouse.FILM), (seconds * 10_000_000).toLong())
-        runBlocking { manager.syncPendingProgress() }
+        sync()
         assertNotNull("not under the player", row())
 
         store.clear()
         untilOnMain("the server knows") { row()?.pendingProgressSync != true }
-        runBlocking { manager.syncPendingProgress() }
+        sync()
         return row() != null
     }
 
@@ -587,8 +590,9 @@ class PlexPlayerTest {
             val chapters = """"Chapter": [{"tag": "Harbour", "startTimeOffset": 0}, {"startTimeOffset": 1000}],"""
             it.replace("\"viewCount\": 1,", chapters)
         }
-        val chapters = playing().chapters.value
-        assertEquals(listOf(PlayerChapter("Harbour", 0), PlayerChapter(null, 1_000)), chapters)
+        val chapters = listOf(PlayerChapter("Harbour", 0), PlayerChapter(null, 1_000))
+        val vm = playing()
+        untilOnMain("the server says") { vm.chapters.value == chapters }
         plex.status("/library/metadata/${PlexHouse.FILM}", 503)
         assertEquals(chapters, playing().chapters.value)
     }
