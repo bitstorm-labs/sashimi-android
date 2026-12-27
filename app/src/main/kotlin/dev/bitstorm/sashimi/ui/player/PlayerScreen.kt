@@ -35,11 +35,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PictureInPicture
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
@@ -395,7 +393,6 @@ fun PlayerScreen(
     }
 }
 
-@OptIn(UnstableApi::class)
 /** The controls go away five seconds after they were last [used], unless something holds them. */
 @Composable
 internal fun HideWhenIdle(
@@ -412,6 +409,7 @@ internal fun HideWhenIdle(
     }
 }
 
+@OptIn(UnstableApi::class)
 @Composable
 private fun PlayerOverlay(
     state: PlayerUiState,
@@ -461,30 +459,15 @@ private fun PlayerOverlay(
                 }
             }
 
-            // Center transport: -10s, play/pause, +10s.
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { vm.skipBy(-PlayerViewModel.SEEK_INCREMENT_MS) }) {
-                    Icon(
-                        Icons.Filled.Replay10,
-                        contentDescription = "Rewind 10 seconds",
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-                PlayPauseButton(vm)
-                IconButton(onClick = { vm.skipBy(PlayerViewModel.SEEK_INCREMENT_MS) }) {
-                    Icon(
-                        Icons.Filled.Forward10,
-                        contentDescription = "Forward 10 seconds",
-                        tint = Color.White,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
+            val episodes by vm.episodeButtons.collectAsStateWithLifecycle()
+            val showsEpisodes by ServiceLocator.appSettings.showEpisodeButtons.collectAsStateWithLifecycle()
+            PlayerTransport(
+                episodes.takeIf { showsEpisodes },
+                onPreviousEpisode = vm::playPreviousEpisode,
+                onNextEpisode = vm::playNextEpisode,
+                onSkipBy = vm::skipBy,
+                Modifier.align(Alignment.Center),
+            ) { PlayPauseButton(vm) }
 
             // Bottom scrubber.
             val trickplay by vm.trickplay.collectAsStateWithLifecycle()

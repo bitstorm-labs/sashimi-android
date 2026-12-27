@@ -68,8 +68,7 @@ import kotlin.math.abs
 
 /**
  * The bar on a phone or tablet: marks where chapters start and, between the times, the chapter
- * playing now or under the finger, which opens the list of them. Times are the title's own, not
- * the stream's: a resumed transcode starts at zero.
+ * playing now or under the finger, which opens the list of them. Times are the title's own.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

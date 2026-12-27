@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.core.playback.PlayerRemoteState
 import dev.bitstorm.sashimi.core.playback.RemoteKey
 import dev.bitstorm.sashimi.core.playback.RemoteKeyReader
 import dev.bitstorm.sashimi.core.playback.SkipCountdown
+import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
@@ -90,6 +91,8 @@ class TvPlayerActions(
     val onRetry: () -> Unit = {},
     /** Play on Up Next. */
     val onPlayNext: () -> Unit = {},
+    val onPreviousEpisode: () -> Unit = {},
+    val onNextEpisode: () -> Unit = {},
     val onExit: () -> Unit = {},
 )
 
@@ -108,6 +111,8 @@ internal fun TvPlayer(
     use24Hour: Boolean,
     chapters: List<PlayerChapter>,
     menuRows: (PlayerMenu) -> List<TvMenuRow>,
+    /** Null shows no previous and next. */
+    episodes: EpisodeButtons? = null,
     scrubPicture: @Composable BoxScope.(positionMs: Long) -> Unit = {},
     upNext: @Composable () -> Unit = {},
     video: @Composable (controlsShow: Boolean) -> Unit = {},
@@ -215,6 +220,7 @@ internal fun TvPlayer(
                     if (!event.isFirstDown && !(isScrubbing && event.key in MovingKeys)) return@onPreviewKeyEvent true
                 }
                 if (!isInCharge) {
+                    if (state.upNext != null && event.key == Key.MediaNext && event.isFirstDown) actions.onPlayNext()
                     return@onPreviewKeyEvent event.playsOn {
                         if (state.upNext !=
                             null
@@ -265,6 +271,8 @@ internal fun TvPlayer(
                 state = state,
                 item = item,
                 chapters = chapters,
+                episodes = episodes,
+                actions = actions,
                 level = shown.level,
                 clock = clock,
                 use24Hour = use24Hour,
@@ -324,8 +332,8 @@ private val KeyEvent.isFirstDown get() = type == KeyEventType.KeyDown && nativeK
 
 /**
  * On Up Next and errors the item underneath is over, but the `MediaSession` would
- * start it again: Play means the button that has the focus there, and the other
- * media keys mean nothing.
+ * start it again: Play means the button that has the focus there, Next the episode
+ * on offer, and the other media keys mean nothing.
  */
 private fun KeyEvent.playsOn(onPlay: () -> Unit): Boolean {
     if (key !in MediaKeys) return false

@@ -493,6 +493,7 @@ internal fun DownloadSettings(
 private fun PlaybackSettingsSection(settings: AppSettings) {
     val maxBitrate by settings.maxBitrate.collectAsStateWithLifecycle()
     val autoPlayNext by settings.autoPlayNextEpisode.collectAsStateWithLifecycle()
+    val episodeButtons by settings.showEpisodeButtons.collectAsStateWithLifecycle()
     val autoSkipIntro by settings.autoSkipIntro.collectAsStateWithLifecycle()
     val autoSkipCredits by settings.autoSkipCredits.collectAsStateWithLifecycle()
     val forceDirectPlay by settings.forceDirectPlay.collectAsStateWithLifecycle()
@@ -506,6 +507,7 @@ private fun PlaybackSettingsSection(settings: AppSettings) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         DropdownRow("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, maxBitrate, settings::setMaxBitrate)
         SwitchRow("Auto-play next episode", autoPlayNext, settings::setAutoPlayNextEpisode)
+        SwitchRow("Show Episode Navigation Controls", episodeButtons, settings::setShowEpisodeButtons)
         SwitchRow("Auto-skip intro", autoSkipIntro, settings::setAutoSkipIntro)
         SwitchRow("Auto-skip credits", autoSkipCredits, settings::setAutoSkipCredits)
         SwitchRow(
