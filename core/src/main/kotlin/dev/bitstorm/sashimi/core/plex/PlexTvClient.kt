@@ -48,6 +48,14 @@ class PlexTvClient(
 
     suspend fun user(): PlexAccount = PlexJson.account(get(userUrl))
 
+    /** Whether this account has a Plex Pass of its own. */
+    suspend fun plexPass(): PlexPass =
+        when (PlexJson.isPlexPassActive(get(userUrl))) {
+            true -> PlexPass.ACTIVE
+            false -> PlexPass.NONE
+            null -> PlexPass.UNKNOWN
+        }
+
     /** The servers this account owns or has been let into, each with a token of its own. */
     suspend fun servers(): List<PlexServerChoice> =
         PlexJson.resources(get(resourcesUrl)).mapNotNull { resource ->

@@ -122,7 +122,7 @@ class DownloadWorker(
 }
 
 /**
- * Builds [DownloadWorker]s with the app's [DownloadManager]. The app hands it to
+ * Builds the download workers with the app's [DownloadManager]. The app hands it to
  * WorkManager in its `Configuration`, with WorkManager's own startup initializer
  * removed from the manifest: initialized that way it would not know this factory
  * and could not build the worker.
@@ -139,5 +139,9 @@ class DownloadWorkerFactory(
         workerClassName: String,
         workerParameters: WorkerParameters,
     ): ListenableWorker? =
-        if (workerClassName == DownloadWorker::class.java.name) DownloadWorker(appContext, workerParameters, manager) else null
+        when (workerClassName) {
+            DownloadWorker::class.java.name -> DownloadWorker(appContext, workerParameters, manager)
+            DownloadWakeWorker::class.java.name -> DownloadWakeWorker(appContext, workerParameters, manager)
+            else -> null
+        }
 }

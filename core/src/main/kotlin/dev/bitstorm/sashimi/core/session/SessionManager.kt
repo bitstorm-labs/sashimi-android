@@ -49,7 +49,7 @@ class SessionManager(
     private val newDeviceId: () -> String = JellyfinClient::newDeviceId,
     private val removedServers: RemovedServers = InMemoryRemovedServers(),
     /** The user removed a server or signed out of it; never called for an expired session. */
-    private val onServerRemoved: suspend (serverId: String) -> Unit = {},
+    private val onServerRemoved: suspend (server: ServerConfig, credential: Credential?) -> Unit = { _, _ -> },
     /**
      * Who is signed in from here on, null for nobody. Called before anything else
      * says so: what belongs to the account before must be gone by the time a
@@ -715,7 +715,7 @@ class SessionManager(
         server: ServerConfig,
         credential: Credential?,
     ) {
-        runCatchingCancellable { onServerRemoved(server.id) }
+        runCatchingCancellable { onServerRemoved(server, credential) }
         // A Plex token is the account's, and in use by its other servers.
         if (credential != null && server.kind == ServerKind.JELLYFIN) endUnusedSession(server.url, credential)
     }

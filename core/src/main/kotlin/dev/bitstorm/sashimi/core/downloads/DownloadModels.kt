@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.MediaStream
 import kotlinx.serialization.Serializable
 
 /**
@@ -10,7 +11,7 @@ import kotlinx.serialization.Serializable
  * [androidx.media3.common.MediaItem.SubtitleConfiguration] during offline
  * playback.
  *
- * [fileName] is relative to the item's `subtitles/` directory.
+ * [fileName] is relative to the item's `subtitles/` directory; empty with [isInVideo].
  */
 @Serializable
 data class DownloadedSubtitle(
@@ -18,7 +19,22 @@ data class DownloadedSubtitle(
     val language: String,
     val displayTitle: String,
     val fileName: String,
+    /**
+     * The track is in the video's own file, and the player reads it from there. Plex doesn't hand
+     * those out as files. Rows from before Plex downloads have none.
+     */
+    val isInVideo: Boolean = false,
 )
+
+/** The subtitles inside a file on a Plex server, of which a video made from it has one. */
+class DownloadSubtitleChoices(
+    /** For [dev.bitstorm.sashimi.core.server.MediaServerClient.storeTrackPicks], which is how the server is told. */
+    val mediaSourceId: String,
+    val subtitles: List<MediaStream>,
+    private val isAskedForOriginal: Boolean,
+) {
+    fun isAskedFor(quality: DownloadQuality): Boolean = quality != DownloadQuality.ORIGINAL || isAskedForOriginal
+}
 
 /**
  * Download quality tiers, ported from the Swift `DownloadQuality`

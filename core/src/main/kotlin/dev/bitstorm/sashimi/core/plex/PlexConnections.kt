@@ -77,6 +77,8 @@ class PlexConnections(
     private val scope: CoroutineScope,
     private val http: OkHttpClient? = null,
     private val putBacks: PlexPutBackStore? = null,
+    /** Whether an account has a Plex Pass: see [PlexAccountStore.plexPass]. */
+    private val plexPass: suspend (accountUuid: String) -> PlexPass = { PlexPass.UNKNOWN },
     /** Of any clock that only goes forward. */
     private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : PlexClientFactory {
@@ -123,6 +125,7 @@ class PlexConnections(
                 http = http,
                 isSavedServer = ::isSavedServer,
                 storedSubtitles = storedSubtitles(info.machineIdentifier, server.userId),
+                plexPass = { plexPass(server.userId) },
             )
         client.setOnFailure { failure -> onFailure(server.id, failure) }
         synchronized(this) {

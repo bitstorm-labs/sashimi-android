@@ -433,6 +433,15 @@ internal class PlexPlayback(
         }
     }
 
+    /**
+     * What the account itself had stored for a file, 0 for none, while this app has stored another subtitle there for
+     * a stream. Null when what is stored is the account's own.
+     */
+    suspend fun storedByThisApp(partId: String): Int? {
+        putBackSubtitles()
+        return stored.locked { of(partId)?.before }
+    }
+
     /** A text subtitle's own file, when the last lookup named one. */
     private fun subtitleFile(
         index: Int,

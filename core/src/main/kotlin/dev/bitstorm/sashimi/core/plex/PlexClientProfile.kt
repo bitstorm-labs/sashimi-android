@@ -118,6 +118,24 @@ internal class PlexClientProfile(
         return (direct + limits + listOfNotNull(target, WEB_VTT.takeIf { segmentedSubtitles })).joinToString("+")
     }
 
+    /**
+     * As [extra], for a video the server makes into an MP4 to download: H.264, or HEVC too with [keepsHevc], for a
+     * picture that may stay as it is. A phone without an AC-3 decoder gets AAC; nothing else would play it there.
+     */
+    fun downloadExtra(keepsHevc: Boolean): String {
+        val video = listOfNotNull("h264", "hevc".takeIf { keepsHevc })
+        val playable = profile.directPlayProfiles.flatMap { it.audioCodec.csv() }
+        val audio = listOf("aac") + SURROUND.filter { it in playable }
+        val target =
+            "add-transcode-target(type=videoProfile&context=static&protocol=http&container=mp4" +
+                "&videoCodec=${video.joinToString(",")}&audioCodec=${audio.joinToString(",")}&subtitleCodec=mov_text&replace=true)"
+        val limits =
+            profile.codecProfiles
+                .filter { it.type == "Video" && it.codec in video && it.applyConditions.isEmpty() }
+                .flatMap(::limitations)
+        return (listOf(target) + limits).joinToString("+")
+    }
+
     private fun limitations(limit: CodecProfile): List<String> =
         limit.conditions.mapNotNull { condition ->
             val name =

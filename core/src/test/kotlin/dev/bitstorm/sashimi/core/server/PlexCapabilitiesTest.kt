@@ -28,7 +28,16 @@ class PlexCapabilitiesTest {
     fun `a film's buttons`() {
         fun row(hasDownload: Boolean) =
             DetailActions.mainRow(film, online = true, listsAvailable = true, capabilities = plex, hasDownload = hasDownload)
-        assertEquals(listOf(DetailRowButton.PLAY, DetailRowButton.TRAILER, DetailRowButton.WATCHED, DetailRowButton.MORE), row(false))
+        assertEquals(
+            listOf(
+                DetailRowButton.PLAY,
+                DetailRowButton.TRAILER,
+                DetailRowButton.WATCHED,
+                DetailRowButton.DOWNLOAD,
+                DetailRowButton.MORE,
+            ),
+            row(false),
+        )
         assertTrue("a copy that is here can still be deleted", DetailRowButton.DOWNLOAD in row(true))
         val jellyfin = DetailActions.mainRow(film, online = true, listsAvailable = true)
         assertTrue(jellyfin.containsAll(listOf(DetailRowButton.DOWNLOAD, DetailRowButton.ADD_TO_LIST)))
@@ -48,13 +57,13 @@ class PlexCapabilitiesTest {
     fun `the menu of a card`() {
         val shown =
             ItemContextActions.available(film, online = true, isAdmin = true, hasDownload = false, hasEditor = true, capabilities = plex)
-        assertEquals(listOf(ItemContextAction.PLAY, ItemContextAction.MARK_WATCHED), shown)
+        assertEquals(listOf(ItemContextAction.PLAY, ItemContextAction.MARK_WATCHED, ItemContextAction.DOWNLOAD), shown)
     }
 
     @Test
     fun `a season's buttons`() =
         assertEquals(
-            listOf(SeasonPageButton.PLAY, SeasonPageButton.MARK_SEASON, SeasonPageButton.SERIES),
+            listOf(SeasonPageButton.PLAY, SeasonPageButton.MARK_SEASON, SeasonPageButton.DOWNLOAD_SEASON, SeasonPageButton.SERIES),
             SeasonPage.buttons(online = true, capabilities = plex),
         )
 
@@ -74,10 +83,14 @@ class PlexCapabilitiesTest {
             hasDownloads = hasDownloads,
         )
         val hidden =
-            setOf(SideMenuItem.Lists, SideMenuItem.Watchlist, SideMenuItem.Channels, SideMenuItem.Dashboard, SideMenuItem.Downloads)
+            setOf(SideMenuItem.Lists, SideMenuItem.Watchlist, SideMenuItem.Channels, SideMenuItem.Dashboard)
         assertEquals(emptySet<SideMenuItem>(), menu(plex).toSet() intersect hidden)
         assertTrue(SideMenuItem.Requests in menu(plex))
-        assertTrue("what is on the device stays in reach", SideMenuItem.Downloads in menu(plex, hasDownloads = true))
+        assertTrue(SideMenuItem.Downloads in menu(plex))
+        assertTrue(
+            "what is on the device stays in reach",
+            SideMenuItem.Downloads in menu(plex.copy(downloads = false), hasDownloads = true),
+        )
         assertEquals("nothing was only hidden", hidden, menu(ServerCapabilities.JELLYFIN).toSet() intersect hidden)
     }
 
@@ -85,7 +98,7 @@ class PlexCapabilitiesTest {
     fun `Home's rows and the phone's tabs`() {
         val kinds = HomeRowConfig.Kind.entries.filterNot { SideMenu.isOffered(it, plex, hasDownloads = false) }
         assertEquals(
-            setOf("WATCHLIST", "LISTS", "LIST", "CHANNELS", "DASHBOARD", "DOWNLOADS"),
+            setOf("WATCHLIST", "LISTS", "LIST", "CHANNELS", "DASHBOARD"),
             kinds.map { it.name }.toSet(),
         )
         assertTrue(HomeRowConfig.Kind.entries.all { SideMenu.isOffered(it, ServerCapabilities.JELLYFIN, hasDownloads = false) })

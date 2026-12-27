@@ -57,6 +57,8 @@ class DownloadTransferTest {
     private val ledger = InMemoryTierEncodeLedger()
     private val key = DownloadKey("server-a", "item-1")
 
+    private val authenticated = MutableStateFlow(false)
+
     /** Path to response, for everything the download touches. */
     private val routes = mutableMapOf<String, () -> MockResponse>()
 
@@ -92,7 +94,7 @@ class DownloadTransferTest {
                 fileManager = files,
                 clientFor = { client },
                 networkMonitor = NetworkMonitor(context),
-                authenticated = MutableStateFlow(false),
+                authenticated = authenticated,
                 scope = scope,
                 tierEncodes = ledger,
             )
@@ -195,6 +197,34 @@ class DownloadTransferTest {
             assertEquals(DownloadStatus.COMPLETED, row.downloadStatus)
             assertNull(row.posterFileName)
             assertNull(files.localFile(key, DownloadFileManager.POSTER_NAME))
+        }
+
+    @Test
+    fun `a poster that didn't come with the download is fetched later, its show's too`() =
+        runBlocking {
+            repository.upsert(
+                DownloadedItemEntity(
+                    itemId = key.itemId,
+                    name = "Episode",
+                    itemType = "Episode",
+                    seriesId = "show-1",
+                    status = DownloadStatus.FAILED.wireName,
+                    quality = DownloadQuality.ORIGINAL.wireName,
+                    dateAdded = 1,
+                    serverId = key.serverId,
+                ),
+            )
+            routes["/Items/item-1/Download"] = { MockResponse().setBody("video") }
+            download()
+            assertNull(files.localFile(key, DownloadFileManager.POSTER_NAME))
+
+            routes["/Items/item-1/Images/Primary"] = { MockResponse().setBody("episode") }
+            routes["/Items/show-1/Images/Primary"] = { MockResponse().setBody("show") }
+            authenticated.value = true
+
+            withTimeout(10_000) { while (files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME) == null) delay(10) }
+            assertEquals("episode", files.localFile(key, DownloadFileManager.POSTER_NAME)!!.readText())
+            assertEquals("show", files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME)!!.readText())
         }
 
     @Test

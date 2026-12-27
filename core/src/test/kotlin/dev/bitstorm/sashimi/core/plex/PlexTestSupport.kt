@@ -9,10 +9,13 @@ import dev.bitstorm.sashimi.core.playback.VideoDecodeSupport
 import dev.bitstorm.sashimi.core.playback.VideoRanges
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import org.junit.rules.ExternalResource
 import kotlin.random.Random
 
@@ -51,8 +54,29 @@ class Sent(
 fun whoItIs(machine: String = "machine") = MockResponse().setBody("""{"MediaContainer":{"machineIdentifier":"$machine"}}""")
 
 /** A server that answers what a test tells it to, by path, and remembers what it was asked. */
-class FakePlex : ExternalResource() {
-    val web = MockWebServer()
+class FakePlex(
+    /** With a certificate its own clients trust: downloads take no other. */
+    isSecure: Boolean = false,
+) : ExternalResource() {
+    private val certificate = if (isSecure) HeldCertificate.Builder().addSubjectAlternativeName("localhost").build() else null
+    private val trusting =
+        certificate?.let {
+            val trusted = HandshakeCertificates.Builder().addTrustedCertificate(it.certificate).build()
+            OkHttpClient.Builder().sslSocketFactory(trusted.sslSocketFactory(), trusted.trustManager).build()
+        }
+    val web =
+        MockWebServer().apply {
+            certificate?.let {
+                useHttps(
+                    HandshakeCertificates
+                        .Builder()
+                        .heldCertificate(it)
+                        .build()
+                        .sslSocketFactory(),
+                    false,
+                )
+            }
+        }
     private val answers = mutableMapOf<String, ArrayDeque<MockResponse>>()
     private val making = mutableMapOf<String, (Sent) -> MockResponse>()
     private val received = mutableListOf<Sent>()
@@ -76,7 +100,7 @@ class FakePlex : ExternalResource() {
         answers[path] = ArrayDeque(responses.toList())
     }
 
-    private fun answering(
+    fun answering(
         path: String,
         make: (Sent) -> MockResponse,
     ) = synchronized(received) { making[path] = make }
@@ -128,6 +152,7 @@ class FakePlex : ExternalResource() {
         baseUrl: String = url,
         random: Random = Random(1),
         storedSubtitles: PlexStoredSubtitles? = null,
+        plexPass: suspend () -> PlexPass = { PlexPass.UNKNOWN },
     ) = PlexClient(
         machineIdentifier = "machine",
         accountUuid = "account",
@@ -138,7 +163,34 @@ class FakePlex : ExternalResource() {
         now = { now },
         retryDelaysMillis = listOf(1, 1),
         storedSubtitles = storedSubtitles,
+        http = trusting,
+        plexPass = plexPass,
     )
+
+    /** Lets everybody download [film], and prepares videos in queue 7: each gets the next number, and [statuses] says how far it is. */
+    fun lending() {
+        film()
+        fixture("/library/sections", "sections")
+        json("/downloadQueue", """{"MediaContainer":{"DownloadQueue":[{"id":7}]}}""")
+        answering("/downloadQueue/7/add") {
+            val item = ++added
+            statuses[item] = "deciding"
+            answering("/downloadQueue/7/items/$item") { asked ->
+                if (asked.method == "DELETE") {
+                    statuses -= item
+                    MockResponse()
+                } else {
+                    statuses[item]?.let { status ->
+                        MockResponse().setBody("""{"MediaContainer":{"DownloadQueueItem":[{"id":$item,"status":"$status"}]}}""")
+                    } ?: MockResponse().setResponseCode(404)
+                }
+            }
+            MockResponse().setBody("""{"MediaContainer":{"AddedQueueItems":[{"key":"/library/metadata/47673","id":$item}]}}""")
+        }
+    }
+
+    @Volatile private var added = 0
+    val statuses = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     override fun before() {
         web.dispatcher =

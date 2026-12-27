@@ -65,6 +65,20 @@ class PlexAccountStore(
     /** The account's token, while there is an account to go with it. Never logged. */
     suspend fun token(): String? = saved()?.token
 
+    /**
+     * Whether the person of [accountUuid] has a Plex Pass. Only their own counts: with somebody else signed in to
+     * Plex here it isn't known, and plex.tv isn't asked. Throws a [PlexError] when there is nobody to ask for, or no answer.
+     */
+    suspend fun plexPass(accountUuid: String): PlexPass {
+        val grant = saved() ?: throw PlexError.NotSignedIn
+        if (grant.account.uuid != accountUuid) return PlexPass.UNKNOWN
+        return try {
+            plexTv(grant.token).plexPass()
+        } catch (_: PlexError.Unauthorized) {
+            throw PlexError.NotSignedIn
+        }
+    }
+
     /** Whether nobody is signed in for certain. False when the store can't say. */
     suspend fun isSignedOut(): Boolean = withContext(io) { tokens.getAll(KEYS)?.isEmpty() == true }
 

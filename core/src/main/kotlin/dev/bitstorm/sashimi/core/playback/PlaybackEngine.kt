@@ -426,7 +426,7 @@ class PlaybackEngine(
         source.audioStreams.mapIndexed { i, stream ->
             AudioTrack(
                 index = stream.index ?: i,
-                displayName = stream.displayTitle ?: stream.language ?: "Audio ${i + 1}",
+                displayName = stream.displayTitle ?: languageName(stream.language) ?: "Audio ${i + 1}",
                 languageCode = stream.language,
             )
         }
@@ -441,7 +441,7 @@ class PlaybackEngine(
                 add(
                     SubtitleTrack(
                         index = stream.index ?: i,
-                        displayName = stream.displayTitle ?: stream.language ?: "Subtitle ${i + 1}",
+                        displayName = stream.displayTitle ?: languageName(stream.language) ?: "Subtitle ${i + 1}",
                         languageCode = stream.language,
                         isExternal = stream.isExternal == true,
                         delivery = SubtitleDelivery.of(stream.codec, stream.isExternal == true, areExtracted),

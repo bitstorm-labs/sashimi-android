@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.player
 
 import android.app.Application
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.C
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -9,8 +10,12 @@ import androidx.work.WorkManager
 import dev.bitstorm.sashimi.PlexHouse
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
 import dev.bitstorm.sashimi.core.downloads.DownloadFileManager
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadManager
 import dev.bitstorm.sashimi.core.downloads.DownloadRepository
+import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
+import dev.bitstorm.sashimi.core.downloads.DownloadedSubtitle
 import dev.bitstorm.sashimi.core.downloads.InMemoryKeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.InMemoryTierEncodeLedger
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
@@ -372,5 +377,72 @@ class PlexPlayerTest {
         untilOnMain("the next is offered") { vm.state.value.upNext != null }
         untilOnMain("the first is watched") { plex.asked("/:/scrobble").isNotEmpty() }
         assertEquals("47783", plex.asked("/:/scrobble").first().query("key"))
+    }
+
+    // A downloaded film, away from the server
+
+    private fun downloaded(
+        video: String,
+        subtitles: List<DownloadedSubtitle>,
+        server: String = "club",
+    ) {
+        plex.status("/library/metadata/${PlexHouse.FILM}", 503)
+        val key = DownloadKey(server, PlexHouse.FILM)
+        val bytes = checkNotNull(javaClass.getResource("/video/$video")).readBytes()
+        DownloadFileManager(app).videoFile(key, video).writeBytes(bytes)
+        runBlocking {
+            db.downloadDao().upsert(
+                DownloadedItemEntity(
+                    itemId = key.itemId,
+                    name = "Film",
+                    itemType = "Movie",
+                    runTimeTicks = 20_000_000,
+                    status = DownloadStatus.COMPLETED.wireName,
+                    videoFileName = video,
+                    subtitlesJson = DownloadedItemEntity.encodeSubtitles(subtitles),
+                    localPositionTicks = 5_000_000,
+                    dateAdded = 1,
+                    serverId = server,
+                ),
+            )
+        }
+    }
+
+    private fun inVideo(
+        index: Int,
+        language: String,
+    ) = DownloadedSubtitle(index, language, language, fileName = "", isInVideo = true)
+
+    private fun PlayerViewModel.shownText(): String? {
+        val text = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_TEXT }
+        return text.firstOrNull { it.isSelected }?.getTrackFormat(0)?.language
+    }
+
+    @Test
+    fun `a download is resumed without the server, with the subtitles inside its file`() {
+        downloaded("two-subtitles.mkv", listOf(inVideo(TEXT, "eng"), inVideo(TEXT + 1, "ger")))
+        val vm = playing()
+        assertNull(vm.state.value.error)
+        assertEquals("the resume point is this device's", 500, vm.player.currentPosition)
+        assertEquals(
+            listOf(-1, TEXT, TEXT + 1),
+            vm.state.value.subtitleTracks
+                .map { it.index },
+        )
+        vm.selectSubtitle(TEXT + 1)
+        untilOnMain("the second one is on") { vm.shownText() == "de" }
+        vm.selectSubtitle(TEXT)
+        untilOnMain("and the first") { vm.shownText() == "en" }
+        vm.selectSubtitle(-1)
+        untilOnMain("and none") { vm.shownText() == null }
+        assertTrue("nothing is asked of a server for it", decisions().isEmpty())
+    }
+
+    @Test
+    fun `one the server prepared has its subtitle too`() {
+        downloaded("one-subtitle.mp4", listOf(inVideo(TEXT, "ger")))
+        val vm = playing()
+        vm.selectSubtitle(TEXT)
+        untilOnMain("it is on") { vm.shownText() == "de" }
     }
 }

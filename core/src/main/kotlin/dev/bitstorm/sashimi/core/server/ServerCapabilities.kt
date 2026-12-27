@@ -83,7 +83,7 @@ data class ServerCapabilities(
                 editItem = false,
                 personPages = false,
                 remoteControl = false,
-                downloads = false,
+                downloads = true,
                 keepNextEpisodes = false,
                 adaptiveQuality = false,
                 crossServerDiscovery = false,

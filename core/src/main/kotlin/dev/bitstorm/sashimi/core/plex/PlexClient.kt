@@ -42,6 +42,8 @@ class PlexClient(
     /** Whether any saved server is at a host. */
     private val isSavedServer: (host: String) -> Boolean = { false },
     storedSubtitles: PlexStoredSubtitles? = null,
+    /** Whether the person has a Plex Pass, which downloads need. Throws a [PlexError] when it can't be asked. */
+    plexPass: suspend () -> PlexPass = { PlexPass.UNKNOWN },
 ) : MediaServerClient {
     private val server =
         PlexServer(machineIdentifier, baseUrl, token, PlexHttp(identity, http ?: PlexHttp.defaultClient), retryDelaysMillis)
@@ -49,6 +51,9 @@ class PlexClient(
     private val playback = PlexPlayback(server, now, storedSubtitles ?: PlexStoredSubtitles(accountUuid, store = null))
     private val progress = PlexProgress(server, now)
     private val bandwidth = PlexBandwidth(server)
+
+    /** What a download needs to know and to fetch. */
+    internal val downloads = PlexDownloads(server, plexPass, now, playback::storedByThisApp)
 
     private val pictureMark = PlexArtwork.mark(accountUuid)
 

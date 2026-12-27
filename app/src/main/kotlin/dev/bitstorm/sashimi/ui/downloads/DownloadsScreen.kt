@@ -322,14 +322,16 @@ internal fun Modifier.plays(onClick: (() -> Unit)?): Modifier =
     if (onClick == null) this else clickable(onClickLabel = "Play", role = Role.Button, onClick = onClick)
 
 @Composable
-private fun ActiveRow(
+internal fun ActiveRow(
     row: DownloadedItemEntity,
     live: LiveTransfer?,
     online: Boolean,
     onCancel: () -> Unit,
+    poster: Any? = posterOf(row),
 ) {
     RowScaffold(
         row = row,
+        poster = poster,
         subtitle = {
             val text = ActiveDownloadText.of(row, live, online)
             Text(text.status, color = SashimiTextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -386,15 +388,17 @@ private fun RedownloadNotice(
 }
 
 @Composable
-private fun FailedRow(
+internal fun FailedRow(
     row: DownloadedItemEntity,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
+    poster: Any? = posterOf(row),
 ) {
     RowScaffold(
         row = row,
+        poster = poster,
         subtitle = {
-            Text(row.errorMessage ?: "Download failed", color = Color.Red, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(row.errorMessage ?: "Download failed", color = Color.Red, fontSize = 12.sp)
         },
         trailing = {
             Row {
