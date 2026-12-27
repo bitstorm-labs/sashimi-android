@@ -302,7 +302,11 @@ def start(fresh=False):
 
 def connect():
     start(fresh=True)
-    wait("address page", lambda: shows("Enter your Jellyfin server address"), 90)
+    wait("choice between Jellyfin and Plex", lambda: shows("Sign in with Jellyfin") and shows("Sign in with Plex"), 90)
+    time.sleep(2)
+    expect_focus("Sign in with Jellyfin", "opening the app for the first time")
+    press(OK)
+    wait("address page", lambda: shows("Enter your Jellyfin server address"))
     time.sleep(2)
     press(OK)
     wait("keyboard", keyboard_shows, 15)
