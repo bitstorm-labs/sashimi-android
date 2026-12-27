@@ -140,7 +140,8 @@ class ReceiverStreamTest {
         assertTrue(source.isTranscoding)
         assertEquals(12_000_000, source.negotiatedCap)
         assertTrue("no pictures to scrub by, which a TV may stop at", source.streamUrl.endsWith("&enableTrickplay=false"))
-        assertEquals("the stream begins at the place asked for", 60_000L, source.timelineOffsetMs)
+        assertEquals("the stream covers the whole film, so the TV is sent to the place", 60_000L, source.playerStartPositionMs)
+        assertEquals("nothing is added to the TV's clock", 0L, source.timelineOffsetMs)
     }
 
     @Test

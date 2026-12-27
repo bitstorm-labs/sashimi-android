@@ -43,8 +43,7 @@ data class PlexPlayDetails(
  *
  * **The conversion's timeline.** Its playlist always covers the whole title, from zero, so the
  * player seeks to the resume point on either kind of stream. No `offset` is sent, as on the
- * Apple and Roku apps, which seek the same way. That is unlike Jellyfin, whose converted
- * stream starts at the resume point.
+ * Apple and Roku apps, which seek the same way. Jellyfin's converted stream is no different.
  */
 internal class PlexPlayback(
     private val server: PlexServer,
