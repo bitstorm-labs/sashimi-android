@@ -19,27 +19,31 @@ import java.util.concurrent.TimeUnit
 internal class PreparingDownloads(
     private val scope: CoroutineScope,
     private val check: suspend () -> Unit,
-    /** Has the app woken for them, should it be gone by then. */
-    private val wakeLater: () -> Unit,
+    /** Has the app woken for them, should it be gone by then. With true after the waking up that is about to end. */
+    private val wakeLater: (isLastEnding: Boolean) -> Unit,
 ) {
     // Both guarded by this.
     private val due = mutableMapOf<DownloadKey, Long>()
     private var timer: Job? = null
+    private var isWakingEnding = false
 
     private fun now() = System.nanoTime() / 1_000_000
 
     fun wait(
         key: DownloadKey,
         millis: Long,
-    ) {
-        val isFirst =
-            synchronized(this) {
-                due[key] = now() + millis
-                restartTimer()
-                due.size == 1
-            }
-        if (isFirst) wakeLater()
+    ) = synchronized(this) {
+        due[key] = now() + millis
+        restartTimer()
+        wakeLater(isWakingEnding)
+        isWakingEnding = false
     }
+
+    /** Whether nothing is left to be woken for, unless [isMoreComing]. What waits from then on asks for it anew. */
+    fun mayStopWaking(isMoreComing: Boolean): Boolean =
+        synchronized(this) {
+            (due.isEmpty() && !isMoreComing).also { isWakingEnding = it }
+        }
 
     fun forget(key: DownloadKey) =
         synchronized(this) {
@@ -75,7 +79,7 @@ class DownloadWakeWorker(
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val manager = manager() ?: return Result.retry()
-        return if (manager.checkWaiting(isEveryone = true)) Result.retry() else Result.success()
+        return if (manager.wakeUp()) Result.retry() else Result.success()
     }
 
     companion object {
@@ -83,14 +87,19 @@ class DownloadWakeWorker(
         private const val WAIT_SECONDS = 60L
 
         /** Each time there is still something to wait for, the next is a minute further off. */
-        fun schedule(workManager: WorkManager) {
+        fun schedule(
+            workManager: WorkManager,
+            /** WorkManager still counts it as running, and would drop another. */
+            isLastEnding: Boolean,
+        ) {
             val request =
                 OneTimeWorkRequestBuilder<DownloadWakeWorker>()
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setInitialDelay(WAIT_SECONDS, TimeUnit.SECONDS)
                     .setBackoffCriteria(BackoffPolicy.LINEAR, WAIT_SECONDS, TimeUnit.SECONDS)
                     .build()
-            workManager.enqueueUniqueWork(NAME, ExistingWorkPolicy.KEEP, request)
+            val policy = if (isLastEnding) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP
+            workManager.enqueueUniqueWork(NAME, policy, request)
         }
     }
 }

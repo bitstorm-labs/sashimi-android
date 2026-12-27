@@ -24,7 +24,8 @@ internal sealed interface DownloadStep {
     /** The server isn't ready. Nothing runs meanwhile. */
     class Later(
         val waitMs: Long,
-        val isPreparing: Boolean,
+        /** Null when it is only waiting for its turn. */
+        val phase: DownloadPhase?,
     ) : DownloadStep
 }
 
@@ -53,13 +54,16 @@ internal interface DownloadSource {
 
     suspend fun failure(e: Exception): DownloadFailure
 
-    /** Best effort: a download without its pictures plays. */
+    /** For one waiting for a server that doesn't answer: what to say if that has been long enough. */
+    fun outOfPatience(key: DownloadKey): String? = null
+
+    /** Best effort: a download without its pictures plays. False when the server didn't answer. */
     suspend fun savePicture(
         itemId: String,
         type: String,
         maxWidth: Int,
         target: File,
-    )
+    ): Boolean
 
     /** The subtitles there are for the video, each saved where [target] says or in the video itself. */
     suspend fun saveSubtitles(
@@ -98,12 +102,34 @@ internal suspend fun DownloadSource.savePictures(
     row: DownloadedItemEntity,
     files: DownloadFileManager,
 ) {
-    val key = row.key
-    savePicture(row.itemId, "Primary", POSTER_WIDTH, files.imageFile(key, DownloadFileManager.POSTER_NAME))
-    savePicture(row.itemId, "Backdrop", BACKDROP_WIDTH, files.imageFile(key, DownloadFileManager.BACKDROP_NAME))
-    if (row.downloadItemType != ItemType.EPISODE) return
-    row.seriesId?.let { savePicture(it, "Primary", POSTER_WIDTH, files.imageFile(key, DownloadFileManager.SERIES_POSTER_NAME)) }
+    for (poster in posters(row)) savePicture(poster.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, poster.name))
+    savePicture(row.itemId, "Backdrop", BACKDROP_WIDTH, files.imageFile(row.key, DownloadFileManager.BACKDROP_NAME))
 }
+
+/** Those a finished download has no file of. False when the server didn't answer. */
+internal suspend fun DownloadSource.saveMissingPosters(
+    row: DownloadedItemEntity,
+    files: DownloadFileManager,
+): Boolean = missingPosters(row, files).all { savePicture(it.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, it.name)) }
+
+internal class Poster(
+    val itemId: String,
+    val name: String,
+)
+
+internal fun missingPosters(
+    row: DownloadedItemEntity,
+    files: DownloadFileManager,
+): List<Poster> = posters(row).filter { files.localFile(row.key, it.name) == null }
+
+/** The title's own and, for an episode, its show's. */
+private fun posters(row: DownloadedItemEntity): List<Poster> =
+    listOfNotNull(
+        Poster(row.itemId, DownloadFileManager.POSTER_NAME),
+        row.seriesId
+            ?.takeIf { row.downloadItemType == ItemType.EPISODE }
+            ?.let { Poster(it, DownloadFileManager.SERIES_POSTER_NAME) },
+    )
 
 private const val POSTER_WIDTH = 400
 private const val BACKDROP_WIDTH = 1280

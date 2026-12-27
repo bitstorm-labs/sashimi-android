@@ -102,6 +102,7 @@ class PlexDownloadRowsTest {
             }
         }
         compose.onNode(isDialog()).save("downloads-2-subtitles")
+        compose.onNodeWithText("Plex remembers your choice.", substring = true).assertIsDisplayed()
         val choices = listOf("English (SRT)", "Thai", "No Subtitles")
         val edges = choices.map { compose.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot().left }
         assertEquals("they begin at one edge", 1, edges.toSet().size)

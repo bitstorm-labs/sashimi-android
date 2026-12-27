@@ -62,9 +62,11 @@ internal class JellyfinDownloadSource(
         type: String,
         maxWidth: Int,
         target: File,
-    ) {
-        val connection = client.connection() ?: return
-        save(connection.imageURL(itemId, type, maxWidth), connection.authorization, target)
+    ): Boolean {
+        val connection = client.connection() ?: return false
+        return runCatchingCancellable {
+            fetch(connection.imageURL(itemId, type, maxWidth), connection.authorization, target)
+        }.isSuccess
     }
 
     /**
@@ -109,13 +111,17 @@ internal class JellyfinDownloadSource(
         url: String,
         authorization: String,
         target: File,
+    ): Boolean = runCatchingCancellable { fetch(url, authorization, target) }.getOrDefault(false)
+
+    private fun fetch(
+        url: String,
+        authorization: String,
+        target: File,
     ): Boolean =
-        runCatchingCancellable {
-            http.small.newCall(DownloadRequests.get(url, authorization)).execute().use { response ->
-                // Via a temp file: a transfer cut off mid-way used to leave a
-                // truncated poster or subtitle that finalize accepted.
-                response.isSuccessful &&
-                    response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
-            }
-        }.getOrDefault(false)
+        http.small.newCall(DownloadRequests.get(url, authorization)).execute().use { response ->
+            // Via a temp file: a transfer cut off mid-way used to leave a
+            // truncated poster or subtitle that finalize accepted.
+            response.isSuccessful &&
+                response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
+        }
 }

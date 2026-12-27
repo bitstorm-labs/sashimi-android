@@ -23,6 +23,16 @@ data class PlexPreparedVideo(
     internal val entry: PlexQueueEntry get() = PlexQueueEntry(queue, item)
 }
 
+/** One that has to be prepared again. */
+@Serializable
+data class PlexLostVideo(
+    /** Since when it is waited for, in milliseconds since 1970, as [again]. */
+    val since: Long,
+    val times: Int,
+    /** When the server is asked for it again. */
+    val again: Long,
+)
+
 @Serializable
 data class PlexServerEntry(
     val serverId: String,
@@ -37,6 +47,8 @@ data class PlexDownloadRecord(
     val kept: Map<String, PlexPreparedVideo> = emptyMap(),
     /** No longer needed here, and still to be deleted on their servers. */
     val done: List<PlexServerEntry> = emptyList(),
+    /** Those the server gave up on or let go, as [kept]. */
+    val lost: Map<String, PlexLostVideo> = emptyMap(),
 )
 
 /** Where [PlexDownloadEntries] outlives the app. */
@@ -68,8 +80,9 @@ class PrefsPlexDownloadRecordStore(
             runCatchingCancellable { JSON.decodeFromString<PlexDownloadRecord>(text) }.getOrNull()
         } ?: PlexDownloadRecord()
 
+    // commit: it has to be there after a kill. Never on the main thread.
     override fun save(record: PlexDownloadRecord) {
-        prefs.edit().putString(KEY, JSON.encodeToString(record)).apply()
+        prefs.edit().putString(KEY, JSON.encodeToString(record)).commit()
     }
 
     private companion object {
@@ -87,11 +100,8 @@ class PlexDownloadEntries(
 
     private val record: PlexDownloadRecord get() = loaded ?: store.load().also { loaded = it }
 
-    /** Of what isn't kept at the moment, but was: how long it has been waited for doesn't start over. */
-    private val waitingSince = ConcurrentHashMap<DownloadKey, Long>()
-
-    /** Prepared a second time since the app started or the person asked again. */
-    private val preparedAgain: MutableSet<DownloadKey> = ConcurrentHashMap.newKeySet()
+    /** Known to need the server's queue, and that it has no room for them now. */
+    private val waitingForRoom: MutableSet<DownloadKey> = ConcurrentHashMap.newKeySet()
 
     private val allowedAt = ConcurrentHashMap<DownloadKey, Long>()
 
@@ -109,7 +119,10 @@ class PlexDownloadEntries(
     fun keep(
         key: DownloadKey,
         video: PlexPreparedVideo,
-    ) = change { it.copy(kept = it.kept + (key.text to video)) }
+    ) {
+        waitingForRoom -= key
+        change { it.copy(kept = it.kept + (key.text to video)) }
+    }
 
     /** This device no longer needs what the server prepared for [key]. */
     @Synchronized
@@ -128,26 +141,53 @@ class PlexDownloadEntries(
     /** The person asked again: the wait begins now. */
     @Synchronized
     fun startOver(key: DownloadKey) {
-        waitingSince -= key
-        preparedAgain -= key
-    }
-
-    /** It is gone from the server. False when that has happened before: a third one would go the same way. */
-    @Synchronized
-    fun mayPrepareAgain(key: DownloadKey): Boolean {
-        of(key)?.let { waitingSince[key] = it.added }
-        finish(key)
-        return preparedAgain.add(key)
+        waitingForRoom -= key
+        change { it.copy(lost = it.lost - key.text) }
     }
 
     /**
-     * Since when [key] has been waited for. One that has been gone longer than anybody waits, as with a phone that was
-     * off for days, begins again.
+     * It is gone from the server. Milliseconds until the server is asked for it again, or null when it has been often
+     * enough. One that was waited for longer than anybody does, as with a phone that was off for days, begins again.
      */
+    @Synchronized
+    fun lose(
+        key: DownloadKey,
+        now: Long,
+    ): Long? {
+        val before = record.lost[key.text]
+        val since = waitedSince(key)?.takeIf { now - it < PATIENCE_MS }
+        val times = if (since == null) 0 else before?.times ?: 0
+        finish(key)
+        val rest = RESTS_MS.getOrNull(times) ?: return null
+        change { it.copy(lost = it.lost + (key.text to PlexLostVideo(since ?: now, times + 1, again = now + rest))) }
+        return rest
+    }
+
+    /** Milliseconds until a lost one is asked for again; 0 when it may be now. */
+    @Synchronized
+    fun restAfterLoss(
+        key: DownloadKey,
+        now: Long,
+    ): Long {
+        val lost = record.lost[key.text] ?: return 0
+        // Never longer than it ever was, should the clock have been set back.
+        return (lost.again - now).coerceIn(0, RESTS_MS.last())
+    }
+
+    /** Since when the server has been waited for. Null when it hasn't been asked for anything. */
+    @Synchronized
+    fun waitedSince(key: DownloadKey): Long? = record.lost[key.text]?.since ?: record.kept[key.text]?.added
+
     fun waitingSince(
         key: DownloadKey,
         now: Long,
-    ): Long = waitingSince[key]?.takeIf { now - it < PATIENCE_MS } ?: now
+    ): Long = waitedSince(key)?.takeIf { now - it < PATIENCE_MS } ?: now
+
+    fun waitForRoom(key: DownloadKey) {
+        waitingForRoom += key
+    }
+
+    fun waitsForRoom(key: DownloadKey): Boolean = key in waitingForRoom
 
     /** Those of [serverId] that hold others up; a long one doesn't for ever. */
     @Synchronized
@@ -171,6 +211,7 @@ class PlexDownloadEntries(
         change { record ->
             PlexDownloadRecord(
                 kept = record.kept.filterKeys { it.substringBeforeLast('/') != serverId },
+                lost = record.lost.filterKeys { it.substringBeforeLast('/') != serverId },
                 done = record.done.filter { it.serverId != serverId },
             )
         }
@@ -192,5 +233,8 @@ class PlexDownloadEntries(
         const val MOST_UNDER_WAY = 3
         const val PATIENCE_MS = 12 * 60 * 60_000L
         private const val TURN_MS = 60 * 60_000L
+
+        /** After it is lost the first time, the second, and so on. */
+        private val RESTS_MS = listOf(0L, 60_000L, 5 * 60_000L, 30 * 60_000L)
     }
 }

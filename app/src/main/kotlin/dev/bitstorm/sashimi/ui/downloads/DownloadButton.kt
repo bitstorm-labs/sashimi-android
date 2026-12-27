@@ -238,6 +238,7 @@ internal fun DownloadSubtitleDialog(
         title = { Text("Subtitles") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("A download can include one of the subtitles inside this video. Plex remembers your choice.")
                 subtitles.forEach { subtitle ->
                     SubtitleChoice(
                         subtitle.displayTitle ?: subtitle.title ?: languageName(subtitle.language) ?: "Subtitle",

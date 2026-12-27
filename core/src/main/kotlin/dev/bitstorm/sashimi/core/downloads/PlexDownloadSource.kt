@@ -73,6 +73,7 @@ internal class PlexDownloadSource(
     ): DownloadStep {
         val key = row.key
         if (isCheck) stillPreparing(key)?.let { return it }
+        notYet(key)?.let { return it }
 
         val title = downloads.title(row.itemId)
         entries.allowed(key, title.allowedAt)
@@ -95,10 +96,32 @@ internal class PlexDownloadSource(
         return waitFor(video)
     }
 
+    /** Null when the server can be asked to prepare [key], as far as is known without asking it anything. */
+    private fun notYet(key: DownloadKey): DownloadStep? {
+        val now = state.nowMillis()
+        val rest = entries.restAfterLoss(key, now)
+        return when {
+            entries.of(key) != null -> null
+            rest > 0 -> DownloadStep.Later(rest, DownloadPhase.PREPARING_AGAIN)
+            entries.waitsForRoom(key) && !hasRoom(key, now) -> DownloadStep.Later(NO_ROOM_WAIT_MS, phase = null)
+            else -> null
+        }
+    }
+
+    private fun hasRoom(
+        key: DownloadKey,
+        now: Long,
+    ): Boolean = entries.underWay(key.serverId, now) < PlexDownloadEntries.MOST_UNDER_WAY
+
+    override fun outOfPatience(key: DownloadKey): String? {
+        val since = entries.waitedSince(key) ?: return null
+        return UNREACHABLE_MESSAGE.takeIf { state.nowMillis() - since >= PlexDownloadEntries.PATIENCE_MS }
+    }
+
     private fun waitFor(video: PlexPreparedVideo): DownloadStep {
         val waited = state.nowMillis() - video.added
         if (waited >= PlexDownloadEntries.PATIENCE_MS) throw PlexDownloadRefused(PlexDownloadRefusal.TOOK_TOO_LONG)
-        return DownloadStep.Later((waited / 4).coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_MS), isPreparing = true)
+        return DownloadStep.Later((waited / 4).coerceIn(SHORTEST_WAIT_MS, LONGEST_WAIT_MS), DownloadPhase.PREPARING_ON_SERVER)
     }
 
     private suspend fun prepared(
@@ -112,14 +135,18 @@ internal class PlexDownloadSource(
         entries.of(key)?.let { video ->
             when (downloads.state(video.entry)) {
                 PlexQueueState.PREPARING -> return waitFor(video)
-                PlexQueueState.READY -> return fetch(video, quality)
-                PlexQueueState.GONE -> if (!entries.mayPrepareAgain(key)) throw PlexDownloadRefused(PlexDownloadRefusal.NOT_PREPARED)
+                PlexQueueState.READY -> return fetch(key, video, quality)
+                PlexQueueState.GONE -> {
+                    val rest = lost(key)
+                    if (rest > 0) return DownloadStep.Later(rest, DownloadPhase.PREPARING_AGAIN)
+                }
             }
         }
         val now = state.nowMillis()
         // After the one that is gone has made room, or it would wait for itself.
-        if (entries.underWay(key.serverId, now) >= PlexDownloadEntries.MOST_UNDER_WAY) {
-            return DownloadStep.Later(NO_ROOM_WAIT_MS, isPreparing = false)
+        if (!hasRoom(key, now)) {
+            entries.waitForRoom(key)
+            return DownloadStep.Later(NO_ROOM_WAIT_MS, phase = null)
         }
         val limits = quality.encode
         val entry =
@@ -136,13 +163,23 @@ internal class PlexDownloadSource(
         return waitFor(video)
     }
 
+    /** How long the server is left alone before it is asked again. Throws when it has been asked often enough. */
+    private fun lost(key: DownloadKey): Long =
+        entries.lose(key, state.nowMillis()) ?: throw PlexDownloadRefused(PlexDownloadRefusal.NOT_PREPARED)
+
     private fun fetch(
+        key: DownloadKey,
         video: PlexPreparedVideo,
         quality: DownloadQuality,
     ): DownloadStep {
         val path = downloads.preparedPath(video.entry)
         return DownloadStep.Fetch("video.mp4", quality, canResume = true, origin = path) {
-            downloads.open(path, it, isPrepared = true)
+            try {
+                downloads.open(path, it, isPrepared = true)
+            } catch (e: PlexPreparedVideoGone) {
+                lost(key)
+                throw e
+            }
         }
     }
 
@@ -150,7 +187,8 @@ internal class PlexDownloadSource(
         when (e) {
             is PlexDownloadRefused -> DownloadFailure.Lasting(e.reason.message)
             is PlexPreparedVideoGone -> DownloadFailure.AskAgain
-            PlexError.Unauthorized, PlexError.NotSignedIn, PlexError.NoLongerShared ->
+            PlexError.NotSignedIn -> DownloadFailure.Lasting(PlexError.NotSignedIn.userMessage)
+            PlexError.Unauthorized, PlexError.NoLongerShared ->
                 DownloadFailure.Lasting(DownloadManager.SIGNED_OUT_MESSAGE)
             PlexError.Forbidden -> DownloadFailure.Lasting(DownloadManager.FORBIDDEN_MESSAGE)
             // A hotel's sign-in page isn't Plex's answer.
@@ -175,10 +213,11 @@ internal class PlexDownloadSource(
         type: String,
         maxWidth: Int,
         target: File,
-    ) {
-        val url = client.imageURL(itemId, type, maxWidth) ?: return
-        val picture = runCatchingCancellable { downloads.picture(url) }.getOrNull() ?: return
-        DownloadFileManager.writeAtomically(target) { it.write(picture) }
+    ): Boolean {
+        val url = client.imageURL(itemId, type, maxWidth) ?: return false
+        return runCatchingCancellable { downloads.picture(url) }
+            .onSuccess { picture -> if (picture != null) DownloadFileManager.writeAtomically(target) { it.write(picture) } }
+            .isSuccess
     }
 
     /** Those that are files of their own are saved; those inside the video are only named, for the player to find them there. */
@@ -221,6 +260,7 @@ internal class PlexDownloadSource(
         private const val LONGEST_WAIT_MS = 120_000L
         private const val NO_ROOM_WAIT_MS = 30_000L
         private const val SERVER_TROUBLE = 500
+        const val UNREACHABLE_MESSAGE = "This video wasn't ready after 12 hours, and the server can't be reached."
         private val EXTENSIONS = setOf("mp4", "m4v", "mov", "mkv", "webm")
 
         /** A name of ours, whatever the server says. */

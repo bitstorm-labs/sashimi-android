@@ -93,7 +93,10 @@ class DownloadManager(
     private fun sourceFor(client: MediaServerClient): DownloadSource =
         if (client is PlexClient) PlexDownloadSource(client, plexState) else JellyfinDownloadSource(client, http)
 
-    private val preparing = PreparingDownloads(scope, ::checkWaiting) { DownloadWakeWorker.schedule(workManager) }
+    private val preparing = PreparingDownloads(scope, ::checkWaiting) { DownloadWakeWorker.schedule(workManager, isLastEnding = it) }
+
+    /** Those whose server has been asked for a missing poster since the app started. */
+    private val askedForPosters: MutableSet<DownloadKey> = ConcurrentHashMap.newKeySet()
 
     /** Reactive snapshot of every download row for the UI. */
     val downloads: StateFlow<List<DownloadedItemEntity>> =
@@ -130,6 +133,7 @@ class DownloadManager(
             authenticated.first { it }
             syncPendingProgress()
             deletePreparedVideos()
+            fetchMissingPosters()
         }
         scope.launch {
             networkMonitor.isOnline.drop(1).collect { online ->
@@ -138,6 +142,7 @@ class DownloadManager(
                     deletePreparedVideos()
                     checkWaiting(isEveryone = true)
                     promote()
+                    fetchMissingPosters()
                 }
             }
         }
@@ -761,7 +766,7 @@ class DownloadManager(
                             .retry()
                     }
                     failure is DownloadFailure.AskAgain -> {
-                        waitForServer(key, row, DownloadStep.Later(waitMs = SOON_MS, isPreparing = true))
+                        waitForServer(key, row, DownloadStep.Later(waitMs = SOON_MS, DownloadPhase.PREPARING_ON_SERVER))
                         onWorkFinished()
                         androidx.work.ListenableWorker.Result
                             .success()
@@ -794,7 +799,7 @@ class DownloadManager(
     ) {
         if (!stillWanted(key, row)) return setLive(key, null)
         preparing.wait(key, step.waitMs)
-        setLive(key, LiveTransfer(phase = DownloadPhase.PREPARING_ON_SERVER.takeIf { step.isPreparing }))
+        setLive(key, LiveTransfer(phase = step.phase))
         repository.updateStatus(key, DownloadStatus.QUEUED)
     }
 
@@ -810,6 +815,13 @@ class DownloadManager(
         }
         promote()
         return preparing.isNotEmpty()
+    }
+
+    /** Woken by Android. True while there is something it may have to be woken for again. */
+    internal suspend fun wakeUp(): Boolean {
+        checkWaiting(isEveryone = true)
+        // One that is only starting, after the app was ended, doesn't wait yet and soon may.
+        return !preparing.mayStopWaking(isMoreComing = repository.all().any { it.isActive })
     }
 
     private suspend fun check(key: DownloadKey) {
@@ -830,11 +842,29 @@ class DownloadManager(
         } catch (e: Exception) {
             when (val failure = source.failure(e)) {
                 is DownloadFailure.Lasting -> if (stillWanted(key, row)) fail(key, failure.message) else setLive(key, null)
-                // The server goes on without us.
-                else -> preparing.wait(key, UNREACHABLE_WAIT_MS)
+                // The server goes on without us, but nobody waits for ever. This device's own time offline is no answer.
+                else -> {
+                    val message = source.outOfPatience(key).takeIf { networkMonitor.isOnline.value }
+                    if (message != null && stillWanted(key, row)) fail(key, message) else preparing.wait(key, UNREACHABLE_WAIT_MS)
+                }
             }
         }
     }
+
+    /** Once each time the app runs, for finished downloads without one: the server may have it by now. */
+    private suspend fun fetchMissingPosters() =
+        withContext(Dispatchers.IO) {
+            recovery.join()
+            for (row in repository.all().filter { it.isComplete }) {
+                val key = row.key
+                if (key in askedForPosters || missingPosters(row, fileManager).isEmpty()) continue
+                val client = clientFor(row.serverId) ?: continue
+                // Held as for a transfer: whoever deletes the download meanwhile waits, and then deletes these too.
+                transferLock(key).withLock {
+                    if (stillWanted(key, row) && sourceFor(client).saveMissingPosters(row, fileManager)) askedForPosters += key
+                }
+            }
+        }
 
     /** The download is over, so the server needn't keep a video for it, nor one it had to prepare again. */
     private fun endPreparing(key: DownloadKey) {

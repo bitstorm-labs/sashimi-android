@@ -159,6 +159,9 @@ enum class DownloadPhase {
 
     /** The server is making the video; there is nothing to fetch until it has. */
     PREPARING_ON_SERVER,
+
+    /** The server gave up on the video, and is asked for it again in a while. */
+    PREPARING_AGAIN,
 }
 
 /** What an in-flight row in the Downloads screen says, from its row and live state. Pure. */
@@ -188,6 +191,7 @@ data class ActiveDownloadText(
                         when {
                             !online -> "Waiting for network"
                             live?.phase == DownloadPhase.PREPARING_ON_SERVER -> "The server is preparing the video…"
+                            live?.phase == DownloadPhase.PREPARING_AGAIN -> "The server couldn't prepare the video. Trying again soon."
                             else -> "Queued"
                         },
                         note,

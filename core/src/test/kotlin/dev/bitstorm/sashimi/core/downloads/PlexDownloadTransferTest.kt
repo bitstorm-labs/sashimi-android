@@ -1,9 +1,13 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ListenableWorker.Result
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -45,8 +49,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 private const val FILM = "47673"
 private const val FILE = "/library/parts/83566/1700000000/file.mkv"
@@ -68,6 +75,8 @@ class PlexDownloadTransferTest {
     private lateinit var repository: DownloadRepository
     private lateinit var files: DownloadFileManager
     private lateinit var manager: DownloadManager
+    private lateinit var network: NetworkMonitor
+    private val authenticated = MutableStateFlow(false)
 
     @Volatile private var pass: suspend () -> PlexPass = { PlexPass.ACTIVE }
 
@@ -92,14 +101,16 @@ class PlexDownloadTransferTest {
         repository = DownloadRepository(db.downloadDao())
         files = DownloadFileManager(context)
         root.deleteRecursively()
+        network = NetworkMonitor(context)
+        setOnline(true)
         manager =
             DownloadManager(
                 context = context,
                 repository = repository,
                 fileManager = files,
                 clientFor = { id -> client.takeIf { isSignedIn && id == "server-p" } },
-                networkMonitor = NetworkMonitor(context),
-                authenticated = MutableStateFlow(false),
+                networkMonitor = network,
+                authenticated = authenticated,
                 scope = scope,
                 tierEncodes = ledger,
                 plexEntries = entries,
@@ -328,22 +339,46 @@ class PlexDownloadTransferTest {
 
     private fun work(): List<WorkInfo> = WorkManager.getInstance(context).getWorkInfosForUniqueWork(DownloadWorker.uniqueName(key)).get()
 
+    private fun planned() =
+        WorkManager
+            .getInstance(context)
+            .getWorkInfosForUniqueWork("sashimi-download-wake")
+            .get()
+            .map { it.state }
+
+    private fun wake() =
+        TestListenableWorkerBuilder<DownloadWakeWorker>(context)
+            .setWorkerFactory(DownloadWorkerFactory { manager })
+            .build()
+            .let { runBlocking { withTimeout(30_000) { it.doWork() } } }
+
     @Test
-    fun `an app that Android ended is woken to ask, until nothing is left to ask about`() {
+    fun `an app that Android ended is woken to ask, until every download is over`() {
         insert(DownloadQuality.HIGH)
         download()
-        val planned = WorkManager.getInstance(context).getWorkInfosForUniqueWork("sashimi-download-wake").get()
-        assertEquals(listOf(WorkInfo.State.ENQUEUED), planned.map { it.state })
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), planned())
 
-        fun wake() =
-            TestListenableWorkerBuilder<DownloadWakeWorker>(context)
-                .setWorkerFactory(DownloadWorkerFactory { manager })
-                .build()
-                .let { runBlocking { withTimeout(30_000) { it.doWork() } } }
         assertEquals(Result.retry(), wake())
         prepared(1)
-        assertEquals(Result.success(), wake())
+        assertEquals("it may have to wait again", Result.retry(), wake())
         assertEquals("the download goes on", 1, work().size)
+        download()
+        assertEquals(Result.success(), wake())
+    }
+
+    @Test
+    fun `one that waits while the last waking up is ending has another`() {
+        assertEquals(Result.success(), wake())
+        val work = WorkManager.getInstance(context)
+        // As WorkManager sees it until the worker is gone: under way.
+        val running =
+            OneTimeWorkRequestBuilder<DownloadWakeWorker>().setInitialDelay(1, TimeUnit.HOURS).build()
+        work.enqueueUniqueWork("sashimi-download-wake", ExistingWorkPolicy.REPLACE, running).result.get()
+        insert(DownloadQuality.HIGH)
+        download()
+        assertEquals(listOf(WorkInfo.State.BLOCKED, WorkInfo.State.ENQUEUED), planned().sortedBy { it.name })
+        check()
+        assertEquals("and only one", 2, planned().size)
     }
 
     @Test
@@ -405,17 +440,63 @@ class PlexDownloadTransferTest {
     }
 
     @Test
-    fun `one the server lost is prepared once more, and then no more`() {
+    fun `one the server lost is prepared again at once, then after 1, 5 and 30 minutes, and then no more`() {
         insert(DownloadQuality.HIGH)
         download()
         plex.statuses -= 1
         check()
-        assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
-        assertEquals(2, entries.of(key)!!.item)
-        plex.statuses[2] = "error"
+        assertEquals("at once", 2, entries.of(key)!!.item)
+        for ((times, minutes) in listOf(1L, 5L, 30L).withIndex()) {
+            plex.statuses[times + 2] = "error"
+            assertTrue(check())
+            assertNull("the server is left alone", entries.of(key))
+            val said = ActiveDownloadText.of(row()!!, manager.live.value[key], online = true).status
+            assertEquals("The server couldn't prepare the video. Trying again soon.", said)
+            now += minutes * 60_000 - 1
+            check()
+            assertNull("$minutes minutes aren't over", entries.of(key))
+            now += 1
+            check()
+            assertEquals(times + 3, entries.of(key)!!.item)
+        }
+        plex.statuses[5] = "error"
         check()
         fails(PlexDownloadRefusal.NOT_PREPARED.message)
-        until { deleted(2) }
+        until { deleted(5) }
+        until { store.load() == PlexDownloadRecord() }
+    }
+
+    @Test
+    fun `how often the server gave up is known after a restart`() {
+        insert(DownloadQuality.HIGH)
+        download()
+        plex.statuses -= 1
+        check()
+        plex.statuses -= 2
+        check()
+        val later = PlexDownloadEntries(store)
+        assertEquals(60_000L, later.restAfterLoss(key, now))
+        assertEquals(5 * 60_000L, later.lose(key, now))
+        later.startOver(key)
+        assertEquals("the person asked", 0L, later.lose(key, now))
+    }
+
+    @Test
+    fun `a server that says ready and has nothing isn't asked for ever`() {
+        insert(DownloadQuality.HIGH)
+        download()
+        for (item in 1..4) {
+            plex.statuses[item] = "available"
+            plex.status("/downloadQueue/7/item/$item/media", 404)
+            download()
+            assertEquals("$item", DownloadStatus.QUEUED, row()!!.downloadStatus)
+            now += 30 * 60_000
+            download()
+        }
+        plex.statuses[5] = "available"
+        plex.status("/downloadQueue/7/item/5/media", 404)
+        download()
+        fails(PlexDownloadRefusal.NOT_PREPARED.message)
     }
 
     @Test
@@ -482,6 +563,53 @@ class PlexDownloadTransferTest {
     }
 
     @Test
+    fun `not for ever, and it says that the server is away`() {
+        insert(DownloadQuality.HIGH)
+        download()
+        plex.now += 5 * 60_000
+        pass = { throw PlexError.Network }
+        now += 12 * 60 * 60_000L - 1
+        assertTrue(check())
+        now += 1
+        setOnline(false)
+        assertTrue("this device being offline says nothing of the server", check())
+        setOnline(true)
+        assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
+        check()
+        fails("This video wasn't ready after 12 hours, and the server can't be reached.")
+    }
+
+    private fun setOnline(isOnline: Boolean) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val wifi = ShadowNetworkCapabilities.newInstance()
+        if (isOnline) shadowOf(wifi).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
+        network.refresh()
+    }
+
+    @Test
+    fun `with nobody signed in to Plex it says to do that first`() {
+        insert(DownloadQuality.ORIGINAL)
+        pass = { throw PlexError.NotSignedIn }
+        download(attempt = 0)
+        fails("Sign in with Plex first.")
+    }
+
+    @Test
+    fun `a poster the server didn't have at first is saved later, and nothing else is asked for`() {
+        insert(DownloadQuality.ORIGINAL)
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        download()
+        assertNull(files.localFile(key, "poster.jpg"))
+        plex.answer("/photo/:/transcode", MockResponse().setBody("picture"))
+        plex.forget()
+        authenticated.value = true
+        until { files.localFile(key, "poster.jpg") != null }
+        assertEquals("picture", files.localFile(key, "poster.jpg")!!.readText())
+        assertEquals(listOf("/photo/:/transcode"), plex.sent.map { it.path })
+    }
+
+    @Test
     fun `three at a time on one server, and one the server has needs no place`() {
         val keys = (1..4).map { DownloadKey("server-p", "film$it") }
         keys.forEach {
@@ -493,10 +621,17 @@ class PlexDownloadTransferTest {
         assertEquals(DownloadStatus.QUEUED, row(keys[3])!!.downloadStatus)
         assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], online = true).status)
 
+        // The one without a place knows it needs one: the server isn't asked about it all the time.
+        plex.forget()
+        plex.now += 10 * 60_000
+        check()
+        assertTrue(plex.sent.none { it.path == "/library/metadata/film4" })
+
         // Lost, it gives its place up before it asks for one: else it would wait for itself.
         plex.statuses -= 1
         check()
-        assertTrue("one of the two took the place", plex.sent("/downloadQueue/7/add").size == 4)
+        assertEquals("one of the two took the place", 1, plex.sent("/downloadQueue/7/add").size)
+        assertTrue("and was allowed to just before", plex.sent("/library/sections").size == 1)
 
         // After an hour they no longer hold up the rest.
         now += 60 * 60_000L
