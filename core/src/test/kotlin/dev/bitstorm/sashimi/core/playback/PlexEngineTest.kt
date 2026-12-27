@@ -102,6 +102,63 @@ class PlexEngineTest {
         assertEquals(-1, converted(subtitle = PICTURES).appliedSubtitleIndex)
     }
 
+    private fun forTv(
+        subtitle: Int = -1,
+        shown: Int? = null,
+        maxBitrate: Int? = null,
+        receiver: ReceiverStream = ReceiverStream(),
+    ) = runBlocking {
+        engine.negotiate(
+            FILM,
+            maxBitrate = maxBitrate,
+            forceDirectPlay = true,
+            subtitleStreamIndex = subtitle,
+            defaultSubtitle = { tracks, _ -> tracks.firstOrNull { it.index == shown } },
+            receiver = receiver,
+        )
+    }
+
+    @Test
+    fun `a TV is sent H_264 with stereo, made anew`() {
+        val source = forTv()
+        val request = plex.sent(DECISION).last()
+        assertEquals(listOf("0", "0"), listOf("directPlay", "directStream").map(request::query))
+        assertEquals("12000", request.query("maxVideoBitrate"))
+        assertEquals("1920x1080", request.query("videoResolution"))
+        val extra = request.query("X-Plex-Client-Profile-Extra").orEmpty()
+        for (added in listOf("hevc", "ac3", "direct-play", "webvtt")) assertTrue(extra, added !in extra)
+        for (limit in listOf("video.width&value=1920", "video.height&value=1080", "video.bitDepth&value=8")) {
+            assertTrue(
+                extra,
+                limit in extra,
+            )
+        }
+        assertTrue("/start.m3u8?" in source.streamUrl)
+
+        plex.forget()
+        forTv(maxBitrate = 100_000_000, receiver = ReceiverStream.of("Google Nest Hub"))
+        assertEquals("6000", plex.sent(DECISION).last().query("maxVideoBitrate"))
+        assertEquals("1280x720", plex.sent(DECISION).last().query("videoResolution"))
+    }
+
+    @Test
+    fun `a TV gets every kind of subtitle in the picture`() {
+        for (index in listOf(TEXT, PICTURES, OWN_FILE)) {
+            plex.forget()
+            assertEquals(index, forTv(subtitle = index).appliedSubtitleIndex)
+            assertEquals("burn", plex.sent(DECISION).last().query("subtitles"))
+            plex.forget()
+            assertEquals(index, forTv(shown = index).appliedSubtitleIndex)
+            assertEquals("burn", plex.sent(DECISION).last().query("subtitles"))
+        }
+    }
+
+    @Test
+    fun `a TV isn't sent the file when Plex would`() {
+        plex.fixture(DECISION, "decision-directplay")
+        assertTrue(forTv().isTranscoding)
+    }
+
     @Test
     fun `what is shown about the stream is what Plex makes of it`() {
         val info = converted().streamInfo

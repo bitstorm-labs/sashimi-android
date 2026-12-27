@@ -63,6 +63,14 @@ class DeviceProfileVocabularyTest {
     // "Type"/"Context" fields are on the wire and so must be checked too.
     private val wire = Json { encodeDefaults = true }
 
+    private fun bodies(maxWidth: Int?): List<JsonObject> =
+        listOf(
+            body(maxWidth),
+            wire
+                .encodeToJsonElement(DeviceProfile.serializer(), ReceiverStream.of("Google Nest Hub").profile(20_000_000, maxWidth))
+                .jsonObject,
+        )
+
     private fun body(maxWidth: Int?): JsonObject {
         val profile =
             DeviceProfileBuilder(
@@ -93,9 +101,9 @@ class DeviceProfileVocabularyTest {
 
     @Test
     fun `a capped tier's condition type and property are server enum members`() {
-        listOf(1920, 1280, 854).forEach { width ->
+        listOf(1920, 1280, 854).flatMap(::bodies).forEach { json ->
             val conditions =
-                body(width).getValue("CodecProfiles").jsonArray.flatMap { it.jsonObject.getValue("Conditions").jsonArray }
+                json.getValue("CodecProfiles").jsonArray.flatMap { it.jsonObject.getValue("Conditions").jsonArray }
             assertTrue("a capped tier must send a condition", conditions.isNotEmpty())
             assertAllIn(
                 "Condition",
@@ -120,8 +128,7 @@ class DeviceProfileVocabularyTest {
 
     @Test
     fun `profile types, subtitle methods, context and protocol are server enum members`() {
-        listOf(null, 1280).forEach { width ->
-            val json = body(width)
+        listOf(null, 1280).flatMap(::bodies).forEach { json ->
             assertAllIn("CodecProfile Type", json.strings("CodecProfiles", "Type"), codecTypes)
             assertAllIn("DirectPlayProfile Type", json.strings("DirectPlayProfiles", "Type"), dlnaProfileTypes)
             assertAllIn("TranscodingProfile Type", json.strings("TranscodingProfiles", "Type"), dlnaProfileTypes)

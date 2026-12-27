@@ -74,13 +74,17 @@ class PlaybackEngine(
          * Also gets [PlaybackSource.mayBurnIn] as it is without any.
          */
         defaultSubtitle: (tracks: List<SubtitleTrack>, mayBurnIn: Boolean) -> SubtitleTrack? = { _, _ -> null },
+        /**
+         * The stream is for a Cast device, which gets this one whatever else is asked for, or [PlaybackError.NotConverted].
+         */
+        receiver: ReceiverStream? = null,
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
-        val streamingBitrate = maxBitrate ?: autoCeiling()
+        val streamingBitrate = (maxBitrate ?: autoCeiling()).let { receiver?.bitrate(it) ?: it }
         var audioIndex = audioStreamIndex
         var subtitleIndex = subtitleStreamIndex
-        var transcode = forceTranscode
+        var transcode = forceTranscode || receiver != null
 
         val sessions = mutableListOf<String>()
 
@@ -96,6 +100,7 @@ class PlaybackEngine(
                 transcode,
                 audioIndex,
                 subtitleIndex,
+                receiver,
             ).also { (response, _) -> response.playSessionId?.let(sessions::add) }
         var used: String? = null
         try {
@@ -122,7 +127,13 @@ class PlaybackEngine(
                 (picks.subtitle?.findIn(tracks) ?: defaultSubtitle(tracks, mayBurnIn(asking, answer, first.first.playSessionId)))
                     ?.takeUnless { transcode && it.index == subtitleIndex }
                     ?.takeIf {
-                        SubtitleDecisions.needsServer(it, streamCarriesEmbedded = SourceSelector.choose(answer) == SourceChoice.DirectPlay)
+                        // The TV shows none by itself.
+                        (receiver != null && !it.isOff) ||
+                            SubtitleDecisions.needsServer(
+                                it,
+                                streamCarriesEmbedded =
+                                    SourceSelector.choose(answer) == SourceChoice.DirectPlay,
+                            )
                     }
             if (audio != null || burnedIn != null) {
                 audioIndex = audio ?: audioIndex
@@ -152,7 +163,7 @@ class PlaybackEngine(
                             first.second.mediaStreams
                                 ?.firstOrNull { it.type == "Video" }
                                 ?.width,
-                            TranscodeReasons.of(first.second),
+                            if (receiver != null) ALWAYS_REENCODED else TranscodeReasons.of(first.second),
                         )
                     if (reencodeWidth != null) {
                         post(reencodeWidth)
@@ -162,8 +173,10 @@ class PlaybackEngine(
                 } else {
                     first
                 }
+            if (receiver != null && SourceSelector.choose(source) !is SourceChoice.Transcode) throw PlaybackError.NotConverted
+            val built = buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
             used = response.playSessionId
-            return buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
+            return if (receiver == null) built else built.copy(appliedSubtitleIndex = built.appliedSubtitleIndex ?: subtitleIndex)
         } finally {
             // Plex holds the subtitle of each stream it has answered for until that ends.
             withContext(NonCancellable) { sessions.filter { it != used }.forEach { asking.dropPlayback(it) } }
@@ -190,18 +203,20 @@ class PlaybackEngine(
         forceTranscode: Boolean,
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int,
+        receiver: ReceiverStream?,
     ): Pair<dev.bitstorm.sashimi.core.model.PlaybackInfoResponse, MediaSourceInfo> {
         val response =
             asking.postPlaybackInfo(
                 itemId = itemId,
-                deviceProfile = profileBuilder.build(bitrate, maxWidth),
+                deviceProfile = receiver?.profile(bitrate, maxWidth) ?: profileBuilder.build(bitrate, maxWidth),
                 maxStreamingBitrate = bitrate,
                 startTimeTicks = resumeTicks.takeIf { it > 0 },
                 audioStreamIndex = audioStreamIndex,
                 subtitleStreamIndex = subtitleStreamIndex,
-                forceDirectPlay = forceDirectPlay,
+                forceDirectPlay = forceDirectPlay && receiver == null,
                 forceTranscode = forceTranscode,
                 mediaSourceId = mediaSourceId,
+                allowVideoStreamCopy = receiver == null,
             )
         val source = response.mediaSources?.firstOrNull() ?: throw PlaybackError.NoMediaSource
         return response to source
@@ -576,4 +591,9 @@ class PlaybackEngine(
         val linkKind: LinkKind,
         val sustainedBitrate: Int?,
     )
+
+    private companion object {
+        /** For a stream that never has the film's own picture, whatever reasons the server gives. */
+        val ALWAYS_REENCODED = listOf("VideoCodecNotSupported")
+    }
 }

@@ -126,7 +126,8 @@ data class PlaybackSource(
     val sourceBitrate: Int? = null,
     /**
      * The subtitle that came with the stream, [SubtitleDecisions.NO_SERVER_SUBTITLE] for none: the server may not have
-     * done as it was asked. Null when it doesn't say, or the player gets to them all by itself.
+     * done as it was asked. Null when it doesn't say, or the player gets to them all by itself. For a [ReceiverStream]
+     * it is the one in the picture.
      */
     val appliedSubtitleIndex: Int? = null,
     /** No text subtitle would convert a picture that isn't: this one is converted, or the player has the file itself. */
@@ -141,6 +142,9 @@ sealed class PlaybackError(
     object NoMediaSource : PlaybackError("No playable media source found")
 
     object NoStreamUrl : PlaybackError("Could not generate stream URL")
+
+    /** The server converts nothing for this person, or not this title, and a TV isn't sent the file as it is. */
+    object NotConverted : PlaybackError("The server didn't convert this video, so it can't be played on the TV.")
 }
 
 /**
