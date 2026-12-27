@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
-/** The buttons above the progress bar, left to right. */
-enum class PlayerMenu { INFO, SPEED, SUBTITLES, QUALITY, VIEW_MODE, AUDIO }
+/** The buttons above the progress bar, left to right. [CHAPTERS] only for a title that has them. */
+enum class PlayerMenu { INFO, CHAPTERS, SPEED, SUBTITLES, QUALITY, VIEW_MODE, AUDIO }
 
 /** Which part of the player's controls the remote is driving. */
 sealed interface PlayerControlsLevel {

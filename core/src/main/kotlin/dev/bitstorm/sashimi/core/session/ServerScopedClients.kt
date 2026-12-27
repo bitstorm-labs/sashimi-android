@@ -81,6 +81,17 @@ class ServerScopedClients(
             else -> clientFor(downloadServerId) ?: nobody()
         }
 
+    /** Whether [client] is signed in where a download from [serverId] came from, as the person it is for. */
+    fun isFor(
+        client: MediaServerClient,
+        serverId: String,
+    ): Boolean =
+        if (serverId.isEmpty()) {
+            client.kind == unattributed.kind && client.storageKey == unattributed.storageKey
+        } else {
+            servers().firstOrNull { it.id == serverId }?.let(client::isOn) == true
+        }
+
     /** The dedicated client for a server whose config and credential the caller already holds. Null when there is none for its kind. */
     fun dedicated(
         server: ServerConfig,

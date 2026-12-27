@@ -42,6 +42,11 @@ class DownloadRepository(
         ticks: Long,
     ) = dao.savePlaybackPosition(key.serverId, key.itemId, ticks)
 
+    suspend fun saveChapters(
+        key: DownloadKey,
+        chapters: String,
+    ) = dao.saveChapters(key.serverId, key.itemId, chapters)
+
     suspend fun saveSubtitles(
         key: DownloadKey,
         subtitles: List<DownloadedSubtitle>,

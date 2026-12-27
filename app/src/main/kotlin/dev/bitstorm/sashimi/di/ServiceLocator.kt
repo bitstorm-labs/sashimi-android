@@ -746,6 +746,9 @@ object ServiceLocator {
         downloadServerId: String? = null,
     ): MediaServerClient? = serverClients.forPlayback(serverId, downloadServerId)
 
+    /** Whose download of [itemId] plays when the route doesn't say, or null when there is none. */
+    fun downloadServerFor(itemId: String): String? = downloadManager.serverOfPlayable(itemId, session.activeServerId.value)
+
     /** A UUID generated once per install and reused (mirrors the Swift deviceId). */
     private fun stableDeviceId(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

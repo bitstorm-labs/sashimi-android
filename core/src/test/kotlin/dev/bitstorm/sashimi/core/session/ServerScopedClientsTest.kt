@@ -9,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ServerScopedClientsTest {
@@ -166,5 +167,25 @@ class ServerScopedClientsTest {
             nobody,
             clients.forPlayback(serverId = null, downloadServerId = "b"),
         )
+    }
+
+    @Test
+    fun `a client is for the downloads of its own sign-in alone`() {
+        val old = client("https://jellyfin.example", "t", "ua")
+        val clients =
+            ServerScopedClients(
+                shared = shared,
+                activeServerId = { active },
+                servers = { servers },
+                credentialFor = { id -> tokens[id]?.let { Credential(it, "id-$id") } },
+                unattributed = old,
+            ) { server, credential -> client(server.url, credential.token, server.userId) }
+        val onB = clients.forPlayback(serverId = null, downloadServerId = "b")!!
+        assertTrue(clients.isFor(onB, "b"))
+        assertFalse("another server's", clients.isFor(onB, "a"))
+        assertFalse("another person's on the same server", clients.isFor(client(b.url, "t", "somebody"), "b"))
+        assertFalse("a server that is gone", clients.isFor(onB, "gone"))
+        assertTrue("from before servers were noted", clients.isFor(old, ""))
+        assertFalse(clients.isFor(onB, ""))
     }
 }

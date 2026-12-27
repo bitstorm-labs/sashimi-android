@@ -118,6 +118,23 @@ class PlayerViewModelTest {
             """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000,""" +
             """"UserData":{"PlaybackPositionTicks":${if (number == 1) firstLeftAtTicks else 0},"Played":false}}"""
 
+    /** As Jellyfin: with the item, and not in a list of episodes. */
+    private fun chaptersOf(number: Int): String {
+        val names = listOf("Opening", "Storm", "Credits")
+        val all = chapterStartsMs.mapIndexed { index, ms -> """{"StartPositionTicks":${ms * 10_000},"Name":"${names[index]} $number"}""" }
+        return ""","Chapters":$all"""
+    }
+
+    private var chapterStartsMs = listOf(0L, 600_000L)
+
+    private var episodes = 2
+
+    /** What the server says of the second episode waits here; open unless a test closes it. */
+    @Volatile private var second = CountDownLatch(0)
+
+    /** The saved servers the player's client is signed in to. */
+    private var signedInTo = setOf("a")
+
     /** Stream requests wait here, so a test decides when a stream fails. */
     @Volatile private var stream = CountDownLatch(1)
 
@@ -184,13 +201,20 @@ class PlayerViewModelTest {
                             segments.await(20, TimeUnit.SECONDS)
                             json("""{"Items":[]}""")
                         }
-                        Regex("/Users/u1/Items/e[12]").matches(path) -> {
+                        Regex("/Users/u1/Items/e[123]").matches(path) -> {
                             itemRequests += path
                             item.await(20, TimeUnit.SECONDS)
+                            if (path.endsWith("e2")) second.await(20, TimeUnit.SECONDS)
                             val number = path.last().digitToInt()
-                            if (itemStatus == 200) json(episode(number)) else MockResponse().setResponseCode(itemStatus)
+                            if (itemStatus ==
+                                200
+                            ) {
+                                json(episode(number).dropLast(1) + chaptersOf(number) + "}")
+                            } else {
+                                MockResponse().setResponseCode(itemStatus)
+                            }
                         }
-                        path == "/Shows/s1/Episodes" -> json("""{"Items":[${episode(1)},${episode(2)}],"TotalRecordCount":2}""")
+                        path == "/Shows/s1/Episodes" -> json("""{"Items":${(1..episodes).map(::episode)},"TotalRecordCount":$episodes}""")
                         else -> MockResponse().setResponseCode(404)
                     }
                 }
@@ -207,6 +231,7 @@ class PlayerViewModelTest {
     fun tearDown() {
         segments.countDown()
         item.countDown()
+        second.countDown()
         stream.countDown()
         tuning.countDown()
         store.clear()
@@ -601,6 +626,7 @@ class PlayerViewModelTest {
             trailerItemId = null,
             downloadServerId = null,
             activeServerId = { "a" },
+            isFor = { _, serverId -> serverId in signedInTo },
             remotePresence = RemoteControlPresence(),
             keepNextSync =
                 KeepNextEpisodesSync(
@@ -1057,6 +1083,107 @@ class PlayerViewModelTest {
         vm.onRebuilding()
         vm.onForegrounded()
         assertFalse(vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `the next episode has its own chapters, though its list doesn't say them`() {
+        val vm = viewModel()
+        until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertEquals(listOf("Opening 1" to 0L, "Storm 1" to 600_000L), vm.chapters.value.map { it.title to it.startMs })
+        vm.onPlaybackEnded()
+        until("Up Next is there") { vm.state.value.upNext != null }
+        vm.playUpNext()
+        until("the second one's") {
+            vm.chapters.value
+                .firstOrNull()
+                ?.title == "Opening 2"
+        }
+    }
+
+    @Test
+    fun `chapters that come late are not the next episode's`() {
+        episodes = 3
+        second = CountDownLatch(1)
+        val vm = viewModel()
+        for (number in 2..3) {
+            until("the stream is loaded") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+            vm.onPlaybackEnded()
+            until("Up Next is there") {
+                vm.state.value.upNext
+                    ?.state
+                    ?.episode
+                    ?.id == "e$number"
+            }
+            vm.playUpNext()
+        }
+
+        fun first() =
+            vm.chapters.value
+                .firstOrNull()
+                ?.title
+        until("the third one's") { first() == "Opening 3" }
+        second.countDown()
+        repeat(50) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+            Thread.sleep(10)
+        }
+        assertEquals("Opening 3", first())
+    }
+
+    /** Going to one would end the title, and count it as watched. */
+    @Test
+    fun `a chapter at or past the end of the video is none, once its length is known`() {
+        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        chapterStartsMs = listOf(0L, 1_000L, 600_000L)
+        val vm = viewModel()
+        until("the last one is gone") { vm.chapters.value.map { it.startMs } == listOf(0L, 1_000L) }
+        store.clear()
+        chapterStartsMs = listOf(0L, 600_000L)
+        val other = viewModel()
+        until("it plays") { other.player.duration in 1..10_000 }
+        until("one alone is none") { other.chapters.value.isEmpty() }
+    }
+
+    @Test
+    fun `a jump past the end goes nowhere, and watches nothing`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("it is on") { vm.player.duration in 1..10_000 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(500)
+        // Within what the title is said to last, and past that too.
+        for (ms in listOf(600_000L, RUNTIME / 10_000 + 1)) {
+            vm.seekToAbsolute(ms)
+            repeat(50) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+            assertEquals("$ms", 500L, vm.player.currentPosition)
+            assertNull(vm.state.value.upNext)
+        }
+        assertTrue("${saved("e1")}", saved("e1").first < RUNTIME / 2)
+        vm.player.play()
+        vm.seekToAbsolute(RUNTIME / 10_000)
+        until("the end of the bar is the end") { vm.state.value.upNext != null }
+        until("and is watched") { saved("e1").first == RUNTIME }
+    }
+
+    /** Opened while the phone thinks it is offline, say. */
+    @Test
+    fun `another server's download only plays, and nothing goes from one server to the other`() {
+        signedInTo = setOf("b")
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(700)
+        vm.playerListener.onIsPlayingChanged(false)
+        until("its position is kept for its own server") { saved("e1") == 7_000_000L to true }
+        vm.selectQuality(QualityOption.P720)
+        assertEquals(PlayerViewModel.OTHER_SERVER_MESSAGE, vm.state.value.notice)
+        assertFalse(vm.state.value.isLoading)
+        vm.onPlaybackEnded()
+        until("it is over") { vm.state.value.playbackEnded }
+        closedAndSettled()
+        assertNull(runBlocking { db.downloadDao().get("a", "e1")!!.chapters })
+        assertEquals("this one is asked and told nothing", emptyList<String>(), paths.toList())
     }
 
     @Test
