@@ -26,6 +26,7 @@ import java.net.DatagramSocket
 import java.net.InetSocketAddress
 import java.net.SocketTimeoutException
 import java.net.URI
+import java.net.URISyntaxException
 
 /** A Jellyfin server that answered on this network. Anyone there can answer, with any [name]: only a suggestion. */
 data class FoundServer(
@@ -241,7 +242,13 @@ private fun plainName(name: String): String =
         .take(MAX_NAME)
 
 private fun httpPort(address: String?): Int? {
-    val uri = runCatching { URI(address?.let { if ("://" in it) it else "http://$it" } ?: return null) }.getOrNull() ?: return null
+    if (address == null) return null
+    val uri =
+        try {
+            URI(if ("://" in address) address else "http://$address")
+        } catch (_: URISyntaxException) {
+            return null
+        }
     return uri.port.takeIf { uri.scheme.equals("http", ignoreCase = true) && it in 1..65_535 }
 }
 
