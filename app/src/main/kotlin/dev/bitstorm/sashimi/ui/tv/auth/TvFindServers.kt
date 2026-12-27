@@ -109,7 +109,7 @@ private fun ServerRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(server.address, color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 1)
+            Text(server.address, color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 17.sp)
             for (note in notes) Text(note, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }

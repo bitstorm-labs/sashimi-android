@@ -8,6 +8,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.JellyfinOnLan
@@ -34,6 +37,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +47,20 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import kotlin.coroutines.EmptyCoroutineContext
+
+/** None of the text is cut off. */
+internal fun SemanticsNodeInteraction.assertIsWhole() {
+    val layouts = mutableListOf<TextLayoutResult>()
+    fetchSemanticsNode()
+        .config[SemanticsActions.GetTextLayoutResult]
+        .action!!
+        .invoke(layouts)
+    val layout = layouts.single()
+    assertFalse("lines left out", layout.multiParagraph.didExceedMaxLines)
+    for (line in 0 until layout.lineCount) {
+        assertTrue("line $line", layout.getLineRight(line) <= layout.size.width && layout.getLineBottom(line) <= layout.size.height)
+    }
+}
 
 /** Finding servers on the phone's sign-in screen, over the real view model and a made-up network. */
 @RunWith(RobolectricTestRunner::class)
@@ -126,6 +144,26 @@ class FindServersTest {
             }
         assertTrue("$width", width <= 480.dp)
     }
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi", fontScale = 1.5f)
+    fun `with large text on a small phone the address of a picked one is whole`() = pickedIsWhole("phone-servers-large-text")
+
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-xhdpi", fontScale = 2f)
+    fun `with the largest too`() = pickedIsWhole("phone-servers-largest-text")
+
+    private fun pickedIsWhole(name: String) =
+        JellyfinOnLan("Lantern House", port = 18_096, path = "/media/jellyfin-for-everybody").use { house ->
+            show(listOf(house.network))
+            compose.onNodeWithText("Find Servers on Network").performScrollTo().performClick()
+            waitFor("Lantern House")
+            val address = compose.onNodeWithText("127.0.0.1:18096/media/jellyfin-for-everybody", useUnmergedTree = true)
+            address.assertIsWhole()
+            compose.onNodeWithText("Lantern House").performScrollTo().performClick()
+            address.assertIsWhole()
+            picture(name)
+        }
 
     @Test
     fun `without Wi-Fi it says so, and typing goes on`() {

@@ -1,7 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.auth
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -62,7 +60,6 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
-import kotlinx.coroutines.launch
 
 private val FormWidth = 410.dp
 
@@ -180,12 +177,10 @@ private fun ServerStep(
     message: String?,
     localServers: LocalServerSearch,
     savedServers: List<ServerConfig>,
-    scroll: ScrollState = rememberScrollState(),
-) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(scroll)) {
+) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(rememberScrollState())) {
     val address = remember { FocusRequester() }
     LaunchedEffect(Unit) { address.requestFocus() }
     val connect = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
     Column(Modifier.padding(top = 28.dp).width(FormWidth)) {
         TvTextField(
             label = "Server URL",
@@ -213,11 +208,8 @@ private fun ServerStep(
         onFind = actions.onFindServers,
         onPick = {
             actions.onPickServer(it)
-            // To see the whole address, and connect with one more press.
-            scope.launch {
-                scroll.scrollTo(0)
-                connect.requestFocus()
-            }
+            // Connects with one more press. The page winds back with it, to where the whole address is seen.
+            connect.requestFocus()
         },
         Modifier.padding(top = 14.dp, bottom = TvMargins.Vertical).width(FormWidth),
     )

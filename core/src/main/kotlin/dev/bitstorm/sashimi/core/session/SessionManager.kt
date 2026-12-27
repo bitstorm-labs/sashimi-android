@@ -561,6 +561,19 @@ class SessionManager(
         scope.launch { endUnusedSession(serverUrl, credential) }
     }
 
+    /** [entry] with what its server calls itself, which one saved by an older app doesn't have. */
+    private fun withJellyfinId(
+        entry: ServerConfig,
+        jellyfinId: String?,
+    ): ServerConfig {
+        if (jellyfinId == null || jellyfinId == entry.jellyfinId) return entry
+        val updated = entry.copy(jellyfinId = jellyfinId)
+        _servers.value = _servers.value.map { if (it.id == entry.id) updated else it }
+        // Signed in all the same when it fails: only a hint at sign-in is lost.
+        runCatching { serverStore.saveServers(_servers.value) }
+        return updated
+    }
+
     private class SignedInEntry(
         val server: ServerConfig,
         val isNew: Boolean,
@@ -582,7 +595,7 @@ class SessionManager(
             // Genuine duplicate: the live session goes on as it is.
             if (liveCredential(serverUrl, user).let { it != null && it != refused }) throw SessionError.DuplicateServer
             saveCredential(credential, existing.id, replacing = old)
-            return SignedInEntry(existing, isNew = false, replaced = old)
+            return SignedInEntry(withJellyfinId(existing, user.serverId), isNew = false, replaced = old)
         }
         val server =
             ServerConfig(

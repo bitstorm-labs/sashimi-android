@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.server
 
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -38,6 +39,9 @@ data class FoundServer(
     /** For the screen: where it is, whatever it calls itself. */
     val address: String get() = url.substringAfter("://")
 
+    /** The machine that answered. */
+    internal val host: String get() = address.substringBefore(':')
+
     /**
      * What to say beside it when its name alone doesn't tell it from others: those [found] with it, and those
      * [saved]. A saved server found at another address is most often the same one, reached from outside
@@ -47,7 +51,7 @@ data class FoundServer(
         found: List<FoundServer>,
         saved: List<ServerConfig>,
     ): List<String> {
-        val alike = saved.filter { it.name.sameNameAs(name) }
+        val alike = saved.filter { it.kind == ServerKind.JELLYFIN && it.name.sameNameAs(name) }
         val here = alike.filter { it.url.trimEnd('/').equals(url, ignoreCase = true) }
         val other = (here.ifEmpty { alike }).firstOrNull()
         val hasOtherId = other?.jellyfinId.let { it != null && it != id }
@@ -114,7 +118,8 @@ class LocalServerFinder(
             }
     }
 
-    /** What was found stays listed. */
+    /** What was found stays listed, and nothing is added. */
+    @Synchronized
     fun stop() {
         job?.cancel()
         _search.update { if (it.status == Status.SEARCHING) it.copy(status = Status.IDLE) else it }
@@ -160,7 +165,7 @@ class LocalServerFinder(
                         continue
                     }
                     if (!network.contains(answer.address)) continue
-                    foundServer(String(answer.data, 0, answer.length), answer.address.hostAddress.orEmpty())?.let(::add)
+                    foundServer(String(answer.data, 0, answer.length), answer.address.hostAddress.orEmpty())?.let { add(it) }
                 }
             }
         } catch (_: IOException) {
@@ -180,11 +185,18 @@ class LocalServerFinder(
         } > 0
 
     /** Told apart by address and not by Jellyfin's id, which servers copied from one another share. */
-    private fun add(server: FoundServer) =
+    @Synchronized
+    private fun CoroutineScope.add(server: FoundServer) {
+        // Stopped while this answer came in: the list may be the next search's by now.
+        if (!isActive) return
         _search.update { now ->
-            val isNew = now.status == Status.SEARCHING && now.servers.none { it.url == server.url } && now.servers.size < MAX_SERVERS
+            val isNew =
+                now.servers.none { it.url == server.url } &&
+                    now.servers.count { it.host == server.host } < MAX_PER_SENDER &&
+                    now.servers.size < MAX_SERVERS
             if (isNew) now.copy(servers = now.servers + server) else now
         }
+    }
 
     private companion object {
         val QUESTION = "Who is JellyfinServer?".toByteArray()
@@ -194,6 +206,9 @@ class LocalServerFinder(
 
         /** Nobody has more, and an endless list would be somebody's doing. */
         const val MAX_SERVERS = 20
+
+        /** So that one machine can't fill the list and keep the others out. */
+        const val MAX_PER_SENDER = 4
     }
 }
 
@@ -209,9 +224,9 @@ private val answers = Json { ignoreUnknownKeys = true }
 /**
  * The server behind an answer from [sender], or null when it isn't Jellyfin's.
  *
- * The answer's own address is whatever its owner set, often a name for the internet: only its port is
- * used, so an answer never leads to another machine. http, because that is what Jellyfin serves on a
- * local network. A port given for https doesn't speak it, so then Jellyfin's usual one.
+ * The answer's own address is whatever its owner set, often a name for the internet: only its port and
+ * its path are used, so an answer never leads to another machine. http, because that is what Jellyfin
+ * serves on a local network. A port given for https doesn't speak it, so then Jellyfin's usual one.
  */
 internal fun foundServer(
     answer: String,
@@ -224,31 +239,96 @@ internal fun foundServer(
             return null
         }
     if (server.id.isBlank()) return null
-    val url = "http://$sender:${httpPort(server.address) ?: DEFAULT_PORT}"
+    val address = server.address?.let(::uriOf)
+    val url = "http://$sender:${address?.httpPort() ?: DEFAULT_PORT}${address?.plainPath().orEmpty()}"
     if (url.toHttpUrlOrNull() == null) return null
     return FoundServer(plainName(server.name).ifEmpty { "Jellyfin" }, url, server.id)
 }
 
+private fun uriOf(address: String): URI? =
+    try {
+        URI(if ("://" in address) address else "http://$address")
+    } catch (_: URISyntaxException) {
+        null
+    }
+
+private fun URI.httpPort(): Int? = port.takeIf { scheme.equals("http", ignoreCase = true) && it in 1..65_535 }
+
+/** The base path a server can have, as in "/jellyfin". One with anything unusual in it is left out. */
+private fun URI.plainPath(): String? =
+    rawPath
+        ?.trimEnd('/')
+        ?.takeIf { it.length <= MAX_PATH && PLAIN_PATH.matches(it) && it.split('/').none { part -> part == "." || part == ".." } }
+
 /** On one line and in the order it is read: a name can't pass for something else on the screen. */
-private fun plainName(name: String): String =
-    name
-        .map { if (it.isISOControl() || it.category in INVISIBLE) ' ' else it }
-        .joinToString("")
+private fun plainName(name: String): String {
+    val points = name.codePoints().toArray()
+    val plain = StringBuilder()
+    var marks = 0
+    points.forEachIndexed { i, point ->
+        val isMark = point.isMark
+        marks = if (isMark) marks + 1 else 0
+        when {
+            point == JOINER && points.joinsEmojiAt(i) -> plain.appendCodePoint(point)
+            point.isHidden -> plain.append(' ')
+            // On nothing, or piled up over the lines above.
+            isMark && (marks > MAX_MARKS || plain.isEmpty() || plain.last() == ' ') -> Unit
+            else -> plain.appendCodePoint(point)
+        }
+    }
+    return plain
         .trim()
         .replace(Regex("\\s+"), " ")
-        .take(MAX_NAME)
-
-private fun httpPort(address: String?): Int? {
-    if (address == null) return null
-    val uri =
-        try {
-            URI(if ("://" in address) address else "http://$address")
-        } catch (_: URISyntaxException) {
-            return null
-        }
-    return uri.port.takeIf { uri.scheme.equals("http", ignoreCase = true) && it in 1..65_535 }
+        .takeWhole(MAX_NAME)
+        .trimEnd()
 }
 
-private val INVISIBLE = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
+/** At most [max] long, without half an emoji or a letter that lost its accent at the end. */
+private fun String.takeWhole(max: Int): String {
+    if (length <= max) return this
+    var end = 0
+    var next = 0
+    var previous = 0
+    var isHalfFlag = false
+    while (next <= max) {
+        val point = codePointAt(next)
+        val isFlag = point in FLAG_LETTERS
+        val goesOn = point.isMark || point == JOINER || point in SKIN_TONES || previous == JOINER || (isFlag && isHalfFlag)
+        if (!goesOn) end = next
+        isHalfFlag = isFlag && !isHalfFlag
+        previous = point
+        next += Character.charCount(point)
+    }
+    return take(end)
+}
+
+private val Int.isMark: Boolean
+    get() = Character.getType(this).toByte().let { it == Character.NON_SPACING_MARK || it == Character.ENCLOSING_MARK }
+
+private val Int.isHidden: Boolean
+    get() = Character.isISOControl(this) || Character.getType(this).toByte() in INVISIBLE || this in BLANK_LETTERS
+
+private fun IntArray.joinsEmojiAt(index: Int): Boolean {
+    val before = getOrNull(index - 1) ?: return false
+    val after = getOrNull(index + 1) ?: return false
+    return (before.isSymbol || before in SKIN_TONES || before == EMOJI_STYLE) && after.isSymbol
+}
+
+private val Int.isSymbol: Boolean get() = Character.getType(this).toByte() == Character.OTHER_SYMBOL
+
+private val INVISIBLE =
+    setOf(Character.FORMAT, Character.LINE_SEPARATOR, Character.PARAGRAPH_SEPARATOR, Character.SURROGATE, Character.UNASSIGNED)
+
+/** Letters and marks by their category, but there is nothing to see. */
+private val BLANK_LETTERS = setOf(0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0)
+private val SKIN_TONES = 0x1F3FB..0x1F3FF
+private val FLAG_LETTERS = 0x1F1E6..0x1F1FF
+private const val JOINER = 0x200D
+private const val EMOJI_STYLE = 0xFE0F
 private const val DEFAULT_PORT = 8096
 private const val MAX_NAME = 60
+
+/** No writing puts more on one letter. */
+private const val MAX_MARKS = 3
+private const val MAX_PATH = 100
+private val PLAIN_PATH = Regex("(/[A-Za-z0-9._~-]+)+")

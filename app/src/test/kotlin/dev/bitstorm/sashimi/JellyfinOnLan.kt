@@ -11,6 +11,7 @@ import kotlin.concurrent.thread
 class JellyfinOnLan(
     name: String,
     port: Int = 8096,
+    path: String = "",
 ) : AutoCloseable {
     private val socket = DatagramSocket(0, HERE)
 
@@ -22,7 +23,7 @@ class JellyfinOnLan(
     val network = LocalNetwork(HERE, prefixLength = 32, open = { DatagramSocket() }, port = socket.localPort)
 
     init {
-        val answer = """{"Address":"http://192.0.2.1:$port","Id":"$name","Name":"$name"}""".toByteArray()
+        val answer = """{"Address":"http://192.0.2.1:$port$path","Id":"$name","Name":"$name"}""".toByteArray()
         thread(isDaemon = true) {
             val packet = DatagramPacket(ByteArray(100), 100)
             while (!socket.isClosed) {

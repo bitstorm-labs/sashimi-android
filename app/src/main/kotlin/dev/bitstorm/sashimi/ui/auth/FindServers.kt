@@ -100,7 +100,7 @@ private fun ServerRow(
     Icon(Icons.Filled.Dns, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     Column(Modifier.weight(1f)) {
         Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
-        Text(server.address, color = SashimiTextSecondary, maxLines = 1, style = MaterialTheme.typography.bodyMedium)
+        Text(server.address, color = SashimiTextSecondary, style = MaterialTheme.typography.bodyMedium)
         for (note in notes) Text(note, color = SashimiTextSecondary, style = MaterialTheme.typography.bodySmall)
     }
     if (isPicked) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

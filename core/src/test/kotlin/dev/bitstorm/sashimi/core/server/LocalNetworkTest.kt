@@ -37,6 +37,8 @@ class LocalNetworkTest {
     @Before
     fun offline() = manager.clearAllNetworks()
 
+    private val added = mutableMapOf<Int, Network>()
+
     private fun network(
         id: Int,
         transports: List<Int>,
@@ -57,6 +59,7 @@ class LocalNetworkTest {
             ReflectionHelpers.callInstanceMethod<Boolean>(links, "addLinkAddress", from(LinkAddress::class.java, link))
         }
         manager.addNetwork(network, null)
+        added[id] = network
         manager.setNetworkCapabilities(network, capabilities)
         manager.setLinkProperties(network, links)
     }
@@ -83,6 +86,18 @@ class LocalNetworkTest {
     fun `a network without an IPv4 address of its own has nobody to ask`() {
         network(1, listOf(TRANSPORT_WIFI), listOf("2001:db8::2/64", "169.254.3.4/16", "192.0.2.1/32"))
         assertEquals(emptyList<String>(), broadcasts())
+    }
+
+    /** Else a VPN, or mobile data where the Wi-Fi has no internet, would carry the question. */
+    @Test
+    fun `the socket is on the network it asks`() {
+        network(1, listOf(TRANSPORT_WIFI), listOf("192.0.2.5/24"))
+        network(2, listOf(TRANSPORT_CELLULAR), listOf("10.9.9.9/24"))
+        localNetworks(app).single().open().use {
+            assertTrue(shadowOf(added.getValue(1)).isSocketBound(it))
+            assertFalse(shadowOf(added.getValue(2)).isSocketBound(it))
+            assertTrue(it.broadcast)
+        }
     }
 
     @Test

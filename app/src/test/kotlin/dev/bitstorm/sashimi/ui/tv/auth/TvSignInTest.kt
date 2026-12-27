@@ -23,6 +23,7 @@ import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
+import dev.bitstorm.sashimi.ui.auth.assertIsWhole
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -228,6 +229,12 @@ class TvSignInTest {
 
     private fun found(count: Int) = List(count) { FoundServer("Server ${it + 1}", "http://192.0.2.${it + 1}:8096", "$it") }
 
+    private fun titleTop() =
+        tv.compose
+            .onNodeWithText("Enter your Jellyfin server address")
+            .fetchSemanticsNode()
+            .positionInRoot.y
+
     @Test
     fun `with a remote alone, the servers on the network are found and one is picked`() {
         show(AuthUiState())
@@ -255,6 +262,7 @@ class TvSignInTest {
             assertEquals("Server ${it + 1} 192.0.2.${it + 1}:8096", tv.focusedText())
             assertTrue("in view", tv.focusIsOnScreen())
         }
+        assertTrue("wound on", titleTop() < 0)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("only filled in", listOf("find", "pick http://192.0.2.8:8096"), done)
         state = AuthUiState(serverUrl = "http://192.0.2.8:8096")
@@ -263,6 +271,7 @@ class TvSignInTest {
         tv.compose.onNodeWithText("http://192.0.2.8:8096").assertIsDisplayed()
         val address = tv.compose.onNodeWithText("http://192.0.2.8:8096").fetchSemanticsNode()
         assertEquals("all of it in view", address.size.height.toFloat(), address.boundsInRoot.height, 1f)
+        assertTrue("the page's start is back", titleTop() >= 0)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("connect", done.last())
     }
@@ -277,6 +286,25 @@ class TvSignInTest {
         state = connected.copy(normalizedUrl = "https://jellyfin.test")
         tv.compose.waitForIdle()
         assertShows(warning, times = 0)
+    }
+
+    @Test
+    @Config(fontScale = 2f)
+    fun `a long address is there to the end`() {
+        show(AuthUiState())
+        val address = "192.0.2.124:18096/media/jellyfin-for-everybody-in-the-house"
+        search = LocalServerSearch(Status.FINISHED, listOf(FoundServer("Attic", "http://$address", "1")))
+        tv.compose.waitForIdle()
+        tv.compose.onNodeWithText(address, useUnmergedTree = true).assertIsWhole()
+        tv.press(KEYCODE_DPAD_DOWN, times = 3)
+        assertEquals("Attic $address", tv.focusedText())
+        tv.screenshot("signin-servers-largest-text")
+        tv.press(KEYCODE_DPAD_CENTER)
+        state = AuthUiState(serverUrl = "http://$address")
+        tv.compose.waitForIdle()
+        assertEquals("Connect", tv.focusedText())
+        tv.compose.onNodeWithText("http://$address").assertIsDisplayed()
+        tv.screenshot("signin-servers-largest-text-picked")
     }
 
     @Test
