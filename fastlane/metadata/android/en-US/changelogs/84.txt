@@ -1,0 +1,3 @@
+• Edit Metadata no longer removes people from the cast when you change something else.
+• Find Servers on Network: pick your Jellyfin server from a list instead of typing its address.
+• The Quick Connect page shows which server the code is for.
