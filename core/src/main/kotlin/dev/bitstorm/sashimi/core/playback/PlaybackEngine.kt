@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
 import dev.bitstorm.sashimi.core.model.resolutionLabel
 import dev.bitstorm.sashimi.core.plex.PlexPlayDetails
+import dev.bitstorm.sashimi.core.server.ConversionRights
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
@@ -81,6 +82,8 @@ class PlaybackEngine(
     ): PlaybackSource {
         // The stream is asked for, addressed and later ended as one entry.
         val asking = client.pinned()
+        val rights = if (receiver != null) asking.conversionRights() else ConversionRights()
+        if (!rights.video) throw PlaybackError.NotConverted
         val streamingBitrate = (maxBitrate ?: autoCeiling()).let { receiver?.bitrate(it) ?: it }
         var audioIndex = audioStreamIndex
         var subtitleIndex = subtitleStreamIndex
@@ -173,14 +176,39 @@ class PlaybackEngine(
                 } else {
                     first
                 }
-            if (receiver != null && SourceSelector.choose(source) !is SourceChoice.Transcode) throw PlaybackError.NotConverted
-            val built = buildSource(asking, itemId, source, response.playSessionId, resumeTicks, streamingBitrate)
+            if (receiver != null && !isForTv(asking, source, response.playSessionId, audioIndex, rights)) throw PlaybackError.NotConverted
+            val stream =
+                if (receiver ==
+                    null
+                ) {
+                    source
+                } else {
+                    source.copy(transcodingUrl = source.transcodingUrl?.let(asking::withoutScrubPictures))
+                }
+            val built = buildSource(asking, itemId, stream, response.playSessionId, resumeTicks, streamingBitrate)
             used = response.playSessionId
             return if (receiver == null) built else built.copy(appliedSubtitleIndex = built.appliedSubtitleIndex ?: subtitleIndex)
         } finally {
             // Plex holds the subtitle of each stream it has answered for until that ends.
             withContext(NonCancellable) { sessions.filter { it != used }.forEach { asking.dropPlayback(it) } }
         }
+    }
+
+    /** What the server answered with is a [ReceiverStream], as far as it can be known before it plays. */
+    private fun isForTv(
+        asking: MediaServerClient,
+        source: MediaSourceInfo,
+        playSessionId: String?,
+        audioIndex: Int?,
+        rights: ConversionRights,
+    ): Boolean {
+        if (SourceSelector.choose(source) !is SourceChoice.Transcode) return false
+        val made = playSessionId?.let(asking::playDetails)
+        if (made != null && (!made.reencodesVideo || made.videoCodec != "h264")) return false
+        if (rights.audio) return true
+        val sounds = source.audioStreams
+        val sound = sounds.firstOrNull { it.index == (audioIndex ?: source.defaultAudioStreamIndex) } ?: sounds.firstOrNull() ?: return true
+        return sound.codec == "aac" && sound.channels in 1..2
     }
 
     /** See [PlaybackSource.mayBurnIn]. */

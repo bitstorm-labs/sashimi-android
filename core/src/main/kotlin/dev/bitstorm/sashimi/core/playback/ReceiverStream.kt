@@ -3,17 +3,17 @@ package dev.bitstorm.sashimi.core.playback
 /**
  * What a Cast device is sent: H.264 with stereo AAC in TS segments, without HDR, and with the subtitle in the picture,
  * made anew by the server whatever the film is in. It is the stream the Apple app sends to a TV it doesn't know, with
- * the same limits: what a TV can't play it often doesn't say, so it is asked for nothing it might not.
+ * the same limits or lower ones: what a TV can't play it often doesn't say, so it is asked for nothing it might not.
+ * Plex may make the sound MP3 instead, which they all play too.
  */
 data class ReceiverStream(
     /** Bits a second. */
     val maxBitrate: Int = 12_000_000,
     val maxWidth: Int = 1920,
     val maxHeight: Int = 1080,
-    /** H.264's, times ten. */
-    val maxLevel: Int = 42,
-    /** Null for whatever the film has. */
-    val maxFrameRate: Int? = null,
+    /** H.264's, times ten. With [maxFrameRate], what a Chromecast of the first or second generation takes at 1080p. */
+    val maxLevel: Int = 41,
+    val maxFrameRate: Int = 30,
 ) {
     fun bitrate(wanted: Int): Int = minOf(wanted, maxBitrate)
 
@@ -43,7 +43,7 @@ data class ReceiverStream(
                                 atMost("Height", maxHeight),
                                 atMost("VideoLevel", maxLevel),
                                 atMost("VideoBitDepth", 8),
-                                maxFrameRate?.let { atMost("VideoFramerate", it) },
+                                atMost("VideoFramerate", maxFrameRate),
                                 ProfileCondition("EqualsAny", "VideoProfile", "high|main|baseline|constrained baseline"),
                                 ProfileCondition("EqualsAny", "VideoRangeType", VideoRanges.SDR),
                             ),
@@ -68,7 +68,7 @@ data class ReceiverStream(
 
     companion object {
         /** A smart display: Google gives 720p at 30 frames a second for the bigger one. */
-        private val SMALL = ReceiverStream(maxBitrate = 6_000_000, maxWidth = 1280, maxHeight = 720, maxLevel = 41, maxFrameRate = 30)
+        private val SMALL = ReceiverStream(maxBitrate = 6_000_000, maxWidth = 1280, maxHeight = 720)
 
         /** For the Cast device that calls itself [model], as in "Google Nest Hub Max". */
         fun of(model: String?): ReceiverStream {

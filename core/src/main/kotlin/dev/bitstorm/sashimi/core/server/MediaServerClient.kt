@@ -20,6 +20,12 @@ import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
+/** Whether the server makes the picture and the sound of a video into something else for the person signed in. */
+data class ConversionRights(
+    val video: Boolean = true,
+    val audio: Boolean = true,
+)
+
 /**
  * What the screens and the services they share ask of a server, whatever it runs. The models are
  * Jellyfin's; another kind of server is translated into them.
@@ -235,6 +241,15 @@ interface MediaServerClient {
      * comes with the stream or not at all.
      */
     val extractsSubtitles: Boolean get() = true
+
+    /**
+     * What the server converts for this person. Jellyfin names a stream for somebody who may not have the video
+     * converted as well, with the picture as it is in the file. Plex says it with each stream: see [playDetails].
+     */
+    suspend fun conversionRights(): ConversionRights = ConversionRights()
+
+    /** The path of a converted stream for a TV, which may stop at a playlist that names pictures to scrub by. */
+    fun withoutScrubPictures(path: String): String = path
 
     /** What the stream of [playSessionId] is really made of, when the server says so. */
     fun playDetails(playSessionId: String): PlexPlayDetails? = null

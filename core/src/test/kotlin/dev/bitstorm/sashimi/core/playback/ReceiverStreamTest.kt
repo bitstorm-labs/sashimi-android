@@ -23,6 +23,10 @@ class ReceiverStreamTest {
     private val asked = mutableListOf<JsonObject>()
     private var transcodingUrl: String? = "/videos/film/master.m3u8?VideoBitrate=11000000&AudioBitrate=256000&TranscodeReasons=X"
 
+    /** What the server lets this person have converted. */
+    private var policy = """"EnableVideoPlaybackTranscoding":true,"EnableAudioPlaybackTranscoding":true"""
+    private var firstSound = """"Codec":"truehd","Channels":8"""
+
     private val engine by lazy {
         val http =
             OkHttpClient
@@ -32,13 +36,17 @@ class ReceiverStreamTest {
                     request.body?.let { asked += Json.parseToJsonElement(Buffer().also(it::writeTo).readUtf8()).jsonObject }
                     val url = transcodingUrl?.let { """"TranscodingUrl":"$it",""" }.orEmpty()
                     val answer =
-                        """{"MediaSources":[{"Id":"film","Container":"mkv","Bitrate":60000000,$url"MediaStreams":[
+                        if (request.url.encodedPath == "/Users/Me") {
+                            """{"Id":"u","Policy":{$policy}}"""
+                        } else {
+                            """{"MediaSources":[{"Id":"film","Container":"mkv","Bitrate":60000000,$url"MediaStreams":[
                         {"Type":"Video","Index":0,"Codec":"hevc","Width":3840,"Height":2160,"VideoRangeType":"HDR10","VideoRange":"HDR"},
-                        {"Type":"Audio","Index":1,"Codec":"truehd","Language":"eng","IsDefault":true},
+                        {"Type":"Audio","Index":1,$firstSound,"Language":"eng","IsDefault":true},
                         {"Type":"Audio","Index":2,"Codec":"ac3","Language":"jpn"},
                         {"Type":"Subtitle","Index":3,"Codec":"subrip","Language":"eng"},
                         {"Type":"Subtitle","Index":4,"Codec":"subrip","Language":"eng","IsExternal":true},
                         {"Type":"Subtitle","Index":5,"Codec":"pgssub","Language":"eng"}]}],"PlaySessionId":"ps"}"""
+                        }
                     Response
                         .Builder()
                         .request(request)
@@ -120,13 +128,18 @@ class ReceiverStreamTest {
         assertEquals("1920", request.limit("Width"))
         assertEquals("1080", request.limit("Height"))
         assertEquals("8", request.limit("VideoBitDepth"))
-        assertEquals("42", request.limit("VideoLevel"))
+        // What a Chromecast of the first or second generation plays.
+        assertEquals("41", request.limit("VideoLevel"))
+        assertEquals("30", request.limit("VideoFramerate"))
+        assertEquals("high|main|baseline|constrained baseline", request.limits("VideoProfile").single())
         assertEquals("SDR", request.limit("VideoRangeType"))
         assertEquals("2", request.limit("AudioChannels"))
-        assertEquals(null, request.limit("VideoFramerate"))
+        assertEquals("48000", request.limit("AudioSampleRate"))
+        assertEquals("the server's own choice", null, request.limit("AudioBitrate"))
 
         assertTrue(source.isTranscoding)
         assertEquals(12_000_000, source.negotiatedCap)
+        assertTrue("no pictures to scrub by, which a TV may stop at", source.streamUrl.endsWith("&enableTrickplay=false"))
         assertEquals("the stream begins at the place asked for", 60_000L, source.timelineOffsetMs)
     }
 
@@ -139,6 +152,46 @@ class ReceiverStreamTest {
         assertEquals("12000000", asked.last().text("MaxStreamingBitrate"))
         // All of them: a Plex server is only told the first.
         assertEquals(setOf("1920"), asked.last().limits("Width").toSet())
+    }
+
+    @Test
+    fun `the lowest qualities leave the picture its share`() {
+        for ((bitrate, sound) in listOf(1_000_000 to "96000", 1_500_000 to "128000", 8_000_000 to null)) {
+            negotiate(maxBitrate = bitrate)
+            assertEquals("$bitrate", sound, asked.last().limit("AudioBitrate"))
+        }
+    }
+
+    @Test
+    fun `somebody who may not have video converted is told so, though the server names a stream`() {
+        policy = """"EnableVideoPlaybackTranscoding":false,"EnableAudioPlaybackTranscoding":true"""
+        assertThrows(PlaybackError.NotConverted::class.java) { negotiate() }
+        firstSound = """"Codec":"aac","Channels":2"""
+        assertThrows(PlaybackError.NotConverted::class.java) { negotiate() }
+        assertTrue("nothing is asked for", asked.isEmpty())
+    }
+
+    @Test
+    fun `without converted sound only stereo AAC goes to the TV`() {
+        policy = """"EnableVideoPlaybackTranscoding":true,"EnableAudioPlaybackTranscoding":false"""
+        for (sound in listOf(
+            """"Codec":"truehd","Channels":8""",
+            """"Codec":"aac","Channels":6""",
+            """"Codec":"aac"""",
+            """"Codec":"ac3","Channels":2""",
+        )) {
+            firstSound = sound
+            assertThrows(sound, PlaybackError.NotConverted::class.java) { negotiate() }
+        }
+        firstSound = """"Codec":"aac","Channels":2"""
+        assertTrue(negotiate().isTranscoding)
+        assertThrows("the other track", PlaybackError.NotConverted::class.java) { negotiate(audio = 2) }
+    }
+
+    @Test
+    fun `a server that says nothing of it is asked for the stream`() {
+        policy = ""
+        assertTrue(negotiate().isTranscoding)
     }
 
     @Test
