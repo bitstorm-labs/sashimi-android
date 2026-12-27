@@ -100,7 +100,8 @@ class TvAppTest {
                 }
             }
         tv.show {
-            TvApp(session, factory) { signInAgain ->
+            // As where only Jellyfin is offered: the choice before it is TvPlexConnectTest's.
+            TvApp(session, factory, offersPlex = false) { signInAgain ->
                 LaunchedEffect(Unit) { timesOpened++ }
                 TvButton("Signed in", onClick = {})
                 signInAgain?.invoke()
