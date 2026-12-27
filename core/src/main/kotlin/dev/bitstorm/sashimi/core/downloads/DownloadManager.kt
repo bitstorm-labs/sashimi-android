@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
@@ -1061,6 +1062,7 @@ class DownloadManager(
         val mayFetch = MayFetch()
         source.savePictures(row, fileManager, mayFetch)
         val subtitles = source.saveSubtitles(row, row.videoFileName.orEmpty(), mayFetch) { fileManager.subtitleFile(key, it) }
+        if (mayFetch() && stillWanted(key, row)) saveChapters(key, source.chapters(row.itemId))
         // Interrupted, or no answer: again another time.
         if (subtitles == null || mayFetch.saidNo || !stillWanted(key, row)) return
         repository.saveSubtitles(key, subtitles)
@@ -1139,6 +1141,7 @@ class DownloadManager(
         source.savePictures(started, fileManager, mayFetch)
         val subtitles =
             source.saveSubtitles(started, videoName, mayFetch) { fileManager.subtitleFile(key, it) } ?: source.knownSubtitles(key)
+        val chapters = if (mayFetch()) DownloadedItemEntity.encodeChapters(source.chapters(started.itemId)) else null
         // The video plays without them. What the server prepared stays until then: it says which subtitle is in it.
         val isLeftOut = mayFetch.saidNo
         setLeftOut(key, isLeftOut)
@@ -1155,6 +1158,7 @@ class DownloadManager(
                     totalBytes = size,
                     videoFileName = videoName,
                     subtitlesJson = DownloadedItemEntity.encodeSubtitles(subtitles),
+                    chaptersJson = chapters ?: row.chaptersJson,
                     posterFileName =
                         if (fileManager
                                 .imageFile(
@@ -1215,6 +1219,15 @@ class DownloadManager(
         return row.key.takeIf { localVideoFile(it) != null }
     }
 
+    /**
+     * The server whose download of [itemId] plays when nothing says which, or null when there is none. The player has
+     * to be opened on that server: its answers, and what it is told, are about the same title.
+     */
+    fun serverOfPlayable(
+        itemId: String,
+        activeServerId: String?,
+    ): String? = DownloadLookup.playable(downloads.value, itemId, serverId = null, activeServerId)?.serverId
+
     suspend fun localVideoFile(key: DownloadKey): File? {
         val row = repository.get(key) ?: return null
         if (!row.isComplete) return null
@@ -1224,6 +1237,15 @@ class DownloadManager(
 
     /** The stored download row for an item (for offline title/metadata reconstruction). */
     suspend fun downloadedItem(key: DownloadKey): DownloadedItemEntity? = repository.get(key)
+
+    /** For playing [key] without the server. One downloaded before chapters were saved gets them this way. */
+    suspend fun saveChapters(
+        key: DownloadKey,
+        chapters: List<ChapterInfo>?,
+    ) {
+        val json = DownloadedItemEntity.encodeChapters(chapters) ?: return
+        if (repository.get(key)?.chaptersJson != json) repository.saveChapters(key, json)
+    }
 
     // UNDISPATCHED: two positions are then saved in the order they are given.
     fun savePlaybackPosition(

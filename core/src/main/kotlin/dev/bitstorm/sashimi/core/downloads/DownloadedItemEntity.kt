@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import androidx.room.Entity
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -56,6 +57,8 @@ data class DownloadedItemEntity(
      * saved at all; that resolves to the active server.
      */
     val serverId: String = DownloadKey.UNKNOWN_SERVER,
+    /** JSON-encoded list of [ChapterInfo], for playing without the server. Null when it was never told. */
+    val chaptersJson: String? = null,
 ) {
     val downloadStatus: DownloadStatus get() = DownloadStatus.fromWire(status)
     val downloadQuality: DownloadQuality get() = DownloadQuality.fromWire(quality)
@@ -65,8 +68,11 @@ data class DownloadedItemEntity(
     val subtitles: List<DownloadedSubtitle>
         get() =
             subtitlesJson?.let { json ->
-                runCatching { SUBTITLE_JSON.decodeFromString<List<DownloadedSubtitle>>(json) }.getOrDefault(emptyList())
+                runCatching { JSON.decodeFromString<List<DownloadedSubtitle>>(json) }.getOrDefault(emptyList())
             } ?: emptyList()
+
+    val chapters: List<ChapterInfo>?
+        get() = chaptersJson?.let { json -> runCatching { JSON.decodeFromString<List<ChapterInfo>>(json) }.getOrNull() }
 
     /** True while queued, preparing, or actively downloading. */
     val isActive: Boolean
@@ -84,9 +90,11 @@ data class DownloadedItemEntity(
         val ACTIVE_STATUSES =
             setOf(DownloadStatus.QUEUED, DownloadStatus.PREPARING, DownloadStatus.DOWNLOADING)
 
-        val SUBTITLE_JSON = Json { ignoreUnknownKeys = true }
+        val JSON = Json { ignoreUnknownKeys = true }
 
         fun encodeSubtitles(subtitles: List<DownloadedSubtitle>): String? =
-            if (subtitles.isEmpty()) null else SUBTITLE_JSON.encodeToString(subtitles)
+            if (subtitles.isEmpty()) null else JSON.encodeToString(subtitles)
+
+        fun encodeChapters(chapters: List<ChapterInfo>?): String? = chapters?.let { JSON.encodeToString(it) }
     }
 }

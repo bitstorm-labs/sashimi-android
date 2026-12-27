@@ -12,6 +12,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import dev.bitstorm.sashimi.core.model.ChapterInfo
 import dev.bitstorm.sashimi.core.playback.AudioOutput
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities.MimeTypes
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
@@ -198,6 +199,16 @@ class PlexDownloadTransferTest {
         val text = files.localFile(key, "subtitles/${saved.single().fileName}")!!.readText()
         assertTrue(text, text.startsWith("WEBVTT") && "Hello" in text)
         assertTrue("nothing was converted", plex.sent.none { it.path.startsWith("/downloadQueue") })
+    }
+
+    @Test
+    fun `its chapters are saved with it`() {
+        val chapters = """"Chapter": [{"tag": "Harbour", "startTimeOffset": 0}, {"startTimeOffset": 600000}],"""
+        plex.json("/library/metadata/$FILM", PlexFixture.text("metadata-movie").replace("\"viewCount\": 1,", chapters))
+        insert(DownloadQuality.ORIGINAL)
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        assertEquals(Result.success(), download())
+        assertEquals(listOf(ChapterInfo(0, "Harbour"), ChapterInfo(6_000_000_000)), row()!!.chapters)
     }
 
     @Test

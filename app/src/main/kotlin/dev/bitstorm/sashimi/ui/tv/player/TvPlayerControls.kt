@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Settings
@@ -68,6 +69,8 @@ import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
+import dev.bitstorm.sashimi.core.playback.Chapters
+import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerControlsLevel
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
 import dev.bitstorm.sashimi.core.playback.SkipCountdown
@@ -76,6 +79,7 @@ import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.chapterMarks
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -106,6 +110,7 @@ internal val PlayerMenu.title: String
     get() =
         when (this) {
             PlayerMenu.INFO -> "Info"
+            PlayerMenu.CHAPTERS -> "Chapters"
             PlayerMenu.SPEED -> "Speed"
             PlayerMenu.SUBTITLES -> "Subtitles"
             PlayerMenu.QUALITY -> "Quality"
@@ -117,6 +122,7 @@ private val PlayerMenu.icon: ImageVector
     get() =
         when (this) {
             PlayerMenu.INFO -> Icons.Outlined.Info
+            PlayerMenu.CHAPTERS -> Icons.AutoMirrored.Filled.FormatListBulleted
             PlayerMenu.SPEED -> Icons.Filled.Speed
             PlayerMenu.SUBTITLES -> Icons.Filled.Subtitles
             PlayerMenu.QUALITY -> Icons.Filled.Settings
@@ -129,6 +135,7 @@ private val PlayerMenu.icon: ImageVector
 internal fun TvPlayerControls(
     state: PlayerUiState,
     item: BaseItemDto?,
+    chapters: List<PlayerChapter>,
     level: PlayerControlsLevel,
     clock: TvPlayerClock,
     use24Hour: Boolean,
@@ -155,10 +162,14 @@ internal fun TvPlayerControls(
                 .height(210.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f)))),
         )
-        if (scrub == null) MenuButtons((level as? PlayerControlsLevel.Buttons)?.open, buttonsFocus, onMenu)
-        ProgressBar(scrub?.headMs ?: positionMs, durationMs, hasFocus = level !is PlayerControlsLevel.Buttons)
+        if (scrub == null) {
+            val menus = PlayerMenu.entries.filter { it != PlayerMenu.CHAPTERS || chapters.isNotEmpty() }
+            MenuButtons(menus, (level as? PlayerControlsLevel.Buttons)?.open, buttonsFocus, onMenu)
+        }
+        ProgressBar(scrub?.headMs ?: positionMs, durationMs, chapters, hasFocus = level !is PlayerControlsLevel.Buttons)
         if (scrub != null) {
             ScrubPreview(scrub.headMs, durationMs, scrubPicture)
+            Chapters.nameAt(chapters, scrub.headMs)?.let { ChapterName(it) }
         } else {
             Times(positionMs, durationMs, isPaused = state.showPlayButton)
         }
@@ -256,12 +267,21 @@ private fun Fact(text: String) =
 
 @Composable
 private fun BoxScope.MenuButtons(
+    menus: List<PlayerMenu>,
     open: PlayerMenu?,
     focusRequester: FocusRequester,
     onMenu: (PlayerMenu) -> Unit,
-) = Box(Modifier.align(Alignment.BottomEnd).padding(end = TvMargins.Side - 6.dp, bottom = 97.dp).width(ButtonsWidth)) {
+) = Box(
+    Modifier.align(Alignment.BottomEnd).padding(end = TvMargins.Side - 6.dp, bottom = 97.dp).width(
+        (
+            38 * menus.size +
+                9 * (menus.size - 1) +
+                12
+        ).dp,
+    ),
+) {
     TvRow(
-        items = PlayerMenu.entries,
+        items = menus,
         key = { it.name },
         focusRequester = focusRequester,
         contentPadding = PaddingValues(6.dp),
@@ -281,7 +301,6 @@ private fun BoxScope.MenuButtons(
     }
 }
 
-private val ButtonsWidth = (38 * 6 + 9 * 5 + 12).dp
 private val ClosedButton = Color(0xB83C3C44)
 private val OpenButton = Color(0x9EB4B4BE)
 
@@ -289,6 +308,7 @@ private val OpenButton = Color(0x9EB4B4BE)
 private fun BoxScope.ProgressBar(
     positionMs: Long,
     durationMs: Long,
+    chapters: List<PlayerChapter>,
     hasFocus: Boolean,
 ) {
     val fraction = fraction(positionMs, durationMs)
@@ -302,9 +322,14 @@ private fun BoxScope.ProgressBar(
         Alignment.CenterStart,
     ) {
         val shape = RoundedCornerShape(3.dp)
-        Box(Modifier.fillMaxWidth().height(if (hasFocus) 6.dp else 4.dp).background(Color.White.copy(alpha = 0.3f), shape)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White, shape))
-        }
+        val marks = remember(chapters, durationMs) { Chapters.marks(chapters, durationMs) }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(if (hasFocus) 6.dp else 4.dp)
+                .background(Color.White.copy(alpha = 0.3f), shape)
+                .chapterMarks(marks, 1.5.dp),
+        ) { Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(Color.White, shape)) }
         if (hasFocus) {
             Box(
                 Modifier
@@ -342,6 +367,21 @@ private fun BoxScope.Times(
         Box(Modifier.align(Alignment.CenterEnd)) { Time("−" + ClockFormat.elapsed((durationMs - positionMs) / 1_000)) }
     }
 }
+
+/** Where the times are otherwise: the scrubbed one is in the picture. */
+@Composable
+private fun BoxScope.ChapterName(name: String) =
+    Text(
+        name,
+        Modifier
+            .align(Alignment.BottomStart)
+            .padding(horizontal = TvMargins.Side)
+            .padding(bottom = 58.dp),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 
 @Composable
 private fun Time(text: String) = Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = Digits, maxLines = 1)
@@ -401,7 +441,7 @@ private fun Modifier.centredAt(
         layout(constraints.maxWidth, placeable.height) {
             val centred = (constraints.maxWidth * fraction - placeable.width / 2f).roundToInt()
             val last = (constraints.maxWidth - placeable.width).coerceAtLeast(0)
-            placeable.place(if (keepInside) centred.coerceIn(0, last) else centred, 0)
+            placeable.placeRelative(if (keepInside) centred.coerceIn(0, last) else centred, 0)
         }
     }
 
