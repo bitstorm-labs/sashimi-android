@@ -57,7 +57,7 @@ class DownloadSettingsTest {
     @get:Rule val plex = FakePlex(isSecure = true)
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val root = File(context.filesDir, "downloads")
     private val web = MockWebServer()
     private val asked = CopyOnWriteArrayList<RecordedRequest>()
@@ -121,9 +121,18 @@ class DownloadSettingsTest {
         ).also { runBlocking { withTimeout(30_000) { it.performDownload(DownloadKey("server-p", "none"), { false }) } } }
     }
 
+    private fun end() = runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
+
+    /** The app is ended and starts again. Two at once would write the same files. */
+    private fun restart() {
+        end()
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        manager = manager()
+    }
+
     @After
     fun tearDown() {
-        runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
+        end()
         web.shutdown()
         db.close()
         root.deleteRecursively()
@@ -341,13 +350,13 @@ class DownloadSettingsTest {
         use(TestNetwork.MOBILE)
         asked.clear()
         // The app starts anew on mobile data.
-        val restarted = manager()
+        restart()
         settle()
         assertTrue(asked.isEmpty())
-        assertEquals(setOf(key), restarted.leftOut.value)
+        assertEquals(setOf(key), manager.leftOut.value)
 
         use(TestNetwork.WIFI)
-        until { restarted.leftOut.value.isEmpty() }
+        until { manager.leftOut.value.isEmpty() }
         assertEquals("poster", files.localFile(key, "poster.jpg")!!.readText())
         assertEquals("backdrop", files.localFile(key, "backdrop.jpg")!!.readText())
         assertEquals(1, row(key)!!.subtitles.size)
@@ -538,8 +547,7 @@ class DownloadSettingsTest {
         assertTrue("it couldn't be told", row(jellyfin)!!.pendingProgressSync)
 
         jellyfinKnows()
-        // Another start of the app.
-        manager()
+        restart()
         until { row(jellyfin) == null }
         assertTrue(isPlayed)
     }
