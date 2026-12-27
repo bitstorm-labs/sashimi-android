@@ -350,7 +350,15 @@ class CastRelayTest {
 
         relay.close()
         open.use { it.getInputStream().readBytes() }
-        assertThrows(IOException::class.java) { Socket(here, port(url)).close() }
+
+        // Linux can take one more connection while the thread that waits for them is told.
+        fun isRefused() = runCatching { Socket(here, port(url)).close() }.exceptionOrNull() is IOException
+        assertTrue(
+            (1..100).any {
+                Thread.sleep(20)
+                isRefused()
+            },
+        )
         assertNull(relay.serve(source()))
     }
 
