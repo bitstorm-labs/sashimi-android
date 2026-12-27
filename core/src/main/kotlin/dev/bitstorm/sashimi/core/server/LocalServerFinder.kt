@@ -86,7 +86,7 @@ data class LocalServerSearch(
 }
 
 /**
- * Finds Jellyfin servers the way Jellyfin offers it, like the Apple TV app: a broadcast on UDP 7359,
+ * Finds Jellyfin servers the way Jellyfin offers it: a broadcast on UDP 7359,
  * answered with a line of JSON. Broadcasts are IPv4 only and stay on the local network.
  *
  * The question holds nothing about this app or its person, and an answer is only listed: nothing
@@ -179,10 +179,7 @@ class LocalServerFinder(
             }
         } > 0
 
-    /**
-     * Told apart by address and not by Jellyfin's id: servers copied from one another share an id, and an
-     * answer with somebody else's would hide theirs.
-     */
+    /** Told apart by address and not by Jellyfin's id, which servers copied from one another share. */
     private fun add(server: FoundServer) =
         _search.update { now ->
             val isNew = now.status == Status.SEARCHING && now.servers.none { it.url == server.url } && now.servers.size < MAX_SERVERS
