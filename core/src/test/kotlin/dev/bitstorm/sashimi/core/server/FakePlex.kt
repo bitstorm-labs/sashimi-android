@@ -11,7 +11,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import java.lang.reflect.Proxy
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -48,7 +48,7 @@ class FakePlex(
     val credential: Credential,
     /** Null for a client of a server that isn't the active one. */
     val onTokenRefused: ((String) -> Unit)?,
-    val asked: MutableList<Asked> = Collections.synchronizedList(mutableListOf()),
+    val asked: MutableList<Asked> = CopyOnWriteArrayList(),
     answer: suspend (Asked) -> Any? = { null },
 ) : MediaServerClient by standIn(asked, answer) {
     override val kind get() = ServerKind.PLEX
@@ -105,7 +105,7 @@ class FakePlexes : PlexClientFactory {
 class RequestLog(
     private val answer: (Request) -> Pair<Int, String> = { 200 to EMPTY },
 ) : Interceptor {
-    val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val requests: MutableList<String> = CopyOnWriteArrayList()
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
