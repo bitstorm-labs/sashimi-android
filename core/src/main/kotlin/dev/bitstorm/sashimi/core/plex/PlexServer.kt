@@ -1,7 +1,13 @@
 package dev.bitstorm.sashimi.core.plex
 
+import dev.bitstorm.sashimi.core.server.MediaServerClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.io.InterruptedIOException
@@ -27,6 +33,8 @@ internal class PlexPartInfo(
  * lookups of its titles said. The parts of [PlexClient] share it.
  */
 internal class PlexServer(
+    /** The server's id, by which it is known at any address. */
+    private val machineIdentifier: String,
     baseUrl: String,
     token: String,
     val http: PlexHttp,
@@ -41,7 +49,10 @@ internal class PlexServer(
     var token: String = token
         private set
 
-    /** Called for a request without an answer and for a refused token, before the error is thrown. */
+    /**
+     * Called for a request without an answer and for a refused token, before the error is thrown. It may take a moment
+     * and [repoint] or [refresh] this: a refused request then goes out again, and so does a read without an answer.
+     */
     @Volatile
     var onFailure: (suspend (PlexClientFailure) -> Unit)? = null
 
@@ -51,9 +62,78 @@ internal class PlexServer(
     val durations = ConcurrentHashMap<String, Long>()
     val viewCounts = ConcurrentHashMap<String, Int>()
 
+    /** Every address it has had, to know the pictures of a page made before a move: they come from [baseUrl] now. */
+    @Volatile
+    var addresses: Set<String> = setOf(this.baseUrl)
+        private set
+
+    /** Whether it is, or was before a move, at [host]. */
+    fun isAt(host: String): Boolean = addresses.any { it.toHttpUrlOrNull()?.host?.trimEnd('.') == host }
+
     fun repoint(baseUrl: String) {
-        this.baseUrl = baseUrl.trimEnd('/')
+        val address = baseUrl.trimEnd('/')
+        synchronized(this) {
+            addresses += address
+            if (address != this.baseUrl) known = null
+            this.baseUrl = address
+        }
     }
+
+    // Which address gets the token
+
+    /** The plain http address this server has answered at, on the network the device is on now. */
+    @Volatile private var known: String? = null
+
+    /** Counts what makes [known] a thing of the past. Guarded by this, with [known]. */
+    private var changes = 0
+    private val asking = Mutex()
+
+    @Volatile private var failures = 0
+
+    @Volatile private var lastFailure: IOException? = null
+
+    /**
+     * Whether the token may go to [address]: the one in use, and over plain http only once the server
+     * has said there who it is. Over https the certificate says so with every connection.
+     */
+    fun isKnown(address: String): Boolean = address == baseUrl && (isHttps(address) || address == known)
+
+    /** An address at home can be another machine's on another network. The next request asks who is there first. */
+    fun forgetWhoIsThere() =
+        synchronized(this) {
+            changes++
+            known = null
+        }
+
+    /**
+     * The address in use, for a request with the token. Over plain http it waits until the server has said there who
+     * it is, once for everybody who waits; throws an [IOException] when it is another one, or nobody.
+     */
+    suspend fun address(): String {
+        val failuresBefore = failures
+        while (true) {
+            val address = baseUrl
+            if (isKnown(address)) return address
+            asking.withLock {
+                if (address != baseUrl || isKnown(address)) return@withLock
+                if (failures != failuresBefore) lastFailure?.let { throw it }
+                val changesBefore = synchronized(this) { changes }
+                try {
+                    if (!http.isAt(address, machineIdentifier)) throw AnotherServer()
+                } catch (e: IOException) {
+                    lastFailure = e
+                    failures++
+                    throw e
+                }
+                synchronized(this) { if (address == baseUrl && changes == changesBefore) known = address }
+            }
+        }
+    }
+
+    /** Somebody else is at the address. Says nothing of where. */
+    private class AnotherServer : IOException("Another server answers there")
+
+    private fun isHttps(address: String) = address.startsWith("https://", ignoreCase = true)
 
     fun refresh(token: String) {
         this.token = token
@@ -66,18 +146,33 @@ internal class PlexServer(
 
     /**
      * For the player, which fetches by itself and can't send Plex's headers: the token is in
-     * the address. Never log one.
+     * the address. Never log one. Whoever fetches it asks [MediaServerClient.awaitAddress] first.
      */
     fun urlWithToken(path: String): String? = url(path, listOf(PlexHttp.TOKEN to token))?.toString()
 
     // Reading
 
-    /** A read: tried again when the server has trouble or the connection breaks. */
+    /** A read: tried again when the server has trouble, the connection breaks or it turns out to be at another address. */
     suspend fun fetch(
         path: String,
         query: List<Pair<String, String>> = emptyList(),
         start: Int? = null,
         size: Int? = null,
+    ): PlexContainer {
+        val askedAt = baseUrl
+        return try {
+            readPatiently(path, query, start, size)
+        } catch (e: PlexError.Network) {
+            if (baseUrl == askedAt) throw e
+            readPatiently(path, query, start, size)
+        }
+    }
+
+    private suspend fun readPatiently(
+        path: String,
+        query: List<Pair<String, String>>,
+        start: Int?,
+        size: Int?,
     ): PlexContainer {
         val paging =
             buildMap {
@@ -101,8 +196,10 @@ internal class PlexServer(
         isLastTry: Boolean,
     ): PlexContainer {
         val reply = send(path, query, headers = paging, retriesBreaks = !isLastTry)
-        if (!isLastTry && reply.code in TROUBLE) throw WorthRetrying()
-        return PlexJson.container(succeeded(reply).text)
+        if (!isLastTry && reply.code in PlexHttp.SERVER_TROUBLE) throw WorthRetrying()
+        succeeded(reply)
+        // Screens ask on the main thread, and a big library's answer takes tens of milliseconds to read.
+        return withContext(Dispatchers.Default) { PlexJson.container(reply.text) }
     }
 
     /** Not an error of its own: never leaves this class. */
@@ -137,36 +234,44 @@ internal class PlexServer(
         client: OkHttpClient? = null,
         retriesBreaks: Boolean = false,
     ): PlexReply {
-        val url = url(path, query) ?: throw PlexError.Unsupported
+        url(path, query) ?: throw PlexError.Unsupported
+        val sentTo = baseUrl
         val sentWith = token
+
+        // At the address of the moment: the server may have been found at another one since the last try.
+        suspend fun request(token: String): PlexReply {
+            val url = PlexHttp.url(address(), path, query) ?: throw PlexError.Unsupported
+            return http.send(http.request(url, token, method, headers), client ?: http.client)
+        }
         return try {
             try {
-                request(url, sentWith, method, headers, client)
+                request(sentWith)
             } catch (e: PlexError.Unauthorized) {
+                forgetWhoIsThere()
                 // plex.tv may have given out a new token since this request was made.
                 val now = token
                 if (now == sentWith) throw e
-                request(url, now, method, headers, client)
+                request(now)
             }
         } catch (e: PlexError.Unauthorized) {
             onFailure?.invoke(PlexClientFailure.UNAUTHORIZED)
-            throw e
+            // A refused request did nothing, so any of them may go out again.
+            if (token == sentWith && baseUrl == sentTo) throw e
+            try {
+                request(token)
+            } catch (_: IOException) {
+                throw PlexError.Network
+            }
         } catch (e: IOException) {
+            forgetWhoIsThere()
             // Another wait as long as the first would only keep somebody waiting.
-            if (retriesBreaks && e !is InterruptedIOException && e !is PlexHttp.LeftServer) throw WorthRetrying()
+            val isFinal = e is InterruptedIOException || e is PlexHttp.LeftServer || e is AnotherServer
+            if (retriesBreaks && !isFinal) throw WorthRetrying()
             onFailure?.invoke(PlexClientFailure.NETWORK)
             // OkHttp's message has the address in it.
             throw PlexError.Network
         }
     }
-
-    private suspend fun request(
-        url: HttpUrl,
-        token: String,
-        method: String,
-        headers: Map<String, String>,
-        client: OkHttpClient?,
-    ): PlexReply = http.send(http.request(url, token, method, headers), client ?: http.client)
 
     /**
      * [send], where only a success is one. OkHttp may send it again by itself when a connection
@@ -202,7 +307,6 @@ internal class PlexServer(
     companion object {
         private const val NOT_FOUND = 404
         private const val FORBIDDEN = 403
-        private val TROUBLE = setOf(500, 502, 503, 504)
 
         /** A library is never an item: its id here has a prefix, and its key may be some item's. */
         fun metadataPath(

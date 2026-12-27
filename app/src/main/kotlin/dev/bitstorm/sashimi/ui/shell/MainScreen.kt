@@ -52,6 +52,7 @@ import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.MainActivity
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.settled
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
@@ -123,7 +124,9 @@ import dev.bitstorm.sashimi.ui.person.PersonScreen
 import dev.bitstorm.sashimi.ui.player.PlayerScreen
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsScreen
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
+import dev.bitstorm.sashimi.ui.remote.HomeOnServerChange
 import dev.bitstorm.sashimi.ui.remote.RemoteMessageBanner
+import dev.bitstorm.sashimi.ui.remote.rememberServerMoved
 import dev.bitstorm.sashimi.ui.requests.RequestsScreen
 import dev.bitstorm.sashimi.ui.requests.RequestsSettingsScreen
 import dev.bitstorm.sashimi.ui.requests.SeerrTitleScreen
@@ -184,6 +187,7 @@ fun MainScreen(
         }
     }
 
+    Box(Modifier.fillMaxSize()) { RemoteMessageBanner(rememberServerMoved(session), Modifier.align(Alignment.TopCenter)) }
     reauthServer?.let { server -> SignInAgainSheet(server, onClose = { session.clearReauthServer() }) }
     UnsharedServerDialog(session)
     PlexLeftOutDialog(session)
@@ -199,6 +203,9 @@ private fun AppShell(
     onFullScreen: (Boolean) -> Unit,
 ) {
     val navController = rememberNavController()
+    val activeServerId by session.activeServerId.collectAsStateWithLifecycle()
+    // Settings is where servers are switched: whoever does that stays there.
+    HomeOnServerChange(activeServerId, navController) { navController.currentDestination?.hasRoute<SettingsRoute>() == true }
     var showAddServer by rememberSaveable { mutableStateOf(false) }
     val expanded = widthSizeClass != WindowWidthSizeClass.Compact
     val isCompact = widthSizeClass == WindowWidthSizeClass.Compact
@@ -235,10 +242,16 @@ private fun AppShell(
         .collectAsStateWithLifecycle(initialValue = isOnline)
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
     val homeRows by ServiceLocator.homeRowSettings.rows.collectAsStateWithLifecycle()
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val destinations =
         dev.bitstorm.sashimi.core.home.PrimaryTab
-            .phoneTabs(isOnline, showLists, SideMenu.showsWatchlist(homeRows))
-            .map(Destination::of)
+            .phoneTabs(
+                isOnline,
+                showLists = showLists && capabilities.lists,
+                showWatchlist = SideMenu.showsWatchlist(homeRows) && capabilities.watchlist,
+                showDownloads = capabilities.downloads || downloads.isNotEmpty(),
+            ).map(Destination::of)
 
     val currentEntry by navController.currentBackStackEntryAsState()
     val currentDestination = currentEntry?.destination
@@ -287,6 +300,16 @@ private fun AppShell(
             }
         }
 
+    // No serverId: these are local files, which need no server to play. The download's own server says WHICH copy
+    // plays, and is the one that hears how far it got.
+    val playDownload: (DownloadKey) -> Unit =
+        remember(navController) {
+            { key ->
+                DetailAmbience.stopForPlayback()
+                navController.navigate(PlayerRoute(itemId = key.itemId, downloadServerId = key.serverId))
+            }
+        }
+
     val navHost: @Composable (Modifier) -> Unit = { hostModifier ->
         NavHost(
             navController = navController,
@@ -311,14 +334,7 @@ private fun AppShell(
                     )
                 } else {
                     OfflineHomeScreen(
-                        // No serverId: these are local files, which need no server
-                        // to play, and their progress syncs to the server each
-                        // download came from (DownloadedItemEntity.serverId). The
-                        // download's server still picks WHICH copy to play.
-                        onPlay = { key ->
-                            DetailAmbience.stopForPlayback()
-                            navController.navigate(PlayerRoute(itemId = key.itemId, downloadServerId = key.serverId))
-                        },
+                        onPlay = playDownload,
                         // A series from another server is pinned to it, so its page
                         // lists that server's episodes and not the active server's
                         // (none, or a same-id show). A server that is gone has no
@@ -446,7 +462,7 @@ private fun AppShell(
                 )
             }
             composable<DownloadsRoute> {
-                DownloadsScreen()
+                DownloadsScreen(onPlay = playDownload)
             }
             composable<SettingsRoute> {
                 SettingsScreen(

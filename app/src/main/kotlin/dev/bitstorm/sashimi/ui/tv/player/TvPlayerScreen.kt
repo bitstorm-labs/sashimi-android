@@ -40,6 +40,7 @@ import dev.bitstorm.sashimi.ui.player.TrickplayCell
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.ViewModeResize
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
+import dev.bitstorm.sashimi.ui.player.cellOn
 import dev.bitstorm.sashimi.ui.player.rememberStartOver
 import dev.bitstorm.sashimi.ui.player.rememberTrickplaySheet
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -58,7 +59,7 @@ fun TvPlayerScreen(
     route: PlayerRoute,
     onExit: () -> Unit,
 ) {
-    val client = remember(route.serverId) { ServiceLocator.playbackClientFor(route.serverId) }
+    val client = remember(route) { ServiceLocator.playbackClientFor(route.serverId, route.downloadServerId) }
     if (client == null) {
         TvServerUnavailable(onExit)
         return
@@ -193,7 +194,7 @@ fun TvPlayerScreen(
                     val frame = TrickplayMath.frameAt(trickplay.info, positionMs)
                     rememberTrickplaySheet(vm.client, trickplay, frame.sheetIndex)?.let { sheet ->
                         val shape = trickplay.info.width.toFloat() / trickplay.info.height
-                        TrickplayCell(sheet, frame.cell, Modifier.align(Alignment.Center).aspectRatio(shape))
+                        TrickplayCell(sheet, frame.cellOn(sheet, trickplay.info), Modifier.align(Alignment.Center).aspectRatio(shape))
                     }
                 }
             },

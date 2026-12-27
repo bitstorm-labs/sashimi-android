@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
 import dev.bitstorm.sashimi.core.server.FakePlexes
 import dev.bitstorm.sashimi.core.server.RequestLog
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.ServerKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +14,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -482,6 +484,35 @@ class PlexSessionTest {
     }
 
     @Test
+    fun `what the active server can do changes before its id does`() =
+        runBlocking {
+            save(home, club)
+            val session = start()
+            assertEquals(ServerCapabilities.JELLYFIN, session.capabilities.value)
+            val seen = mutableListOf<Pair<String?, Boolean>>()
+            val watching =
+                scope.launch { session.activeServerId.collect { seen += it to session.capabilities.value.favorites } }
+            session.switchServer("club")
+            session.switchServer("home")
+            watching.cancel()
+            assertEquals(listOf("home" to true, "club" to false, "home" to true), seen)
+        }
+
+    @Test
+    fun `a renewed token is kept, for a Plex server that is still signed in`() =
+        runBlocking {
+            save(home, club)
+            val session = start()
+            assertTrue(session.savePlexToken("club", "renewed"))
+            assertEquals(Credential("renewed", "club-device"), session.credentialFor("club"))
+            assertFalse("not Jellyfin's", session.savePlexToken("home", "renewed"))
+            assertEquals("home-token", session.credentialFor("home")?.token)
+            tokens.held -= CredentialKeys.PLEX.token("club")
+            assertFalse("signed out meanwhile", session.savePlexToken("club", "late"))
+            assertNull(session.credentialFor("club"))
+        }
+
+    @Test
     fun `keeping a server that is gone goes on with another one that is signed in`() {
         for (other in listOf(home, FakePlexes.server("attic", machine = "attic"))) {
             save(club, other)
@@ -514,5 +545,33 @@ class PlexSessionTest {
         plexes.last.onTokenRefused!!("club-token")
         assertFalse(alone.isAuthenticated.value)
         assertEquals("NO_LONGER_SHARED", alone.logoutReason.value?.name)
+    }
+
+    @Test
+    fun `says where it went by itself, and not where somebody sent it`() {
+        save(club, home, FakePlexes.server("attic", machine = "attic"))
+        val session = start()
+        val moved = mutableListOf<String>()
+        CoroutineScope(Dispatchers.Unconfined).launch { session.movedTo.collect { moved += it.id } }
+        session.switchServer("home")
+        session.switchServer("club")
+        assertEquals(emptyList<String>(), moved)
+        session.reportUnshared(session.servers.value.first { it.id == "attic" })
+        session.answerUnshared(removes = true)
+        assertEquals("it wasn't in use", emptyList<String>(), moved)
+        session.reportUnshared(club)
+        session.answerUnshared(removes = true)
+        assertEquals(listOf("home"), moved)
+    }
+
+    @Test
+    fun `taking servers away, as signing out of Plex does, isn't the app moving by itself`() {
+        save(club, home)
+        val session = start()
+        val moved = mutableListOf<String>()
+        CoroutineScope(Dispatchers.Unconfined).launch { session.movedTo.collect { moved += it.id } }
+        session.removeServer("club")
+        assertEquals("home", session.activeServerId.value)
+        assertEquals(emptyList<String>(), moved)
     }
 }

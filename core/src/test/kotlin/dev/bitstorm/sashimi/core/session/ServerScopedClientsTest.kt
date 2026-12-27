@@ -142,4 +142,29 @@ class ServerScopedClientsTest {
         registry.clientFor(server.copy(plex = plex.copy(addresses = listOf(PlexServerAddress("https://two.test")))), credential)
         assertEquals(2, made)
     }
+
+    @Test
+    fun `a download plays with the server it came from, and never with another that is active`() {
+        val nobody = JellyfinClient("install")
+        val old = client("https://jellyfin.example", "", "ua")
+        val clients =
+            ServerScopedClients(
+                shared = shared,
+                activeServerId = { active },
+                servers = { servers },
+                credentialFor = { id -> tokens[id]?.let { Credential(it, "id-$id") } },
+                unattributed = old,
+                nobody = { nobody },
+            ) { server, credential -> client(server.url, credential.token, server.userId) }
+        assertEquals(onOther, clients.forPlayback(serverId = null, downloadServerId = "b").isFor())
+        assertEquals("the page's own server first", onActive, clients.forPlayback(serverId = "a", downloadServerId = "b").isFor())
+        assertEquals("no download", onActive, clients.forPlayback(serverId = null, downloadServerId = null).isFor())
+        assertSame("from before servers were noted", old, clients.forPlayback(serverId = null, downloadServerId = ""))
+        servers = listOf(a)
+        assertSame(
+            "its server was removed: it plays, and tells nobody",
+            nobody,
+            clients.forPlayback(serverId = null, downloadServerId = "b"),
+        )
+    }
 }

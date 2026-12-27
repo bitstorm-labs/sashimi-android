@@ -4,10 +4,10 @@ import dev.bitstorm.sashimi.core.plex.PlexTvClient
 import dev.bitstorm.sashimi.core.seerr.PlexPinClient
 
 /**
- * Whether a release offers Plex servers. False until browsing and playing from them is in as well:
- * then this is all there is to change. A debug build offers them as soon as it can talk to one.
+ * Whether a release offers Plex servers. False would leave everything as it is without Plex; a debug build offers them
+ * either way.
  */
-internal const val OFFERS_PLEX_SERVERS = false
+internal const val OFFERS_PLEX_SERVERS = true
 
 /** Where plex.tv is. Always the real one in a release; a debug build can be sent to a stand-in on the same machine. */
 internal data class PlexTvAddresses(

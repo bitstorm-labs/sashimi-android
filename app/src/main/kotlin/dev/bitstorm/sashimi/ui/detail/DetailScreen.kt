@@ -107,7 +107,9 @@ import dev.bitstorm.sashimi.core.detail.SeasonTabTap
 import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadPlanner
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
+import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.model.BackdropFade
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -247,9 +249,10 @@ fun DetailScreen(
     val barSolidAfterPx = with(LocalDensity.current) { 160.dp.toPx() }
     val barAlpha = if (heroUnderBar) (compactScroll.value / barSolidAfterPx).coerceIn(0f, 1f) else 1f
 
-    val openPerson: (PersonInfo) -> Unit = { person ->
+    val showPerson: (PersonInfo) -> Unit = { person ->
         item?.let { current -> onOpenPerson(personRoute(person, current, serverId ?: activeServerId)) }
     }
+    val openPerson = showPerson.takeIf { itemServer.client.capabilities.personPages }
 
     val playLookup = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     val onPlayMain: (Boolean) -> Unit = { fromBeginning ->
@@ -329,7 +332,8 @@ private data class ItemServer(
 
 private val LocalItemServer = staticCompositionLocalOf { ItemServer(null, ServiceLocator.client) }
 
-private val LocalOpenPerson = staticCompositionLocalOf<(PersonInfo) -> Unit> { {} }
+/** Null where the server has no pages for people. */
+private val LocalOpenPerson = staticCompositionLocalOf<((PersonInfo) -> Unit)?> { null }
 
 private val LocalListsAvailable = staticCompositionLocalOf { false }
 
@@ -706,6 +710,9 @@ private fun ActionButtons(
             onResult = { scope.sayOn(snackbar, it) },
         )
     }
+    val capabilities = server.client.capabilities
+    val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
+    val hasDownload = downloads.any { it.key == DownloadKey.of(server.downloadServerId, item.id) }
     // Wraps rather than scrolls, so every button stays visible on a narrow phone.
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -713,7 +720,7 @@ private fun ActionButtons(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        DetailActions.mainRow(item, online, hasStartOver, listsAvailable).forEach { button ->
+        DetailActions.mainRow(item, online, hasStartOver, listsAvailable, capabilities, hasDownload).forEach { button ->
             when (button) {
                 // Play/Resume: prominent, fixed size so its label never wraps or shrinks.
                 DetailRowButton.PLAY ->
@@ -744,7 +751,7 @@ private fun ActionButtons(
                 // Movies: a single-item download. Episodes: the episode download
                 // menu (#181) online, the single-item button offline.
                 DetailRowButton.DOWNLOAD ->
-                    if (item.type == ItemType.EPISODE && online) {
+                    if (item.type == ItemType.EPISODE && online && capabilities.downloads) {
                         dev.bitstorm.sashimi.ui.downloads
                             .EpisodeDownloadMenu(episode = item, serverId = server.downloadServerId, client = server.client)
                     } else {
@@ -793,7 +800,7 @@ private fun DetailActionOverflow(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val editors = LocalItemEditors.current
-    val entries = DetailActions.moreMenu(item, online, isAdmin, hasEditor = editors != null)
+    val entries = DetailActions.moreMenu(item, online, isAdmin, hasEditor = editors != null, LocalItemServer.current.client.capabilities)
     val requestMissing = LocalMissingSeasons.current
     if (entries.isEmpty() && requestMissing == null) return
 
@@ -938,7 +945,7 @@ private fun SeasonsSection(
                     modifier = Modifier.weight(1f),
                 )
                 val online by ServiceLocator.networkMonitor.isOnline.collectAsStateWithLifecycle()
-                if (state.isSeries && online) {
+                if (state.isSeries && online && LocalItemServer.current.client.capabilities.downloads) {
                     BulkDownloadMenu(episodes = state.episodes, seriesId = state.item?.id, vm = vm)
                 }
             }
@@ -1175,7 +1182,7 @@ private fun SeasonContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            SeasonPage.buttons(online).forEach { button ->
+            SeasonPage.buttons(online, LocalItemServer.current.client.capabilities).forEach { button ->
                 when (button) {
                     SeasonPageButton.PLAY ->
                         // Also without its episodes, still loading or failed: Play then asks the server for one.
@@ -1382,7 +1389,7 @@ private fun CastSection(item: BaseItemDto) {
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            people.forEach { person -> CastCard(person, onClick = { openPerson(person) }) }
+            people.forEach { person -> CastCard(person, onClick = openPerson?.let { { it(person) } }) }
         }
     }
 }
@@ -1390,14 +1397,20 @@ private fun CastSection(item: BaseItemDto) {
 @Composable
 private fun CastCard(
     person: PersonInfo,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
 ) {
     Column(
         modifier =
             Modifier
                 .width(80.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .clickable(role = Role.Button, onClickLabel = "Show filmography", onClick = onClick),
+                .then(
+                    if (onClick == null) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(role = Role.Button, onClickLabel = "Show filmography", onClick = onClick)
+                    },
+                ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(70.dp).clip(CircleShape).background(SashimiCard)) {

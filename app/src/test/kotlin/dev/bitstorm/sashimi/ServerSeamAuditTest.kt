@@ -93,6 +93,7 @@ class ServerSeamAuditTest {
                 "core/server/MediaServerClient.kt: requireJellyfin()" to SEAM,
                 "core/server/ActiveServerClient.kt: JellyfinClient" to SEAM,
                 "core/server/ActiveServerClient.kt: jellyfin" to SEAM,
+                "core/plex/PlexClient.kt: JellyfinClient" to "says that it has none",
                 "app/di/ServiceLocator.kt: JellyfinClient" to "makes it, for what is Jellyfin's own",
                 "app/di/ServiceLocator.kt: JellyfinClient.newDeviceId" to NEW_ID,
                 "core/session/SessionManager.kt: JellyfinClient::newDeviceId" to NEW_ID,

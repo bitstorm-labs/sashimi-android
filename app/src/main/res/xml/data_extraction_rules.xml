@@ -25,6 +25,9 @@
      new phone, both devices reported the same id and the server dashboard
      treated them as one.
 
+  5. sashimi_plex_subtitles.xml is what this device still has to put back on a
+     Plex server. Another device would put it back a second time.
+
   Settings are still backed up, which is the part a user actually wants
   restored.
 -->
@@ -38,6 +41,7 @@
         <exclude domain="sharedpref" path="download_tier_encodes.xml" />
         <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
+        <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
@@ -48,5 +52,6 @@
         <exclude domain="sharedpref" path="download_tier_encodes.xml" />
         <exclude domain="sharedpref" path="sashimi_download_folds.xml" />
         <exclude domain="sharedpref" path="sashimi_device.xml" />
+        <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -169,6 +169,7 @@ fun SettingsScreen(
     val settings = ServiceLocator.appSettings
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
 
+    val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val authenticated by session.isAuthenticated.collectAsStateWithLifecycle()
     // A gate read that failed at launch (offline) is retried when Settings opens.
@@ -187,7 +188,7 @@ fun SettingsScreen(
     val signInTvState by signInTv.state.collectAsStateWithLifecycle()
     val currentUser by session.currentUser.collectAsStateWithLifecycle()
     LaunchedEffect(authenticated, activeId) {
-        if (authenticated) signInTv.refresh(activeId)
+        if (authenticated && capabilities.quickConnect) signInTv.refresh(activeId)
     }
 
     var showSignOut by remember { mutableStateOf(false) }
@@ -230,7 +231,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (authenticated && signInTvState.showsRow) {
+            if (authenticated && capabilities.quickConnect && signInTvState.showsRow) {
                 item(key = "sign-in-tv") {
                     NavRow("Sign In a TV", onClick = signInTv::open)
                 }
@@ -265,9 +266,7 @@ fun SettingsScreen(
             }
 
             // Settings › Plex: the account this app is signed in to, and the Watchlist's link to Plex; absent without either.
-            item(
-                key = "plex",
-            ) { PlexSettingSection(servers.any { it.id == activeId && it.kind == ServerKind.JELLYFIN }) { SectionHeader(it) } }
+            item(key = "plex") { PlexSettingSection(hasWatchlist = capabilities.watchlist) { SectionHeader(it) } }
 
             item { SectionHeader("HOME SCREEN") }
             item { NavRow("Home & Side Menu", onClick = onOpenRowOrder) }
@@ -279,12 +278,14 @@ fun SettingsScreen(
             item { SectionHeader("GENERAL") }
             item {
                 val syncOn by ServiceLocator.settingsSync.enabled.collectAsStateWithLifecycle()
-                SwitchRow(
-                    "Sync settings across devices",
-                    syncOn,
-                    { ServiceLocator.settingsSync.setEnabled(it) },
-                    subtitle = "Playback, display and Home rows follow you to every Sashimi app on this server",
-                )
+                if (capabilities.settingsSync) {
+                    SwitchRow(
+                        "Sync settings across devices",
+                        syncOn,
+                        { ServiceLocator.settingsSync.setEnabled(it) },
+                        subtitle = "Playback, display and Home rows follow you to every Sashimi app on this server",
+                    )
+                }
                 val showBadges by settings.showQualityBadges.collectAsStateWithLifecycle()
                 SwitchRow("Show quality badges", showBadges, settings::setShowQualityBadges)
                 val showRatings by settings.showReviewRatings.collectAsStateWithLifecycle()
@@ -309,25 +310,28 @@ fun SettingsScreen(
                 SwitchRow("24-Hour Time", use24Hour, settings::setUse24HourTime)
             }
 
-            item { SectionHeader("DOWNLOADS") }
-            item {
-                val used = StorageAccounting.bytesUsed(downloads)
-                // A filesystem query: off the main thread, and only when a
-                // download is added, removed or finishes, not on every
-                // progress tick that recomposes this row (#316).
-                val completedCount = downloads.count { it.isComplete }
-                val free by produceState(0L, downloads.size, completedCount) {
-                    value = withContext(Dispatchers.IO) { ServiceLocator.downloadManager.availableDiskSpace() }
-                }
-                InfoRow("Storage used", DownloadProgress.formatBytes(used))
-                InfoRow("Available space", DownloadProgress.formatBytes(free))
-                TextButton(
-                    onClick = { showDeleteAll = true },
-                    contentPadding =
-                        androidx.compose.foundation.layout
-                            .PaddingValues(vertical = 8.dp),
-                ) {
-                    Text("Delete All Downloads", color = Color.Red)
+            val hasDownloadSettings = capabilities.downloads || downloads.isNotEmpty()
+            if (hasDownloadSettings) item { SectionHeader("DOWNLOADS") }
+            if (hasDownloadSettings) {
+                item {
+                    val used = StorageAccounting.bytesUsed(downloads)
+                    // A filesystem query: off the main thread, and only when a
+                    // download is added, removed or finishes, not on every
+                    // progress tick that recomposes this row (#316).
+                    val completedCount = downloads.count { it.isComplete }
+                    val free by produceState(0L, downloads.size, completedCount) {
+                        value = withContext(Dispatchers.IO) { ServiceLocator.downloadManager.availableDiskSpace() }
+                    }
+                    InfoRow("Storage used", DownloadProgress.formatBytes(used))
+                    InfoRow("Available space", DownloadProgress.formatBytes(free))
+                    TextButton(
+                        onClick = { showDeleteAll = true },
+                        contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(vertical = 8.dp),
+                    ) {
+                        Text("Delete All Downloads", color = Color.Red)
+                    }
                 }
             }
 

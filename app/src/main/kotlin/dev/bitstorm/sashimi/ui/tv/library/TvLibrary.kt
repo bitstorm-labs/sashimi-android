@@ -412,7 +412,7 @@ private fun pillMenu(
                 ) { actions.onLook(look.copy(size = it)) }
             } + groupings
     }
-    val filters = LibraryFilter.entries.map { TvMenuRow(it.label, isCurrent = it == state.filter) { actions.onFilter(it) } }
+    val filters = state.filterOptions.map { TvMenuRow(it.label, isCurrent = it == state.filter) { actions.onFilter(it) } }
     if (state.genres.isEmpty()) return filters
     val genres =
         (listOf<String?>(null) + state.genres).map { genre ->

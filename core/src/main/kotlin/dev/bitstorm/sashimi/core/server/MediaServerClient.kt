@@ -11,8 +11,12 @@ import dev.bitstorm.sashimi.core.network.Connection
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
+import dev.bitstorm.sashimi.core.playback.ResumeTimeline
+import dev.bitstorm.sashimi.core.playback.ServerLocality
+import dev.bitstorm.sashimi.core.plex.PlexPlayDetails
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import java.io.IOException
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -37,6 +41,9 @@ interface MediaServerClient {
 
     /** There is a server and somebody signed in to it. */
     val isConfigured: Boolean
+
+    /** The server is on this network, so nothing has to be measured before playing at full quality. */
+    val isLocalServer: Boolean get() = ServerLocality.isLocal(currentServerUrl)
 
     /**
      * What belongs to this person on this server is stored under this. For a server whose address
@@ -220,6 +227,28 @@ interface MediaServerClient {
         allowVideoStreamCopy: Boolean = true,
     ): PlaybackInfoResponse
 
+    /** Zero on a converted stream is where it was asked to start, not the title's beginning: see [ResumeTimeline]. */
+    val conversionStartsAtResume: Boolean get() = true
+
+    /**
+     * A text subtitle inside the video's file can be had by itself ([fetchSubtitleVtt]). Without it, it
+     * comes with the stream or not at all.
+     */
+    val extractsSubtitles: Boolean get() = true
+
+    /** What the stream of [playSessionId] is really made of, when the server says so. */
+    fun playDetails(playSessionId: String): PlexPlayDetails? = null
+
+    /**
+     * Remembers tracks picked by hand with the account on the server, where its own apps do that. A negative subtitle is
+     * none. False when nothing was remembered.
+     */
+    suspend fun storeTrackPicks(
+        mediaSourceId: String,
+        audioStreamIndex: Int? = null,
+        subtitleStreamIndex: Int? = null,
+    ): Boolean = false
+
     /** Bits per second to this server, or null when it wasn't measured. */
     suspend fun measureBandwidth(): Int?
 
@@ -244,7 +273,17 @@ interface MediaServerClient {
     /** A path the server has answered with, on its own address. */
     fun buildURL(path: String): String?
 
+    /**
+     * For a player about to fetch [url], one of the addresses from here with a sign-in in it. Returns once it may;
+     * throws an [IOException] when the server isn't there any more, and a new address has to be asked for. Not for
+     * the main thread.
+     */
+    fun awaitAddress(url: String) = Unit
+
     suspend fun stopActiveEncoding(playSessionId: String)
+
+    /** A playback that was negotiated and won't be used: another took its place before it began. Jellyfin keeps nothing for one. */
+    suspend fun dropPlayback(playSessionId: String) = Unit
 
     suspend fun reportPlaybackStart(
         itemId: String,
@@ -288,6 +327,15 @@ interface MediaServerClient {
         maxWidth: Int = 150,
         tag: String? = null,
     ): String?
+
+    /**
+     * A sheet of scrubbing pictures for the image loader, which needs nothing else to fetch it. Null where that takes a
+     * request of its own ([connection]).
+     */
+    fun trickplayTileURL(
+        mediaSourceId: String,
+        sheetIndex: Int,
+    ): String? = null
 }
 
 /** For a change only Jellyfin has, asked for where another kind of server doesn't offer it. */

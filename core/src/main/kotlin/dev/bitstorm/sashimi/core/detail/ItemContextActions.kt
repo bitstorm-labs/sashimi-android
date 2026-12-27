@@ -5,7 +5,9 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.plex.PlexError
 import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 
@@ -53,18 +55,22 @@ object ItemContextActions {
         hasDownload: Boolean,
         /** The page can open the editor. */
         hasEditor: Boolean = false,
+        /** Of the item's server. */
+        capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
     ): List<ItemContextAction> =
         buildList {
             if (item.type in PLAYABLE && (online || hasDownload)) add(ItemContextAction.PLAY)
             add(if (item.userData?.played == true) ItemContextAction.MARK_UNWATCHED else ItemContextAction.MARK_WATCHED)
             if (online && (item.userData?.playbackPositionTicks ?: 0) > 0) add(ItemContextAction.RESET_PROGRESS)
-            add(if (item.userData?.isFavorite == true) ItemContextAction.REMOVE_FAVORITE else ItemContextAction.ADD_FAVORITE)
-            if (online && !hasDownload && item.type in DOWNLOADABLE) add(ItemContextAction.DOWNLOAD)
-            if (online && isAdmin && hasEditor && item.type in DetailActions.EDITABLE) {
+            if (capabilities.favorites) {
+                add(if (item.userData?.isFavorite == true) ItemContextAction.REMOVE_FAVORITE else ItemContextAction.ADD_FAVORITE)
+            }
+            if (online && capabilities.downloads && !hasDownload && item.type in DOWNLOADABLE) add(ItemContextAction.DOWNLOAD)
+            if (online && isAdmin && hasEditor && capabilities.editItem && item.type in DetailActions.EDITABLE) {
                 add(ItemContextAction.EDIT_METADATA)
                 add(ItemContextAction.EDIT_ARTWORK)
             }
-            if (online && isAdmin) add(ItemContextAction.REFRESH_METADATA)
+            if (online && isAdmin && capabilities.refreshMetadata) add(ItemContextAction.REFRESH_METADATA)
         }
 
     /** The episode (or item) Play hands the player; [fromBeginning] skips the resume point. */
@@ -98,7 +104,7 @@ object ItemContextActions {
             ItemType.SERIES -> {
                 val answer = runCatchingCancellable { client.getNextUp(limit = 1, seriesId = item.id) }
                 // Out of reach: asking for the episodes would only take as long again.
-                answer.exceptionOrNull()?.let { if (it is JellyfinError.NetworkError) throw it }
+                answer.exceptionOrNull()?.let { if (it is JellyfinError.NetworkError || it is PlexError.Network) throw it }
                 val nextUp = answer.getOrNull().orEmpty()
                 NextUpSelector.fromNextUp(nextUp, item.id)?.let { PlayTarget(it.id, fromBeginning = false) }
                     ?: NextUpSelector.firstRegular(client.getEpisodes(item.id))?.let { episode ->

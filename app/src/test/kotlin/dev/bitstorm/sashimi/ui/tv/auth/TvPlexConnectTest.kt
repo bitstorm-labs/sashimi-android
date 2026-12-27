@@ -182,6 +182,19 @@ class TvPlexConnectTest {
     }
 
     @Test
+    fun `a kept server that refuses again is left for another one, which is named`() {
+        plex.saved("Attic", token = "two", sharedBy = "Sam")
+        plex.saved("Living Room", token = "one")
+        show()
+        session.reportUnshared(session.servers.value.first())
+        untilShown("Not now")
+        tv.press(KEYCODE_DPAD_CENTER)
+        session.logout(LogoutReason.SESSION_EXPIRED)
+        untilShown("Switched to “Living Room”")
+        assertEquals("Living Room", session.activeServer?.name)
+    }
+
+    @Test
     fun `many servers scroll, with the one in focus always on screen`() {
         plex.servers = (1..14).map { PlexStandIn.server("Server $it") }.json()
         plex.pinToken = "account-token"

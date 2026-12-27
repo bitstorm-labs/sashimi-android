@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.detail
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 
 /** A button in a detail page's main action row. */
 enum class DetailRowButton { PLAY, START_OVER, SHUFFLE, TRAILER, WATCHED, DOWNLOAD, ADD_TO_LIST, MORE }
@@ -51,6 +52,10 @@ object DetailActions {
         online: Boolean,
         hasStartOver: Boolean = false,
         listsAvailable: Boolean = false,
+        /** Of the item's server. */
+        capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
+        /** The item, on this device: it can be watched and deleted here whatever its server can do. */
+        hasDownload: Boolean = false,
     ): List<DetailRowButton> =
         buildList {
             add(DetailRowButton.PLAY)
@@ -58,8 +63,10 @@ object DetailActions {
             if (online && item.type == ItemType.SERIES) add(DetailRowButton.SHUFFLE)
             if ((item.localTrailerCount ?: 0) > 0 && item.type != ItemType.EPISODE) add(DetailRowButton.TRAILER)
             if (online) add(DetailRowButton.WATCHED)
-            if (item.type == ItemType.MOVIE || item.type == ItemType.EPISODE) add(DetailRowButton.DOWNLOAD)
-            if (online && listsAvailable && item.type in LISTABLE) add(DetailRowButton.ADD_TO_LIST)
+            if ((capabilities.downloads || hasDownload) && (item.type == ItemType.MOVIE || item.type == ItemType.EPISODE)) {
+                add(DetailRowButton.DOWNLOAD)
+            }
+            if (online && listsAvailable && capabilities.lists && item.type in LISTABLE) add(DetailRowButton.ADD_TO_LIST)
             add(DetailRowButton.MORE)
         }
 
@@ -79,19 +86,21 @@ object DetailActions {
         isAdmin: Boolean = false,
         /** The page can open the editor. */
         hasEditor: Boolean = false,
+        /** Of the item's server. */
+        capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
     ): List<DetailMenuItem> =
         buildList {
             if (!online) return@buildList
             if (item.type == ItemType.EPISODE && item.seriesId != null) add(DetailMenuItem.GO_TO_SERIES)
             if (item.type == ItemType.EPISODE && item.seasonId != null) add(DetailMenuItem.GO_TO_SEASON)
-            add(DetailMenuItem.FAVORITE)
+            if (capabilities.favorites) add(DetailMenuItem.FAVORITE)
             add(DetailMenuItem.FILE_INFO)
-            if (isAdmin && hasEditor && item.type in EDITABLE) {
+            if (isAdmin && hasEditor && capabilities.editItem && item.type in EDITABLE) {
                 add(DetailMenuItem.EDIT_METADATA)
                 add(DetailMenuItem.EDIT_ARTWORK)
             }
-            if (isAdmin) add(DetailMenuItem.REFRESH_METADATA)
-            if (item.canDelete == true) add(DetailMenuItem.DELETE)
+            if (isAdmin && capabilities.refreshMetadata) add(DetailMenuItem.REFRESH_METADATA)
+            if (item.canDelete == true && capabilities.deleteItem) add(DetailMenuItem.DELETE)
         }
 
     /**

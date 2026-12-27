@@ -24,8 +24,6 @@ internal class PlexBandwidth(
             } catch (_: PlexError) {
                 null
             } ?: return null
-        val url = server.url(part.key) ?: return null
-        val request = server.http.request(url, server.token, headers = mapOf("Range" to range(part.size)))
         val client =
             server.http.client
                 .newBuilder()
@@ -33,7 +31,8 @@ internal class PlexBandwidth(
                 .callTimeout(BandwidthProbeMath.MAX_DURATION_MS + CONNECT_ALLOWANCE_MS, TimeUnit.MILLISECONDS)
                 .build()
         return try {
-            val call = client.newCall(request)
+            val url = PlexHttp.url(server.address(), part.key) ?: return null
+            val call = client.newCall(server.http.request(url, server.token, headers = mapOf("Range" to range(part.size))))
             call.await { response -> time(response).also { call.cancel() } }
         } catch (_: IOException) {
             null

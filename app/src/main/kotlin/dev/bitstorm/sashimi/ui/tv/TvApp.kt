@@ -14,12 +14,14 @@ import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
+import dev.bitstorm.sashimi.ui.remote.rememberServerMoved
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.auth.TvPlexLeftOut
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignInAgain
 import dev.bitstorm.sashimi.ui.tv.auth.TvSignedOut
 import dev.bitstorm.sashimi.ui.tv.auth.TvUnsharedServer
+import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 
 /** Root of the TV app: the sign-in steps, or [home] once signed in. */
 @Composable
@@ -46,14 +48,16 @@ fun TvApp(
             leftOut.isNotEmpty() -> ({ TvPlexLeftOut(leftOut) { session.reportPlexLeftOut(emptyList()) } })
             else -> null
         }
-    Box(Modifier.fillMaxSize().background(SashimiBackground)) {
-        when {
-            // A signed-in viewer must not see the sign-in screen while the saved session is read from disk.
-            isRestoring -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
-            // [again]: switched to a saved server whose session had expired. Back returns to the live one.
-            isAuthenticated -> home(question)
-            question != null -> question()
-            else -> TvSignedOut(session, offersPlex, signInFactory, plexConnect)
+    WithServerMessages(rememberServerMoved(session)) {
+        Box(Modifier.fillMaxSize().background(SashimiBackground)) {
+            when {
+                // A signed-in viewer must not see the sign-in screen while the saved session is read from disk.
+                isRestoring -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
+                // [again]: switched to a saved server whose session had expired. Back returns to the live one.
+                isAuthenticated -> home(question)
+                question != null -> question()
+                else -> TvSignedOut(session, offersPlex, signInFactory, plexConnect)
+            }
         }
     }
 }

@@ -16,6 +16,8 @@ import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowStore
 import dev.bitstorm.sashimi.core.playback.RememberedPicks
 import dev.bitstorm.sashimi.core.playback.TrackMemoryStore
+import dev.bitstorm.sashimi.core.plex.PlexPutBack
+import dev.bitstorm.sashimi.core.plex.PlexPutBackStore
 import dev.bitstorm.sashimi.core.search.RecentSearchPersistence
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowStore
@@ -345,6 +347,35 @@ class PrefsTrackMemoryStore(
     companion object {
         private const val PREFS_NAME = "sashimi_track_memory"
         private const val KEY_PICKS = "picks"
+    }
+}
+
+/** SharedPreferences-backed [PlexPutBackStore]: one JSON list per server and account. */
+class PrefsPlexPutBackStore(
+    context: Context,
+) : PlexPutBackStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun load(account: String): List<PlexPutBack> {
+        val raw = prefs.getString(account, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<PlexPutBack>>(raw) }.getOrDefault(emptyList())
+    }
+
+    // commit: it has to be there after a kill.
+    override fun save(
+        account: String,
+        putBacks: List<PlexPutBack>,
+    ) {
+        prefs
+            .edit()
+            .apply { if (putBacks.isEmpty()) remove(account) else putString(account, json.encodeToString(putBacks)) }
+            .commit()
+    }
+
+    private companion object {
+        const val PREFS_NAME = "sashimi_plex_subtitles"
     }
 }
 

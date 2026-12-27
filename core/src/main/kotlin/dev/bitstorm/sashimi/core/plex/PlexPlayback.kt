@@ -7,8 +7,6 @@ import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
@@ -52,6 +50,7 @@ internal class PlexPlayback(
     private val server: PlexServer,
     /** Milliseconds, of any clock that only goes forward. */
     private val now: () -> Long,
+    private val stored: PlexStoredSubtitles,
 ) {
     private class Chosen(
         val source: MediaSourceInfo,
@@ -89,10 +88,6 @@ internal class PlexPlayback(
     /** By play session. */
     private val plays = ConcurrentHashMap<String, Play>()
 
-    /** The subtitle each file had before one was stored for a stream, to put back. Changed under [storing] only. */
-    private val replacedSubtitles = mutableMapOf<String, Int>()
-    private val storing = Mutex()
-
     fun details(playSessionId: String): PlexPlayDetails? = plays[playSessionId]?.details
 
     fun begun(playSessionId: String) {
@@ -109,6 +104,7 @@ internal class PlexPlayback(
     suspend fun sources(itemId: String): PlaybackInfoResponse = PlaybackInfoResponse(PlexTranslator.mediaSources(server.metadata(itemId)))
 
     suspend fun negotiate(request: Request): PlaybackInfoResponse {
+        val writesBefore = stored.writes
         val metadata = server.metadata(request.itemId)
         // A show or a season has nothing of its own to play.
         if (metadata.type in CONTAINER_TYPES) throw PlexError.Unsupported
@@ -129,7 +125,7 @@ internal class PlexPlayback(
         var isReady = false
         try {
             putBackSubtitles()
-            val subtitle = inStream?.takeIf { storeSubtitle(chosen.part, it) }
+            val subtitle = inStream?.takeIf { storeSubtitle(request.itemId, chosen.part, it, writesBefore) }
             if (subtitle == null) play.needsStored = false
             return ask(request, chosen, subtitle, session, play).also { isReady = true }
         } finally {
@@ -314,7 +310,7 @@ internal class PlexPlayback(
 
     /** Styled ones inside the file, and pictures. Text is shown by the player. */
     private fun isBurnedIn(subtitle: MediaStream): Boolean =
-        !SubtitleCodecs.isText(subtitle.codec) || (subtitle.isExternal != true && subtitle.codec in STYLED)
+        !SubtitleCodecs.isText(subtitle.codec) || (subtitle.isExternal != true && SubtitleCodecs.isStyled(subtitle.codec))
 
     /** Plex hands out a subtitle that is a file. One inside the video's file comes with the stream or not at all. */
     private fun needsStream(subtitle: MediaStream): Boolean = subtitle.isExternal != true || !SubtitleCodecs.isText(subtitle.codec)
@@ -322,40 +318,81 @@ internal class PlexPlayback(
     /**
      * Plex puts the account's stored subtitle into a stream, so the wanted one is stored first.
      * Somebody on a shared server may not be allowed to; then the film plays without.
+     *
+     * What was stored before comes from the lookup, unless this app has written since it began ([writesBefore]): a pick
+     * made by hand meanwhile is what to go back to, and a subtitle only stored for a stream that ended meanwhile isn't.
      */
     private suspend fun storeSubtitle(
+        itemId: String,
         part: PlexPart,
         subtitle: MediaStream,
+        writesBefore: Long,
     ): Boolean {
         val id = part.id ?: return false
         val index = subtitle.index ?: return false
-        val before = part.streams.firstOrNull { it.isSubtitle && it.selected == true }?.id ?: 0
-        return storing.withLock {
-            val isFirst = id !in replacedSubtitles && before != index
-            // Noted before it is asked for: with the answer lost, Plex may have stored it.
-            if (isFirst) replacedSubtitles[id] = before
-            store(id, "subtitleStreamID" to "$index").also { isStored -> if (!isStored && isFirst) replacedSubtitles.remove(id) }
+        return stored.locked {
+            val before = writtenSince(id, writesBefore) ?: part.storedSubtitle
+            // Not when somebody has picked another since: that is what to go back to.
+            val held = of(id)?.takeIf { before in it.stored }
+            // Noted before it is asked for: with the answer lost, or the app gone, Plex may have stored it.
+            when {
+                held != null -> keep(held.copy(stored = held.stored + index), owner = this@PlexPlayback)
+                before != index -> keep(PlexPutBack(itemId, id, before, setOf(index)), owner = this@PlexPlayback)
+            }
+            store(id, "subtitleStreamID" to "$index").also { isStored ->
+                when {
+                    isStored -> wrote(id, index)
+                    held != null -> keep(held, owner = this@PlexPlayback)
+                    else -> drop(id)
+                }
+            }
         }
     }
 
     /**
      * Puts back what each file had stored, once no stream needs what is there now. A negotiation
      * nobody made a stream of counts for [DROPPED_MS]. One that can't be put back just now is
-     * tried again with the next stream that begins or ends, and never stands in the way of one.
+     * tried again with the next stream that begins or ends, or when the server is next used, and
+     * never stands in the way of a stream.
      */
-    private suspend fun putBackSubtitles() {
+    suspend fun putBackSubtitles() {
         plays.values.removeIf { !it.isBegun && now() - it.askedAt > DROPPED_MS }
         withTimeoutOrNull(PUT_BACK_MS) {
-            storing.withLock {
-                for ((partId, before) in replacedSubtitles.toMap()) {
-                    if (plays.values.any { it.needsStored && it.partId == partId }) continue
-                    val code = runCatchingCancellable { put(partId, listOf("subtitleStreamID" to "$before")).code }.getOrNull()
-                    // A refusal would be the same the next time; trouble may be over by then.
-                    if (code != null && code < SERVER_TROUBLE) replacedSubtitles.remove(partId)
+            stored.locked {
+                for (putBack in open(this@PlexPlayback)) {
+                    if (plays.values.any { it.needsStored && it.partId == putBack.partId }) continue
+                    if (isPutBack(putBack)) drop(putBack.partId) else keep(putBack, owner = null)
                 }
             }
         }
     }
+
+    /**
+     * True when that is over with, one way or another. Somebody may have picked another subtitle in the meantime, here
+     * or in another Plex app: then that one stays. A refusal would be the same the next time; trouble may be over by then.
+     */
+    private suspend fun PlexStoredSubtitles.isPutBack(putBack: PlexPutBack): Boolean {
+        val now =
+            runCatchingCancellable { storedNow(putBack) }
+                .getOrElse { return it is PlexError.HttpStatus && it.code < SERVER_TROUBLE }
+        if (now !in putBack.stored) return true
+        val code = runCatchingCancellable { put(putBack.partId, listOf("subtitleStreamID" to "${putBack.before}")).code }.getOrNull()
+        if (code in SUCCESS) wrote(putBack.partId, putBack.before)
+        return code != null && code < SERVER_TROUBLE
+    }
+
+    /** Null when the file is gone. */
+    private suspend fun storedNow(putBack: PlexPutBack): Int? =
+        server
+            .fetch(PlexServer.metadataPath(putBack.itemId))
+            .metadata
+            .flatMap { it.media }
+            .flatMap { it.parts }
+            .firstOrNull { it.id == putBack.partId }
+            ?.storedSubtitle
+
+    /** 0 for none. */
+    private val PlexPart.storedSubtitle: Int get() = streams.firstOrNull { it.isSubtitle && it.selected == true }?.id ?: 0
 
     /** False when the server refused. */
     private suspend fun store(
@@ -377,17 +414,21 @@ internal class PlexPlayback(
         audioStreamIndex: Int?,
         subtitleStreamIndex: Int?,
     ): Boolean {
+        // 0 is "none"; the player says that with a negative index.
+        val subtitle = subtitleStreamIndex?.coerceAtLeast(0)
         val picks =
             listOfNotNull(
                 audioStreamIndex?.let { "audioStreamID" to "$it" },
-                // 0 is "none"; the player says that with a negative index.
-                subtitleStreamIndex?.let { "subtitleStreamID" to "${it.coerceAtLeast(0)}" },
+                subtitle?.let { "subtitleStreamID" to "$it" },
             )
         if (picks.isEmpty() || mediaSourceId.any { !it.isLetterOrDigit() }) return false
-        return storing.withLock {
+        return stored.locked {
             store(mediaSourceId, *picks.toTypedArray()).also { isStored ->
-                // Theirs now: nothing to put back.
-                if (isStored && subtitleStreamIndex != null) replacedSubtitles.remove(mediaSourceId)
+                if (isStored && subtitle != null) {
+                    // Theirs now: nothing to put back.
+                    drop(mediaSourceId)
+                    wrote(mediaSourceId, subtitle)
+                }
             }
         }
     }
@@ -452,9 +493,9 @@ internal class PlexPlayback(
         private const val FULL_HD = 1920
         private const val DROPPED_MS = 5 * 60_000L
         private const val PUT_BACK_MS = 5_000L
+        private val SUCCESS = 200..299
         private val REFUSALS = 400..499
         private val PLAYS = 1000..1999
-        private val STYLED = setOf("ass", "ssa")
         private val CONTAINER_TYPES = setOf("show", "season", "collection", "playlist")
 
         private fun Boolean.asFlag() = if (this) "1" else "0"

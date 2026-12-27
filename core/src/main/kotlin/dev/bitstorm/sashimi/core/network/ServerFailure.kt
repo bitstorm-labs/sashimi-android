@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.core.network
 
+import dev.bitstorm.sashimi.core.plex.PlexError
+
 /** What went wrong with a request, as far as the viewer can do something about it. */
 enum class ServerFailure(
     /** What to do about it, as the second sentence of a message in passing. */
@@ -32,6 +34,7 @@ enum class ServerFailure(
 
         fun of(error: Throwable?): ServerFailure =
             when (error) {
+                is PlexError -> error.serverFailure
                 is JellyfinError.NetworkError -> UNREACHABLE
                 is JellyfinError.Forbidden -> NOT_ALLOWED
                 is JellyfinError.HttpError ->

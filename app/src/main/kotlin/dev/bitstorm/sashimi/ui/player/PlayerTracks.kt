@@ -32,6 +32,10 @@ internal object PlayerTracks {
         return tracks.of(C.TRACK_TYPE_TEXT).firstOrNull { it.id == id || it.id?.endsWith(":$id") == true }
     }
 
+    /** The one subtitle a converted stream was asked for with. */
+    fun inStream(tracks: Tracks): Tracks.Group? =
+        tracks.of(C.TRACK_TYPE_TEXT).firstOrNull { it.id?.matches(addedId) != true && !it.isCaptions }
+
     /**
      * A track inside the file. The player numbers those its own way, so it is told by its place:
      * the third one the server lists is the player's third. When the player couldn't read them all,

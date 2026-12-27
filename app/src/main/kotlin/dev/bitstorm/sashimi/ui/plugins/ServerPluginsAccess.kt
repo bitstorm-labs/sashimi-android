@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.plugins.PluginMark
 import dev.bitstorm.sashimi.core.plugins.PluginsAsker
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.admin.DirectFg
@@ -56,7 +57,7 @@ internal data class ServerPluginsUi(
     val note: String? = if (report?.isAdmin == false) "Versions are visible to server admins." else null
 }
 
-/** Null while nobody is signed in. Asks the server once [isNeeded], and only once for each server and user. */
+/** Null while nobody is signed in, or on a server without plugins. Asks the server once [isNeeded], and only once for each server and user. */
 @Composable
 internal fun serverPluginsUi(
     session: SessionManager,
@@ -68,7 +69,7 @@ internal fun serverPluginsUi(
     val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val answer by plugins.answer.collectAsStateWithLifecycle()
-    val server = servers.firstOrNull { it.id == activeId }?.takeIf { isSignedIn }
+    val server = servers.firstOrNull { it.id == activeId }?.takeIf { isSignedIn && ServerCapabilities.of(it.kind).serverPlugins }
     val asker = server?.let { PluginsAsker(it.id, it.userId, isAdmin, it.name) }
     LaunchedEffect(asker, isNeeded) { if (asker != null && isNeeded) plugins.show(asker) }
     return asker?.let { ServerPluginsUi(answer.stateFor(it), it.serverName, onRefresh = { plugins.refresh(it) }) }

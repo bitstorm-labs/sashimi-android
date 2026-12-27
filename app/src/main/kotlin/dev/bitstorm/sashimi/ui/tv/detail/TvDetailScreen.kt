@@ -44,6 +44,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.server.MediaServerClient
+import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.HeroTrailerBackdrop
 import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
@@ -113,6 +114,7 @@ fun TvDetailScreen(
         onPauseOrDispose {}
     }
 
+    val capabilities = (pinned ?: ServiceLocator.client).capabilities
     val item = state.item
     val isVideoChannel = isYouTube(route.libraryName, item?.path)
     ThemeSongVisitEffect(item, serverId = serverId?.takeIf { it != activeServerId }, isCompact = false)
@@ -148,12 +150,14 @@ fun TvDetailScreen(
             onSetSeasonPlayed = vm::setSeasonPlayed,
             onSelectSeason = vm::selectSeason,
             onOpen = { onOpen(DetailRoute(it, route.libraryName, serverId)) },
-            onOpenPerson = { person -> item?.let { onOpenPerson(personRoute(person, it, serverId ?: activeServerId)) } },
+            onOpenPerson = { person ->
+                if (capabilities.personPages) item?.let { onOpenPerson(personRoute(person, it, serverId ?: activeServerId)) }
+            },
             onRetry = vm::retryContent,
             onBack = onBack,
             onDelete = vm::deleteItem,
             moreRows = { title, prompts ->
-                tvMoreRows(title, isAdmin && pinned == null, missingSeasons?.let { { onOpenSeerrTarget(it) } }) { entry ->
+                tvMoreRows(title, isAdmin && pinned == null, missingSeasons?.let { { onOpenSeerrTarget(it) } }, capabilities) { entry ->
                     when (entry) {
                         DetailMenuItem.GO_TO_SERIES -> title.seriesId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
                         DetailMenuItem.GO_TO_SEASON -> title.seasonId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
@@ -168,7 +172,14 @@ fun TvDetailScreen(
             },
             cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
             // The lists are the active server's.
-            addToList = if (pinned == null) ({ title, onDone -> TvAddToListPanel(AddToListTarget.Library(title), onDone) }) else null,
+            addToList =
+                if (pinned == null &&
+                    capabilities.lists
+                ) {
+                    ({ title, onDone -> TvAddToListPanel(AddToListTarget.Library(title), onDone) })
+                } else {
+                    null
+                },
         )
     CompositionLocalProvider(LocalImageUrls provides images) {
         TvDetail(
@@ -186,9 +197,10 @@ internal fun tvMoreRows(
     item: BaseItemDto,
     isAdmin: Boolean,
     onRequestMissing: (() -> Unit)?,
+    capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
     onEntry: (DetailMenuItem) -> Unit,
 ): List<TvMenuRow> {
-    val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin)
+    val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin, capabilities = capabilities)
     return listOfNotNull(onRequestMissing?.let { TvMenuRow("Request Missing Seasons", Icons.Filled.MoveToInbox, onClick = it) }) +
         entries.mapIndexed { index, entry ->
             val (label, icon) = entry.look(item)
