@@ -63,6 +63,21 @@ class AtomicWriteTest {
 
 class OfflineProgressReportTest {
     @Test
+    fun `an end still to be told comes before the place, unless the server knows it`() {
+        val row = DownloadedItemEntity(itemId = "m", name = "Movie", runTimeTicks = 1_000, localPositionTicks = 500)
+
+        fun tells(
+            server: UserItemDataDto?,
+            of: DownloadedItemEntity = row,
+        ) = PendingProgressSync.toTell(of, isEndUntold = true, server)
+        assertEquals(listOf(1_000L, 500L), tells(null))
+        assertEquals("its place goes with the end", listOf(1_000L, 500L), tells(UserItemDataDto(playbackPositionTicks = 600)))
+        assertEquals("told before", listOf(500L), tells(UserItemDataDto(played = true)))
+        assertEquals("further since", emptyList<Long>(), tells(UserItemDataDto(playbackPositionTicks = 600, played = true)))
+        assertEquals("at its end once more", listOf(1_000L), tells(null, row.copy(localPositionTicks = 1_000)))
+    }
+
+    @Test
     fun `an offline position is posted only when the server is not ahead`() {
         assertTrue(PendingProgressSync.shouldReport(500, null))
         assertTrue(PendingProgressSync.shouldReport(500, UserItemDataDto(playbackPositionTicks = 100)))

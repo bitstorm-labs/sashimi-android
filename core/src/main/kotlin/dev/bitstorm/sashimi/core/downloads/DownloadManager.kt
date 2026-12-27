@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkRequest
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
@@ -421,6 +422,8 @@ class DownloadManager(
                 .all()
                 .filter { it.serverId == serverId && !it.isComplete }
                 .map { it.key to removeRow(it.key) }
+        // Nor can anybody be told any more how far those were watched.
+        repository.all().filter { it.serverId == serverId && it.pendingProgressSync }.forEach { settled(it) }
         removedServers.done(serverId)
         val wipes = cancelled.map { (key, dateAdded) -> scope.launch { removeFiles(key, dateAdded) } }
         scope.launch {
@@ -1240,8 +1243,11 @@ class DownloadManager(
         val isAtEnd = WatchedDownload.isWatched(row.copy(localPositionTicks = positionTicks))
         if (isAtEnd) viewing.hasReachedEnd = true
         // Opened again, perhaps by mistake: its server still has to hear that it was watched, and only this row knows.
-        val isEndUntold = row.pendingProgressSync && WatchedDownload.isWatched(row) && !viewing.hasReachedEnd
-        if (!isEndUntold) repository.savePlaybackPosition(key, positionTicks)
+        // That is noted before the position goes.
+        if (row.pendingProgressSync && WatchedDownload.isWatched(row) && !viewing.hasReachedEnd) {
+            withContext(Dispatchers.IO) { videoOf(row)?.let(fileManager::markEndUntold) }
+        }
+        repository.savePlaybackPosition(key, positionTicks)
         if (deletesWatched.value) withContext(Dispatchers.IO) { noteWatched(row, isAtEnd, viewing) }
     }
 
@@ -1326,6 +1332,8 @@ class DownloadManager(
         }
     }
 
+    private fun videoOf(row: DownloadedItemEntity): File? = row.videoFileName?.let { fileManager.localFile(row.key, it) }
+
     /**
      * Remembers whether [row] has been watched, from where the player is in it now. Only while the setting is on: what
      * was watched before isn't deleted by turning it on. And only what was watched up to there this time: opened at its
@@ -1337,7 +1345,7 @@ class DownloadManager(
         viewing: Viewing,
     ) {
         if (!row.isComplete) return
-        val video = row.videoFileName?.let { fileManager.localFile(row.key, it) } ?: return
+        val video = videoOf(row) ?: return
         when {
             !isAtEnd -> fileManager.unmarkWatched(row.key)
             !WatchedDownload.isWatched(row.copy(localPositionTicks = viewing.earliestTicks)) -> fileManager.markWatched(video)
@@ -1395,11 +1403,22 @@ class DownloadManager(
                 repository.all(),
                 clientFor,
                 serverData = { client, itemId -> client.getItem(itemId).userData },
+                // In another network something else can answer at a server's address, and knows no title: the server has to.
+                isGone = { client, failure ->
+                    ServerFailure.of(failure) == ServerFailure.GONE && runCatchingCancellable { client.getUserViews() }.isSuccess
+                },
+                isEndUntold = { withContext(Dispatchers.IO) { fileManager.isEndUntold(it.key) } },
             ) { client, itemId, ticks ->
                 client.reportPlaybackStopped(itemId, ticks)
             }
-        synced.forEach { repository.clearSyncFlag(it) }
+        synced.forEach { settled(it) }
     }
+
+    /** Nothing of [row] is left to tell, unless a position was saved meanwhile: then the end stays before that one. */
+    private suspend fun settled(row: DownloadedItemEntity) =
+        savingPositions.withLock {
+            if (repository.clearSyncFlag(row)) withContext(Dispatchers.IO) { fileManager.forgetEndUntold(row.key) }
+        }
 
     /** Absolute local file for a downloaded subtitle, or null if missing. */
     suspend fun localSubtitleFile(

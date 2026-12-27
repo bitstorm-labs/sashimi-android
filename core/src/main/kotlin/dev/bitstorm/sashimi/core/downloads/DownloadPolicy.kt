@@ -121,11 +121,29 @@ object PendingProgressSync {
     }
 
     /**
+     * What to tell the server of [row], in order. An end it still has to hear of ([isEndUntold]) comes first, once, and
+     * then the place somebody has got to since: that is newer, so the title being played there doesn't hold it back.
+     */
+    fun toTell(
+        row: DownloadedItemEntity,
+        isEndUntold: Boolean,
+        server: UserItemDataDto?,
+    ): List<Long> {
+        val ticks = row.localPositionTicks
+        val end = row.runTimeTicks
+        if (!isEndUntold || end == null || WatchedDownload.isWatched(row)) return listOf(ticks).filter { shouldReport(it, server) }
+        val isToldNow = server?.played != true
+        // The end takes away whatever place the server had. At the start there is none to give it.
+        val isNewer = isToldNow || shouldReport(ticks, server.copy(played = false))
+        return listOfNotNull(end.takeIf { isToldNow }, ticks.takeIf { it > 0 && isNewer })
+    }
+
+    /**
      * Reports each pending row's stashed position to the server that row was
      * downloaded from, and returns the rows settled (the caller
      * clears their flags): reported, or skipped because the server is ahead
-     * (see [shouldReport]). A row whose server can't be resolved (removed, or
-     * signed out), whose server state can't be read, or whose report fails
+     * (see [toTell]), or its title is gone from the server. A row whose server
+     * can't be resolved (removed, or signed out), whose server state can't be read, or whose report fails
      * stays pending for a later attempt, rather than being posted to whichever
      * server happens to be active.
      */
@@ -133,13 +151,16 @@ object PendingProgressSync {
         items: List<DownloadedItemEntity>,
         clientFor: (serverId: String?) -> C?,
         serverData: suspend (client: C, itemId: String) -> UserItemDataDto?,
+        isEndUntold: suspend (DownloadedItemEntity) -> Boolean = { false },
+        isGone: suspend (client: C, failure: Throwable) -> Boolean = { _, _ -> false },
         report: suspend (client: C, itemId: String, positionTicks: Long) -> Unit,
     ): List<DownloadedItemEntity> =
         itemsToSync(items).mapNotNull { row ->
             val client = clientFor(row.serverId) ?: return@mapNotNull null
-            val server = runCatchingCancellable { serverData(client, row.itemId) }.getOrElse { return@mapNotNull null }
-            if (!shouldReport(row.localPositionTicks, server)) return@mapNotNull row
-            val result = runCatchingCancellable { report(client, row.itemId, row.localPositionTicks) }
+            val server =
+                runCatchingCancellable { serverData(client, row.itemId) }
+                    .getOrElse { return@mapNotNull row.takeIf { _ -> isGone(client, it) } }
+            val result = runCatchingCancellable { toTell(row, isEndUntold(row), server).forEach { report(client, row.itemId, it) } }
             row.takeIf { result.isSuccess }
         }
 }

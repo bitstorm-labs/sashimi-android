@@ -862,32 +862,145 @@ class DownloadSettingsTest {
         until { isPlayed }
     }
 
-    @Test
-    fun `opened again by mistake it is still watched, once its server can be told`() {
-        deletesWatched.value = true
-        watchedOffline()
+    /** Somebody opens it again from its start, and leaves it at [part]. */
+    private fun watchAgain(part: Double) {
         manager.nowPlaying(this, jellyfin)
         manager.startedPlaying(jellyfin, 0)
         manager.savePlaybackPosition(jellyfin, 0)
-        manager.savePlaybackPositionAndSync(jellyfin, HOUR / 100)
+        manager.savePlaybackPositionAndSync(jellyfin, (HOUR * part).toLong())
         manager.nowPlaying(this, null)
-        settle()
-        assertEquals(HOUR to true, row(jellyfin)!!.let { it.localPositionTicks to it.pendingProgressSync })
+    }
+
+    private fun told() = stops.map { Regex("\"PositionTicks\":(\\d+)").find(it)!!.groupValues[1].toLong() }
+
+    private fun isSettled() = !row(jellyfin)!!.pendingProgressSync
+
+    @Test
+    fun `watched and opened again where nobody can be told, it goes on from there, and its server hears of both`() {
+        deletesWatched.value = true
+        watchedOffline()
+        watchAgain(0.01)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 100 }
+        // Days later, on the same trip.
+        restart()
+        watchAgain(0.5)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
         jellyfinKnows()
         use(TestNetwork.WIFI)
-        until { isPlayed && !row(jellyfin)!!.pendingProgressSync }
+        until { isSettled() }
+        assertEquals("watched once, then where they are now", listOf(HOUR, HOUR / 2), told())
+        assertTrue(isPlayed)
         settle()
-        assertNotNull("somebody may be watching it again, so it isn't deleted", row(jellyfin))
+        assertNotNull("somebody is watching it again, so it isn't deleted", row(jellyfin))
 
-        // Now that it has been told, where they go on from is kept as ever.
-        manager.nowPlaying(this, jellyfin)
-        manager.startedPlaying(jellyfin, 0)
-        manager.savePlaybackPosition(jellyfin, HOUR / 2)
-        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+        // All of that has been told: from here on it is as ever.
+        watchAgain(0.6)
+        until { row(jellyfin)!!.localPositionTicks == (HOUR * 0.6).toLong() && isSettled() }
+        assertFalse(files.isEndUntold(jellyfin))
     }
 
     @Test
-    fun `played again from the start in the same player, too`() {
+    fun `opened by mistake and left at its start, there is only the end to tell`() {
+        watchedOffline()
+        watchAgain(0.0)
+        until { row(jellyfin)!!.localPositionTicks == 0L }
+        jellyfinKnows()
+        use(TestNetwork.WIFI)
+        until { isSettled() }
+        assertEquals(listOf(HOUR), told())
+    }
+
+    @Test
+    fun `watched to its end a second time, its server is told once`() {
+        watchedOffline()
+        watchAgain(0.3)
+        until { row(jellyfin)!!.localPositionTicks == (HOUR * 0.3).toLong() }
+        watchAgain(1.0)
+        until { row(jellyfin)!!.localPositionTicks == HOUR }
+        jellyfinKnows()
+        use(TestNetwork.WIFI)
+        until { isSettled() }
+        assertEquals(listOf(HOUR), told())
+        assertFalse(files.isEndUntold(jellyfin))
+    }
+
+    @Test
+    fun `an end whose newer place isn't taken isn't told again, and the place is`() {
+        watchedOffline()
+        watchAgain(0.5)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+        jellyfinKnows()
+        val stopped = routes["/Sessions/Playing/Stopped"]!!
+        routes["/Sessions/Playing/Stopped"] = { if (isPlayed) MockResponse().setResponseCode(400) else stopped(it) }
+        authenticated.value = false
+        use(TestNetwork.WIFI)
+        runBlocking { manager.syncPendingProgress() }
+        assertEquals(listOf(HOUR), told())
+        assertFalse(isSettled())
+        routes["/Sessions/Playing/Stopped"] = stopped
+        runBlocking { manager.syncPendingProgress() }
+        assertEquals(listOf(HOUR, HOUR / 2), told())
+        assertTrue(isSettled())
+    }
+
+    @Test
+    fun `a place saved while the end is on its way is told after it`() {
+        watchedOffline()
+        jellyfinKnows()
+        val stopped = routes["/Sessions/Playing/Stopped"]!!
+        routes["/Sessions/Playing/Stopped"] = {
+            if (stops.isEmpty()) {
+                manager.nowPlaying(this, jellyfin)
+                manager.startedPlaying(jellyfin, 0)
+                manager.savePlaybackPosition(jellyfin, HOUR / 2)
+                until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+            }
+            stopped(it)
+        }
+        authenticated.value = false
+        use(TestNetwork.WIFI)
+        repeat(2) { runBlocking { manager.syncPendingProgress() } }
+        assertEquals(listOf(HOUR, HOUR / 2), told())
+        assertTrue(isSettled())
+    }
+
+    /** Watched, and then again to its half, with [answer] for the title once there is a network. */
+    private fun watchedTwice(answer: Int) {
+        authenticated.value = false
+        watchedOffline()
+        watchAgain(0.5)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+        routes["/Users/user/Items/$FILM"] = { MockResponse().setResponseCode(answer) }
+        use(TestNetwork.WIFI)
+        runBlocking { manager.syncPendingProgress() }
+        assertFalse(isSettled())
+    }
+
+    private fun assertForgotten() {
+        assertTrue(isSettled())
+        assertFalse(files.isEndUntold(jellyfin))
+        assertEquals("where they are stays", HOUR / 2, row(jellyfin)!!.localPositionTicks)
+        assertTrue(stops.isEmpty())
+    }
+
+    @Test
+    fun `a title that is gone from its server has nobody to tell`() {
+        // Whatever answers here knows nothing at all, so it isn't the server.
+        watchedTwice(answer = 404)
+        served("/Users/user/Views" to """{"Items":[],"TotalRecordCount":0}""")
+        runBlocking { manager.syncPendingProgress() }
+        assertForgotten()
+    }
+
+    @Test
+    fun `nor has one whose server is gone from here`() {
+        watchedTwice(answer = 503)
+        runBlocking { manager.serverRemoved(jellyfin.serverId) }
+        assertForgotten()
+    }
+
+    @Test
+    fun `played again from the start in the same player, its end is still to be told`() {
         use(null)
         finished(jellyfin)
         manager.nowPlaying(this, jellyfin)
@@ -895,8 +1008,8 @@ class DownloadSettingsTest {
         manager.savePlaybackPosition(jellyfin, HOUR)
         manager.startedPlaying(jellyfin, 0)
         manager.savePlaybackPosition(jellyfin, HOUR / 100)
-        settle()
-        assertEquals(HOUR, row(jellyfin)!!.localPositionTicks)
+        until { row(jellyfin)!!.localPositionTicks == HOUR / 100 }
+        assertTrue(files.isEndUntold(jellyfin))
     }
 
     @Test
@@ -908,6 +1021,7 @@ class DownloadSettingsTest {
         manager.savePlaybackPosition(jellyfin, (HOUR * 0.97).toLong())
         manager.savePlaybackPosition(jellyfin, HOUR / 2)
         until { row(jellyfin)!!.localPositionTicks == HOUR / 2 }
+        assertFalse("nobody watched it to its end", files.isEndUntold(jellyfin))
     }
 
     @Test

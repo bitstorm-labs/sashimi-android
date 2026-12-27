@@ -81,7 +81,7 @@ interface DownloadDao {
         subtitlesJson: String?,
     )
 
-    /** Only when it is still at [ticks], which its server was told: a position saved meanwhile hasn't been. */
+    /** Only when it is still at [ticks], which its server was told: a position saved meanwhile hasn't been. How many were. */
     @Query(
         "UPDATE downloaded_items SET pendingProgressSync = 0 " +
             "WHERE serverId = :serverId AND itemId = :itemId AND localPositionTicks = :ticks",
@@ -90,7 +90,7 @@ interface DownloadDao {
         serverId: String,
         itemId: String,
         ticks: Long,
-    )
+    ): Int
 }
 
 @Database(entities = [DownloadedItemEntity::class], version = DownloadDatabase.VERSION, exportSchema = false)

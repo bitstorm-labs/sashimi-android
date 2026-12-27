@@ -82,6 +82,21 @@ class DownloadFileManager(
         localFile(key, WATCHED_NAME)?.delete()
     }
 
+    /**
+     * Whether a download was watched to its end, its server doesn't know yet, and somebody has been in it since: its
+     * position is theirs, and this is all there is left of that end.
+     */
+    fun isEndUntold(key: DownloadKey): Boolean = localFile(key, END_UNTOLD_NAME) != null
+
+    /** Beside the video, as for [markWatched]. */
+    fun markEndUntold(video: File) {
+        File(video.parentFile, END_UNTOLD_NAME).createNewFile()
+    }
+
+    fun forgetEndUntold(key: DownloadKey) {
+        localFile(key, END_UNTOLD_NAME)?.delete()
+    }
+
     fun imageFile(
         key: DownloadKey,
         fileName: String,
@@ -252,6 +267,7 @@ class DownloadFileManager(
         const val PARTIAL_ORIGIN_NAME = "video.part.origin"
         private const val LEFT_OUT_NAME = "extras.pending"
         private const val WATCHED_NAME = "watched"
+        private const val END_UNTOLD_NAME = "watched.untold"
         private const val FAILURES_NAME = "failures"
         const val POSTER_NAME = "poster.jpg"
         const val BACKDROP_NAME = "backdrop.jpg"
