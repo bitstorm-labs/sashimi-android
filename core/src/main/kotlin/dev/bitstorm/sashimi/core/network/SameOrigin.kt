@@ -20,6 +20,12 @@ internal object SameOrigin {
         b: HttpUrl,
     ): Boolean = a.scheme == b.scheme && a.host == b.host && a.port == b.port
 
+    /** Whether a request for [from] may go on to [to]: on the same server, or to the same host by https where it was http. */
+    fun mayFollow(
+        from: HttpUrl,
+        to: HttpUrl,
+    ): Boolean = isSame(from, to) || (!from.isHttps && to.isHttps && from.host == to.host)
+
     fun redirectTarget(response: Response): HttpUrl? {
         if (response.code !in REDIRECTS) return null
         return response.header("Location")?.let { response.request.url.resolve(it) }
@@ -27,12 +33,13 @@ internal object SameOrigin {
 
     /**
      * The answer, whatever its status, with its body still to be read. Blocks, and the caller closes it. [client] must
-     * not follow redirects itself; [leftServer] makes the error for one that leads away.
+     * not follow redirects itself; [leftServer] makes the error for one that leads away, as [follows] tells.
      */
     fun open(
         request: Request,
         client: OkHttpClient,
         onCall: (Call) -> Unit = {},
+        follows: (from: HttpUrl, to: HttpUrl) -> Boolean = ::isSame,
         leftServer: () -> IOException,
     ): Response {
         var next = request
@@ -40,7 +47,7 @@ internal object SameOrigin {
             val response = client.newCall(next).also(onCall).execute()
             val target = redirectTarget(response) ?: return response
             response.close()
-            if (!isSame(target, request.url)) throw leftServer()
+            if (!follows(next.url, target)) throw leftServer()
             next = next.newBuilder().url(target).build()
         }
         throw leftServer()

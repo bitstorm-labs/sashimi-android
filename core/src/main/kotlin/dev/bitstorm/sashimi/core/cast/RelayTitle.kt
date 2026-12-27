@@ -5,6 +5,7 @@ import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.IOException
+import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -35,7 +36,29 @@ internal class RelayTitle(
     private val entries = mutableListOf<RelayEntry>()
     private val names = HashMap<Pair<String, RelayKind>, String>()
     private val calls = mutableSetOf<Call>()
+    private val sockets = mutableSetOf<Socket>()
+    private val origins = mutableListOf(start)
     private var isOver = false
+
+    /** The server, and what is long enough in the address to be a sign-in: as it is, and as it is written there. */
+    private val secrets: List<String> =
+        buildList {
+            // A short name can be a word as well: "media" is in many a tag.
+            if ('.' in start.host ||
+                ':' in start.host
+            ) {
+                add(start.host)
+            } else {
+                addAll(listOf("//${start.host}", "${start.host}:${start.port}"))
+            }
+            val values = (0 until start.querySize).mapNotNull(start::queryParameterValue)
+            val written =
+                start.encodedQuery
+                    .orEmpty()
+                    .split('&')
+                    .map { it.substringAfter('=', "") }
+            addAll((values + written).distinct().filter { it.length >= SECRET_LENGTH && !SIZE.matches(it) })
+        }
 
     /** Where the TV begins. */
     val startName: String = nameOf(start, RelayKind.PLAYLIST)
@@ -49,7 +72,7 @@ internal class RelayTitle(
         url: HttpUrl,
         kind: RelayKind,
     ): String {
-        if (!SameOrigin.isSame(url, start)) throw UnusablePlaylist()
+        if (origins.none { SameOrigin.isSame(url, it) }) throw UnusablePlaylist()
         val address =
             url
                 .newBuilder()
@@ -61,6 +84,12 @@ internal class RelayTitle(
             entries += RelayEntry(address, kind)
             "${entries.lastIndex}.${ending(url, kind)}"
         }
+    }
+
+    /** The server sent us on to [url], by https: from there it names the rest. */
+    @Synchronized
+    fun arrivedAt(url: HttpUrl) {
+        if (origins.none { SameOrigin.isSame(url, it) } && SameOrigin.mayFollow(start, url)) origins += url
     }
 
     @Synchronized
@@ -78,19 +107,48 @@ internal class RelayTitle(
         calls -= call
     }
 
+    /** The TV's connection while this title is sent on it. False once it is over. */
+    @Synchronized
+    fun begin(socket: Socket): Boolean = !isOver && sockets.add(socket)
+
+    @Synchronized
+    fun finish(socket: Socket) {
+        sockets -= socket
+    }
+
     fun end() {
-        val running =
+        val (running, open) =
             synchronized(this) {
                 isOver = true
-                calls.toList().also { calls.clear() }
+                (calls.toList() to sockets.toList()).also {
+                    calls.clear()
+                    sockets.clear()
+                }
             }
         running.forEach { it.cancel() }
+        for (socket in open) {
+            try {
+                socket.close()
+            } catch (_: IOException) {
+                // It is gone either way.
+            }
+        }
     }
+
+    /**
+     * Whether [text] says where the title comes from, or anything long enough in its address to be a sign-in. Whatever
+     * is kept of a playlist is the server's own words.
+     */
+    fun isToldIn(text: String): Boolean = secrets.any { text.contains(it, ignoreCase = true) }
 
     private companion object {
         /** Five hours in pieces of one second. */
         const val MAX_ENTRIES = 20_000
         const val KEY_BYTES = 32
+        const val SECRET_LENGTH = 8
+
+        /** A bit rate or a picture's size, which a playlist has every reason to repeat. */
+        val SIZE = Regex("[0-9]+(x[0-9]+)?")
         val ENDINGS = setOf("ts", "mp4", "m4s", "aac", "ac3", "ec3", "mp3", "vtt", "webvtt", "key")
 
         fun newKey(): String =

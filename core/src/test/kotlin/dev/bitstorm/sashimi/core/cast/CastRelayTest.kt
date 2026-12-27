@@ -10,6 +10,8 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -477,6 +479,192 @@ class CastRelayTest {
     @Test
     fun `what is not on a server is not served`() {
         for (url in listOf("", "file:///data/x.m3u8", "content://x/1", "/v/master.m3u8")) assertNull(relay.serve(CastSource(url)))
+    }
+
+    @Test
+    fun `a playlist that tells of the server or the sign-in goes no further`() {
+        val path = "/v/master.m3u8?tok=long%2Bsecret&size=1920x1080&rate=12000000&short=h264"
+        val byName = source(path)
+        val byNumber = CastSource(byName.url.replace("localhost", "127.0.0.1"))
+        val stream = "BANDWIDTH=12000000,CODECS=\"h264\",RESOLUTION=1920x1080"
+        text("/v/master.m3u8", "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"a\"\n#EXT-X-STREAM-INF:$stream\nmain.m3u8\n")
+        assertTrue("12000000,CODECS=\"h264\",RESOLUTION=1920x1080" in body(relay.serve(byName)!!))
+
+        for ((told, source) in listOf(
+            server.url("/").toString() to byName,
+            "at localhost:${server.port}" to byName,
+            "at 127.0.0.1" to byNumber,
+            "long+secret" to byName,
+            "x=LONG%2BSECRET" to byName,
+        )) {
+            for (attribute in listOf("NAME", "GROUP-ID")) {
+                text("/v/master.m3u8", "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,$attribute=\"$told\"\n#EXT-X-STREAM-INF:$stream\nmain.m3u8\n")
+                ask(relay.serve(source)!!).use {
+                    assertEquals("$attribute $told", 502, it.code)
+                    assertEquals("", it.body.string())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a playlist named as a piece goes no further`() {
+        val piece = first(last(relay.serve(source())!!))
+        val list = "#EXTM3U\n#EXTINF:6,\nhttp://127.0.0.1/x?$TOKEN\n"
+        for ((type, text) in listOf(
+            "video/mp2t" to list,
+            "application/octet-stream" to "\uFEFF$list",
+            "application/vnd.apple.mpegurl" to "anything",
+            "audio/MPEGURL" to "anything",
+        )) {
+            answers["/v/seg/0.ts"] = { MockResponse().setBody(text).setHeader("Content-Type", type) }
+            ask(piece).use {
+                assertEquals(type, 502, it.code)
+                assertEquals("", it.body.string())
+            }
+        }
+    }
+
+    @Test
+    fun `a TV that stops reading is let go with the title`() {
+        relay.close()
+        relay = start(limits = CastRelay.Limits(connections = 1))
+        answers["/v/seg/0.ts"] = { bytes(ByteArray(30_000_000)) }
+        tv.connectionPool.evictAll()
+        val url = relay.serve(source())!!
+        // One connection for all of it, as there is room for one only.
+        val piece = first(last(url))
+        tv.connectionPool.evictAll()
+        val path = piece.substringAfter(port(url).toString())
+        eventually { Socket(here, port(url)).takeIf { it.isAnswered("GET $path HTTP/1.1\r\n\r\n") } }.use {
+            // It is sent more than anybody holds for it.
+            Thread.sleep(500)
+            relay.stopServing()
+            val next = relay.serve(source())!!
+            // At once: by itself such a connection lasts for seconds here, and for as long as it likes on a phone.
+            eventually(2_000) { runCatchingIo { ask(next).use { it.code } }.takeIf { it == 200 } }
+        }
+    }
+
+    private fun Socket.isAnswered(request: String): Boolean {
+        soTimeout = 5_000
+        val isAnswered =
+            runCatchingIo {
+                getOutputStream().write(request.encodeToByteArray())
+                getInputStream().read() == 'H'.code
+            } == true
+        if (!isAnswered) close()
+        return isAnswered
+    }
+
+    private fun <T : Any> eventually(
+        withinMillis: Long = 5_000,
+        find: () -> T?,
+    ): T {
+        val end = System.nanoTime() + withinMillis * 1_000_000
+        while (System.nanoTime() < end) find()?.let { return it } ?: Thread.sleep(20)
+        throw AssertionError("Never")
+    }
+
+    @Test
+    fun `what the server calls a piece is passed on only when it is one`() {
+        val piece = first(last(relay.serve(source())!!))
+        for ((type, told) in mapOf(
+            "video/mp4" to "video/mp4",
+            "audio/aac; server=x" to "audio/aac",
+            "text/vtt" to "text/vtt",
+            "text/html" to "application/octet-stream",
+            "application/x-secret" to "application/octet-stream",
+        )) {
+            answers["/v/seg/0.ts"] = { bytes(this.piece).setHeader("Content-Type", type) }
+            ask(piece).use { assertEquals(told, it.header("Content-Type")) }
+        }
+    }
+
+    @Test
+    fun `a part is asked for and answered in numbers only`() {
+        val piece = first(last(relay.serve(source())!!))
+        var asked: String? = null
+        answers["/v/seg/0.ts"] = {
+            asked = it.getHeader("Range")
+            bytes(this.piece)
+        }
+        for (range in listOf("bytes=x-1", "items=0-1", "bytes=0-1,5-6", "bytes=${"1".repeat(40)}-")) {
+            ask(piece, headers = mapOf("Range" to range)).use { assertEquals(200, it.code) }
+            assertNull(range, asked)
+        }
+        for (told in listOf("bytes 0-1/$TOKEN", "bytes */200000", "$TOKEN 0-1/2", null)) {
+            answers["/v/seg/0.ts"] = {
+                bytes(byteArrayOf(1, 2)).setResponseCode(206).apply { told?.let { setHeader("Content-Range", it) } }
+            }
+            ask(piece, headers = mapOf("Range" to "bytes=0-1")).use {
+                assertEquals("$told", 502, it.code)
+                assertNull(it.header("Content-Range"))
+            }
+        }
+    }
+
+    @Test
+    fun `nobody can guess the key, and each title has its own`() {
+        val keys = List(20) { relay.serve(source())!!.split('/')[3] }
+        assertEquals(keys, keys.distinct())
+        for (key in keys) {
+            assertEquals(
+                "256 bits",
+                32,
+                java.util.Base64
+                    .getUrlDecoder()
+                    .decode(key)
+                    .size,
+            )
+        }
+    }
+
+    @Test
+    fun `from http it may be sent on to https on the same host, and on from there`() {
+        val certificate =
+            HeldCertificate
+                .Builder()
+                .addSubjectAlternativeName("localhost")
+                .addSubjectAlternativeName("127.0.0.1")
+                .build()
+        val secure = MockWebServer()
+        secure.useHttps(
+            HandshakeCertificates
+                .Builder()
+                .heldCertificate(certificate)
+                .build()
+                .sslSocketFactory(),
+            false,
+        )
+        secure.dispatcher = server.dispatcher
+        secure.start(here, 0)
+        val trusts = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
+        relay.close()
+        relay =
+            CastRelay.start(
+                here,
+                listOf(network),
+                OkHttpClient.Builder().sslSocketFactory(trusts.sslSocketFactory(), trusts.trustManager).build(),
+            )!!
+
+        fun sentTo(url: String) {
+            answers["/v/old.m3u8"] = { MockResponse().setResponseCode(302).setHeader("Location", url) }
+        }
+        secure.use {
+            sentTo(secure.url("/v/master.m3u8?$TOKEN").toString())
+            val start = relay.serve(source("/v/old.m3u8"))!!
+            ask(first(last(start))).use { assertTrue(piece.contentEquals(it.body.bytes())) }
+            assertEquals(3, secure.requestCount)
+
+            // Not back again, and not to another host.
+            answers["/v/master.m3u8"] = { MockResponse().setResponseCode(302).setHeader("Location", elsewhere.url("/x").toString()) }
+            ask(relay.serve(source("/v/old.m3u8"))!!).use { assertEquals(502, it.code) }
+            sentTo(secure.url("/x").toString().replace("localhost", "127.0.0.1"))
+            ask(relay.serve(source("/v/old.m3u8"))!!).use { assertEquals(502, it.code) }
+            assertEquals(4, secure.requestCount)
+            assertEquals(0, elsewhere.requestCount)
+        }
     }
 
     @Test

@@ -49,7 +49,8 @@ class CastRelay private constructor(
         val requestMillis: Long = 10_000,
         /** Between two requests on a connection. */
         val idleMillis: Int = 60_000,
-        val playlistBytes: Long = 16L * 1024 * 1024,
+        /** Jellyfin repeats its whole address, up to a thousand letters, for every few seconds of a film. */
+        val playlistBytes: Long = 8L * 1024 * 1024,
     )
 
     private val http =
@@ -150,7 +151,7 @@ class CastRelay private constructor(
                         RelayAnswer(output, keepsOpen = false).empty(e.status)
                         break
                     }
-                if (!answer(request, output)) break
+                if (!answer(request, socket, output)) break
             }
         } catch (_: IOException) {
             // The TV went away, or was too slow. It asks again if it still wants something.
@@ -163,6 +164,7 @@ class CastRelay private constructor(
     /** Whether the connection can be used again. */
     private fun answer(
         request: RelayRequest,
+        socket: Socket,
         output: OutputStream,
     ): Boolean {
         val answer = RelayAnswer(output, request.keepsOpen, isHead = request.method == "HEAD", isHttp10 = request.isHttp10)
@@ -171,14 +173,21 @@ class CastRelay private constructor(
         val title = title?.takeIf { it.hasKey(key) } ?: return answer.empty(NOT_FOUND)
         val entry = title.entry(number.toInt()) ?: return answer.empty(NOT_FOUND)
         if (request.method == "OPTIONS") return answer.empty(NO_CONTENT)
+        // The TV may stop reading, and nothing but the end of the title would end that.
+        if (!title.begin(socket)) return answer.empty(NOT_FOUND)
 
         return try {
             fetch(title, entry, request.range) { response ->
                 if (response.code != OK && response.code != PARTIAL) {
                     answer.empty(if (response.code in TOLD) response.code else BAD_GATEWAY)
                 } else if (entry.kind == RelayKind.PLAYLIST) {
+                    title.arrivedAt(response.request.url)
                     val text = RelayPlaylist.rewrite(text(response), response.request.url, title::nameOf)
+                    if (title.isToldIn(text)) throw UnusablePlaylist()
                     answer.whole(text.encodeToByteArray(), PLAYLIST_TYPE)
+                } else if (isPlaylist(response)) {
+                    // Named as a piece. Passed on as it is it would tell the TV the server's addresses.
+                    throw UnusablePlaylist()
                 } else {
                     answer.stream(response)
                 }
@@ -188,6 +197,8 @@ class CastRelay private constructor(
             // answer can only be broken off: the TV sees that it is short, and asks again.
             if (answer.hasBegun) throw e as? IOException ?: IOException("Broken off")
             answer.empty(BAD_GATEWAY)
+        } finally {
+            title.finish(socket)
         }
     }
 
@@ -220,11 +231,21 @@ class CastRelay private constructor(
                         calls += it
                         title.begin(it)
                     },
+                    // Not where a playlist leads by itself: those addresses have to be on the title's own server.
+                    follows = SameOrigin::mayFollow,
                 ) { IOException("The server sent us away") }
             return response.use(use)
         } finally {
             calls.forEach(title::finish)
         }
+    }
+
+    private fun isPlaylist(response: Response): Boolean {
+        val type = response.body.contentType()
+        if (type != null && "mpegurl" in type.subtype.lowercase()) return true
+        // Peeked at: the rest is passed on from its first byte.
+        val start = response.peekBody(PLAYLIST_START.length + 3L).string()
+        return start.trimStart('\uFEFF', ' ', '\t', '\r', '\n').startsWith(PLAYLIST_START)
     }
 
     private fun text(response: Response): String {
@@ -239,6 +260,7 @@ class CastRelay private constructor(
         private const val BACKLOG = 16
         private val METHODS = setOf("GET", "HEAD", "OPTIONS")
         private val PATH = Regex("""/([A-Za-z0-9_-]{43})/(\d{1,5})\.[a-z0-9]{1,6}""")
+        private const val PLAYLIST_START = "#EXTM3U"
         private const val PLAYLIST_TYPE = "application/vnd.apple.mpegurl"
         private const val OK = 200
         private const val NO_CONTENT = 204
