@@ -1,0 +1,3 @@
+• Phones and tablets: download films and episodes from Plex servers. Your account needs a Plex Pass, and the server's owner has to allow downloads.
+• Finished downloads without a poster ask for it again.
+• Sound and subtitle tracks show their language.
