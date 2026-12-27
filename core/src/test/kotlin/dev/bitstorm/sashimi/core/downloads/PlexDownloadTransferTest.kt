@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker.Result
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.bitstorm.sashimi.core.playback.AudioOutput
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities.MimeTypes
@@ -301,6 +302,24 @@ class PlexDownloadTransferTest {
     }
 
     private fun work(): List<WorkInfo> = WorkManager.getInstance(context).getWorkInfosForUniqueWork(DownloadWorker.uniqueName(key)).get()
+
+    @Test
+    fun `an app that Android ended is woken to ask, until nothing is left to ask about`() {
+        insert(DownloadQuality.HIGH)
+        download()
+        val planned = WorkManager.getInstance(context).getWorkInfosForUniqueWork("sashimi-download-wake").get()
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), planned.map { it.state })
+
+        fun wake() =
+            TestListenableWorkerBuilder<DownloadWakeWorker>(context)
+                .setWorkerFactory(DownloadWorkerFactory { manager })
+                .build()
+                .let { runBlocking { withTimeout(30_000) { it.doWork() } } }
+        assertEquals(Result.retry(), wake())
+        prepared(1)
+        assertEquals(Result.success(), wake())
+        assertEquals("the download goes on", 1, work().size)
+    }
 
     @Test
     fun `the chosen subtitle is in the video the server makes`() {
