@@ -9,8 +9,8 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
-import java.util.Collections
 import java.util.concurrent.AbstractExecutorService
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /** A request the stub saw: "METHOD /path?query" plus its body. */
@@ -28,7 +28,7 @@ internal class StubServer : Interceptor {
 
     /** Paths that fail as if the network were down. */
     val unreachable = mutableSetOf<String>()
-    val seen: MutableList<Seen> = Collections.synchronizedList(mutableListOf())
+    val seen: MutableList<Seen> = CopyOnWriteArrayList()
 
     /** Paths whose answer waits until the latch opens: a slow or hung Jellyfin. */
     val held = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CountDownLatch>()
