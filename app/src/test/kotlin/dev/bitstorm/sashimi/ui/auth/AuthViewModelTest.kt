@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.auth
 
+import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.JellyfinOnLan
 import dev.bitstorm.sashimi.NoTokens
 import dev.bitstorm.sashimi.ViewModelRule
@@ -15,6 +16,7 @@ import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -433,30 +435,53 @@ class AuthViewModelTest {
             .single()
     }
 
+    /**
+     * Ends with the search really over: it listens on a thread of its own, and one that comes back to
+     * `Dispatchers.Main` after its test fails the next.
+     */
+    private fun TestScope.with(
+        vm: AuthViewModel,
+        body: TestScope.() -> Unit,
+    ) {
+        try {
+            body()
+        } finally {
+            val work = vm.viewModelScope.coroutineContext.job
+            work.cancel()
+            val end = System.nanoTime() + 10_000_000_000
+            while (!work.isCompleted && System.nanoTime() < end) {
+                runCurrent()
+                Thread.sleep(10)
+            }
+        }
+    }
+
     @Test
     fun `nobody is asked or contacted before the person says so`() =
         JellyfinOnLan("Attic", port = 8097).use { lan ->
             rule.test {
                 val probed = mutableListOf<String>()
                 val vm = finding(lan, probed)
-                assertEquals(LocalServerSearch(), vm.localServers.value)
-                assertEquals("without being asked", 0, lan.questions)
+                with(vm) {
+                    assertEquals(LocalServerSearch(), vm.localServers.value)
+                    assertEquals("without being asked", 0, lan.questions)
 
-                vm.findServers()
-                val server = found(vm)
-                assertEquals("found, and only listed", emptyList<String>(), probed)
-                assertEquals("", vm.state.value.serverUrl)
+                    vm.findServers()
+                    val server = found(vm)
+                    assertEquals("found, and only listed", emptyList<String>(), probed)
+                    assertEquals("", vm.state.value.serverUrl)
 
-                vm.pickServer(server)
-                assertEquals("http://127.0.0.1:8097", vm.state.value.serverUrl)
-                assertEquals("picked, and only filled in", emptyList<String>(), probed)
+                    vm.pickServer(server)
+                    assertEquals("http://127.0.0.1:8097", vm.state.value.serverUrl)
+                    assertEquals("picked, and only filled in", emptyList<String>(), probed)
 
-                vm.connect()
-                advanceUntilIdle()
-                assertEquals("checked as a typed one is", listOf("http://127.0.0.1:8097"), probed)
-                assertTrue(vm.state.value.showLogin)
-                assertTrue("with its warning", isUnencryptedServerUrl(vm.state.value.normalizedUrl))
-                assertEquals("the search ends with its page", LocalServerSearch.Status.IDLE, vm.localServers.value.status)
+                    vm.connect()
+                    advanceUntilIdle()
+                    assertEquals("checked as a typed one is", listOf("http://127.0.0.1:8097"), probed)
+                    assertTrue(vm.state.value.showLogin)
+                    assertTrue("with its warning", isUnencryptedServerUrl(vm.state.value.normalizedUrl))
+                    assertEquals("the search ends with its page", LocalServerSearch.Status.IDLE, vm.localServers.value.status)
+                }
             }
         }
 
@@ -466,15 +491,17 @@ class AuthViewModelTest {
             rule.test {
                 val probed = mutableListOf<String>()
                 val vm = finding(lan, probed)
-                vm.findServers()
-                vm.onServerUrlChange("typed.example.com")
-                val server = found(vm)
-                assertEquals("what is typed stays", "typed.example.com", vm.state.value.serverUrl)
-                vm.connect()
-                vm.pickServer(server)
-                assertEquals("also from a late press", "typed.example.com", vm.state.value.serverUrl)
-                advanceUntilIdle()
-                assertEquals(listOf("https://typed.example.com"), probed)
+                with(vm) {
+                    vm.findServers()
+                    vm.onServerUrlChange("typed.example.com")
+                    val server = found(vm)
+                    assertEquals("what is typed stays", "typed.example.com", vm.state.value.serverUrl)
+                    vm.connect()
+                    vm.pickServer(server)
+                    assertEquals("also from a late press", "typed.example.com", vm.state.value.serverUrl)
+                    advanceUntilIdle()
+                    assertEquals(listOf("https://typed.example.com"), probed)
+                }
             }
         }
 
@@ -483,10 +510,12 @@ class AuthViewModelTest {
         JellyfinOnLan("Attic").use { lan ->
             rule.test {
                 val vm = finding(lan, mutableListOf())
-                vm.findServers()
-                found(vm)
-                vm.reset()
-                assertEquals(LocalServerSearch(), vm.localServers.value)
+                with(vm) {
+                    vm.findServers()
+                    found(vm)
+                    vm.reset()
+                    assertEquals(LocalServerSearch(), vm.localServers.value)
+                }
             }
         }
 
@@ -503,7 +532,7 @@ class AuthViewModelTest {
                         startsWithQuickConnect = true,
                         localNetworks = { listOf(lan.network) },
                     )
-                try {
+                with(vm) {
                     vm.findServers()
                     vm.pickServer(found(vm))
                     advanceTimeBy(10_000)
@@ -513,8 +542,6 @@ class AuthViewModelTest {
                     vm.connect()
                     runCurrent()
                     assertTrue("${server.requested}", server.requested.any { "/QuickConnect/Initiate" in it })
-                } finally {
-                    vm.cancelQuickConnect() // A code is asked about for ever, and the test would wait for that.
                 }
             }
         }
