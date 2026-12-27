@@ -27,7 +27,7 @@ data class EditMetadataState(
     val isOver: Boolean = false,
 ) {
     val isChanged get() = edit != before
-    val canSave get() = isChanged && !isSaving && edit?.isValid == true
+    val canSave get() = isChanged && !isSaving && edit?.isValid(before) == true
 }
 
 /** A title's metadata, for an administrator to change. */
