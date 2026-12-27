@@ -175,6 +175,7 @@ class DownloadManager(
         serverId: String?,
     ) {
         scope.launch {
+            forgetRefusals(setOf(serverId))
             insertQueued(item, quality, serverId)
             promote()
         }
@@ -190,6 +191,7 @@ class DownloadManager(
         serverId: String?,
     ) {
         scope.launch {
+            forgetRefusals(setOf(serverId))
             items.forEach { insertQueued(it, quality, serverId) }
             promote()
         }
@@ -356,22 +358,31 @@ class DownloadManager(
 
     fun retry(key: DownloadKey) {
         scope.launch {
-            val row = repository.get(key) ?: return@launch
-            if (ownsDirectory(key)) fileManager.partialFile(key).delete()
-            preparing.forget(key)
-            plexEntries.startOver(key)
-            repository.upsert(
-                row
-                    .copy(
-                        status = DownloadStatus.QUEUED.wireName,
-                        progress = 0.0,
-                        downloadedBytes = 0,
-                        errorMessage = null,
-                    ).orRefused(),
-            )
-            promote()
+            forgetRefusals(setOf(key.serverId))
+            queueAgain(key)
         }
     }
+
+    private suspend fun queueAgain(key: DownloadKey) {
+        val row = repository.get(key) ?: return
+        if (ownsDirectory(key)) fileManager.partialFile(key).delete()
+        preparing.forget(key)
+        plexEntries.startOver(key)
+        repository.upsert(
+            row
+                .copy(
+                    status = DownloadStatus.QUEUED.wireName,
+                    progress = 0.0,
+                    downloadedBytes = 0,
+                    errorMessage = null,
+                ).orRefused(),
+        )
+        promote()
+    }
+
+    /** The person asked for it now, so a no from a moment ago isn't the answer. Once for all that is asked for together. */
+    private suspend fun forgetRefusals(serverIds: Set<String?>) =
+        serverIds.forEach { (clientFor(it) as? PlexClient)?.downloads?.forgetRefusals() }
 
     /**
      * Fetches a pre-fix transcoded download again at the same quality. The old
@@ -391,7 +402,9 @@ class DownloadManager(
 
     fun retryAllFailed() {
         scope.launch {
-            repository.all().filter { it.downloadStatus == DownloadStatus.FAILED }.forEach { retry(it.key) }
+            val failed = repository.all().filter { it.downloadStatus == DownloadStatus.FAILED }.map { it.key }
+            forgetRefusals(failed.map { it.serverId }.toSet())
+            failed.forEach { queueAgain(it) }
         }
     }
 
@@ -820,8 +833,12 @@ class DownloadManager(
     /** Woken by Android. True while there is something it may have to be woken for again. */
     internal suspend fun wakeUp(): Boolean {
         checkWaiting(isEveryone = true)
-        // One that is only starting, after the app was ended, doesn't wait yet and soon may.
-        return !preparing.mayStopWaking(isMoreComing = repository.all().any { it.isActive })
+        // One the server has work for, which is only starting after the app was ended, doesn't wait yet and soon may.
+        val isMoreComing =
+            repository.all().any {
+                it.isActive && it.downloadStatus != DownloadStatus.DOWNLOADING && plexEntries.waitedSince(it.key) != null
+            }
+        return !preparing.mayStopWaking(isMoreComing)
     }
 
     private suspend fun check(key: DownloadKey) {

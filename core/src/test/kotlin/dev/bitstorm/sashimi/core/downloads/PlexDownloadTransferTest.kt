@@ -54,6 +54,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val FILM = "47673"
 private const val FILE = "/library/parts/83566/1700000000/file.mkv"
@@ -276,6 +277,31 @@ class PlexDownloadTransferTest {
         assertEquals(row()!!.errorMessage, DownloadStatus.COMPLETED, row()!!.downloadStatus)
     }
 
+    /** How often plex.tv was asked, for a season's episodes that are all refused. */
+    @Test
+    fun `a season that is refused asks once, and once more when the person retries all of it`() {
+        val asked = AtomicInteger()
+        pass = {
+            asked.incrementAndGet()
+            PlexPass.NONE
+        }
+        val episodes = (1..4).map { DownloadKey("server-p", if (it == 1) FILM else "4767$it") }
+        episodes.drop(1).forEach { plex.film(it.itemId) }
+        episodes.forEach { insert(DownloadQuality.ORIGINAL, it) }
+        episodes.forEach { download(it) }
+        episodes.forEach { assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS.message, row(it)!!.errorMessage) }
+        assertEquals(1, asked.get())
+
+        plex.now += 10_000
+        download()
+        assertEquals("a no doesn't last", 2, asked.get())
+
+        manager.retryAllFailed()
+        until { episodes.none { row(it)!!.downloadStatus == DownloadStatus.FAILED } }
+        episodes.forEach { download(it) }
+        assertEquals(3, asked.get())
+    }
+
     @Test
     fun `trouble on the way is tried again, then said without the address`() {
         insert(DownloadQuality.ORIGINAL)
@@ -363,6 +389,14 @@ class PlexDownloadTransferTest {
         assertEquals("it may have to wait again", Result.retry(), wake())
         assertEquals("the download goes on", 1, work().size)
         download()
+        assertEquals(Result.success(), wake())
+    }
+
+    @Test
+    fun `nothing is woken for a download that waits for no server`() {
+        insert(DownloadQuality.ORIGINAL)
+        assertEquals("it is only starting, and has its own worker", Result.success(), wake())
+        runBlocking { repository.updateStatus(key, DownloadStatus.QUEUED) }
         assertEquals(Result.success(), wake())
     }
 
@@ -607,6 +641,33 @@ class PlexDownloadTransferTest {
         until { files.localFile(key, "poster.jpg") != null }
         assertEquals("picture", files.localFile(key, "poster.jpg")!!.readText())
         assertEquals(listOf("/photo/:/transcode"), plex.sent.map { it.path })
+    }
+
+    @Test
+    fun `a poster the server doesn't have is asked for once while the app runs`() {
+        insert(DownloadQuality.ORIGINAL)
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        download()
+        plex.forget()
+        authenticated.value = true
+        until { plex.sent("/photo/:/transcode").isNotEmpty() }
+
+        // Looked at after the first, so once it is asked for the first has been passed over.
+        val later = DownloadKey("server-p", "47674")
+        files.videoFile(later, "video.mkv").writeText("another film")
+        runBlocking {
+            repository.upsert(
+                film(DownloadQuality.ORIGINAL, later).copy(
+                    status = DownloadStatus.COMPLETED.wireName,
+                    videoFileName = "video.mkv",
+                    dateAdded = 0,
+                ),
+            )
+        }
+        setOnline(false)
+        setOnline(true)
+        until { plex.sent("/photo/:/transcode").any { "47674" in it.url.toString() } }
+        assertEquals(1, plex.sent("/photo/:/transcode").count { "47674" !in it.url.toString() })
     }
 
     @Test

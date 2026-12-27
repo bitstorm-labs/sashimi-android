@@ -75,18 +75,32 @@ internal class PlexDownloads(
     ) {
         private val lock = Mutex()
         private var last: Pair<T, Long>? = null
+        private var isRefusal = false
 
         suspend fun get(): Pair<T, Long> =
             lock.withLock {
-                last?.takeIf { now() - it.second < PERMISSION_MS } ?: now().let { askedAt -> (ask() to askedAt).also { last = it } }
+                last?.takeIf { now() - it.second < if (isRefusal) REFUSAL_MS else PERMISSION_MS }
+                    ?: now().let { askedAt ->
+                        val answer = ask() to askedAt
+                        isRefusal = false
+                        answer.also { last = it }
+                    }
             }
 
-        /** For one that says no: a person who tries again right after it was changed has to get the new one. */
-        suspend fun forget() = lock.withLock { last = null }
+        /** What it said was a no. */
+        suspend fun refused() = lock.withLock { isRefusal = true }
+
+        suspend fun forgetRefusal() = lock.withLock { if (isRefusal) last = null }
     }
 
     private val libraries = AskedOnce { server.fetch("/library/sections").directories }
     private val pass = AskedOnce(plexPass)
+
+    /** The person tries again, and what said no may have been changed a moment ago. */
+    suspend fun forgetRefusals() {
+        libraries.forgetRefusal()
+        pass.forgetRefusal()
+    }
 
     /** Whether something allowed at [allowedAt] has to be asked again. */
     fun isOutdated(allowedAt: Long): Boolean = now() - allowedAt >= PERMISSION_MS
@@ -310,7 +324,7 @@ internal class PlexDownloads(
         reason: PlexDownloadRefusal,
         answer: AskedOnce<*>,
     ): Nothing {
-        answer.forget()
+        answer.refused()
         refuse(reason)
     }
 
@@ -319,6 +333,9 @@ internal class PlexDownloads(
     private companion object {
         const val QUEUE = "/downloadQueue"
         const val PERMISSION_MS = 5 * 60_000L
+
+        /** Long enough for a season that is refused, one episode after another. */
+        const val REFUSAL_MS = 10_000L
         const val BITS_IN_KILOBIT = 1000
         const val CONNECT_SECONDS = 30L
         const val READ_MINUTES = 5L
