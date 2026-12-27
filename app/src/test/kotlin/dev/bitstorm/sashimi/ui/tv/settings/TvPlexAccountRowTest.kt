@@ -117,7 +117,52 @@ class TvPlexAccountRowTest {
         assertTrue(said.single().startsWith("Couldn't disconnect your Watchlist"))
     }
 
+    /** Signs out, and has somebody else sign in to Jellyfin while its server is slow to answer. */
+    private fun PlexAccountViewModel.signOutInterrupted(meanwhile: () -> Unit = {}) {
+        val held = jellyfin.hold()
+        compose.runOnUiThread {
+            signOut("moviefan")
+            meanwhile()
+        }
+        jellyfin.client.configure(serverUrl = "http://stub.local", accessToken = "other-token", userId = "other")
+        jellyfin.resume()
+        held.release()
+    }
+
+    @Test
+    fun `somebody else who has signed in meanwhile is told that it stopped, not about a Watchlist of theirs`() {
+        runBlocking { plex.account.adopt("account-token") }
+        val said = mutableListOf<String>()
+        val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
+        var row: TvSettingRow? = null
+        compose.setContent {
+            Column {
+                row = plexAccountRow(hasWatchlist = true, vm, hasUnfinished = { false }) { PlexSetting.Connected("moviefan", false) }
+                plex.account.account.value
+                    ?.let { PlexAccountState(it, vm, hasWatchlist = true) {} }
+            }
+        }
+        vm.signOutInterrupted()
+        compose.waitUntil(5_000) { vm.message.value != null }
+        compose.waitForIdle()
+        assertEquals(STOPPED, vm.message.value)
+        compose.onNodeWithText(STOPPED).assertExists()
+        assertEquals("on a TV", STOPPED, (row as TvSettingRow.Choice).subtitle)
+        assertTrue(said.isEmpty())
+    }
+
+    @Test
+    fun `nor are they on another page`() {
+        runBlocking { plex.account.adopt("account-token") }
+        val said = mutableListOf<String>()
+        val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
+        vm.signOutInterrupted { vm.viewModelScope.cancel() }
+        compose.waitUntil(5_000) { said.isNotEmpty() }
+        assertEquals(listOf(STOPPED), said)
+    }
+
     private companion object {
+        const val STOPPED = "Signing out of Plex stopped because the server or user was changed. You're still signed in to Plex."
         const val UNLINK = "DELETE /SashimiLists/Watchlist/Plex"
     }
 }

@@ -36,6 +36,9 @@ enum class PlexSignOutResult {
     /** The Watchlist's server keeps a sign-in of its own, and couldn't be told to drop it. Nothing changed. */
     WATCHLIST_STILL_LINKED,
 
+    /** Another server or user was chosen meanwhile. Only the one who left could disconnect their Watchlist. */
+    STOPPED,
+
     /** This device couldn't forget the account. */
     STILL_SIGNED_IN,
 }
@@ -100,8 +103,7 @@ class PlexSignOut(
                     signOut(linkedAs, person)
                 }
             } catch (_: SessionOver) {
-                // Somebody else uses Jellyfin by now, and only the one who left could disconnect their Watchlist.
-                PlexSignOutResult.WATCHLIST_STILL_LINKED
+                PlexSignOutResult.STOPPED
             }
         if (result != PlexSignOutResult.SIGNED_OUT) return result
         if (seerr.isSignedInWithPlex) seerr.signOut()
