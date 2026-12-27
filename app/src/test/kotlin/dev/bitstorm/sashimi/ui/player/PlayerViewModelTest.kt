@@ -110,9 +110,13 @@ class PlayerViewModelTest {
     /** The item's own lookup waits here; open unless a test closes it. */
     @Volatile private var item = CountDownLatch(0)
 
+    /** Where the server has the first episode. */
+    private var firstLeftAtTicks = 0L
+
     private fun episode(number: Int) =
         """{"Id":"e$number","Name":"Episode $number","Type":"Episode","SeriesName":"Show","SeriesId":"s1","SeasonId":"se1",""" +
-            """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000}"""
+            """"IndexNumber":$number,"ParentIndexNumber":1,"RunTimeTicks":18000000000,""" +
+            """"UserData":{"PlaybackPositionTicks":${if (number == 1) firstLeftAtTicks else 0},"Played":false}}"""
 
     /** As Jellyfin: with the item, and not in a list of episodes. */
     private fun chaptersOf(number: Int): String {
@@ -737,11 +741,11 @@ class PlayerViewModelTest {
 
     @Test
     fun `one picked on the way to the next stream isn't either`() {
-        film = checkNotNull(javaClass.getResource("/two-english.mkv")).readBytes()
+        firstLeftAtTicks = 1_000_000_000
         val vm = viewModel()
         until("the first is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
         vm.player.pause()
-        vm.player.seekTo(1_500)
+        assertEquals(1_000_000_000L, startedAtTicks(negotiations.single()))
         vm.onPlaybackEnded()
         until("the next is offered") { vm.state.value.upNext != null }
         vm.playUpNext()
@@ -749,6 +753,25 @@ class PlayerViewModelTest {
         vm.selectQuality(QualityOption.P720)
         until("it is on") { vm.item.value?.id == "e2" && !vm.state.value.isLoading }
         assertTrue("$negotiations", negotiations.drop(1).all { startedAtTicks(it) == 0L })
+    }
+
+    @Test
+    fun `nor is one picked as the same one starts again`() {
+        downloaded("e1", 0)
+        val vm = viewModel()
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(1_500)
+        vm.selectQuality(QualityOption.P720)
+        until("it is streamed") { negotiations.size == 1 && !vm.state.value.isLoading && vm.player.mediaItemCount > 0 }
+        assertEquals(15_000_000L, startedAtTicks(negotiations.single()))
+        vm.onPlaybackEnded()
+        until("the next is offered") { vm.state.value.upNext != null }
+        // The download is looked up again meanwhile.
+        vm.replayEnded()
+        vm.selectQuality(QualityOption.P480)
+        until("it is on again") { negotiations.size > 1 && !vm.state.value.isLoading && vm.player.mediaItemCount > 0 }
+        assertEquals(0L, startedAtTicks(negotiations.last()))
     }
 
     @Test
