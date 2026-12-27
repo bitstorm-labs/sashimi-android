@@ -263,8 +263,8 @@ class CastRelay private constructor(
     ) {
         val bytes = response.peekBody(LOOK_BYTES).bytes()
         val start = bytes.decodeToString().trimStart('\uFEFF', ' ', '\t', '\r', '\n')
-        // No video, sound or subtitle begins with this much of nothing.
-        entry.isPlaylistInside = start.startsWith(PLAYLIST_START) || (start.isEmpty() && bytes.size.toLong() == LOOK_BYTES)
+        // No video, sound or subtitle begins with this much of nothing, or with all but the end of that word after it.
+        entry.isPlaylistInside = start.startsWith(PLAYLIST_START) || (bytes.size.toLong() == LOOK_BYTES && PLAYLIST_START.startsWith(start))
     }
 
     private fun text(response: Response): String {

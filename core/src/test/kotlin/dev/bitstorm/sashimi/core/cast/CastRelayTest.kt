@@ -530,7 +530,7 @@ class CastRelayTest {
     @Test
     fun `asking for a part of it, or space before it, doesn't hide a playlist named as a piece`() {
         val list = "#EXTM3U\n#EXTINF:6,\nhttp://127.0.0.1/x?$TOKEN\n".repeat(5)
-        for (content in listOf(list, "\n".repeat(20) + list, " ".repeat(200) + list)) {
+        for (content in listOf(list, "\n".repeat(20) + list, " ".repeat(60) + list, " ".repeat(200) + list)) {
             answers["/v/seg/0.ts"] = { asked ->
                 val part = asked.getHeader("Range")?.removePrefix("bytes=")?.split('-')
                 if (part == null) {
