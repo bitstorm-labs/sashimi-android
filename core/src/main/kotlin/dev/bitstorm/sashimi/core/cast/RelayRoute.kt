@@ -62,7 +62,7 @@ class RelayRoute(
     }
 
     /**
-     * Some Android 11 devices refuse to say what a network is (b/175055271). Whether there is a VPN is then
+     * Some Android 11 devices refuse to say what a network is (b/163342798). Whether there is a VPN is then
      * unknown, so nothing is asked.
      */
     private fun way(here: InetAddress): Way =

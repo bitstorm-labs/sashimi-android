@@ -22,7 +22,7 @@ import org.robolectric.shadows.ShadowConnectivityManager
 import java.io.IOException
 import java.net.InetAddress
 
-/** Android 11 as shipped on some devices: asking what a network can do throws (b/175055271). */
+/** Android 11 as shipped on some devices: asking what a network can do throws (b/163342798). */
 @Implements(ConnectivityManager::class)
 class RefusingConnectivityManager : ShadowConnectivityManager() {
     @Implementation
