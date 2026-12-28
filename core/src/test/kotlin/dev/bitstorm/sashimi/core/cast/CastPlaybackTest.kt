@@ -263,7 +263,8 @@ class CastPlaybackTest {
         assertTrue(back.plays)
         assertNull(back.trouble)
         assertNull("once", playback.takeHandBack("e1", "server"))
-        assertNull("nothing left to end at the next start", ledger.load())
+        // Only once the server has answered.
+        until("nothing is left to end at the next start") { ledger.load() == null }
     }
 
     @Test
