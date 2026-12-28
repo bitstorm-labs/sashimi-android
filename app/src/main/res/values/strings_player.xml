@@ -16,4 +16,267 @@
     <string name="player_failure_link">Your connection can\'t keep up with this video right now. Check the network and try again.</string>
     <string name="player_failure_decode">This video can\'t be played on this device, even after converting it.</string>
     <string name="player_failure_other">Playback stopped unexpectedly.</string>
+
+    <!-- The player: buttons over the picture. Read out by TalkBack; no visible text. -->
+    <string name="player_pip">Picture in picture</string>
+    <string name="player_settings">Settings</string>
+    <!-- The button that pauses the video. -->
+    <string name="player_pause">Pause</string>
+    <string name="player_previous_episode">Previous Episode</string>
+    <string name="player_next_episode">Next Episode</string>
+    <string name="player_rewind_10">Rewind 10 seconds</string>
+    <string name="player_forward_10">Forward 10 seconds</string>
+
+    <!-- The settings sheet and the TV menus. -->
+    <!-- TV menu button: facts about the title. -->
+    <string name="player_menu_info">Info</string>
+    <string name="player_menu_chapters">Chapters</string>
+    <!-- Playback speed. -->
+    <string name="player_menu_speed">Speed</string>
+    <string name="player_menu_subtitles">Subtitles</string>
+    <!-- Video quality. -->
+    <string name="player_menu_quality">Quality</string>
+    <!-- How the picture fills the screen. -->
+    <string name="player_menu_view_mode">View Mode</string>
+    <!-- The audio tracks. -->
+    <string name="player_menu_audio">Audio</string>
+    <!-- View mode: the whole picture fits the screen. -->
+    <string name="player_view_mode_normal">Normal</string>
+    <!-- View mode: fills the screen, cropping. -->
+    <string name="player_view_mode_zoom">Zoom</string>
+    <!-- View mode: fills the screen, distorting. -->
+    <string name="player_view_mode_stretch">Stretch</string>
+    <!-- %1$s is the mode in use, such as "Zoom". -->
+    <string name="player_view_mode_heading">View Mode: %1$s</string>
+    <!-- %1$s is the view mode used unless one is picked, such as "Normal". -->
+    <string name="player_view_mode_default">Default: %1$s</string>
+    <!-- Saves the view mode in use as the default. -->
+    <string name="player_view_mode_use_for_all">Use for All Videos</string>
+    <!-- Heading over the low video qualities. -->
+    <string name="player_low_bandwidth">Low bandwidth</string>
+    <!-- Video quality chosen by the app. -->
+    <string name="player_quality_auto">Auto</string>
+    <!-- %1$s is the bitrate in use, such as "4 Mbps". -->
+    <string name="player_quality_auto_at">Auto · %1$s</string>
+    <!-- %1$s is the quality in use, such as "Auto · 4 Mbps". -->
+    <string name="player_quality_now">Now: %1$s</string>
+    <!-- Name of an audio track that has none. %1$d is its number. -->
+    <string name="player_track_audio_numbered">Audio %1$d</string>
+    <!-- Name of a subtitle track that has none. %1$d is its number. -->
+    <string name="player_track_subtitle_numbered">Subtitle %1$d</string>
+    <!-- In the subtitle list: no subtitles. -->
+    <string name="player_track_subtitles_off">Off</string>
+    <!-- Stream badge: the file is played as it is. -->
+    <string name="player_stream_original">Original</string>
+    <!-- Stream badge: the server converts the video. -->
+    <string name="player_stream_converted">Converted</string>
+    <!-- Stream badge: playing a downloaded file. -->
+    <string name="player_stream_downloaded">Downloaded</string>
+
+    <!-- Chapters. -->
+    <!-- %1$d is the chapter number. -->
+    <string name="player_chapter_numbered">Chapter %1$d</string>
+    <!-- %1$d is the chapter number, %2$s its title. -->
+    <string name="player_chapter_titled">Chapter %1$d · %2$s</string>
+    <!-- TalkBack: the tick beside the chapter being watched. -->
+    <string name="player_chapter_playing_now">Playing now</string>
+
+    <!-- The pill that skips a part of an episode. -->
+    <string name="player_skip_intro">Skip Intro</string>
+    <!-- TalkBack. %1$d is the seconds left in the part. -->
+    <plurals name="player_skip_intro_spoken">
+        <item quantity="one">Skip Intro, %1$d second left</item>
+        <item quantity="other">Skip Intro, %1$d seconds left</item>
+    </plurals>
+    <string name="player_skip_credits">Skip Credits</string>
+    <!-- TalkBack. %1$d is the seconds left in the part. -->
+    <plurals name="player_skip_credits_spoken">
+        <item quantity="one">Skip Credits, %1$d second left</item>
+        <item quantity="other">Skip Credits, %1$d seconds left</item>
+    </plurals>
+    <string name="player_skip_recap">Skip Recap</string>
+    <!-- TalkBack. %1$d is the seconds left in the part. -->
+    <plurals name="player_skip_recap_spoken">
+        <item quantity="one">Skip Recap, %1$d second left</item>
+        <item quantity="other">Skip Recap, %1$d seconds left</item>
+    </plurals>
+    <string name="player_skip_preview">Skip Preview</string>
+    <!-- TalkBack. %1$d is the seconds left in the part. -->
+    <plurals name="player_skip_preview_spoken">
+        <item quantity="one">Skip Preview, %1$d second left</item>
+        <item quantity="other">Skip Preview, %1$d seconds left</item>
+    </plurals>
+    <!-- Button. Skips this part of the video. -->
+    <string name="player_skip_other">Skip</string>
+    <!-- TalkBack. %1$d is the seconds left in the part. -->
+    <plurals name="player_skip_other_spoken">
+        <item quantity="one">Skip, %1$d second left</item>
+        <item quantity="other">Skip, %1$d seconds left</item>
+    </plurals>
+
+    <!-- Short banners and waits over the picture. -->
+    <string name="player_notice_reconnecting">Reconnecting…</string>
+    <string name="player_notice_converting">Converting for this device…</string>
+    <!-- %1$s is the new quality, such as "480p · 1 Mbps". -->
+    <string name="player_notice_lowering_quality">Lowering quality for your connection · %1$s</string>
+    <string name="player_notice_raising_quality">Raising quality for your connection</string>
+    <string name="player_notice_loading_subtitles">Loading subtitles…</string>
+    <string name="player_notice_subtitles_failed">Couldn\'t load these subtitles.</string>
+    <string name="player_notice_adding_subtitles">Adding subtitles to the video…</string>
+    <string name="player_notice_other_server">This download is from another server.</string>
+    <string name="player_notice_no_server">To change the quality, sign in to the server this download is from.</string>
+    <!-- %1$s is a video quality, such as "480p · 4 Mbps". -->
+    <string name="player_notice_switching">Switching to %1$s…</string>
+    <!-- %1$s is the quality now in use, such as "Auto · 4 Mbps". -->
+    <string name="player_notice_quality">Quality: %1$s</string>
+    <string name="player_notice_no_other_channel">No other channel is on right now.</string>
+    <!-- %1$s is the channel name. -->
+    <string name="player_notice_channel_off_air">%1$s is off the air right now.</string>
+    <string name="player_notice_channel_change_failed">Couldn\'t change the channel. Try again.</string>
+    <string name="player_server_unavailable">The saved session for this title\'s server is unavailable. Reconnect it in Settings, then try again.</string>
+
+    <!-- Up Next, shown when an episode ends. -->
+    <!-- Small heading over the next episode, in capitals. -->
+    <string name="player_upnext_heading">UP NEXT</string>
+    <!-- TalkBack, before the episode number and title. -->
+    <string name="player_upnext_spoken">Up next</string>
+    <!-- Plays the finished episode again. -->
+    <string name="player_upnext_replay">Replay</string>
+    <!-- Goes past the episode on offer to the one after. -->
+    <string name="player_upnext_skip">Skip</string>
+    <!-- TalkBack on the Play button. %1$d is the countdown. -->
+    <plurals name="player_upnext_play_in">
+        <item quantity="one">Play, starts in %1$d second</item>
+        <item quantity="other">Play, starts in %1$d seconds</item>
+    </plurals>
+
+    <!-- A live channel in the player. -->
+    <!-- Badge on a paused live channel, in capitals. -->
+    <string name="player_channel_paused">PAUSED</string>
+    <!-- %1$d is the minutes behind the live programme. -->
+    <string name="player_channel_behind_live">%1$d min behind live</string>
+    <!-- %1$s is the times "7:00 PM – 7:30 PM", %2$d the minutes left. -->
+    <string name="player_channel_times_left">%1$s · %2$d min left</string>
+    <!-- TalkBack: the button to the next channel. -->
+    <string name="player_channel_up">Channel up</string>
+    <!-- TalkBack: the button to the previous channel. -->
+    <string name="player_channel_down">Channel down</string>
+    <!-- Short for "channel", between the up and down buttons. -->
+    <string name="player_channel_abbreviation">CH</string>
+    <!-- Tag on what is on now, in capitals. -->
+    <string name="player_channel_tag_now">NOW</string>
+    <!-- Tag on a new episode, in capitals. -->
+    <string name="player_channel_tag_new">NEW</string>
+    <!-- Tag on what comes after, in capitals. -->
+    <string name="player_channel_tag_next">NEXT</string>
+    <!-- %1$s is a programme title. -->
+    <string name="player_channel_next">Next: %1$s</string>
+    <!-- %1$s is a programme title, %2$s the time it starts. -->
+    <string name="player_channel_next_at">Next: %1$s · %2$s</string>
+    <!-- %1$s is the channel name. -->
+    <string name="player_channel_up_next_on">Up next on %1$s</string>
+    <!-- %1$s is a time, "7:00 PM". -->
+    <string name="player_channel_starts_at">Starts at %1$s</string>
+    <!-- What the TV remote does on a channel. Keep the symbols, OK and the wide gaps. -->
+    <string name="player_channel_tv_hints">"▲▼ channels     ◀▶ guide     OK info     hold OK options"</string>
+    <!-- TalkBack: the video is loading. -->
+    <string name="player_tv_loading">Loading</string>
+    <!-- TalkBack: the video is paused. -->
+    <string name="player_tv_state_paused">Paused</string>
+    <!-- TalkBack: the video is playing. -->
+    <string name="player_tv_state_playing">Playing</string>
+    <!-- TalkBack: what the OK button does on a channel. -->
+    <string name="player_tv_show_on">Show what is on</string>
+    <!-- TalkBack: what holding OK does. -->
+    <string name="player_tv_options">Options</string>
+    <!-- %1$s is a time, "9:30 PM". -->
+    <string name="player_tv_finishes_at">Finishes at %1$s</string>
+
+    <!-- The channel cards and the guide. -->
+    <!-- An off-air channel. %1$s is a time, "7:00 PM". -->
+    <string name="player_card_back_at">Back at %1$s</string>
+    <!-- An off-air channel. -->
+    <string name="player_card_back_later">Back later</string>
+    <!-- %1$d is the minutes left of a programme. -->
+    <string name="player_card_minutes_left">%1$d min left</string>
+    <!-- TalkBack. %1$s is the channel name, %2$s when it is back or its description. -->
+    <string name="player_card_off_air_spoken">%1$s, off the air. %2$s</string>
+    <!-- TalkBack. %1$s is the channel name, %2$s the programme title. -->
+    <string name="player_card_now_spoken">%1$s, now %2$s</string>
+    <!-- Badge on a channel that is on air, in capitals. -->
+    <string name="player_card_live">LIVE</string>
+    <!-- Badge on a channel with nothing on, in capitals. -->
+    <string name="player_card_off_air">OFF AIR</string>
+    <!-- The TV guide: a button and a page title. -->
+    <string name="player_guide">Guide</string>
+    <!-- Button or TalkBack action: plays the channel. -->
+    <string name="player_guide_watch">Watch</string>
+    <!-- TalkBack action: opens what is known of a programme. -->
+    <string name="player_guide_details">Details</string>
+    <string name="player_guide_no_channels">Your server has no channels.</string>
+    <string name="player_guide_nothing_planned">Nothing planned</string>
+    <string name="player_guide_not_yet">Airs later. Tune in when it starts.</string>
+    <!-- Button: go to what is on now. -->
+    <string name="player_guide_now">Now</string>
+    <string name="player_guide_tonight">Tonight</string>
+    <!-- %1$s is the time left, "12 min left". -->
+    <string name="player_guide_now_time_left">Now · %1$s</string>
+    <!-- TalkBack. %1$s is the time left, "1 hour 5 minutes left". -->
+    <string name="player_guide_now_spoken">now, %1$s</string>
+    <!-- %1$s is a day of the week, %2$s a time. -->
+    <string name="player_guide_day_time">%1$s %2$s</string>
+    <!-- %1$s is a date "Sat, Dec 27", %2$s a time. -->
+    <string name="player_guide_date_time">%1$s · %2$s</string>
+    <!-- %1$s is a date "Sat, Dec 27", %2$s and %3$s the start and end times. -->
+    <string name="player_guide_times">%1$s · %2$s – %3$s</string>
+    <!-- TalkBack. %1$s is a date "Saturday, December 27", %2$s and %3$s the start and end times. -->
+    <string name="player_guide_times_spoken">%1$s, %2$s to %3$s</string>
+    <!-- TalkBack, in a list of facts about a programme: a new episode. -->
+    <string name="player_guide_new_spoken">new</string>
+    <!-- TalkBack. %1$s is a programme title, %2$s when it is on, "now" or a day and time. -->
+    <string name="player_guide_from">From %1$s, %2$s</string>
+    <!-- TalkBack, after a programme title: it is on now. -->
+    <string name="player_guide_from_now">now</string>
+    <!-- TalkBack. %1$s is the channel name. -->
+    <string name="player_guide_earlier_on">Earlier on %1$s</string>
+    <!-- TalkBack. %1$s is the channel name. -->
+    <string name="player_guide_later_on">Later on %1$s</string>
+
+    <!-- Reminders for channel programmes. -->
+    <string name="player_reminder_set_action">Remind Me</string>
+    <string name="player_reminder_cancel">Cancel Reminder</string>
+    <!-- TalkBack state. -->
+    <string name="player_reminder_is_set">Reminder set</string>
+    <!-- TalkBack state. -->
+    <string name="player_reminder_not_set">No reminder</string>
+    <!-- Title of the list of reminders. -->
+    <string name="player_reminders">Reminders</string>
+    <!-- Button. %1$d is how many reminders are set. -->
+    <string name="player_reminders_count">Reminders · %1$d</string>
+    <!-- TalkBack. %1$d is how many reminders are set. -->
+    <string name="player_reminders_count_spoken">Reminders, %1$d</string>
+    <string name="player_reminders_clear_all">Clear All</string>
+    <string name="player_reminders_select_to_remove">Select one to remove it</string>
+    <!-- TalkBack. %1$s is a programme title. -->
+    <string name="player_reminder_remove">Remove the reminder for %1$s</string>
+    <!-- TalkBack. %1$s is a programme title, %2$s its date, time and channel. -->
+    <string name="player_reminder_remove_spoken">Remove %1$s, %2$s</string>
+    <!-- TalkBack. %1$s is a date "Saturday, December 27", %2$s a time, %3$s the channel. -->
+    <string name="player_reminder_airs_spoken">%1$s, %2$s, %3$s</string>
+    <!-- %1$s is a date "Sat, Dec 27", %2$s a time, %3$s the channel. -->
+    <string name="player_reminder_airs">%1$s · %2$s · %3$s</string>
+    <!-- %1$d is minutes, %2$s the channel name. -->
+    <string name="player_reminder_starts_in">Starts in %1$d min on %2$s</string>
+    <!-- %1$s is the channel name. -->
+    <string name="player_reminder_on_now">On now on %1$s</string>
+    <!-- TalkBack: closes a banner. -->
+    <string name="player_dismiss">Dismiss</string>
+    <!-- Answer to a reminder: do not switch to the channel. -->
+    <string name="player_reminder_not_now">Not Now</string>
+    <!-- Name of the notification category in the system settings. SashimiTV is a name. -->
+    <string name="player_notification_channel">SashimiTV reminders</string>
+    <!-- Notification text. %1$s is a time, %2$s the channel name. -->
+    <string name="player_notification_starts">Starts at %1$s on %2$s.</string>
+    <!-- %1$s is the name of a server. -->
+    <string name="player_remote_server_switched">Switched to “%1$s”</string>
 </resources>

@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,11 +73,14 @@ import dev.bitstorm.sashimi.ui.player.SettingsGroup
 import dev.bitstorm.sashimi.ui.player.SkipCountdownPill
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
+import dev.bitstorm.sashimi.ui.player.menuText
+import dev.bitstorm.sashimi.ui.player.shownName
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The controls of what plays on the TV: this device is its remote. */
 @Composable
@@ -323,7 +327,7 @@ internal fun CastSettings(
             @Composable
             fun chips(options: List<QualityOption>) =
                 options.forEach {
-                    ChoiceChip(it.menuLabel, selected = current == it) {
+                    ChoiceChip(it.menuText().asString(), selected = current == it) {
                         actions.quality(it)
                         onDone()
                     }
@@ -336,7 +340,7 @@ internal fun CastSettings(
             if (state.audioTracks.size > 1) {
                 SettingsGroup(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.cast_audio)) {
                     state.audioTracks.forEach { track ->
-                        ChoiceChip(track.displayName, selected = state.selectedAudioIndex == track.index) {
+                        ChoiceChip(track.shownName(LocalContext.current.resources), selected = state.selectedAudioIndex == track.index) {
                             actions.audio(track)
                             onDone()
                         }
@@ -346,7 +350,7 @@ internal fun CastSettings(
             if (state.subtitleTracks.size > 1) {
                 SettingsGroup(Icons.Filled.Subtitles, stringResource(R.string.cast_subtitles)) {
                     state.subtitleTracks.forEach { track ->
-                        ChoiceChip(track.displayName, selected = state.selectedSubtitleIndex == track.index) {
+                        ChoiceChip(track.shownName(LocalContext.current.resources), selected = state.selectedSubtitleIndex == track.index) {
                             actions.subtitle(track)
                             onDone()
                         }

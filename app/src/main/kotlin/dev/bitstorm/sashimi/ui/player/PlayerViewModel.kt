@@ -55,7 +55,6 @@ import dev.bitstorm.sashimi.core.playback.AudioPick
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.AutoBitrate
 import dev.bitstorm.sashimi.core.playback.AutoPlayNextResolver
-import dev.bitstorm.sashimi.core.playback.BitrateLabel
 import dev.bitstorm.sashimi.core.playback.BitrateResolver
 import dev.bitstorm.sashimi.core.playback.EmbeddedSubtitleCache
 import dev.bitstorm.sashimi.core.playback.EndOfItemAction
@@ -106,7 +105,7 @@ import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.playback.RoutedAudioOutput
-import dev.bitstorm.sashimi.ui.cast.castMessage
+import dev.bitstorm.sashimi.ui.cast.castTroubleText
 import dev.bitstorm.sashimi.ui.downloads.OfflineImages
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.UiText
@@ -155,11 +154,11 @@ data class PlayerUiState(
     /** The error offers a Retry button (recovery was exhausted, or the server could not be reached). */
     val errorRetryable: Boolean = false,
     /** The quality in force, e.g. "Auto · 4 Mbps" or "720p · 2 Mbps"; null for a downloaded file. */
-    val activeQuality: String? = null,
+    val activeQuality: UiText? = null,
     /** Shown over the spinner while a quality change is applied: "Switching to 480p · 4 Mbps…". */
-    val switchingTo: String? = null,
+    val switchingTo: UiText? = null,
     /** A short-lived banner: "Lowering quality for your connection · 480p · 1 Mbps". */
-    val notice: String? = null,
+    val notice: UiText? = null,
     /** The Up Next screen, while it is up. */
     val upNext: UpNextUi? = null,
     /** A channel runs by itself: it can be paused, and not wound. */
@@ -691,7 +690,7 @@ class PlayerViewModel(
     private fun takeOver(back: CastHandBack) {
         standsStill = !back.plays
         _state.update { it.copy(selectedQuality = back.quality) }
-        castMessage(getApplication<Application>().resources, back.tvName, back.trouble)?.let(::showNotice)
+        castTroubleText(back.tvName, back.trouble)?.let(::showNotice)
     }
 
     /** Whether what plays can go on on a TV: a title of a server this can ask, and not a channel or a trailer. */
@@ -914,7 +913,7 @@ class PlayerViewModel(
                 switchingTo = null,
                 title = titleFor(item),
                 subtitle = subtitleFor(item),
-                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Downloaded", null),
+                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, null, isDownloaded = true),
                 audioTracks = emptyList(),
                 subtitleTracks = if (subTracks.isEmpty()) emptyList() else listOf(SubtitleTrack.OFF) + subTracks,
                 selectedSubtitleIndex = desiredSubtitleIndex,
@@ -1118,7 +1117,7 @@ class PlayerViewModel(
                 error = null,
                 errorRetryable = false,
                 switchingTo = null,
-                activeQuality = BitrateLabel.active(quality, source.negotiatedCap),
+                activeQuality = activeQualityText(quality, source.negotiatedCap),
                 title = titleFor(item),
                 subtitle = subtitleFor(item),
                 streamInfo = source.streamInfo,
@@ -1209,7 +1208,7 @@ class PlayerViewModel(
         if (!serverSubtitle || applied == desiredSubtitleIndex) return
         desiredSubtitleIndex = PlayerUiState.OFF_SUBTITLE
         serverSubtitle = false
-        showNotice("Couldn't load these subtitles.")
+        showNotice(uiText(R.string.player_notice_subtitles_failed))
     }
 
     /** Never an exception's own text: that is a resolved host name or an OkHttp internal. Plex's refusal is written for the viewer. */
@@ -1290,7 +1289,7 @@ class PlayerViewModel(
         if (subtitleFetchJob?.isActive == true && subtitleFetchIndex == index) return
         subtitleFetchJob?.cancel()
         subtitleFetchIndex = index
-        showNotice("Loading subtitles…")
+        showNotice(uiText(R.string.player_notice_loading_subtitles))
         subtitleFetchJob =
             scope.launch {
                 val bytes = engine.fetchSubtitleVtt(item.id, index, source.mediaSourceId)
@@ -1308,7 +1307,7 @@ class PlayerViewModel(
                     player.prepare()
                     applyTrackSelections()
                 } else if (!saved) {
-                    showNotice("Couldn't load these subtitles.")
+                    showNotice(uiText(R.string.player_notice_subtitles_failed))
                 }
             }
     }
@@ -1537,10 +1536,10 @@ class PlayerViewModel(
             _state.update { it.copy(selectedQuality = quality) }
             return
         }
-        _state.update { it.copy(switchingTo = "Switching to ${quality.menuLabel}…") }
+        _state.update { it.copy(switchingTo = uiText(R.string.player_notice_switching, quality.menuText())) }
         renegotiate {
             prepare(item, posTicks, quality, forceTranscode = quality.forcesTranscode)
-            if (currentSource != null) _state.value.activeQuality?.let { showNotice("Quality: $it") }
+            if (currentSource != null) _state.value.activeQuality?.let { showNotice(uiText(R.string.player_notice_quality, it)) }
         }
     }
 
@@ -1617,7 +1616,7 @@ class PlayerViewModel(
             }
             return
         }
-        PlaybackRecoveryPlan.notice(decision)?.let(::showNotice)
+        recoveryNotice(decision)?.let(::showNotice)
         val posTicks = lastGoodPositionMs * Ticks.PER_MS
         val quality = _state.value.selectedQuality
         when (decision) {
@@ -1685,11 +1684,11 @@ class PlayerViewModel(
         if (decision != UpgradeDecision.Now) return
         adaptiveAuto.onUpgrade()
         val posTicks = absolutePositionMs * Ticks.PER_MS
-        showNotice("Raising quality for your connection")
+        showNotice(uiText(R.string.player_notice_raising_quality))
         renegotiate { prepare(item, posTicks, QualityOption.AUTO, forceTranscode = recovery.transcodeRequiredByDevice) }
     }
 
-    private fun showNotice(text: String) {
+    private fun showNotice(text: UiText) {
         noticeJob?.cancel()
         _state.update { it.copy(notice = text) }
         noticeJob =
@@ -1807,7 +1806,7 @@ class PlayerViewModel(
                 serverSubtitle = SubtitleDecisions.needsServer(to, source?.carriesEmbeddedSubtitles == true)
                 if (item != null && !waitsForNextStream()) {
                     val posTicks = goOnTicks
-                    if (serverSubtitle) showNotice("Adding subtitles to the video…")
+                    if (serverSubtitle) showNotice(uiText(R.string.player_notice_adding_subtitles))
                     renegotiate { prepare(item, posTicks, _state.value.selectedQuality, forceTranscode = forceTranscodeActive) }
                 }
             }
@@ -2442,7 +2441,7 @@ class PlayerViewModel(
             val base = aimedAt ?: tuned?.channel?.id ?: from
             val answer = runCatchingCancellable { tuner.channelsFrom(base, stepsToGo) }
             stepsToGo = 0
-            goTo(answer.getOrDefault(emptyList()), answer.isFailure, hadError, "No other channel is on right now.")
+            goTo(answer.getOrDefault(emptyList()), answer.isFailure, hadError, uiText(R.string.player_notice_no_other_channel))
         }
     }
 
@@ -2458,7 +2457,7 @@ class PlayerViewModel(
         isChangingChannel = true
         initialLoad?.cancel()
         if (hadError) _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
-        renegotiate { goTo(listOf(channel), hasFailed = false, hadError, "${channel.name} is off the air right now.") }
+        renegotiate { goTo(listOf(channel), hasFailed = false, hadError, uiText(R.string.player_notice_channel_off_air, channel.name)) }
     }
 
     /** To the first of [channels] that has something on. With none, back to what was on, and [nothingOn] says why. */
@@ -2466,7 +2465,7 @@ class PlayerViewModel(
         channels: List<VirtualChannel>,
         hasFailed: Boolean,
         hadError: Boolean,
-        nothingOn: String,
+        nothingOn: UiText,
     ) {
         var failed = hasFailed
         for (channel in channels) {
@@ -2485,7 +2484,7 @@ class PlayerViewModel(
             if (tune.isFailure && ServerFailure.of(tune.exceptionOrNull()) == ServerFailure.UNREACHABLE) break
         }
         aimedAt = null
-        showNotice(if (failed) "Couldn't change the channel. Try again." else nothingOn)
+        showNotice(if (failed) uiText(R.string.player_notice_channel_change_failed) else nothingOn)
         // An earlier press may already have taken the picture away.
         val before = tuned
         if (before != null && isHandlingEnd) {
@@ -2653,10 +2652,10 @@ class PlayerViewModel(
         private const val NEXT_PROGRAMME_TRIES = 5
         private const val NEXT_PROGRAMME_RETRY_MS = 5_000L
         private val CONNECT_FAILED_OFFER_MESSAGE = uiText(R.string.player_connect_failed_offer_download)
-        internal const val OTHER_SERVER_MESSAGE = "This download is from another server."
+        internal val OTHER_SERVER_MESSAGE = uiText(R.string.player_notice_other_server)
 
         /** The server is no longer saved, or signed out. */
-        internal const val NO_SERVER_MESSAGE = "To change the quality, sign in to the server this download is from."
+        internal val NO_SERVER_MESSAGE = uiText(R.string.player_notice_no_server)
         val CONNECT_FAILED_MESSAGE = uiText(R.string.player_connect_failed)
         val NEGOTIATION_FAILED_MESSAGE = uiText(R.string.player_negotiation_failed)
 

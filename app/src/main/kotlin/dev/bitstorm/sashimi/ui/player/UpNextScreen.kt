@@ -80,6 +80,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -290,9 +292,10 @@ private fun Details(
         },
         label = "upNextDetails",
     ) { ep ->
+        val upNextWords = stringResource(R.string.player_upnext_spoken)
         Column {
             Text(
-                "UP NEXT",
+                stringResource(R.string.player_upnext_heading),
                 color = SashimiAccent,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -310,7 +313,7 @@ private fun Details(
                 // A screen reader starts on Play, which doesn't say what.
                 Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = listOfNotNull("Up next", episodeNumber(ep), ep.name).joinToString(". ")
+                    contentDescription = listOfNotNull(upNextWords, episodeNumber(ep), ep.name).joinToString(". ")
                 },
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
@@ -400,7 +403,7 @@ private fun Buttons(
                 FilledTonalButton(onClick = onReplay, interactionSource = source, modifier = mod, contentPadding = PillPadding) {
                     Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Replay", fontSize = 16.sp)
+                    Text(stringResource(R.string.player_upnext_replay), fontSize = 16.sp)
                 }
             }
             FocusRinged { source, mod ->
@@ -414,14 +417,14 @@ private fun Buttons(
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Done", fontSize = 16.sp)
+                    Text(stringResource(R.string.common_done), fontSize = 16.sp)
                 }
             }
         } else {
             if (state.showSkip) {
                 FocusRinged { source, mod ->
                     FilledTonalButton(onClick = onSkip, interactionSource = source, modifier = mod, contentPadding = PillPadding) {
-                        Text("Skip", fontSize = 16.sp)
+                        Text(stringResource(R.string.player_upnext_skip), fontSize = 16.sp)
                         Spacer(Modifier.size(8.dp))
                         Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(20.dp))
                     }
@@ -438,7 +441,7 @@ private fun Buttons(
                 ) {
                     Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.size(8.dp))
-                    Text("Cancel", fontSize = 16.sp)
+                    Text(stringResource(R.string.common_cancel), fontSize = 16.sp)
                 }
             }
         }
@@ -490,6 +493,8 @@ private fun PlayButton(
         label = "upNextFill",
     )
     val seconds = state.secondsRemaining
+    val play = stringResource(R.string.common_play)
+    val spoken = seconds?.let { pluralStringResource(R.plurals.player_upnext_play_in, it, it) } ?: play
     FocusRinged { source, ringed ->
         Button(
             onClick = onPlay,
@@ -516,15 +521,13 @@ private fun PlayButton(
                         } else {
                             Modifier
                         },
-                    ).semantics {
-                        contentDescription = seconds?.let { "Play, starts in $it seconds" } ?: "Play"
-                    },
+                    ).semantics { contentDescription = spoken },
         ) {
             // The button's description says both already.
             val unspoken = Modifier.semantics { hideFromAccessibility() }
             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(22.dp))
             Spacer(Modifier.size(8.dp))
-            Text("Play", unspoken, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(play, unspoken, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             if (seconds != null) {
                 Spacer(Modifier.size(10.dp))
                 Box(

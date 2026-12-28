@@ -502,7 +502,10 @@ class PlayerViewModelTest {
         vm.changeChannel(up = true)
         until("past the bad one") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
         vm.changeChannel(up = true)
-        until("it says so") { vm.state.value.notice == "Couldn't change the channel. Try again." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "Couldn't change the channel. Try again."
+        }
         assertFalse(askedFor("e"))
         assertEquals("Channel c", vm.channelName)
         assertEquals("what was on goes on", 2, negotiations.size)
@@ -584,7 +587,10 @@ class PlayerViewModelTest {
         assertNotNull("no change of channel to wait for", vm.state.value.switchingTo)
         until("the pick is there") { negotiations.size == 2 && !vm.state.value.isLoading }
         vm.tuneTo(VirtualChannel("b", "Channel b"))
-        until("it says so") { vm.state.value.notice == "Channel b is off the air right now." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "Channel b is off the air right now."
+        }
         assertEquals("Channel a", vm.channelName)
         assertEquals(2, negotiations.size)
         vm.tuneTo(VirtualChannel("c", "Channel c"))
@@ -626,7 +632,10 @@ class PlayerViewModelTest {
         airs["b"] = null
         val vm = watching("a")
         vm.changeChannel(up = false)
-        until("it says so") { vm.state.value.notice == "No other channel is on right now." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "No other channel is on right now."
+        }
         assertEquals("Channel a", vm.channelName)
         assertEquals(1, negotiations.size)
         assertNull(vm.state.value.error)
@@ -815,7 +824,11 @@ class PlayerViewModelTest {
         val still = viewModel(cast = cast)
         until("it is on") { still.player.mediaItemCount > 0 && !still.state.value.isLoading }
         assertFalse(still.player.playWhenReady)
-        assertEquals("Stopped on Living Room TV.", still.state.value.notice)
+        assertEquals(
+            "Stopped on Living Room TV.",
+            still.state.value.notice
+                ?.english(),
+        )
     }
 
     @Test
@@ -1714,7 +1727,11 @@ class PlayerViewModelTest {
         val vm = viewModel(client = JellyfinClient("test"))
         until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
         vm.selectQuality(QualityOption.P720)
-        assertEquals(PlayerViewModel.NO_SERVER_MESSAGE, vm.state.value.notice)
+        assertEquals(
+            "To change the quality, sign in to the server this download is from.",
+            vm.state.value.notice
+                ?.english(),
+        )
         assertFalse(vm.state.value.isLoading)
     }
 
@@ -1730,7 +1747,11 @@ class PlayerViewModelTest {
         vm.playerListener.onIsPlayingChanged(false)
         until("its position is kept for its own server") { saved("e1") == 7_000_000L to true }
         vm.selectQuality(QualityOption.P720)
-        assertEquals(PlayerViewModel.OTHER_SERVER_MESSAGE, vm.state.value.notice)
+        assertEquals(
+            "This download is from another server.",
+            vm.state.value.notice
+                ?.english(),
+        )
         assertFalse(vm.state.value.isLoading)
         vm.onPlaybackEnded()
         until("it is over") { vm.state.value.playbackEnded }

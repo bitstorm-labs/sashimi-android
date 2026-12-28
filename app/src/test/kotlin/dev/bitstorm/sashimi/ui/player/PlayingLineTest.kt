@@ -35,6 +35,7 @@ import dev.bitstorm.sashimi.core.playback.PlayingFacts
 import dev.bitstorm.sashimi.core.playback.StreamInfo
 import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,15 +76,15 @@ class PlayingLineTest {
             isLoading = false,
             title = "The Night the Lighthouse Forgot Its Own Name",
             subtitle = "S2:E4 · Harbour Lights",
-            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "24 Mbps"),
-            activeQuality = "Auto",
+            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "24 Mbps"),
+            activeQuality = UiText.Raw("Auto"),
             playing = best,
         )
 
     private val converted =
         film.copy(
-            streamInfo = StreamInfo(StreamMethod.TRANSCODE, "Converted", "H264 4 Mbps"),
-            activeQuality = "Auto · 4 Mbps",
+            streamInfo = StreamInfo(StreamMethod.TRANSCODE, "H264 4 Mbps"),
+            activeQuality = UiText.Raw("Auto · 4 Mbps"),
             playing =
                 PlayingFacts(
                     PlayerReading(1280, 720, "video/avc", transfer = PictureTransfer.SDR, audioPath = AudioPath.DECODED, channels = 2),

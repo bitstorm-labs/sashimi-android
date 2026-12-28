@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +66,7 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.player.labelRes
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -91,7 +93,8 @@ internal val TvShuffleOptions = TvShuffleMode.entries.associateBy { it.label }
 internal val HomeShuffleOptions = HomeShuffleButton.entries.associateBy { it.label }
 
 // Normal / Zoom / Stretch, in the same order as the player and the other clients.
-internal val ViewModeOptions = VideoViewMode.entries.associateBy { it.label }
+internal val ViewModeOptions: Map<String, VideoViewMode>
+    @Composable get() = VideoViewMode.entries.associateBy { stringResource(it.labelRes) }
 
 // Empty string = "Device default" (no preference). The 18 languages every platform offers.
 internal val LanguageOptions =

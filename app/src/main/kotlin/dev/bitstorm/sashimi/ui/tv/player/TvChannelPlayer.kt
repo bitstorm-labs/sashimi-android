@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.channels.ChannelLogo
 import dev.bitstorm.sashimi.ui.channels.ChannelTag
 import dev.bitstorm.sashimi.ui.channels.NewRed
@@ -198,8 +200,18 @@ internal fun TvChannelPlayer(
         if (upNext != null &&
             !hasError
         ) {
-            ChannelBreak(upNext, use24Hour, Modifier.announced("Up next on ${upNext.channel.name}", state.title))
+            val heading = stringResource(R.string.player_channel_up_next_on, upNext.channel.name)
+            ChannelBreak(upNext, use24Hour, Modifier.announced(heading, state.title))
         }
+        val switchingTo = state.switchingTo?.asString()
+        val loading = stringResource(R.string.player_tv_loading)
+        val paused = stringResource(R.string.player_tv_state_paused)
+        val playing = stringResource(R.string.player_tv_state_playing)
+        val showOn = stringResource(R.string.player_tv_show_on)
+        val optionsWord = stringResource(R.string.player_tv_options)
+        val guideWord = stringResource(R.string.player_guide)
+        val channelUp = stringResource(R.string.player_channel_up)
+        val channelDown = stringResource(R.string.player_channel_down)
         Box(
             Modifier
                 .fillMaxSize()
@@ -208,22 +220,22 @@ internal fun TvChannelPlayer(
                     contentDescription = listOfNotNull(channel?.channel?.name, state.title, state.subtitle).joinToString(". ")
                     stateDescription =
                         when {
-                            state.isLoading -> state.switchingTo ?: "Loading"
-                            state.showPlayButton -> "Paused"
-                            else -> "Playing"
+                            state.isLoading -> switchingTo ?: loading
+                            state.showPlayButton -> paused
+                            else -> playing
                         }
-                    onClick("Show what is on") { true.also { toggleBar() } }
-                    onLongClick("Options") { true.also { openOptions() } }
+                    onClick(showOn) { true.also { toggleBar() } }
+                    onLongClick(optionsWord) { true.also { openOptions() } }
                     customActions =
                         listOfNotNull(
-                            guide?.let { CustomAccessibilityAction("Guide") { true.also { showsGuide = true } } },
-                            CustomAccessibilityAction("Channel up") { true.also { actions.onChannel(true) } },
-                            CustomAccessibilityAction("Channel down") { true.also { actions.onChannel(false) } },
+                            guide?.let { CustomAccessibilityAction(guideWord) { true.also { showsGuide = true } } },
+                            CustomAccessibilityAction(channelUp) { true.also { actions.onChannel(true) } },
+                            CustomAccessibilityAction(channelDown) { true.also { actions.onChannel(false) } },
                         )
                 }.focusRequester(base)
                 .focusable(),
         )
-        if (state.isLoading) Loading(state.switchingTo)
+        if (state.isLoading) Loading(switchingTo)
         AnimatedVisibility(
             channel != null && bar == null && !isCovered && upNext == null && !state.isLoading && !hasError,
             enter = fadeIn(),
@@ -243,7 +255,7 @@ internal fun TvChannelPlayer(
         }
         if (showsGuide && guide != null) guide { showsGuide = false }
         if (showsOptions) Options(options) { showsOptions = false }
-        state.notice?.takeIf { !hasError }?.let { Notice(it) }
+        state.notice?.takeIf { !hasError }?.let { Notice(it.asString()) }
         state.error?.let {
             Box(Modifier.fillMaxSize().ignoreHeldOk()) { PlayerError(it.asString(), state.errorRetryable, actions.onRetry, actions.onExit) }
         }
@@ -286,13 +298,25 @@ private fun Bar(
     isPaused: Boolean,
     behindLiveMs: () -> Long,
     use24Hour: Boolean,
+) {
+    val nextSpoken = channel.onAir?.nextTitle?.let { stringResource(R.string.player_channel_next, it) }
+    BarColumn(channel, nextSpoken, isPaused, behindLiveMs, use24Hour)
+}
+
+@Composable
+private fun BarColumn(
+    channel: ChannelUi,
+    nextSpoken: String?,
+    isPaused: Boolean,
+    behindLiveMs: () -> Long,
+    use24Hour: Boolean,
 ) = Column(
     Modifier
         .announced(
             channel.channel.name,
             channel.onAir?.title,
             channel.onAir?.detail,
-            channel.onAir?.nextTitle?.let { "Next: $it" },
+            nextSpoken,
         ).fillMaxWidth()
         .background(Color.Black.copy(alpha = 0.72f))
         .padding(horizontal = TvMargins.Side)
@@ -311,32 +335,32 @@ private fun Bar(
         Column(horizontalAlignment = Alignment.End) {
             Words(clockTime(now, use24Hour), 17.sp, weight = FontWeight.SemiBold)
             behindLive(isPaused, behindLiveMs())?.let {
-                Text(it, color = SashimiLink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(it.asString(), color = SashimiLink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
         }
     }
     val onAir = channel.onAir
     if (onAir != null) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            ChannelTag("NOW", SashimiAccent, 10.sp)
+            ChannelTag(stringResource(R.string.player_channel_tag_now), SashimiAccent, 10.sp)
             Words(onAir.title, 16.sp, modifier = Modifier.weight(1f, fill = false), weight = FontWeight.Bold)
             onAir.detail?.let { Words(it, 13.sp, 0.75f, Modifier.weight(1f, fill = false)) }
-            if (onAir.isNew) ChannelTag("NEW", NewRed, 10.sp)
+            if (onAir.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 10.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             ProgrammeBar(onAir.progress(now), 3.dp, Modifier.weight(1f))
-            Words(onAir.times(now, use24Hour), 12.sp, 0.85f)
+            Words(onAir.times(now, use24Hour).asString(), 12.sp, 0.85f)
         }
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             onAir?.nextTitle?.let { next ->
-                Words("NEXT", 10.sp, 0.7f, weight = FontWeight.ExtraBold)
+                Words(stringResource(R.string.player_channel_tag_next), 10.sp, 0.7f, weight = FontWeight.ExtraBold)
                 onAir.nextStart?.let { Words(clockTime(it, use24Hour), 12.sp, 0.7f) }
                 Words(next, 13.sp, 0.85f, weight = FontWeight.SemiBold)
             }
         }
-        Words("▲▼ channels     ◀▶ guide     OK info     hold OK options", 11.sp, 0.6f)
+        Words(stringResource(R.string.player_channel_tv_hints), 11.sp, 0.6f)
     }
 }
 

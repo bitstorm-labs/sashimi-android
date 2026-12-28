@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
 import dev.bitstorm.sashimi.core.remote.ShownMessage
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -41,12 +43,13 @@ fun RemoteMessageBanner(
     board: RemoteMessageBoard,
     modifier: Modifier = Modifier,
 ) = PassingMessage(board, modifier.safeDrawingPadding().padding(16.dp)) { message ->
+    val dismiss = stringResource(R.string.player_dismiss)
     Column(
         Modifier
             .widthIn(max = 560.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MessageBackground)
-            .clickable(onClickLabel = "Dismiss") { board.dismiss() }
+            .clickable(onClickLabel = dismiss) { board.dismiss() }
             .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 18.dp, vertical = 12.dp),
     ) {

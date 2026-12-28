@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -63,9 +65,6 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.Formatting
 import kotlinx.coroutines.delay
 import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** The reminders as the guide needs them. */
 internal class ReminderUi(
@@ -101,17 +100,21 @@ internal fun rememberReminderUi(
     )
 }
 
-internal const val REMIND_ME = "Remind Me"
-internal const val CANCEL_REMINDER = "Cancel Reminder"
-
 /** How long one that nobody answers stays over what is on screen. */
 internal const val REMINDER_SHOWS_MS = 45_000L
 private const val REMINDER_TICK_MS = 20_000L
 
 /** "Starts in 5 min on Late Films", "On now on Late Films". */
-internal fun ChannelReminder.status(now: Instant): String {
+internal fun ChannelReminder.status(
+    now: Instant,
+    resources: Resources,
+): String {
     val minutes = minutesLeft(start, now)
-    return if (minutes > 0) "Starts in $minutes min on $channelName" else "On now on $channelName"
+    return if (minutes > 0) {
+        resources.getString(R.string.player_reminder_starts_in, minutes, channelName)
+    } else {
+        resources.getString(R.string.player_reminder_on_now, channelName)
+    }
 }
 
 /** [status] for a screen reader: "Starts in 4 minutes on Late Films". */
@@ -120,22 +123,22 @@ internal fun ChannelReminder.statusSpoken(
     resources: Resources,
 ): String {
     val minutes = minutesLeft(start, now)
-    if (minutes <= 0) return status(now)
+    if (minutes <= 0) return status(now, resources)
     val wait = Formatting.spoken(minutes * SECONDS_PER_MINUTE).resolve(resources)
     return resources.getString(R.string.channels_reminder_starts_in_spoken, wait, channelName)
 }
 
-private val WholeDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
-
 /** [airs] for a screen reader: "Saturday, December 27, 6:00 PM, Late Films". */
-internal fun ChannelReminder.airsSpoken(use24Hour: Boolean): String =
-    "${WholeDate.format(start.atZone(ZoneId.systemDefault()))}, ${clockTime(start, use24Hour)}, $channelName"
-
-private val DayAndDate = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+internal fun ChannelReminder.airsSpoken(
+    use24Hour: Boolean,
+    resources: Resources,
+): String = resources.getString(R.string.player_reminder_airs_spoken, wholeDay(start), clockTime(start, use24Hour), channelName)
 
 /** "Sat, Dec 27 · 6:00 PM · Late Films". */
-internal fun ChannelReminder.airs(use24Hour: Boolean): String =
-    "${DayAndDate.format(start.atZone(ZoneId.systemDefault()))} · ${clockTime(start, use24Hour)} · $channelName"
+internal fun ChannelReminder.airs(
+    use24Hour: Boolean,
+    resources: Resources,
+): String = resources.getString(R.string.player_reminder_airs, shortDay(start), clockTime(start, use24Hour), channelName)
 
 /** Looks for a reminder that is due for as long as the app is on screen, and not in a small window over another. */
 @Composable
@@ -189,6 +192,8 @@ internal fun ReminderBanner(
     val last = remember { arrayOfNulls<ChannelReminder>(1) }
     due?.let { last[0] = it }
     val now = rememberNow(CARD_CLOCK_MS)
+    val resources = LocalContext.current.resources
+    val watch = stringResource(R.string.player_guide_watch)
     AnimatedVisibility(
         due != null && !isInPip,
         modifier.safeDrawingPadding().padding(16.dp),
@@ -202,7 +207,7 @@ internal fun ReminderBanner(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(MessageBackground.copy(alpha = 1f))
-                .clickable(onClickLabel = "Watch") {
+                .clickable(onClickLabel = watch) {
                     reminders.dismiss()
                     onWatch(reminder.channelId)
                 }.semantics { liveRegion = LiveRegionMode.Polite }
@@ -220,10 +225,12 @@ internal fun ReminderBanner(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(reminder.status(now), color = SashimiTextSecondary, fontSize = 13.sp)
+                Text(reminder.status(now, resources), color = SashimiTextSecondary, fontSize = 13.sp)
             }
-            Text("Watch", color = SashimiAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            IconButton(reminders::dismiss) { Icon(Icons.Filled.Close, contentDescription = "Dismiss", tint = Color.White) }
+            Text(watch, color = SashimiAccent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            IconButton(reminders::dismiss) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.player_dismiss), tint = Color.White)
+            }
         }
     }
 }
@@ -237,18 +244,23 @@ internal fun RemindersSheet(
     onDismiss: () -> Unit,
 ) = ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SashimiCard) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("Reminders", color = SashimiTextPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(R.string.player_reminders),
+            color = SashimiTextPrimary,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+        )
         TextButton({
             reminders.onClear()
             onDismiss()
-        }) { Text("Clear All") }
+        }) { Text(stringResource(R.string.player_reminders_clear_all)) }
     }
     LazyColumn(Modifier.padding(bottom = 24.dp)) {
         items(reminders.all) { reminder ->
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                     Text(reminder.title, color = SashimiTextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(reminder.airs(use24Hour), color = SashimiTextSecondary, fontSize = 13.sp)
+                    Text(reminder.airs(use24Hour, LocalContext.current.resources), color = SashimiTextSecondary, fontSize = 13.sp)
                 }
                 IconButton({
                     reminders.onRemove(reminder)
@@ -256,7 +268,7 @@ internal fun RemindersSheet(
                 }) {
                     Icon(
                         Icons.Filled.Delete,
-                        contentDescription = "Remove the reminder for ${reminder.title}",
+                        contentDescription = stringResource(R.string.player_reminder_remove, reminder.title),
                         tint = SashimiTextSecondary,
                     )
                 }

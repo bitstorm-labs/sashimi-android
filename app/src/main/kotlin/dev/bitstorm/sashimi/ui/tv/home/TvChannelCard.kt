@@ -42,7 +42,8 @@ internal fun TvChannelCard(
     modifier: Modifier = Modifier,
 ) {
     val now = rememberNow(CARD_CLOCK_MS)
-    val spoken = card.spoken(now, use24Hour, LocalContext.current.resources)
+    val resources = LocalContext.current.resources
+    val spoken = card.spoken(now, use24Hour, resources)
     TvCard(
         onClick = onClick,
         artSize = WideSize,
@@ -58,8 +59,8 @@ internal fun TvChannelCard(
         caption = {
             Line(card.current?.title ?: card.channel.name, Color.White, 14.sp, 7, FontWeight.SemiBold)
             // Kept while empty, so that the last line is at one height along the row.
-            Line(card.facts().ifEmpty { " " }, SashimiTextSecondary, 12.sp, 2)
-            Line(card.schedule(now, use24Hour), if (card.isOffAir) SashimiTextSecondary else SashimiLink, 12.sp, 2)
+            Line(card.facts(resources).ifEmpty { " " }, SashimiTextSecondary, 12.sp, 2)
+            Line(card.schedule(now, use24Hour, resources), if (card.isOffAir) SashimiTextSecondary else SashimiLink, 12.sp, 2)
         },
     )
 }

@@ -125,9 +125,6 @@ class LowBandwidthPlaybackTest {
         assertEquals("20 Mbps", BitrateLabel.of(20_000_000))
         assertEquals("9.5 Mbps", BitrateLabel.of(9_500_000))
         assertEquals("720 kbps", BitrateLabel.of(720_000))
-        assertEquals("Auto · 4 Mbps", BitrateLabel.active(QualityOption.AUTO, 4_000_000))
-        assertEquals("Auto", BitrateLabel.active(QualityOption.AUTO, BitrateResolver.NO_CAP))
-        assertEquals("480p · 1 Mbps", BitrateLabel.active(QualityOption.P480, 1_000_000))
     }
 }
 
@@ -193,15 +190,6 @@ class PlaybackRecoveryPlanTest {
     @Test
     fun `the attempt ceiling always wins`() {
         assertEquals(RecoveryDecision.GiveUp, decide(PlaybackFailure.STALL, true, 20_000_000, attempts = PlaybackRecoveryPlan.MAX_ATTEMPTS))
-    }
-
-    @Test
-    fun `notices are human readable`() {
-        assertEquals(
-            "Lowering quality for your connection · 480p · 1 Mbps",
-            PlaybackRecoveryPlan.notice(RecoveryDecision.StepDown(QualityOption.P480)),
-        )
-        assertNull(PlaybackRecoveryPlan.notice(RecoveryDecision.GiveUp))
     }
 
     @Test

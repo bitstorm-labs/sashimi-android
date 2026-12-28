@@ -10,16 +10,15 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 enum class VideoViewMode(
     val key: String,
-    val label: String,
 ) {
     /** Fit the whole picture inside the screen, letterboxed or pillarboxed. */
-    NORMAL("normal", "Normal"),
+    NORMAL("normal"),
 
     /** Fill the screen at the picture's own shape, cropping the overflow. */
-    ZOOM("zoom", "Zoom"),
+    ZOOM("zoom"),
 
     /** Fill the screen exactly, distorting the picture's shape. */
-    STRETCH("stretch", "Stretch"),
+    STRETCH("stretch"),
     ;
 
     companion object {

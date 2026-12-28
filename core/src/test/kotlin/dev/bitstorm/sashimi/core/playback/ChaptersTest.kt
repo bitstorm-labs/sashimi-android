@@ -65,9 +65,9 @@ class ChaptersTest {
     fun `a time is in the last one that has started`() {
         val chapters = of("Opening" to 30_000, "  " to 900_000, "The Beetles" to 1_800_000)
         assertNull("before the first", Chapters.nameAt(chapters, 10_000))
-        assertEquals("Chapter 1 · Opening", Chapters.nameAt(chapters, 30_000))
-        assertEquals("Chapter 2", Chapters.nameAt(chapters, 900_000))
-        assertEquals("Chapter 3 · The Beetles", Chapters.nameAt(chapters, 5_000_000))
+        assertEquals(ChapterName(1, "Opening"), Chapters.nameAt(chapters, 30_000))
+        assertEquals(ChapterName(2, null), Chapters.nameAt(chapters, 900_000))
+        assertEquals(ChapterName(3, "The Beetles"), Chapters.nameAt(chapters, 5_000_000))
         assertEquals("a seek that landed a hair early", 1, Chapters.indexAt(chapters, 899_995))
         assertEquals(0, Chapters.indexAt(chapters, 899_900))
         assertNull(Chapters.nameAt(emptyList(), 0))
@@ -77,7 +77,7 @@ class ChaptersTest {
     fun `a number isn't said twice`() {
         val chapters = of("Chapter 1" to 0, "Part 02" to 60_000, "Room 237" to 120_000, "Chapter 7" to 180_000)
         assertEquals(
-            listOf("Chapter 1", "Part 02", "Chapter 3 · Room 237", "Chapter 4 · Chapter 7"),
+            listOf(ChapterName(null, "Chapter 1"), ChapterName(null, "Part 02"), ChapterName(3, "Room 237"), ChapterName(4, "Chapter 7")),
             chapters.indices.map { Chapters.name(chapters, it) },
         )
     }

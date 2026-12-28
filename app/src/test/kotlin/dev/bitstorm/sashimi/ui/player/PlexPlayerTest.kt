@@ -339,6 +339,7 @@ class PlexPlayerTest {
         assertNull(
             "nothing went wrong",
             vm.state.value.notice
+                ?.english()
                 ?.takeIf { "subtitles" in it },
         )
     }
@@ -539,9 +540,9 @@ class PlexPlayerTest {
         goOn.countDown()
         untilOnMain("it is on") { !vm.state.value.isLoading }
         assertNotEquals(
-            "Downloaded",
+            true,
             vm.state.value.streamInfo
-                ?.label,
+                ?.isDownloaded,
         )
         assertTrue(decisions().isNotEmpty())
     }

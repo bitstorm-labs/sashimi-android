@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
@@ -84,7 +86,7 @@ internal fun timeLeftSpoken(
 ): String = Formatting.leftSpoken(minutesLeft(until, now).toLong()).resolve(resources)
 
 /** "S2 E5 · Pilot · 2019 · ★ 8.1 · TV-14 · 45 min", without what the server doesn't know. */
-internal fun ChannelCard.facts(): String {
+internal fun ChannelCard.facts(resources: Resources): String {
     val item = item ?: return current?.detail.orEmpty()
     return listOfNotNull(
         item.programmeDetail,
@@ -92,7 +94,7 @@ internal fun ChannelCard.facts(): String {
         item.productionYear?.toString()?.takeIf { it != item.programmeDetail },
         item.communityRating?.takeIf { it > 0 }?.let { "★ " + String.format(Locale.getDefault(), "%.1f", it) },
         item.officialRating,
-        item.runTimeTicks?.takeIf { it >= Ticks.PER_SECOND * 60 }?.let(Formatting::runtime),
+        item.runTimeTicks?.takeIf { it >= Ticks.PER_SECOND * 60 }?.let { Formatting.runtime(it).resolve(resources) },
     ).joinToString(" · ")
 }
 
@@ -100,11 +102,17 @@ internal fun ChannelCard.facts(): String {
 internal fun ChannelCard.schedule(
     now: Instant,
     use24Hour: Boolean,
+    resources: Resources,
 ): String =
     if (isOffAir) {
-        next?.let { "Back at ${clockTime(it.start, use24Hour)}" } ?: channel.description?.ifBlank { null } ?: "Back later"
+        next?.let { resources.getString(R.string.player_card_back_at, clockTime(it.start, use24Hour)) }
+            ?: channel.description?.ifBlank { null }
+            ?: resources.getString(R.string.player_card_back_later)
     } else {
-        listOfNotNull(current?.let { "${minutesLeft(it.end, now)} min left" }, next?.let { "Next: ${it.title}" }).joinToString(" · ")
+        listOfNotNull(
+            current?.let { resources.getString(R.string.player_card_minutes_left, minutesLeft(it.end, now)) },
+            next?.let { resources.getString(R.string.player_channel_next, it.title) },
+        ).joinToString(" · ")
     }
 
 /** All of a card in words, in the order that matters. */
@@ -114,11 +122,11 @@ internal fun ChannelCard.spoken(
     resources: Resources,
 ): String {
     val on: Programme? = current
-    if (on == null) return "${channel.name}, off the air. ${schedule(now, use24Hour)}"
+    if (on == null) return resources.getString(R.string.player_card_off_air_spoken, channel.name, schedule(now, use24Hour, resources))
     return listOfNotNull(
-        "${channel.name}, now ${on.title}",
+        resources.getString(R.string.player_card_now_spoken, channel.name, on.title),
         timeLeftSpoken(on.end, now, resources),
-        next?.let { "Next: ${it.title}" },
+        next?.let { resources.getString(R.string.player_channel_next, it.title) },
     ).joinToString(". ")
 }
 
@@ -171,14 +179,26 @@ internal fun ChannelArt(
         if (!card.isOffAir) {
             Pill(Modifier.padding(start = 8.dp)) {
                 Box(Modifier.size(5.dp).background(LiveRed, CircleShape))
-                Text("LIVE", color = Color.White, fontSize = textSize, lineHeight = textSize * LINE_HEIGHT, fontWeight = FontWeight.Bold)
+                Text(
+                    stringResource(R.string.player_card_live),
+                    color = Color.White,
+                    fontSize = textSize,
+                    lineHeight =
+                        textSize * LINE_HEIGHT,
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
     }
     if (card.isOffAir) {
         Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, Modifier.size(14.dp), tint = SashimiTextSecondary)
-            Text("OFF AIR", color = SashimiTextSecondary, fontSize = textSize, fontWeight = FontWeight.SemiBold)
+            Text(
+                stringResource(R.string.player_card_off_air),
+                color = SashimiTextSecondary,
+                fontSize = textSize,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     } else {
         ProgrammeBar(card.progress(now), 3.dp, Modifier.align(Alignment.BottomCenter).padding(8.dp))

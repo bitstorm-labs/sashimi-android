@@ -8,7 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -19,8 +21,12 @@ import dev.bitstorm.sashimi.ui.nav.HomeRoute
 internal fun rememberServerMoved(session: SessionManager): RemoteMessageBoard {
     val scope = rememberCoroutineScope()
     val board = remember(session) { RemoteMessageBoard(scope) }
+    val resources = LocalContext.current.resources
     LaunchedEffect(session) {
-        session.movedTo.collect { board.show(RemoteCommand.DisplayMessage(null, "Switched to “${it.name}”", MOVED_MS)) }
+        session.movedTo.collect {
+            val words = resources.getString(R.string.player_remote_server_switched, it.name)
+            board.show(RemoteCommand.DisplayMessage(null, words, MOVED_MS))
+        }
     }
     return board
 }

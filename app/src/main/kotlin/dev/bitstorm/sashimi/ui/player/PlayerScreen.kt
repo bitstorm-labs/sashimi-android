@@ -69,8 +69,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -91,6 +93,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import dev.bitstorm.sashimi.MainActivity
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.PictureRange
@@ -110,6 +113,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.findActivity
 import kotlinx.coroutines.delay
@@ -274,7 +278,7 @@ fun PlayerScreen(
         if (state.isLoading && !inPip) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
-                state.switchingTo?.let {
+                state.switchingTo?.asString()?.let {
                     Text(it, color = Color.White, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
                 }
             }
@@ -289,8 +293,8 @@ fun PlayerScreen(
                 Text(err.asString(), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
                 if (!inPip) {
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (state.errorRetryable) Button(onClick = vm::retryPlayback) { Text("Retry") }
-                        OutlinedButton(onClick = onExit) { Text("Close", color = Color.White) }
+                        if (state.errorRetryable) Button(onClick = vm::retryPlayback) { Text(stringResource(R.string.common_retry)) }
+                        OutlinedButton(onClick = onExit) { Text(stringResource(R.string.common_close), color = Color.White) }
                     }
                 }
             }
@@ -304,7 +308,7 @@ fun PlayerScreen(
             modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 72.dp),
         ) {
             Text(
-                state.notice.orEmpty(),
+                state.notice?.asString().orEmpty(),
                 color = Color.White,
                 fontSize = 13.sp,
                 modifier =
@@ -502,7 +506,7 @@ internal fun PlayerTopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) {
-            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
         }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text(
@@ -520,10 +524,10 @@ internal fun PlayerTopBar(
         }
         castButton()
         IconButton(onClick = onPip) {
-            Icon(Icons.Filled.PictureInPicture, contentDescription = "Picture in picture", tint = Color.White)
+            Icon(Icons.Filled.PictureInPicture, contentDescription = stringResource(R.string.player_pip), tint = Color.White)
         }
         IconButton(onClick = onOpenSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+            Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.player_settings), tint = Color.White)
         }
     }
     // A row of its own under the buttons: the title gives up nothing to it.
@@ -543,7 +547,7 @@ private fun PlayPauseButton(vm: PlayerViewModel) {
     IconButton(onClick = { if (vm.player.isPlaying) vm.player.pause() else vm.player.play() }) {
         Icon(
             if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-            contentDescription = if (isPlaying) "Pause" else "Play",
+            contentDescription = stringResource(if (isPlaying) R.string.player_pause else R.string.common_play),
             tint = Color.White,
             modifier = Modifier.size(56.dp),
         )
@@ -553,7 +557,7 @@ private fun PlayPauseButton(vm: PlayerViewModel) {
 @Composable
 private fun StreamChip(
     info: StreamInfo,
-    activeQuality: String?,
+    activeQuality: UiText?,
 ) {
     val dot =
         when (info.method) {
@@ -572,14 +576,15 @@ private fun StreamChip(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
-        val text = info.detail?.let { "${info.label} · $it" } ?: info.label
+        val label = stringResource(info.labelRes)
+        val text = info.detail?.let { "$label · $it" } ?: label
         // The quality in force, so a softer picture after a step down has an
         // explanation on screen. One Text: as a second Text it got squeezed by a
         // long first one and wrapped to "·" over "Auto" below the chip.
         Text(
             buildAnnotatedString {
                 append(text)
-                activeQuality?.let { withStyle(SpanStyle(color = Color.White.copy(alpha = 0.8f))) { append(" · $it") } }
+                activeQuality?.asString()?.let { withStyle(SpanStyle(color = Color.White.copy(alpha = 0.8f))) { append(" · $it") } }
             },
             color = Color.White,
             fontSize = 11.sp,
@@ -618,7 +623,7 @@ internal fun SkipCountdownPill(
         label = "skipFill",
     )
     val secondsLeft = SkipCountdown.secondsLeft(segment, positionSeconds)
-    val description = SkipCountdown.contentDescription(segment.type, secondsLeft)
+    val description = skipSpoken(segment.type, secondsLeft).asString()
 
     val interaction = remember { MutableInteractionSource() }
     // With a remote or keyboard the pill takes focus when it appears (as on
@@ -659,7 +664,7 @@ internal fun SkipCountdownPill(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.SkipNext, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-            Text(SkipCountdown.label(segment.type), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(stringResource(skipLabelRes(segment.type)), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(
                 SkipCountdown.clock(secondsLeft),
                 color = Color.White.copy(alpha = 0.8f),
@@ -703,52 +708,75 @@ private fun SettingsSheet(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingsGroup(Icons.Filled.Settings, "Quality") {
+                    SettingsGroup(Icons.Filled.Settings, stringResource(R.string.player_menu_quality)) {
                         QualityOption.entries.filterNot { it.lowBandwidth }.forEach { q ->
-                            ChoiceChip(q.menuLabel, selected = state.selectedQuality == q) { onQuality(q) }
+                            ChoiceChip(q.menuText().asString(), selected = state.selectedQuality == q) { onQuality(q) }
                         }
                     }
-                    Text("Low bandwidth", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    Text(stringResource(R.string.player_low_bandwidth), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         QualityOption.entries.filter { it.lowBandwidth }.forEach { q ->
-                            ChoiceChip(q.menuLabel, selected = state.selectedQuality == q) { onQuality(q) }
+                            ChoiceChip(q.menuText().asString(), selected = state.selectedQuality == q) { onQuality(q) }
                         }
                     }
-                    state.activeQuality?.let { Text("Now: $it", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp) }
+                    state.activeQuality?.let {
+                        Text(
+                            stringResource(R.string.player_quality_now, it.asString()),
+                            color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
                 if (state.audioTracks.size > 1) {
-                    SettingsGroup(Icons.AutoMirrored.Filled.VolumeUp, "Audio") {
+                    SettingsGroup(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.player_menu_audio)) {
                         state.audioTracks.forEach { track ->
-                            ChoiceChip(track.displayName, selected = state.selectedAudioIndex == track.index) { onAudio(track) }
+                            ChoiceChip(
+                                track.shownName(LocalContext.current.resources),
+                                selected = state.selectedAudioIndex == track.index,
+                            ) { onAudio(track) }
                         }
                     }
                 }
                 if (state.subtitleTracks.size > 1) {
-                    SettingsGroup(Icons.Filled.Subtitles, "Subtitles") {
+                    SettingsGroup(Icons.Filled.Subtitles, stringResource(R.string.player_menu_subtitles)) {
                         state.subtitleTracks.forEach { track ->
                             val idx = if (track.isOff) PlayerUiState.OFF_SUBTITLE else track.index
-                            ChoiceChip(track.displayName, selected = state.selectedSubtitleIndex == idx) { onSubtitle(idx) }
+                            ChoiceChip(
+                                track.shownName(LocalContext.current.resources),
+                                selected = state.selectedSubtitleIndex == idx,
+                            ) { onSubtitle(idx) }
                         }
                     }
                 }
                 if (!state.isChannel) {
-                    SettingsGroup(Icons.Filled.Speed, "Speed") {
+                    SettingsGroup(Icons.Filled.Speed, stringResource(R.string.player_menu_speed)) {
                         SpeedOptions.forEach { s ->
-                            ChoiceChip(if (s == 1f) "1×" else "$s×", selected = state.speed == s) { onSpeed(s) }
+                            ChoiceChip(speedLabel(s), selected = state.speed == s) { onSpeed(s) }
                         }
                     }
                 }
                 // Kept open on a pick, like Speed: the change needs no
                 // re-negotiation, so the picture resizes behind the sheet at once.
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SettingsGroup(Icons.Filled.AspectRatio, "View Mode: ${activeViewMode.label}") {
+                    SettingsGroup(
+                        Icons.Filled.AspectRatio,
+                        stringResource(R.string.player_view_mode_heading, stringResource(activeViewMode.labelRes)),
+                    ) {
                         VideoViewMode.entries.forEach { mode ->
-                            ChoiceChip(mode.label, selected = activeViewMode == mode) { onViewMode(mode) }
+                            ChoiceChip(stringResource(mode.labelRes), selected = activeViewMode == mode) { onViewMode(mode) }
                         }
                         // Checked once the active mode already is the default, as on Apple.
-                        ChoiceChip("Use for All Videos", selected = activeViewMode == defaultViewMode, onClick = onUseForAllVideos)
+                        ChoiceChip(
+                            stringResource(R.string.player_view_mode_use_for_all),
+                            selected = activeViewMode == defaultViewMode,
+                            onClick = onUseForAllVideos,
+                        )
                     }
-                    Text("Default: ${defaultViewMode.label}", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    Text(
+                        stringResource(R.string.player_view_mode_default, stringResource(defaultViewMode.labelRes)),
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp,
+                    )
                 }
             }
         }
@@ -804,10 +832,10 @@ private fun PlayerServerUnavailable(onExit: () -> Unit) {
             .padding(24.dp),
     ) {
         IconButton(onClick = onExit, modifier = Modifier.align(Alignment.TopStart)) {
-            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = Color.White)
         }
         Text(
-            "The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.",
+            stringResource(R.string.player_server_unavailable),
             color = Color.White,
             fontSize = 15.sp,
             modifier = Modifier.align(Alignment.Center),

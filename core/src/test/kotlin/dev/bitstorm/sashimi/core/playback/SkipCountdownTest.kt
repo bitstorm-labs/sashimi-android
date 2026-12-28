@@ -45,19 +45,4 @@ class SkipCountdownTest {
         assertEquals("12:00", SkipCountdown.clock(720))
         assertEquals("0:00", SkipCountdown.clock(-3))
     }
-
-    @Test
-    fun `labels`() {
-        assertEquals("Skip Intro", SkipCountdown.label(MediaSegmentType.INTRO))
-        assertEquals("Skip Credits", SkipCountdown.label(MediaSegmentType.OUTRO))
-        assertEquals("Skip Recap", SkipCountdown.label(MediaSegmentType.RECAP))
-        assertEquals("Skip Preview", SkipCountdown.label(MediaSegmentType.PREVIEW))
-        assertEquals("Skip", SkipCountdown.label(MediaSegmentType.UNKNOWN))
-    }
-
-    @Test
-    fun `content description speaks the time left`() {
-        assertEquals("Skip Intro, 24 seconds left", SkipCountdown.contentDescription(MediaSegmentType.INTRO, 24))
-        assertEquals("Skip Credits, 1 second left", SkipCountdown.contentDescription(MediaSegmentType.OUTRO, 1))
-    }
 }

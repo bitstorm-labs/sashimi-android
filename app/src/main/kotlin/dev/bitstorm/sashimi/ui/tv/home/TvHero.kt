@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -181,7 +182,7 @@ private fun OnAir(card: ChannelCard) =
 @Composable
 private fun TimeLeft(end: Instant) =
     Text(
-        timeLeft(end, rememberNow(CARD_CLOCK_MS)),
+        timeLeft(end, rememberNow(CARD_CLOCK_MS), LocalContext.current.resources),
         color = SashimiLink,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,

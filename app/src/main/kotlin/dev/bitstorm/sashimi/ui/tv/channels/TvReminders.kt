@@ -44,6 +44,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
@@ -107,8 +109,12 @@ internal fun WithTvReminders(
     val question = remember(asked) { asked?.let { ReminderQuestion { watches -> answer(it, watches) } } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { question?.onKey(it) == true }) {
         page()
-        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), it.statusSpoken(now, resources), reminders::passed) } }
-        if (asked != null && question != null) Asking(asked, asked.status(now), asked.statusSpoken(now, resources), question)
+        due?.takeIf { isPlaying }?.let {
+            key(
+                it,
+            ) { Passing(it, it.status(now, resources), it.statusSpoken(now, resources), reminders::passed) }
+        }
+        if (asked != null && question != null) Asking(asked, asked.status(now, resources), asked.statusSpoken(now, resources), question)
     }
 }
 
@@ -169,8 +175,8 @@ private fun Asking(
             )
             Text(status, Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 14.sp)
             Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(14.dp)) {
-                Answer("Not Now", isCurrent = !question.isOnWatch) { question.onAnswer(false) }
-                Answer("Watch", isCurrent = question.isOnWatch) { question.onAnswer(true) }
+                Answer(stringResource(R.string.player_reminder_not_now), isCurrent = !question.isOnWatch) { question.onAnswer(false) }
+                Answer(stringResource(R.string.player_guide_watch), isCurrent = question.isOnWatch) { question.onAnswer(true) }
             }
         }
     }
@@ -252,20 +258,25 @@ internal fun TvRemindersPanel(
     var place by remember { mutableStateOf(0) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(reminders.all.size) { if (reminders.all.isEmpty()) onDismiss() else focus.requestFocusWhenPlaced() }
+    val heading = stringResource(R.string.player_reminders)
+    val hint = stringResource(R.string.player_reminders_select_to_remove)
+    val resources = LocalContext.current.resources
     Text(
-        "Reminders",
-        Modifier.announced("Reminders", "Select one to remove it").padding(top = 27.dp),
+        heading,
+        Modifier.announced(heading, hint).padding(top = 27.dp),
         fontSize = 19.sp,
         lineHeight = 23.sp,
         fontWeight = FontWeight.Bold,
     )
-    Text("Select one to remove it", Modifier.notSpoken().padding(bottom = 9.dp), color = SashimiTextSecondary, fontSize = 12.sp)
+    Text(hint, Modifier.notSpoken().padding(bottom = 9.dp), color = SashimiTextSecondary, fontSize = 12.sp)
     Column(
         Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 5.dp),
         Arrangement.spacedBy(6.dp),
     ) {
         reminders.all.forEachIndexed { index, reminder ->
             val interaction = remember { TvInteractionSource() }
+            val remove =
+                stringResource(R.string.player_reminder_remove_spoken, reminder.title, reminder.airsSpoken(use24Hour, resources))
             Column(
                 (if (index == place.coerceAtMost(reminders.all.lastIndex)) Modifier.focusRequester(focus) else Modifier)
                     .tvRowHighlight(interaction.isHighlighted())
@@ -274,7 +285,7 @@ internal fun TvRemindersPanel(
                         reminders.onRemove(reminder)
                     }.semantics(mergeDescendants = true) {
                         role = Role.Button
-                        contentDescription = "Remove ${reminder.title}, ${reminder.airsSpoken(use24Hour)}"
+                        contentDescription = remove
                     }.fillMaxWidth()
                     .padding(horizontal = 13.dp, vertical = 6.dp),
             ) {
@@ -286,9 +297,21 @@ internal fun TvRemindersPanel(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(reminder.airs(use24Hour), Modifier.notSpoken(), color = SashimiTextSecondary, fontSize = 11.5.sp, maxLines = 1)
+                Text(
+                    reminder.airs(use24Hour, resources),
+                    Modifier.notSpoken(),
+                    color = SashimiTextSecondary,
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                )
             }
         }
     }
-    TvPanelLine("Clear All", Icons.Filled.Delete, reminders.onClear, Modifier.padding(vertical = TvMargins.Vertical), isDestructive = true)
+    TvPanelLine(
+        stringResource(R.string.player_reminders_clear_all),
+        Icons.Filled.Delete,
+        reminders.onClear,
+        Modifier.padding(vertical = TvMargins.Vertical),
+        isDestructive = true,
+    )
 }

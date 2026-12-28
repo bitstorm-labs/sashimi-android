@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.OnAir
 import dev.bitstorm.sashimi.core.channels.TunedChannel
 import dev.bitstorm.sashimi.core.channels.programmeDetail
@@ -52,7 +54,10 @@ import dev.bitstorm.sashimi.ui.channels.rememberNow
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.uiText
 import java.time.Duration
 import java.time.Instant
 
@@ -64,11 +69,11 @@ private const val LOW_SCREEN_DP = 480
 internal fun behindLive(
     isPaused: Boolean,
     behindMs: Long,
-): String? {
-    val minutes = behindMs / MINUTE_MS
+): UiText? {
+    val minutes = (behindMs / MINUTE_MS).toInt()
     return when {
-        isPaused -> "PAUSED"
-        minutes > 0 -> "$minutes min behind live"
+        isPaused -> uiText(R.string.player_channel_paused)
+        minutes > 0 -> uiText(R.string.player_channel_behind_live, minutes)
         else -> null
     }
 }
@@ -83,10 +88,17 @@ internal fun OnAir.progress(now: Instant): Float {
 internal fun OnAir.times(
     now: Instant,
     use24Hour: Boolean,
-): String {
+): UiText {
     val left = minutesLeft(end, now)
     val times = "${clockTime(start, use24Hour)} – ${clockTime(end, use24Hour)}"
-    return if (left > 0) "$times · $left min left" else times
+    return if (left > 0) uiText(R.string.player_channel_times_left, times, left) else UiText.Raw(times)
+}
+
+/** "Next: Late Film · 7:30 PM", or null when nothing follows. */
+internal fun OnAir.nextLine(use24Hour: Boolean): UiText? {
+    val title = nextTitle ?: return null
+    val start = nextStart ?: return uiText(R.string.player_channel_next, title)
+    return uiText(R.string.player_channel_next_at, title, clockTime(start, use24Hour))
 }
 
 /** What the phone lays over a channel: no scrubber and no skipping, but the way to the next one. */
@@ -106,10 +118,10 @@ internal fun ChannelOverlay(
     AnimatedVisibility(showsControls, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(12.dp), Arrangement.SpaceBetween) {
-                OverlayButton(Icons.Filled.Close, "Close", onClose)
+                OverlayButton(Icons.Filled.Close, stringResource(R.string.common_close), onClose)
                 Row {
-                    OverlayButton(Icons.Filled.PictureInPicture, "Picture in picture", onPip)
-                    OverlayButton(Icons.Filled.Settings, "Settings", onOpenSettings)
+                    OverlayButton(Icons.Filled.PictureInPicture, stringResource(R.string.player_pip), onPip)
+                    OverlayButton(Icons.Filled.Settings, stringResource(R.string.player_settings), onOpenSettings)
                 }
             }
             Box(Modifier.align(Alignment.Center)) { playPause() }
@@ -121,15 +133,15 @@ internal fun ChannelOverlay(
                     .padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                OverlayButton(Icons.Filled.KeyboardArrowUp, "Channel up") { onChannel(true) }
+                OverlayButton(Icons.Filled.KeyboardArrowUp, stringResource(R.string.player_channel_up)) { onChannel(true) }
                 Text(
-                    "CH",
+                    stringResource(R.string.player_channel_abbreviation),
                     Modifier.clearAndSetSemantics {},
                     color = Color.White.copy(alpha = 0.7f),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,
                 )
-                OverlayButton(Icons.Filled.KeyboardArrowDown, "Channel down") { onChannel(false) }
+                OverlayButton(Icons.Filled.KeyboardArrowDown, stringResource(R.string.player_channel_down)) { onChannel(false) }
             }
         }
     }
@@ -188,11 +200,14 @@ private fun BarWords(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        behindLive(isPaused, behindLiveMs())?.let { Text(it, color = SashimiLink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        behindLive(
+            isPaused,
+            behindLiveMs(),
+        )?.let { Text(it.asString(), color = SashimiLink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
     }
     val onAir = channel.onAir ?: return
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelTag("NOW", SashimiAccent, 10.sp)
+        ChannelTag(stringResource(R.string.player_channel_tag_now), SashimiAccent, 10.sp)
         Text(
             onAir.title,
             Modifier.weight(1f, fill = false),
@@ -203,12 +218,12 @@ private fun BarWords(
             overflow = TextOverflow.Ellipsis,
         )
         if (isLow) onAir.detail?.let { Small(it, 0.75f, Modifier.weight(1f, fill = false)) }
-        if (onAir.isNew) ChannelTag("NEW", NewRed, 10.sp)
+        if (onAir.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 10.sp)
     }
     if (!isLow) onAir.detail?.let { Small(it, 0.75f) }
     ProgrammeBar(onAir.progress(now), 4.dp, Modifier.padding(vertical = 2.dp))
-    val times = onAir.times(now, use24Hour)
-    val next = onAir.nextTitle?.let { "Next: $it" + onAir.nextStart?.let { start -> " · ${clockTime(start, use24Hour)}" }.orEmpty() }
+    val times = onAir.times(now, use24Hour).asString()
+    val next = onAir.nextLine(use24Hour)?.asString()
     if (isLow) {
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Small(times, 0.8f)
@@ -247,7 +262,12 @@ internal fun ChannelBreak(
         Alignment.CenterHorizontally,
     ) {
         ChannelLogo(next.channel, 48.dp)
-        Text("Up next on ${next.channel.name}", color = Color.White.copy(alpha = 0.8f), fontSize = 15.sp, textAlign = TextAlign.Center)
+        Text(
+            stringResource(R.string.player_channel_up_next_on, next.channel.name),
+            color = Color.White.copy(alpha = 0.8f),
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+        )
         Text(
             next.item.programmeTitle,
             color = Color.White,
@@ -260,7 +280,7 @@ internal fun ChannelBreak(
         )
         next.item.programmeDetail?.let { Small(it, 0.8f) }
         Text(
-            "Starts at ${clockTime(next.now.start, use24Hour)}",
+            stringResource(R.string.player_channel_starts_at, clockTime(next.now.start, use24Hour)),
             color = SashimiLink,
             fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,

@@ -109,15 +109,6 @@ object PlaybackRecoveryPlan {
                 }
         }
     }
-
-    /** The short notice shown while a recovery step is applied. */
-    fun notice(decision: RecoveryDecision): String? =
-        when (decision) {
-            RecoveryDecision.Retry -> "Reconnecting…"
-            RecoveryDecision.ForceTranscode -> "Converting for this device…"
-            is RecoveryDecision.StepDown -> "Lowering quality for your connection · ${decision.to.menuLabel}"
-            RecoveryDecision.GiveUp -> null
-        }
 }
 
 /**

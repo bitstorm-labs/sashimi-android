@@ -45,6 +45,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.playback.Chapters
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.time.ClockFormat
@@ -196,20 +199,22 @@ private fun ChapterList(
     onOpen: (Boolean) -> Unit,
     onPick: (Long) -> Unit,
 ) {
-    val name = current?.let { Chapters.name(chapters, it) }
+    val resources = LocalContext.current.resources
+    val name = current?.let { Chapters.name(chapters, it).text(resources) }
+    val heading = stringResource(R.string.player_menu_chapters)
     Row(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(role = Role.Button) { onOpen(true) }
             .semantics {
-                contentDescription = "Chapters"
+                contentDescription = heading
                 name?.let { stateDescription = it }
             }.heightIn(min = ChapterRowHeight)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            name ?: "Chapters",
+            name ?: heading,
             Modifier.weight(1f, fill = false).clearAndSetSemantics {},
             color = Color.White,
             fontSize = 12.sp,
@@ -245,7 +250,7 @@ private fun ChapterList(
                     },
                 text = {
                     Column {
-                        Text(Chapters.name(chapters, index))
+                        Text(Chapters.name(chapters, index).text(resources))
                         Text(elapsed(chapter.startMs), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     }
                 },
@@ -255,7 +260,7 @@ private fun ChapterList(
                 },
                 leadingIcon = {
                     if (index == current) {
-                        Icon(Icons.Filled.Check, contentDescription = "Playing now")
+                        Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.player_chapter_playing_now))
                     } else {
                         Box(Modifier.size(24.dp))
                     }

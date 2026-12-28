@@ -15,7 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.R
 
 /** The buttons in the middle of the picture on a phone or tablet, around [playPause]. */
 @Composable
@@ -34,12 +36,21 @@ internal fun PlayerTransport(
     verticalAlignment = Alignment.CenterVertically,
 ) {
     if (episodes != null) {
-        TransportButton(Icons.Filled.SkipPrevious, "Previous Episode", onPreviousEpisode, episodes.canPlayPrevious)
+        TransportButton(
+            Icons.Filled.SkipPrevious,
+            stringResource(R.string.player_previous_episode),
+            onPreviousEpisode,
+            episodes.canPlayPrevious,
+        )
     }
-    TransportButton(Icons.Filled.Replay10, "Rewind 10 seconds", { onSkipBy(-PlayerViewModel.SEEK_INCREMENT_MS) })
+    TransportButton(Icons.Filled.Replay10, stringResource(R.string.player_rewind_10), { onSkipBy(-PlayerViewModel.SEEK_INCREMENT_MS) })
     playPause()
-    TransportButton(Icons.Filled.Forward10, "Forward 10 seconds", { onSkipBy(PlayerViewModel.SEEK_INCREMENT_MS) })
-    if (episodes != null) TransportButton(Icons.Filled.SkipNext, "Next Episode", onNextEpisode, episodes.canPlayNext)
+    TransportButton(Icons.Filled.Forward10, stringResource(R.string.player_forward_10), { onSkipBy(PlayerViewModel.SEEK_INCREMENT_MS) })
+    if (episodes !=
+        null
+    ) {
+        TransportButton(Icons.Filled.SkipNext, stringResource(R.string.player_next_episode), onNextEpisode, episodes.canPlayNext)
+    }
 }
 
 @Composable

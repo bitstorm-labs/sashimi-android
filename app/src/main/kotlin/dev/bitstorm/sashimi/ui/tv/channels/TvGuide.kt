@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -72,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.GuidePage
@@ -79,18 +81,16 @@ import dev.bitstorm.sashimi.core.channels.GuideState
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
-import dev.bitstorm.sashimi.ui.channels.CANCEL_REMINDER
 import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
 import dev.bitstorm.sashimi.ui.channels.ChannelLogo
 import dev.bitstorm.sashimi.ui.channels.ChannelTag
-import dev.bitstorm.sashimi.ui.channels.NOT_YET_NOTE
 import dev.bitstorm.sashimi.ui.channels.NewRed
 import dev.bitstorm.sashimi.ui.channels.PickedProgramme
-import dev.bitstorm.sashimi.ui.channels.REMIND_ME
 import dev.bitstorm.sashimi.ui.channels.ReminderUi
 import dev.bitstorm.sashimi.ui.channels.airs
 import dev.bitstorm.sashimi.ui.channels.airsSpoken
 import dev.bitstorm.sashimi.ui.channels.dateAndTime
+import dev.bitstorm.sashimi.ui.channels.label
 import dev.bitstorm.sashimi.ui.channels.railColor
 import dev.bitstorm.sashimi.ui.channels.rememberGuide
 import dev.bitstorm.sashimi.ui.channels.rememberNow
@@ -208,8 +208,13 @@ internal fun TvGuide(
                 Arrangement.SpaceBetween,
                 Alignment.CenterVertically,
             ) {
-                Text("Guide", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(dateAndTime(time, use24Hour), color = SashimiTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.player_guide), color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    dateAndTime(time, use24Hour, LocalContext.current.resources),
+                    color = SashimiTextSecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
             val failure = state.failure
             when {
@@ -231,7 +236,12 @@ internal fun TvGuide(
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 else ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text("Your server has no channels.", Modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
+                        Text(
+                            stringResource(R.string.player_guide_no_channels),
+                            Modifier.announced(),
+                            color = SashimiTextSecondary,
+                            fontSize = 16.sp,
+                        )
                     }
             }
         }
@@ -324,7 +334,9 @@ private fun Week(
             Jumps(GuideJump.all(time), jump, actions.onJump, target.takeIf { targetRow < 0 })
             if (actions.reminders.all.isNotEmpty()) {
                 val count = actions.reminders.all.size
-                Chip("Reminders · $count", "Reminders, $count", Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
+                val shown = stringResource(R.string.player_reminders_count, count)
+                val spoken = stringResource(R.string.player_reminders_count_spoken, count)
+                Chip(shown, spoken, Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
                     cameFrom = remindersButton
                     onReminders()
                 }
@@ -344,7 +356,13 @@ private fun Week(
                     // What it has been turned to: the focus stays on the arrow, and nothing else says so.
                     // Without the time left, or TalkBack would say it again every minute.
                     pages[index].shown.firstOrNull()?.let {
-                        "From ${it.title}, ${if (it.isOnAt(time)) "now" else it.airsSpoken(time, use24Hour, resources)}"
+                        val on =
+                            if (it.isOnAt(time)) {
+                                resources.getString(R.string.player_guide_from_now)
+                            } else {
+                                it.airsSpoken(time, use24Hour, resources)
+                            }
+                        resources.getString(R.string.player_guide_from, it.title, on)
                     },
                     Modifier.padding(sides),
                     { actions.onTurn(row.id, it) },
@@ -352,7 +370,7 @@ private fun Week(
                     ProgrammeCard(
                         programme.spoken(row.channel, time, use24Hour, resources),
                         programme,
-                        programme.airs(time, use24Hour),
+                        programme.airs(time, use24Hour, resources),
                         isOn = programme.isOnAt(time),
                         onClick = {
                             if (programme.isOnAt(time)) {
@@ -387,6 +405,7 @@ private fun Jumps(
 ) {
     val shown = places.firstOrNull { current != null && it.isSameAs(current) } ?: places.first()
     val entry = remember { FocusRequester() }
+    val resources = LocalContext.current.resources
     Row(
         Modifier.focusProperties { onEnter = { entry.requestFocus() } }.focusGroup(),
         Arrangement.spacedBy(7.dp),
@@ -394,8 +413,8 @@ private fun Jumps(
         for (place in places) {
             val isSelected = place == shown
             Chip(
-                place.label,
-                place.spoken(),
+                place.label(resources),
+                place.spoken(resources),
                 Modifier
                     .then(if (isSelected) Modifier.focusRequester(entry) else Modifier)
                     .then(if (isSelected && first != null) Modifier.focusRequester(first) else Modifier),
@@ -453,14 +472,16 @@ private fun ChannelRow(
     ) {
         ChannelName(row, index)
         // Reached only from the row's own cards: Left from a first card would otherwise find the one of another row.
-        Turn(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Earlier on ${row.name}", pageSpoken, page.earlier, { hasFocus }, onTurn)
+        val earlier = stringResource(R.string.player_guide_earlier_on, row.name)
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowLeft, earlier, pageSpoken, page.earlier, { hasFocus }, onTurn)
         if (page.shown.isEmpty()) {
-            Text("Nothing planned", Modifier.weight(1f), color = SashimiTextSecondary, fontSize = 13.sp)
+            Text(stringResource(R.string.player_guide_nothing_planned), Modifier.weight(1f), color = SashimiTextSecondary, fontSize = 13.sp)
         }
         page.shown.forEachIndexed { slot, programme -> card(slot, programme) }
         // The last page's cards are as wide as any.
         if (page.shown.isNotEmpty()) repeat(CARDS - page.shown.size) { Spacer(Modifier.weight(1f)) }
-        Turn(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Later on ${row.name}", pageSpoken, page.later, { hasFocus }, onTurn)
+        val later = stringResource(R.string.player_guide_later_on, row.name)
+        Turn(Icons.AutoMirrored.Filled.KeyboardArrowRight, later, pageSpoken, page.later, { hasFocus }, onTurn)
     }
 }
 
@@ -549,7 +570,7 @@ private fun RowScope.ProgrammeCard(
     ) {
         Row(Modifier.notSpoken(), Arrangement.spacedBy(5.dp), Alignment.CenterVertically) {
             Line(programme.title, 13.sp, SashimiTextPrimary, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
-            if (programme.isNew) ChannelTag("NEW", NewRed, 8.sp)
+            if (programme.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 8.sp)
         }
         programme.detail?.let { Line(it, 10.5.sp, SashimiTextSecondary, modifier = Modifier.notSpoken()) }
         Line(
@@ -575,6 +596,8 @@ private fun ProgrammePanel(
     val item by produceState<BaseItemDto?>(null, programme.itemId) { value = loadItem(programme.itemId) }
     val remind = remember { FocusRequester() }
     LaunchedEffect(Unit) { remind.requestFocusWhenPlaced() }
+    val resources = LocalContext.current.resources
+    val notYet = stringResource(R.string.player_guide_not_yet)
     Column(
         Modifier.weight(1f).padding(top = TvMargins.Vertical),
         Arrangement.spacedBy(9.dp),
@@ -600,7 +623,7 @@ private fun ProgrammePanel(
             11.5.sp,
             SashimiLink,
             FontWeight.ExtraBold,
-            Modifier.announced(channel.name, programme.title, programme.detail, programme.timesSpoken(use24Hour), NOT_YET_NOTE),
+            Modifier.announced(channel.name, programme.title, programme.detail, programme.timesSpoken(use24Hour, resources), notYet),
         )
         Text(
             programme.title,
@@ -611,7 +634,7 @@ private fun ProgrammePanel(
             overflow = TextOverflow.Ellipsis,
         )
         programme.detail?.let { Line(it, 12.5.sp, SashimiTextSecondary) }
-        Line(programme.times(use24Hour), 12.5.sp, SashimiTextSecondary)
+        Line(programme.times(use24Hour, resources), 12.5.sp, SashimiTextSecondary)
         item?.overview?.takeIf { it.isNotBlank() }?.let {
             Text(
                 it,
@@ -622,20 +645,21 @@ private fun ProgrammePanel(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 12.sp)
+        Text(notYet, color = SashimiTextPrimary, fontSize = 12.sp)
     }
     val isSet = reminders.isSet(channel, programme)
+    val state = stringResource(if (isSet) R.string.player_reminder_is_set else R.string.player_reminder_not_set)
     TvPanelLine(
-        if (isSet) CANCEL_REMINDER else REMIND_ME,
+        stringResource(if (isSet) R.string.player_reminder_cancel else R.string.player_reminder_set_action),
         if (isSet) Icons.Filled.NotificationsOff else Icons.Filled.Notifications,
         { reminders.onToggle(channel, programme) },
         Modifier
             .padding(top = TvMargins.Vertical, bottom = 6.dp)
             .focusRequester(remind)
             // It changes under the focus, which alone isn't read out.
-            .semantics { stateDescription = if (isSet) "Reminder set" else "No reminder" },
+            .semantics { stateDescription = state },
     )
-    TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.padding(bottom = TvMargins.Vertical))
+    TvPanelLine(stringResource(R.string.common_close), Icons.Filled.Close, onDismiss, Modifier.padding(bottom = TvMargins.Vertical))
 }
 
 @Composable

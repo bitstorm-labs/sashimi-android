@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.content.Context
 import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
@@ -50,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
@@ -73,6 +75,7 @@ import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
+import dev.bitstorm.sashimi.ui.player.labelRes
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
@@ -121,7 +124,7 @@ class TvPlayerTest {
             isLoading = false,
             title = "Marrow Bay Radio",
             subtitle = "S2:E4 · Dead Air After Midnight",
-            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "HEVC 1080p"),
+            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "HEVC 1080p"),
             audioTracks = audio,
             selectedAudioIndex = 1,
             subtitleTracks = listOf(SubtitleTrack.OFF, SubtitleTrack(4, "English - SUBRIP", "eng", isExternal = false)),
@@ -147,18 +150,21 @@ class TvPlayerTest {
 
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
+
     private fun rows(menu: PlayerMenu): List<TvMenuRow> =
         when (menu) {
             PlayerMenu.INFO -> emptyList()
-            PlayerMenu.CHAPTERS -> chapterRows(chapters, positionMs) { done += "seek $it" }
+            PlayerMenu.CHAPTERS -> chapterRows(resources, chapters, positionMs) { done += "seek $it" }
             PlayerMenu.SPEED -> speedRows(state) { done += "speed $it" }
-            PlayerMenu.SUBTITLES -> subtitleRows(state) { done += "subtitle $it" }
-            PlayerMenu.QUALITY -> qualityRows(state) { done += "quality ${it.label}" }
+            PlayerMenu.SUBTITLES -> subtitleRows(resources, state) { done += "subtitle $it" }
+            PlayerMenu.QUALITY -> qualityRows(resources, state) { done += "quality ${it.label}" }
             PlayerMenu.VIEW_MODE ->
                 viewModeRows(
+                    resources,
                     VideoViewMode.ZOOM,
                     VideoViewMode.NORMAL,
-                    { done += "view ${it.label}" },
+                    { done += "view ${resources.getString(it.labelRes)}" },
                     { done += "all" },
                 )
             PlayerMenu.AUDIO ->
@@ -336,7 +342,7 @@ class TvPlayerTest {
         shadowOf(ShadowDisplay.getDefaultDisplay()).setDisplayHdrCapabilities(Display.DEFAULT_DISPLAY, 1000f, 500f, 0.1f, 1, 2, 3)
         state =
             state.copy(
-                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "24 Mbps"),
+                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "24 Mbps"),
                 playing =
                     PlayingFacts(
                         PlayerReading(
@@ -356,7 +362,7 @@ class TvPlayerTest {
         tv.screenshot("player-playing-line")
         state =
             state.copy(
-                streamInfo = StreamInfo(StreamMethod.TRANSCODE, "Converted", "H264 4 Mbps"),
+                streamInfo = StreamInfo(StreamMethod.TRANSCODE, "H264 4 Mbps"),
                 playing = PlayingFacts(PlayerReading(width = 1280, height = 720, audioPath = AudioPath.DECODED, channels = 2)),
                 speed = 1.5f,
             )
@@ -1089,7 +1095,7 @@ class TvPlayerTest {
         assertEquals(listOf("Marrow Bay Radio. S2:E4 · Dead Air After Midnight"), tv.focusedSpeech())
         assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
         positionMs += 5_000
-        state = state.copy(notice = "Lowering quality for your connection")
+        state = state.copy(notice = UiText.Raw("Lowering quality for your connection"))
         pass(1_000)
         assertEquals("no counting over the film", "Playing, 20 minutes 52 seconds", tv.focusedState())
         tv.press(KEYCODE_DPAD_CENTER)
@@ -1168,7 +1174,7 @@ class TvPlayerTest {
     @Test
     fun `TalkBack reads out why it can't play, and what the player says in passing`() {
         show()
-        state = state.copy(notice = "Lowering quality for your connection")
+        state = state.copy(notice = UiText.Raw("Lowering quality for your connection"))
         tv.compose.waitForIdle()
         assertEquals(listOf("Lowering quality for your connection"), tv.announced())
         state = state.copy(notice = null, error = UiText.Raw("This video can't be played."))

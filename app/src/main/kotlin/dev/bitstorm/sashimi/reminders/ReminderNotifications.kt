@@ -117,7 +117,9 @@ internal fun notify(
 ) {
     if (!canNotify(context)) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
-    manager.createNotificationChannel(NotificationChannel(CHANNEL, "SashimiTV reminders", NotificationManager.IMPORTANCE_HIGH))
+    manager.createNotificationChannel(
+        NotificationChannel(CHANNEL, context.getString(R.string.player_notification_channel), NotificationManager.IMPORTANCE_HIGH),
+    )
     val id = "${reminder.channelId}-${reminder.start}".hashCode()
     val watch =
         Intent(Intent.ACTION_VIEW, Uri.parse(DeepLinkResolver.channelLink(reminder.channelId)), context, MainActivity::class.java)
@@ -128,8 +130,9 @@ internal fun notify(
             .Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder)
             .setContentTitle(reminder.title)
-            .setContentText("Starts at ${clockTime(reminder.start, use24Hour)} on ${reminder.channelName}.")
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentText(
+                context.getString(R.string.player_notification_starts, clockTime(reminder.start, use24Hour), reminder.channelName),
+            ).setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(PendingIntent.getActivity(context, id, watch, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
             // Gone once it's too late to join.

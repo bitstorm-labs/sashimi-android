@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.content.Context
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_CHANNEL_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -28,6 +29,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
 import dev.bitstorm.sashimi.core.channels.OnAir
 import dev.bitstorm.sashimi.core.channels.TunedChannel
@@ -90,6 +92,8 @@ class TvChannelPlayerTest {
         ),
     )
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
+
     private fun show() =
         tv.show {
             TvChannelPlayer(
@@ -115,9 +119,10 @@ class TvChannelPlayerTest {
                 use24Hour = false,
                 options =
                     channelOptions(
-                        subtitles = subtitleRows(state) { done += "subtitle $it" },
-                        audio = audioRows(state) {},
-                        quality = qualityRows(state) { done += "quality" },
+                        resources,
+                        subtitles = subtitleRows(resources, state) { done += "subtitle $it" },
+                        audio = audioRows(resources, state) {},
+                        quality = qualityRows(resources, state) { done += "quality" },
                         viewModes = emptyList(),
                     ),
                 guide = { onClose ->

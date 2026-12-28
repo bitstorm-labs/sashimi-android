@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
@@ -79,7 +81,7 @@ internal fun ChannelsHomeRow(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
             Text(CHANNELS_TITLE, color = SashimiTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onOpenGuide) { Text("Guide", color = SashimiLink) }
+            TextButton(onClick = onOpenGuide) { Text(stringResource(R.string.player_guide), color = SashimiLink) }
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(16.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
             items(cards, key = { it.channel.id }) { ChannelHomeCard(it, use24Hour) { onWatch(it.channel.id) } }
@@ -94,13 +96,15 @@ private fun ChannelHomeCard(
     onClick: () -> Unit,
 ) {
     val now = rememberNow(CARD_CLOCK_MS)
-    val spoken = card.spoken(now, use24Hour, LocalContext.current.resources)
+    val resources = LocalContext.current.resources
+    val spoken = card.spoken(now, use24Hour, resources)
+    val watch = stringResource(R.string.player_guide_watch)
     Column(
         Modifier
             .width(CardWidth)
             .alpha(if (card.isOffAir) OFF_AIR_OPACITY else 1f)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = !card.isOffAir, onClickLabel = "Watch", onClick = onClick)
+            .clickable(enabled = !card.isOffAir, onClickLabel = watch, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
     ) {
         Column(Modifier.clearAndSetSemantics {}) {
@@ -116,12 +120,12 @@ private fun ChannelHomeCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val facts = card.facts()
+            val facts = card.facts(resources)
             if (facts.isNotEmpty()) {
                 Text(facts, color = SashimiTextSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(
-                card.schedule(now, use24Hour),
+                card.schedule(now, use24Hour, resources),
                 color = if (card.isOffAir) SashimiTextSecondary else SashimiLink,
                 fontSize = 13.sp,
                 maxLines = 1,

@@ -44,6 +44,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -64,9 +65,10 @@ import dev.bitstorm.sashimi.core.playback.PlayerRemoteInput
 import dev.bitstorm.sashimi.core.playback.PlayerRemoteState
 import dev.bitstorm.sashimi.core.playback.RemoteKey
 import dev.bitstorm.sashimi.core.playback.RemoteKeyReader
-import dev.bitstorm.sashimi.core.playback.SkipCountdown
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.skipLabelRes
+import dev.bitstorm.sashimi.ui.player.text
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -249,9 +251,9 @@ internal fun TvPlayer(
         video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
         val scrubbedTo = (shown.level as? PlayerControlsLevel.Scrubbing)?.headMs
-        val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { SkipCountdown.label(it.type) }
         // Only after something has happened: a time that kept changing would be read out over the film.
         val resources = LocalContext.current.resources
+        val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { resources.getString(skipLabelRes(it.type)) }
         val positionMs = remember(inputsHandled, state.showPlayButton, skips, item?.id, state.isLoading) { clock.positionMs() }
         Box(
             Modifier
@@ -261,13 +263,13 @@ internal fun TvPlayer(
                     contentDescription = listOfNotNull(state.title, state.subtitle).joinToString(". ")
                     stateDescription =
                         if (state.isLoading) {
-                            state.switchingTo ?: "Loading"
+                            state.switchingTo?.resolve(resources) ?: resources.getString(R.string.player_tv_loading)
                         } else {
                             skips
                                 ?: scrubbedTo?.let {
                                     listOfNotNull(
                                         spoken(it, resources),
-                                        Chapters.nameAt(chapters, it),
+                                        Chapters.nameAt(chapters, it)?.text(resources),
                                     ).joinToString(". ")
                                 }
                                 ?: whereItIs(state.showPlayButton, positionMs, resources)
@@ -276,7 +278,7 @@ internal fun TvPlayer(
                 }.focusRequester(base)
                 .focusable(),
         )
-        if (state.isLoading) Loading(state.switchingTo)
+        if (state.isLoading) Loading(state.switchingTo?.resolve(resources))
         AnimatedVisibility(showsControls, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
             TvPlayerControls(
                 state = state,
@@ -315,7 +317,7 @@ internal fun TvPlayer(
                 onClick = actions.onSkipSegment,
             )
         }
-        state.notice?.takeIf { isInCharge }?.let { Notice(it) }
+        state.notice?.takeIf { isInCharge }?.let { Notice(it.asString()) }
         // OK can still be held from skipping the credits that ended the episode.
         state.error?.let {
             Box(
@@ -423,7 +425,7 @@ private fun BoxScope.OpenMenu(
         TvPlayerInfo(state, item, place)
     } else {
         TvMenu(
-            title = menu.title,
+            title = stringResource(menu.titleRes),
             rows =
                 rows.map { row ->
                     row.copy(onClick = {
@@ -473,7 +475,12 @@ internal fun BoxScope.PlayerError(
     LaunchedEffect(canRetry) { first.requestFocusWhenPlaced() }
     Text(message, Modifier.announced().widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (canRetry) TvButton("Retry", onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
-        TvButton("Close", onExit, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        if (canRetry) TvButton(stringResource(R.string.common_retry), onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        TvButton(
+            stringResource(R.string.common_close),
+            onExit,
+            if (canRetry) Modifier else Modifier.focusRequester(first),
+            style = TvButtonStyle.Large,
+        )
     }
 }

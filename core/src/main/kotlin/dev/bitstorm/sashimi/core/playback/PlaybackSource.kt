@@ -25,35 +25,27 @@ enum class StreamMethod {
 }
 
 /**
- * The OSD chip data: a coloured label plus an optional bitrate/codec detail
- * ("HEVC 12 Mbps"). The size of the picture is not in it: [PlayingBadges] says
- * that, of what is really playing. Ported from the Swift refreshStreamInfo chip; the
- * Android version classifies from the negotiation result rather than a live
- * /Sessions poll (a deliberate simplification — see PlaybackEngine).
+ * The OSD chip data: how it is delivered (the app words and colours it) plus an
+ * optional bitrate/codec detail ("HEVC 12 Mbps"). The size of the picture is not
+ * in it: [PlayingBadges] says that, of what is really playing. Ported from the
+ * Swift refreshStreamInfo chip; the Android version classifies from the
+ * negotiation result rather than a live /Sessions poll (a deliberate
+ * simplification — see PlaybackEngine).
  */
 data class StreamInfo(
     val method: StreamMethod,
-    val label: String,
     val detail: String?,
-) {
-    companion object {
-        fun label(method: StreamMethod): String =
-            when (method) {
-                // Viewer-facing wording: DirectPlay vs DirectStream is server
-                // plumbing — both deliver identical video bits, so both read
-                // "Original". Only a transcode changes the picture.
-                StreamMethod.DIRECT_PLAY -> "Original"
-                StreamMethod.DIRECT_STREAM -> "Original"
-                StreamMethod.TRANSCODE -> "Converted"
-            }
-    }
-}
+    /** A file on this device, not a stream from the server. */
+    val isDownloaded: Boolean = false,
+)
 
 /** A selectable audio track (index into the media source's streams). */
 data class AudioTrack(
     val index: Int,
     val displayName: String,
     val languageCode: String?,
+    /** Set when neither the server nor the language names the track: the app words it with this number. */
+    val unnamedNumber: Int? = null,
 )
 
 /**
@@ -71,6 +63,8 @@ data class SubtitleTrack(
     val delivery: SubtitleDelivery = if (isExternal) SubtitleDelivery.EXTERNAL_FILE else SubtitleDelivery.EMBEDDED_TEXT,
     /** Text that a converted stream has in its picture or not at all, so having it converts the picture too. */
     val isBurnedInWhenConverted: Boolean = false,
+    /** As [AudioTrack.unnamedNumber]. */
+    val unnamedNumber: Int? = null,
 ) {
     companion object {
         val OFF = SubtitleTrack(index = -1, displayName = "Off", languageCode = null, isExternal = false, isOff = true)
