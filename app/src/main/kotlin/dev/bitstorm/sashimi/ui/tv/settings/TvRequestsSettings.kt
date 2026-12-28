@@ -73,13 +73,14 @@ internal fun requestsRows(
     val serverLabel = stringResource(R.string.settings_requests_server)
     val setByServer = stringResource(R.string.settings_set_by_server)
     // Its address is shown only in the question before a sign-in goes there.
-    val address = if (serverSet != null) TvSettingRow.Info(serverLabel, setByServer) else null
+    val address = if (serverSet != null) TvSettingRow.Info("requests_server", serverLabel, setByServer) else null
     val account = state.user
     if (account != null) {
         return listOfNotNull(
-            TvSettingRow.Info(stringResource(R.string.settings_signed_in_as), account.nameWords().asString()),
-            address ?: server?.let { TvSettingRow.Info(serverLabel, it) },
+            TvSettingRow.Info("signed_in_as", stringResource(R.string.settings_signed_in_as), account.nameWords().asString()),
+            address ?: server?.let { TvSettingRow.Info("requests_server", serverLabel, it) },
             TvSettingRow.Action(
+                "sign_out",
                 stringResource(R.string.common_sign_out),
                 Icons.AutoMirrored.Filled.Logout,
             ) { scope.launch { session.signOut() } },
@@ -91,14 +92,14 @@ internal fun requestsRows(
     val withAccount = stringResource(R.string.settings_sign_in_account, appTitle)
     val accountHint = stringResource(R.string.settings_sign_in_account_detail)
     return listOfNotNull(
-        address ?: TvSettingRow.Panel(serverLabel, server ?: notSet) { ServerAddress(session, server.orEmpty(), it) },
+        address ?: TvSettingRow.Panel("requests_server", serverLabel, server ?: notSet) { ServerAddress(session, server.orEmpty(), it) },
         // There is no default server: signing in waits for a real address.
         TvSettingRow
-            .Panel(withPlex, subtitle = plexHint) { done ->
+            .Panel("plex_sign_in", withPlex, subtitle = plexHint) { done ->
                 Agreed(session, done) { PlexSignIn(session, it, scope, done) }
             }.takeIf { server != null },
         TvSettingRow
-            .Panel(withAccount, subtitle = accountHint) { done ->
+            .Panel("account_sign_in", withAccount, subtitle = accountHint) { done ->
                 Agreed(session, done) { AccountSignIn(session, it, appTitle, scope, done) }
             }.takeIf { server != null },
     )

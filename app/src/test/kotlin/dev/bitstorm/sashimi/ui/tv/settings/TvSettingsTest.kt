@@ -87,6 +87,7 @@ class TvSettingsTest {
             TvSettingsSection.SERVERS ->
                 servers.map { name ->
                     TvSettingRow.Choice(
+                        id = "server:$name",
                         label = name,
                         value = null,
                         subtitle = "Alice",
@@ -94,27 +95,35 @@ class TvSettingsTest {
                         choices = listOf(TvMenuRow("Sign Out and Remove") { servers = servers - name }),
                         confirms = mapOf("Sign Out and Remove" to TvConfirm("Remove $name?", "You'll be signed out.", "Remove")),
                     )
-                } + TvSettingRow.Action("Add Server") { done += "add" }
+                } + TvSettingRow.Action("add_server", "Add Server") { done += "add" }
             TvSettingsSection.PLAYBACK ->
                 listOf(
-                    choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, bitrate) { bitrate = it },
-                    TvSettingRow.Switch("Auto-play next episode", autoPlay) { autoPlay = it },
-                    TvSettingRow.Switch("Auto-skip intro", false) {},
-                    TvSettingRow.Switch("Auto-skip credits", false) {},
-                    TvSettingRow.Switch("Always play original", false) {},
-                    choice("Default View Mode", mapOf("Normal" to 0), 0) {},
-                    choice("Resume threshold", mapOf("30 seconds" to 30), 30) {},
-                    choice("TV Shuffle", mapOf("Random Episode" to 0), 0) {},
-                    TvSettingRow.Switch("Subtitles on by default", true) {},
-                    choice("Preferred audio language", LanguageOptions.worded(resources), language) { language = it },
-                    choice("Preferred subtitle language", LanguageOptions.worded(resources), language) { language = it },
+                    choice("max_bitrate", "Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, bitrate) { bitrate = it },
+                    TvSettingRow.Switch("auto_play_next_episode", "Auto-play next episode", autoPlay) { autoPlay = it },
+                    TvSettingRow.Switch("auto_skip_intro", "Auto-skip intro", false) {},
+                    TvSettingRow.Switch("auto_skip_credits", "Auto-skip credits", false) {},
+                    TvSettingRow.Switch("always_play_original", "Always play original", false) {},
+                    choice("view_mode", "Default View Mode", mapOf("Normal" to 0), 0) {},
+                    choice("resume_threshold", "Resume threshold", mapOf("30 seconds" to 30), 30) {},
+                    choice("tv_shuffle", "TV Shuffle", mapOf("Random Episode" to 0), 0) {},
+                    TvSettingRow.Switch("subtitles_on_by_default", "Subtitles on by default", true) {},
+                    choice("audio_language", "Preferred audio language", LanguageOptions.worded(resources), language) { language = it },
+                    choice(
+                        "subtitle_language",
+                        "Preferred subtitle language",
+                        LanguageOptions.worded(resources),
+                        language,
+                    ) { language = it },
                 )
             TvSettingsSection.GENERAL ->
                 listOfNotNull(
-                    TvSettingRow.Switch("24-Hour Time", false) {},
+                    TvSettingRow.Switch("24_hour_time", "24-Hour Time", false) {},
                     wrappedSettingRow(wrapped, resources) { nav.navigate(WrappedRoute()) },
                 )
-            TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("Version", "1.0"), TvSettingRow.Info("Build", "64"))
+            TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("version", "Version", "1.0"), TvSettingRow.Info("build", "Build", "64"))
+            // Two settings whose names are one word in some language.
+            TvSettingsSection.PLUGINS ->
+                listOf("version", "build").map { id -> TvSettingRow.Action(id, "Versão") { done += id } }
             else -> emptyList()
         }
 
@@ -153,6 +162,19 @@ class TvSettingsTest {
     private fun openSection(section: TvSettingsSection) {
         tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
         assertFocused(resources.getString(section.titleRes))
+    }
+
+    @Test
+    fun `focus comes back to the row it left, though another is called the same`() {
+        show()
+        openSection(TvSettingsSection.PLUGINS)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("build"), done.toList())
     }
 
     @Test

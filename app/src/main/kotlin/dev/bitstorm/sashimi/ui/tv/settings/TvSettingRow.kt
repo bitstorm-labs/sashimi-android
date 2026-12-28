@@ -8,9 +8,15 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 
 /** One line of a settings section, as data, so that the page is one list however it is built. */
 sealed interface TvSettingRow {
+    /**
+     * Which row this is, in any language: focus and panels go by it. Two labels can translate to
+     * the same word.
+     */
+    val id: String
     val label: String
 
     data class Switch(
+        override val id: String,
         override val label: String,
         val isOn: Boolean,
         val subtitle: String? = null,
@@ -19,6 +25,7 @@ sealed interface TvSettingRow {
 
     /** Opens [choices] in a side panel. */
     data class Choice(
+        override val id: String,
         override val label: String,
         /** What is chosen now; null for a row that is about something, such as a server. */
         val value: String?,
@@ -30,6 +37,7 @@ sealed interface TvSettingRow {
     ) : TvSettingRow
 
     data class Action(
+        override val id: String,
         override val label: String,
         val icon: ImageVector? = null,
         val onClick: () -> Unit,
@@ -37,6 +45,7 @@ sealed interface TvSettingRow {
 
     /** Opens [panel] over the page, which calls `onDone` to close. A row that goes away takes its panel with it. */
     data class Panel(
+        override val id: String,
         override val label: String,
         val value: String? = null,
         val subtitle: String? = null,
@@ -45,6 +54,7 @@ sealed interface TvSettingRow {
 
     /** Only to read, but it takes focus: a page must scroll to it. */
     data class Info(
+        override val id: String,
         override val label: String,
         val value: String,
     ) : TvSettingRow
@@ -53,7 +63,9 @@ sealed interface TvSettingRow {
     data class Plugin(
         val row: ServerPluginRow,
     ) : TvSettingRow {
-        // Only tells the rows apart: what is shown of a plugin is in the viewer's language.
+        override val id get() = "plugin:${row.plugin.name}"
+
+        // Not shown: what is shown of a plugin is in the viewer's language.
         override val label get() = row.plugin.name
     }
 }
@@ -67,12 +79,14 @@ data class TvConfirm(
 
 /** A setting with a fixed list of values, as the phone's dropdown offers them. */
 internal fun <T> choice(
+    id: String,
     label: String,
     options: Map<String, T>,
     selected: T,
     onSelect: (T) -> Unit,
 ): TvSettingRow.Choice =
     TvSettingRow.Choice(
+        id = id,
         label = label,
         value = dropdownLabel(options, selected),
         choices = options.map { (name, value) -> TvMenuRow(name, isCurrent = value == selected) { onSelect(value) } },

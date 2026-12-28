@@ -75,7 +75,7 @@ internal fun TvListNamePanel(
     if (asksWhoSees) {
         val note = stringResource(if (isPublic) R.string.lists_public_note else R.string.lists_private_note)
         Spacer(Modifier.height(14.dp))
-        SettingRow(TvSettingRow.Switch(stringResource(R.string.lists_public), isPublic, note) { isPublic = it })
+        SettingRow(TvSettingRow.Switch("public", stringResource(R.string.lists_public), isPublic, note) { isPublic = it })
     }
     // Down from the wide rows above goes to the nearest button otherwise, which is Cancel.
     val buttons = Modifier.focusProperties { onEnter = { confirm.requestFocus() } }.focusGroup()

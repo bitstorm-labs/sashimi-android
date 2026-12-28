@@ -49,6 +49,11 @@ class HardCodedTextTest {
         assertEquals(emptyList<String>(), words("""animateFloatAsState(1f, label = "skipScale")"""))
         assertEquals(emptyList<String>(), words("""Log.w("Sashimi", "Couldn't share it")"""))
         assertEquals(emptyList<String>(), words("""// Text("Play")"""))
+        assertEquals(listOf("off", "on"), words("""Text(if (isOff) "off" else "on")"""))
+        assertEquals(listOf("loading"), words("""when { isBusy -> "loading" }"""))
+        assertEquals(listOf("Not found here."), words("""val a = prefs.getString("key", null) ?: "Not found here.""""))
+        assertEquals(listOf("Sign in first."), words("""check(isIn) { "no session" }; show("Sign in first.")"""))
+        assertEquals(emptyList<String>(), words("""requireNotNull(id) { "no id for this row" }"""))
     }
 
     private fun sources(root: String): List<File> =
@@ -67,11 +72,12 @@ class HardCodedTextTest {
         val before: String,
     ) {
         fun isWords(): Boolean {
-            if (NOT_FOR_A_VIEWER.containsMatchIn(lineText)) return false
+            if (NOT_FOR_A_VIEWER.containsMatchIn(lineText) || NOT_SHOWN.containsMatchIn(before)) return false
             val bare = text.replace(HOLE, "\u0000")
             val spaced = bare.replace('\u0000', ' ').trim()
             if (!TWO_LETTERS.containsMatchIn(spaced) || IDENTIFIER.matches(spaced)) return false
             return SHOWN.containsMatchIn(before) ||
+                (BRANCH.containsMatchIn(before) && LOWER_CASE.containsMatchIn(spaced)) ||
                 ONE_WORD.matches(spaced) ||
                 PHRASE.containsMatchIn(spaced) ||
                 ('\u0000' in bare && LOOSE_WORD.containsMatchIn(bare.replace('\u0000', ' ').trimEnd()))
@@ -158,12 +164,25 @@ class HardCodedTextTest {
                 "(Text\\(|\\b(text|title|label|subtitle|message|contentDescription|onClickLabel|stateDescription|placeholder)" +
                     "\\s*=|\\b(showNotice|say)\\()$",
             )
-        val NOT_FOR_A_VIEWER =
+
+        /** Lines that hold no viewer's words at all. */
+        val NOT_FOR_A_VIEWER = Regex("^\\s*(import|package) |@(SerialName|Suppress|Query|Header|GET|POST|DELETE|Path)")
+
+        /**
+         * What comes before a literal that is a key, a pattern or a developer's message. Only that
+         * literal is passed over: a sentence elsewhere on the same line is still found.
+         */
+        val NOT_SHOWN =
             Regex(
-                "^\\s*(import|package) |@(SerialName|Suppress|Query|Header|GET|POST|DELETE|Path)|" +
-                    "\\b(Log\\.[dweiv]|require|requireNotNull|check|checkNotNull|error|TODO|testTag|Regex|ofPattern|" +
-                    "getSharedPreferences|getStringExtra|putExtra|getString|putString|[A-Za-z]*Exception)\\(",
+                "\\b(getString|putString|getStringExtra|putExtra|getSharedPreferences|testTag|Regex|ofPattern|error|TODO|" +
+                    "[A-Za-z]*Exception)\\($|\\bLog\\.[dweiv]\\([^)]*$|" +
+                    "\\b(require|requireNotNull|check|checkNotNull)\\([^\\n]*\\)\\s*\\{$",
             )
+
+        /** One of the answers of an if or a when: `Text(if (isOn) "on" else "off")`. */
+        val BRANCH = Regex("(->|\\belse|\\bif \\([^\\n]*\\))$")
+        val LOWER_CASE = Regex("\\p{Ll}{2}")
+
         val TWO_LETTERS = Regex("\\p{L}{2}")
 
         /** camelCase or with-hyphens: an animation's label, a key. */
@@ -181,6 +200,7 @@ class HardCodedTextTest {
             mapOf(
                 "AdminHealthScreen.kt" to setOf("Aborted", "Failed"),
                 "AuthScreen.kt" to setOf("jellyfin.example.com"),
+                "CompletedDownloads.kt" to setOf("show:$HOLE", "season:$HOLE"),
                 "ConnectChoice.kt" to setOf("Sashimi"),
                 "DetailFacts.kt" to setOf("TMDb"),
                 "EditMetadataScreen.kt" to setOf("Actor", "Composer", "Creator", "Director", "Imdb", "Producer", "Tmdb", "Tvdb", "Writer"),

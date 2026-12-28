@@ -188,11 +188,11 @@ internal fun TvSettings(
                         intro(section)?.asString(),
                         shown,
                         // A row can go while it has focus, as a server that is removed does.
-                        (shown.firstOrNull { it.label == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.label,
+                        (shown.firstOrNull { it.id == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.id,
                         rowInUse,
                         onFocus = {
                             lastRow = it
-                            lastRowIndex = shown.indexOfFirst { row -> row.label == it }
+                            lastRowIndex = shown.indexOfFirst { row -> row.id == it }
                         },
                         onChoose = { choosing = it },
                         modifier,
@@ -203,7 +203,7 @@ internal fun TvSettings(
             choosing = null
             rowInUse.requestFocus()
         }
-        val open = shown.firstOrNull { it.label == choosing }
+        val open = shown.firstOrNull { it.id == choosing }
         val hasPanel = open is TvSettingRow.Panel || open is TvSettingRow.Choice
         // Signed in, say: the row that opened the panel is gone or now only says something, and the panel with it.
         LaunchedEffect(hasPanel) {
@@ -212,7 +212,7 @@ internal fun TvSettings(
                 pane.requestFocusWhenPlaced()
             }
         }
-        if (open is TvSettingRow.Panel) key(open.label) { open.panel(close) }
+        if (open is TvSettingRow.Panel) key(open.id) { open.panel(close) }
         if (open is TvSettingRow.Choice) {
             TvChoicePanel(
                 open.label,
@@ -321,8 +321,8 @@ private fun Rows(
     modifier: Modifier,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    val lostItsRow = remember(rows.map { it.label }) { hasFocus }
-    LaunchedEffect(rows.map { it.label }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
+    val lostItsRow = remember(rows.map { it.id }) { hasFocus }
+    LaunchedEffect(rows.map { it.id }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
     Column(
         modifier
             .onFocusChanged { hasFocus = it.hasFocus }
@@ -339,12 +339,12 @@ private fun Rows(
             Text(intro, spoken.padding(bottom = 8.dp), color = SashimiTextSecondary, fontSize = 13.5.sp, lineHeight = 18.sp)
         }
         rows.forEach { row ->
-            key(row.label) {
+            key(row.id) {
                 SettingRow(
                     row,
-                    onChoose = { onChoose(row.label) },
-                    (if (row.label == target) Modifier.focusRequester(inUse) else Modifier)
-                        .onFocusChanged { if (it.isFocused) onFocus(row.label) },
+                    onChoose = { onChoose(row.id) },
+                    (if (row.id == target) Modifier.focusRequester(inUse) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onFocus(row.id) },
                 )
             }
         }

@@ -159,7 +159,7 @@
     <string name="settings_downloads_header">DOWNLOADS</string>
     <string name="settings_about_header">SOBRE</string>
     <string name="settings_version">Versão</string>
-    <string name="settings_build">Versão</string>
+    <string name="settings_build">Compilação</string>
     <string name="settings_privacy_policy">Política de Privacidade</string>
     <string name="settings_remove_title">Remover %1$s?</string>
     <string name="settings_delete_all_title">Excluir todos os downloads?</string>

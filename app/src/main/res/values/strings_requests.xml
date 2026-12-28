@@ -134,22 +134,22 @@
 
     <!-- %1$d requests left out of %2$d allowed. -->
     <plurals name="requests_quota_movies_left">
-        <item quantity="one">%1$d of %2$d movie request left</item>
+        <item quantity="one">%1$d of %2$d movie requests left</item>
         <item quantity="other">%1$d of %2$d movie requests left</item>
     </plurals>
     <!-- %1$d season requests left out of %2$d allowed. -->
     <plurals name="requests_quota_seasons_left">
-        <item quantity="one">%1$d of %2$d season request left</item>
+        <item quantity="one">%1$d of %2$d season requests left</item>
         <item quantity="other">%1$d of %2$d season requests left</item>
     </plurals>
     <!-- %1$d is the limit. -->
     <plurals name="requests_quota_movies_used">
-        <item quantity="one">You\'ve used all %1$d of your movie request</item>
+        <item quantity="one">You\'ve used all %1$d of your movie requests</item>
         <item quantity="other">You\'ve used all %1$d of your movie requests</item>
     </plurals>
     <!-- %1$d is the limit. -->
     <plurals name="requests_quota_seasons_used">
-        <item quantity="one">You\'ve used all %1$d of your season request</item>
+        <item quantity="one">You\'ve used all %1$d of your season requests</item>
         <item quantity="other">You\'ve used all %1$d of your season requests</item>
     </plurals>
     <!-- The limit starts again every %1$d days. -->

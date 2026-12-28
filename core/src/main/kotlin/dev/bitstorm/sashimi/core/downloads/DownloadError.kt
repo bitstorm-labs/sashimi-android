@@ -88,7 +88,12 @@ sealed interface DownloadError {
         private const val PLEX_DECISION = "PLEX_DECISION"
 
         fun of(stored: String): DownloadError =
-            (if (stored.startsWith(PREFIX)) coded(stored.removePrefix(PREFIX)) else earlier(stored)) ?: Said(stored)
+            if (stored.startsWith(PREFIX)) {
+                // A code this version doesn't know is nothing to show as it is.
+                coded(stored.removePrefix(PREFIX)) ?: Reason.FAILED
+            } else {
+                earlier(stored) ?: Said(stored)
+            }
 
         private fun coded(code: String): DownloadError? {
             val name = code.substringBefore(':')
@@ -108,9 +113,12 @@ sealed interface DownloadError {
             EARLIER[text]
                 ?: EARLIER_SERVER.matchEntire(text)?.let { match -> match.groupValues[1].toIntOrNull()?.let(::ServerError) }
                 ?: EARLIER_PLEX_STATUS.matchEntire(text)?.let { match -> match.groupValues[1].toIntOrNull()?.let(::PlexStatus) }
+                ?: EARLIER_PLEX_DECISION.matchEntire(text)?.let { match -> PlexDecision(match.groupValues[1].toIntOrNull()) }
 
         private val EARLIER_SERVER = Regex("Server error (\\d+)")
         private val EARLIER_PLEX_STATUS = Regex("Plex answered with status (\\d+)\\.")
+
+        private val EARLIER_PLEX_DECISION = Regex("Plex won't play this title \\(decision (\\d+|null)\\)\\.")
 
         private val EARLIER: Map<String, DownloadError> =
             mapOf(
@@ -126,6 +134,18 @@ sealed interface DownloadError {
                 "Could not build download URL" to Reason.NO_URL,
                 "Not signed in" to Reason.NOT_SIGNED_IN,
                 "Download failed" to Reason.FAILED,
+                "No internet connection. Check your network." to Reason.JELLYFIN_NETWORK,
+                "Session expired. Please sign in again." to Reason.JELLYFIN_SESSION_EXPIRED,
+                "Not connected to a server. Please sign in." to Reason.JELLYFIN_NOT_CONFIGURED,
+                "The server returned an unexpected response. Try again." to Reason.JELLYFIN_INVALID_RESPONSE,
+                "Your account isn't allowed to do that." to Reason.JELLYFIN_FORBIDDEN,
+                "Could not load content. Try again." to Reason.JELLYFIN_DECODING,
+                // These didn't say the status; the one here reads the same.
+                "Content not found. It may have been removed." to JellyfinStatus(404),
+                "Server is having issues. Try again later." to JellyfinStatus(500),
+                "Something went wrong. Please try again." to JellyfinStatus(0),
+                "Plex no longer accepts this sign-in. Sign in again." to Reason.PLEX_UNAUTHORIZED,
+                "This Plex server is no longer shared with your account." to Reason.PLEX_NOT_SHARED,
                 "This video wasn't ready after 12 hours, and the server can't be reached." to Reason.NOT_READY_UNREACHABLE,
                 "Sign in with Plex first." to Reason.PLEX_NOT_SIGNED_IN,
                 "Couldn't reach Plex." to Reason.PLEX_UNREACHABLE,
