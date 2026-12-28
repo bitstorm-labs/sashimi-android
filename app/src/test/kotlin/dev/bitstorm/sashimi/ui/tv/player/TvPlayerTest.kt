@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -53,9 +54,12 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.model.MediaSegmentType
+import dev.bitstorm.sashimi.core.playback.AudioPath
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.PlayerMenu
+import dev.bitstorm.sashimi.core.playback.PlayerReading
+import dev.bitstorm.sashimi.core.playback.PlayingFacts
 import dev.bitstorm.sashimi.core.playback.StreamInfo
 import dev.bitstorm.sashimi.core.playback.StreamMethod
 import dev.bitstorm.sashimi.core.playback.SubtitleTrack
@@ -85,8 +89,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDisplay
 
 private const val MINUTE_MS = 60_000L
 
@@ -319,6 +325,42 @@ class TvPlayerTest {
         assertTrue("four seconds after the last key", controlsShow())
         pass(2_000)
         assertFalse(controlsShow())
+    }
+
+    // Below Android 14, where Robolectric's screen can be given its HDR types.
+    @Test
+    @Config(sdk = [33])
+    fun `the line under the clock says what is playing`() {
+        shadowOf(ShadowDisplay.getDefaultDisplay()).setDisplayHdrCapabilities(Display.DEFAULT_DISPLAY, 1000f, 500f, 0.1f, 1, 2, 3)
+        state =
+            state.copy(
+                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "24 Mbps"),
+                playing =
+                    PlayingFacts(
+                        PlayerReading(
+                            width = 3840,
+                            height = 2160,
+                            videoMimeType = "video/dolby-vision",
+                            videoCodecs = "dvhe.08.06",
+                            isDolbyVisionDecoder = true,
+                            audioPath = AudioPath.PASSTHROUGH_ATMOS,
+                            channels = 6,
+                        ),
+                    ),
+            )
+        show()
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.compose.onNodeWithContentDescription("4K, Dolby Vision, Dolby Atmos").assertIsDisplayed()
+        tv.screenshot("player-playing-line")
+        state =
+            state.copy(
+                streamInfo = StreamInfo(StreamMethod.TRANSCODE, "Converted", "H264 4 Mbps"),
+                playing = PlayingFacts(PlayerReading(width = 1280, height = 720, audioPath = AudioPath.DECODED, channels = 2)),
+                speed = 1.5f,
+            )
+        tv.compose.waitForIdle()
+        tv.compose.onNodeWithContentDescription("720p, Stereo, Speed 1.5").assertIsDisplayed()
+        tv.screenshot("player-playing-line-converted")
     }
 
     private fun withChapters() {

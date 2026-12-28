@@ -25,9 +25,16 @@ object RoutedAudioOutput {
             .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
             .build()
 
+    /** Whether that output says it takes Atmos (E-AC-3 JOC) as it is. */
+    @OptIn(UnstableApi::class)
+    fun takesAtmos(context: Context): Boolean = capabilities(context).supportsEncoding(C.ENCODING_E_AC3_JOC)
+
+    @OptIn(UnstableApi::class)
+    private fun capabilities(context: Context) = AudioCapabilities.getCapabilities(context, MOVIE, null)
+
     @OptIn(UnstableApi::class)
     fun read(context: Context): AudioOutput {
-        val caps = AudioCapabilities.getCapabilities(context, MOVIE, null)
+        val caps = capabilities(context)
         return AudioOutput.fromRouted(
             isDefault = caps == AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES,
             supportsEncoding = caps::supportsEncoding,

@@ -3,7 +3,6 @@ package dev.bitstorm.sashimi.core.playback
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerCaps
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerStream
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
-import dev.bitstorm.sashimi.core.model.resolutionLabel
 import dev.bitstorm.sashimi.core.plex.PlexPlayDetails
 import dev.bitstorm.sashimi.core.server.ConversionRights
 import dev.bitstorm.sashimi.core.server.MediaServerClient
@@ -427,6 +426,7 @@ class PlaybackEngine(
             negotiatedCap = negotiatedCap,
             sourceBitrate = sourceBitrate(source)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt(),
             sourceSize = source.size,
+            mediaStreams = source.mediaStreams.orEmpty(),
             mayBurnIn = mayBurnIn(asking, source, playSessionId),
             appliedSubtitleIndex = details?.appliedSubtitleStreamIndex?.takeIf { isTranscoding },
         )
@@ -517,7 +517,7 @@ class PlaybackEngine(
             }
         val detail =
             if (streamMethod == StreamMethod.TRANSCODE) {
-                listOfNotNull(source.videoResolution, source.videoCodec?.uppercase(), bitrate)
+                listOfNotNull(source.videoCodec?.uppercase(), bitrate)
                     .joinToString(" ")
                     .ifEmpty { null }
             } else {
@@ -531,7 +531,6 @@ class PlaybackEngine(
         val method = if (details.reencodesVideo) StreamMethod.TRANSCODE else StreamMethod.DIRECT_STREAM
         val detail =
             listOfNotNull(
-                resolutionLabel(details.width, details.height),
                 details.videoCodec?.uppercase(),
                 bitrateDetail(details.bitrate?.toLong()),
             ).joinToString(" ").ifEmpty { null }

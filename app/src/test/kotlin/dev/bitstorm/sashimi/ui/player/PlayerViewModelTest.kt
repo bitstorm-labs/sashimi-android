@@ -1861,6 +1861,28 @@ class PlayerViewModelTest {
     ) =
         """{"Type":"$type","Index":$index,"DisplayTitle":"$title","Language":"$language","Codec":"${if (type == "Audio") "aac" else "srt"}"}"""
 
+    @Test
+    fun `the line has the file's tracks while the file itself plays, and follows a picked one`() {
+        sound =
+            tracks(
+                """{"Type":"Audio","Index":1,"Codec":"eac3","Profile":"Dolby Digital Plus + Dolby Atmos","Channels":6}""",
+                """{"Type":"Video","Index":0,"Codec":"hevc","Width":3840,"Height":2160,"VideoRangeType":"HDR10"}""",
+            )
+        val playing = loaded().state.value.playing
+        assertTrue(playing.isUntouched)
+        assertEquals(3840, playing.sourceVideo?.width)
+        assertEquals("Dolby Digital Plus + Dolby Atmos", playing.sourceAudio?.profile)
+    }
+
+    @Test
+    fun `a converted stream is not the file's`() {
+        converts = true
+        assertFalse(
+            loaded()
+                .state.value.playing.isUntouched,
+        )
+    }
+
     private fun loaded(itemId: String = "e1"): PlayerViewModel {
         val vm = viewModel(itemId = itemId)
         until("it is negotiated") { !vm.state.value.isLoading }

@@ -69,6 +69,7 @@ import dev.bitstorm.sashimi.core.playback.PlaybackRecoveryPlan
 import dev.bitstorm.sashimi.core.playback.PlaybackReports
 import dev.bitstorm.sashimi.core.playback.PlaybackSource
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
+import dev.bitstorm.sashimi.core.playback.PlayingFacts
 import dev.bitstorm.sashimi.core.playback.ProgressReporter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.RecoveryDecision
@@ -103,6 +104,7 @@ import dev.bitstorm.sashimi.core.trickplay.TrickplayMath
 import dev.bitstorm.sashimi.core.trickplay.TrickplayTrack
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.playback.RoutedAudioOutput
 import dev.bitstorm.sashimi.ui.cast.castMessage
 import dev.bitstorm.sashimi.ui.downloads.OfflineImages
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
@@ -141,6 +143,8 @@ data class PlayerUiState(
     val skipSegment: MediaSegmentDto? = null,
     val videoWidth: Int = 0,
     val videoHeight: Int = 0,
+    /** What is known of the stream being played, but for the screen and the speed: see [playingBadges]. */
+    val playing: PlayingFacts = PlayingFacts(),
     val playbackEnded: Boolean = false,
     /** Media3's Util.shouldShowPlayButton: true while paused, ended or idle. */
     val showPlayButton: Boolean = true,
@@ -543,6 +547,7 @@ class PlayerViewModel(
 
             override fun onTracksChanged(tracks: Tracks) {
                 applyTrackSelections()
+                refreshPlaying()
                 // Nobody has picked one: tick what the player settled on.
                 if (desiredAudioIndex == null) {
                     playingAudio(tracks, _state.value.audioTracks)?.let { index -> _state.update { it.copy(selectedAudioIndex = index) } }
@@ -570,6 +575,27 @@ class PlayerViewModel(
                 if (tuned != null) showChannelBar()
             }
         }
+
+    private val playingStream =
+        PlayingStreamListener(takesAtmos = { RoutedAudioOutput.takesAtmos(app) }, onChange = ::refreshPlaying)
+
+    /** Puts together what the player and the server say of the stream, whenever either says something new. */
+    private fun refreshPlaying() {
+        val source = currentSource
+        val streams = source?.mediaStreams.orEmpty()
+        val audio = streams.filter { it.type == "Audio" }
+        val playing =
+            audio.singleOrNull()
+                ?: playingAudio(player.currentTracks, source?.audioTracks.orEmpty())?.let { index -> audio.find { it.index == index } }
+        val facts =
+            PlayingFacts(
+                player = playingStream.reading(),
+                isUntouched = source?.isTranscoding == false,
+                sourceVideo = streams.firstOrNull { it.type == "Video" },
+                sourceAudio = playing,
+            )
+        _state.update { it.copy(playing = facts) }
+    }
 
     // MARK: Channels (above init, which starts the first one)
     private val tuner by lazy { ChannelTuner(client.requireJellyfin()) { android.os.SystemClock.elapsedRealtime() } }
@@ -599,6 +625,7 @@ class PlayerViewModel(
         // Keep-next syncs wait while any player is open (trailers included).
         keepNextSync.playerOpened(this)
         player.addListener(playerListener)
+        player.addAnalyticsListener(playingStream)
         initialLoad = scope.launch { loadInitial() }
         startTickLoop()
     }
@@ -891,6 +918,7 @@ class PlayerViewModel(
             )
         }
         applyTrackSelections()
+        refreshPlaying()
         loadSegments(item)
         // Local playback needs the checkpoint loop too. It was never started
         // here, so a downloaded item's position was persisted exactly once, in
@@ -1108,6 +1136,7 @@ class PlayerViewModel(
             )
         }
         applyTrackSelections()
+        refreshPlaying()
         if (channelId == null) bringBackToContinueWatching(item)
         loadSegments(item)
     }

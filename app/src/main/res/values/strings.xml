@@ -32,4 +32,11 @@
     <string name="cast_trouble_mobile_data">Not playing on %1$s: your VPN is using mobile data. Connect it over Wi-Fi, or turn on Download over Mobile Data in Settings.</string>
     <string name="cast_trouble_tv">%1$s couldn\'t play this.</string>
     <string name="cast_trouble_stopped">Stopped on %1$s.</string>
+    <!-- Player: the line saying what picture and sound are playing, "1080p · Stereo". -->
+    <string name="player_sound_mono">Mono</string>
+    <string name="player_sound_stereo">Stereo</string>
+    <!-- Read out by TalkBack, of a layout like 5.1. -->
+    <string name="player_sound_surround">%1$s surround sound</string>
+    <!-- Read out by TalkBack, of a playback speed like 1.5. -->
+    <string name="player_speed_spoken">Speed %1$s</string>
 </resources>
