@@ -48,6 +48,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 
 /** The finished downloads: films as they are, episodes under their show and season ([DownloadedLine]). */
 internal fun LazyListScope.completedDownloads(
@@ -198,7 +199,7 @@ private fun EpisodeRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                line.title,
+                line.title(episodeLetters()),
                 color = SashimiTextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,

@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaStream
 import org.junit.Assert.assertEquals
@@ -113,7 +114,7 @@ class StreamCardsTest {
     fun `episode title is the episode, sub the series, tag S04E03`() {
         val ep =
             BaseItemDto(id = "e", name = "Mercy", type = ItemType.EPISODE, seriesName = "Vikings", parentIndexNumber = 4, indexNumber = 3)
-        assertEquals(CardTitle("Mercy", AdminText.Raw("Vikings"), "S04E03"), StreamCards.title(ep))
+        assertEquals(CardTitle("Mercy", AdminText.Raw("Vikings"), "S04E03"), StreamCards.title(ep, EpisodeLetters.ENGLISH))
     }
 
     @Test
@@ -122,7 +123,10 @@ class StreamCardsTest {
             season: Int?,
             episode: Int?,
             type: ItemType = ItemType.EPISODE,
-        ) = StreamCards.episodeTag(BaseItemDto(id = "e", type = type, parentIndexNumber = season, indexNumber = episode))
+        ) = StreamCards.episodeTag(
+            BaseItemDto(id = "e", type = type, parentIndexNumber = season, indexNumber = episode),
+            EpisodeLetters.ENGLISH,
+        )
         assertEquals("S12E112", tag(12, 112))
         assertEquals("S00E02", tag(0, 2))
         assertEquals("E07", tag(null, 7))
@@ -132,11 +136,18 @@ class StreamCardsTest {
 
     @Test
     fun `movie sub is Movie and the year`() {
-        val title = StreamCards.title(movie)
+        val title = StreamCards.title(movie, EpisodeLetters.ENGLISH)
         assertEquals(Triple("300", "Movie · 2006", ""), Triple(title.title, title.sub.en, title.ep))
-        assertEquals("Movie", StreamCards.title(BaseItemDto(id = "x", name = "X", type = ItemType.MOVIE)).sub.en)
-        assertEquals("1999", StreamCards.title(BaseItemDto(id = "y", name = "Y", type = ItemType.VIDEO, productionYear = 1999)).sub.en)
-        assertEquals(CardTitle("", AdminText.EMPTY, ""), StreamCards.title(null))
+        assertEquals("Movie", StreamCards.title(BaseItemDto(id = "x", name = "X", type = ItemType.MOVIE), EpisodeLetters.ENGLISH).sub.en)
+        assertEquals(
+            "1999",
+            StreamCards
+                .title(
+                    BaseItemDto(id = "y", name = "Y", type = ItemType.VIDEO, productionYear = 1999),
+                    EpisodeLetters.ENGLISH,
+                ).sub.en,
+        )
+        assertEquals(CardTitle("", AdminText.EMPTY, ""), StreamCards.title(null, EpisodeLetters.ENGLISH))
     }
 
     // People

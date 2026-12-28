@@ -260,7 +260,7 @@ internal fun TvPlayer(
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { onClicked() } }
                 .semantics {
-                    contentDescription = listOfNotNull(state.title, state.subtitle).joinToString(". ")
+                    contentDescription = listOfNotNull(state.title, state.subtitle?.resolve(resources)).joinToString(". ")
                     stateDescription =
                         if (state.isLoading) {
                             state.switchingTo?.resolve(resources) ?: resources.getString(R.string.player_tv_loading)

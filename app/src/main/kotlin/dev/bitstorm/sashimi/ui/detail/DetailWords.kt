@@ -39,7 +39,10 @@ internal val SeasonPlayTarget.words: UiText
         val season = episode.parentIndexNumber
         val number = episode.indexNumber
         return if (season != null && number != null) {
-            uiText(if (resume) R.string.detail_season_resume_episode else R.string.detail_season_play_episode, season, number)
+            uiText(
+                if (resume) R.string.detail_season_resume_episode else R.string.detail_season_play_episode,
+                UiText.Episode(season, number, "·"),
+            )
         } else {
             uiText(if (resume) R.string.common_resume else R.string.common_play)
         }

@@ -67,6 +67,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -202,7 +203,7 @@ fun DownloadsScreen(
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(stringResource(R.string.downloads_remove_title)) },
-            text = { Text(stringResource(R.string.downloads_remove_named, row.displayTitle)) },
+            text = { Text(stringResource(R.string.downloads_remove_named, row.displayTitle(episodeLetters()))) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRemove = null
@@ -333,7 +334,7 @@ internal fun RowScaffold(
         DownloadPoster(poster, contentDescription = row.name)
         Column(Modifier.weight(1f)) {
             Text(
-                row.displayTitle,
+                row.displayTitle(episodeLetters()),
                 color = SashimiTextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,

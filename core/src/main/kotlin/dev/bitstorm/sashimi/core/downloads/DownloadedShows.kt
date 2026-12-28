@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -56,7 +57,7 @@ sealed interface DownloadedLine {
         val isInSeason: Boolean,
     ) : DownloadedLine {
         /** "S2 E3 · Shooter Ready": the show's name is on the row above. */
-        val title: String get() = EpisodeDownloadPlanner.menuTitle(OfflineReconstruction.asBaseItemDto(item))
+        fun title(letters: EpisodeLetters): String = EpisodeDownloadPlanner.menuTitle(OfflineReconstruction.asBaseItemDto(item), letters)
     }
 }
 

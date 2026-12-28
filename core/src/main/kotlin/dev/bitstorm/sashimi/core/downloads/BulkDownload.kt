@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 
 /**
  * The bulk download actions on a series page (#68, parity with
@@ -126,10 +127,13 @@ object EpisodeDownloadPlanner {
     ): List<BaseItemDto> = BulkDownloadPlanner.select(BulkDownloadAction.SERIES_UNWATCHED, seriesEpisodes, downloads, serverId)
 
     /** "S2 E3 · Shooter Ready", the menu's header. */
-    fun menuTitle(episode: BaseItemDto): String {
+    fun menuTitle(
+        episode: BaseItemDto,
+        letters: EpisodeLetters,
+    ): String {
         val s = episode.parentIndexNumber
         val e = episode.indexNumber
-        return if (s != null && e != null) "S$s E$e \u00B7 ${episode.name}" else episode.name
+        return if (s != null && e != null) "${letters.code(s, e, " ")} \u00B7 ${episode.name}" else episode.name
     }
 
     private fun sameSeason(

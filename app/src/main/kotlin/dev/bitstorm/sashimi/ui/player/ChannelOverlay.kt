@@ -56,6 +56,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import dev.bitstorm.sashimi.ui.util.uiText
 import java.time.Duration
@@ -217,10 +218,10 @@ private fun BarWords(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (isLow) onAir.detail?.let { Small(it, 0.75f, Modifier.weight(1f, fill = false)) }
+        if (isLow) onAir.detail?.let { Small(it.words(episodeLetters()), 0.75f, Modifier.weight(1f, fill = false)) }
         if (onAir.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 10.sp)
     }
-    if (!isLow) onAir.detail?.let { Small(it, 0.75f) }
+    if (!isLow) onAir.detail?.let { Small(it.words(episodeLetters()), 0.75f) }
     ProgrammeBar(onAir.progress(now), 4.dp, Modifier.padding(vertical = 2.dp))
     val times = onAir.times(now, use24Hour).asString()
     val next = onAir.nextLine(use24Hour)?.asString()
@@ -278,7 +279,7 @@ internal fun ChannelBreak(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        next.item.programmeDetail?.let { Small(it, 0.8f) }
+        next.item.programmeDetail?.let { Small(it.words(episodeLetters()), 0.8f) }
         Text(
             stringResource(R.string.player_channel_starts_at, clockTime(next.now.start, use24Hour)),
             color = SashimiLink,

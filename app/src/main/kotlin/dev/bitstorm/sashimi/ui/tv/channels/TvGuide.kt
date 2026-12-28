@@ -118,6 +118,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -572,7 +573,7 @@ private fun RowScope.ProgrammeCard(
             Line(programme.title, 13.sp, SashimiTextPrimary, FontWeight.SemiBold, Modifier.weight(1f, fill = false))
             if (programme.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 8.sp)
         }
-        programme.detail?.let { Line(it, 10.5.sp, SashimiTextSecondary, modifier = Modifier.notSpoken()) }
+        programme.detail?.let { Line(it.words(episodeLetters()), 10.5.sp, SashimiTextSecondary, modifier = Modifier.notSpoken()) }
         Line(
             airs,
             10.5.sp,
@@ -623,7 +624,13 @@ private fun ProgrammePanel(
             11.5.sp,
             SashimiLink,
             FontWeight.ExtraBold,
-            Modifier.announced(channel.name, programme.title, programme.detail, programme.timesSpoken(use24Hour, resources), notYet),
+            Modifier.announced(
+                channel.name,
+                programme.title,
+                programme.detail?.words(episodeLetters()),
+                programme.timesSpoken(use24Hour, resources),
+                notYet,
+            ),
         )
         Text(
             programme.title,
@@ -633,7 +640,7 @@ private fun ProgrammePanel(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        programme.detail?.let { Line(it, 12.5.sp, SashimiTextSecondary) }
+        programme.detail?.let { Line(it.words(episodeLetters()), 12.5.sp, SashimiTextSecondary) }
         Line(programme.times(use24Hour, resources), 12.5.sp, SashimiTextSecondary)
         item?.overview?.takeIf { it.isNotBlank() }?.let {
             Text(

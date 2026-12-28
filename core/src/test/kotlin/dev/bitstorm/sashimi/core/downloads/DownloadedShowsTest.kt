@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.downloads
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.session.PrefsDownloadFoldStore
 import org.junit.Assert.assertEquals
@@ -65,7 +66,7 @@ class DownloadedShowsTest {
                 is DownloadedLine.Single -> line.item.name
                 is DownloadedLine.Show -> (if (line.isFolded) "+ " else "- ") + line.show.title + ", " + line.show.summary()
                 is DownloadedLine.Season -> (if (line.isFolded) "  + " else "  - ") + line.season.title() + ", " + line.season.summary()
-                is DownloadedLine.Episode -> (if (line.isInSeason) "    " else "  ") + line.title
+                is DownloadedLine.Episode -> (if (line.isInSeason) "    " else "  ") + line.title(EpisodeLetters.ENGLISH)
             }
         }
 

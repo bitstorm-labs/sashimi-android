@@ -95,4 +95,6 @@
     <string name="common_tv_guide_failed">番組表を読み込めませんでした</string>
     <string name="common_tv_list_gone">このリストが見つかりません</string>
     <string name="common_tv_list_failed">このリストを読み込めませんでした</string>
+    <string name="common_season_letter">S</string>
+    <string name="common_episode_letter">E</string>
 </resources>

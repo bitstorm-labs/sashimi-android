@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -808,8 +809,8 @@ private fun NavDestination?.isOnTab(dest: Destination): Boolean =
 /**
  * Tab label that stays on one line. A system font scale above 1.2 is capped here
  * (the tab icon carries the meaning), otherwise at 2.0 "Libraries"/"Downloads"
- * broke mid-word. A word too wide for its item shrinks, down to [MIN_NAV_LABEL_SIZE];
- * ellipsis is the last resort.
+ * broke mid-word. A word too wide for its item shrinks, down to [MIN_NAV_LABEL_SIZE]
+ * whatever the font scale; ellipsis is the last resort.
  */
 @Composable
 internal fun NavLabel(
@@ -817,17 +818,18 @@ internal fun NavLabel(
     small: Boolean = false,
 ) {
     val density = LocalDensity.current
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_NAV_LABEL_FONT_SCALE)),
-    ) {
+    val fontScale = density.fontScale.coerceAtMost(MAX_NAV_LABEL_FONT_SCALE)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
         Text(
             text,
+            // The last tab ends where the screen does: a long word shrinks rather than touch it.
+            modifier = Modifier.padding(horizontal = NAV_LABEL_MARGIN),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
             autoSize =
                 TextAutoSize.StepBased(
-                    minFontSize = MIN_NAV_LABEL_SIZE,
+                    minFontSize = MIN_NAV_LABEL_SIZE / fontScale.coerceAtLeast(1f),
                     maxFontSize = if (small) 11.sp else LocalTextStyle.current.fontSize,
                     stepSize = 0.5.sp,
                 ),
@@ -837,4 +839,5 @@ internal fun NavLabel(
 }
 
 private const val MAX_NAV_LABEL_FONT_SCALE = 1.2f
-private val MIN_NAV_LABEL_SIZE = 9.sp
+private val NAV_LABEL_MARGIN = 2.dp
+private val MIN_NAV_LABEL_SIZE = 8.sp

@@ -51,6 +51,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 
 /** What is open over the dashboard, and about which stream. */
 @Stable
@@ -129,7 +130,7 @@ internal fun TvStreamPanels(
     if (asks) {
         TvDialog(
             stringResource(R.string.admin_stop_stream_title),
-            stopsText(StreamCards.title(stream.nowPlayingItem).title, stream.deviceName),
+            stopsText(StreamCards.title(stream.nowPlayingItem, episodeLetters()).title, stream.deviceName),
             dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = { over.step = TvOverDashboard.Step.DETAILS },
             confirmLabel = stringResource(R.string.admin_stop_stream),
@@ -184,7 +185,7 @@ private fun DetailsPanel(
     Row(Modifier.padding(top = TvMargins.Vertical, bottom = 14.dp), Arrangement.spacedBy(13.dp)) {
         StreamPoster(stream, DpSize(75.dp, 112.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            val title = StreamCards.title(stream.nowPlayingItem)
+            val title = StreamCards.title(stream.nowPlayingItem, episodeLetters())
             Text(
                 title.title,
                 fontSize = 19.sp,

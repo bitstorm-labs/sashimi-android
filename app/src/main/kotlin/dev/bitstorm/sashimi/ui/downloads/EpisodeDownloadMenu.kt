@@ -42,6 +42,7 @@ import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.launch
 
 private enum class MenuPage { MAIN, NEXT_COUNT, KEEP_NEXT }
@@ -120,7 +121,7 @@ fun EpisodeDownloadMenu(
             when (page) {
                 MenuPage.MAIN -> {
                     DropdownMenuItem(
-                        text = { Text(EpisodeDownloadPlanner.menuTitle(episode), fontWeight = FontWeight.SemiBold) },
+                        text = { Text(EpisodeDownloadPlanner.menuTitle(episode, episodeLetters()), fontWeight = FontWeight.SemiBold) },
                         onClick = {},
                         enabled = false,
                     )

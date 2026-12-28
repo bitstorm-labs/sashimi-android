@@ -76,6 +76,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /**
@@ -268,7 +269,7 @@ private fun FilmographyRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                item.displayTitle,
+                item.displayTitle(episodeLetters()),
                 color = SashimiTextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -359,7 +360,7 @@ internal fun SourcePicker(
         title = { Text(stringResource(R.string.detail_person_choose_server)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(group.primary.item.displayTitle, color = SashimiTextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(group.primary.item.displayTitle(episodeLetters()), color = SashimiTextPrimary, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.detail_person_choose_server_text), color = SashimiTextSecondary, fontSize = 13.sp)
                 group.sources.forEach { source ->
                     val name = serverName(source, servers)

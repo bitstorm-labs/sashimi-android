@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.detail.DetailUiState
@@ -44,8 +45,8 @@ class TvDetailFactsTest {
 
     @Test
     fun `an episode leads with its number, and a video doesn't`() {
-        assertEquals("S2:E4 · Dead Air", tvTitle(episode, isYouTube = false))
-        assertEquals("Dead Air", tvTitle(episode, isYouTube = true))
+        assertEquals("S2:E4 · Dead Air", tvTitle(episode, isYouTube = false, EpisodeLetters.ENGLISH))
+        assertEquals("Dead Air", tvTitle(episode, isYouTube = true, EpisodeLetters.ENGLISH))
         assertEquals("S2:E4 • 52 min", tvEpisodeCaption(episode, isYouTube = false, resources))
         assertEquals("Oct 14, 2025 • 52 min", tvEpisodeCaption(episode, isYouTube = true, resources))
     }

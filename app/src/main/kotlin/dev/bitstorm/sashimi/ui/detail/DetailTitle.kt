@@ -34,6 +34,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 @Composable
@@ -72,7 +73,7 @@ internal fun TitleBlock(
                     val s = item.parentIndexNumber
                     val e = item.indexNumber
                     if (!yt && s != null && e != null) {
-                        Text("S$s:E$e", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(episodeLetters().code(s, e, ":"), color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text("•", color = SashimiTextTertiary, fontSize = 22.sp)
                     }
                     Text(

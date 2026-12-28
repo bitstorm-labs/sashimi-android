@@ -243,7 +243,7 @@ private fun BoxScope.TitleBar(
             val logo = item?.let { if (isEpisode) images.seriesLogo(it, width) else images.logo(it, width) }
             LogoImage(logo, fallback = { Title(state.title) }, Modifier.heightIn(max = 48.dp).widthIn(max = 220.dp))
             // A film's year is with the other facts.
-            if (isEpisode) state.subtitle?.let { Title(it) }
+            if (isEpisode) state.subtitle?.let { Title(it.asString()) }
         }
         Text(
             ClockFormat.time(Instant.now().atZone(ZoneId.systemDefault()), use24Hour),

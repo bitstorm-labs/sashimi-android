@@ -81,6 +81,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 
 /** The controls of what plays on the TV: this device is its remote. */
 @Composable
@@ -261,7 +262,8 @@ private fun Controls(
     showsEpisodes: Boolean,
     actions: CastActions,
 ) {
-    val (title, subtitle) = remember(state.item) { state.item?.let(CastPlayback::titlesOf) ?: ("" to null) }
+    val letters = episodeLetters()
+    val (title, subtitle) = remember(state.item, letters) { state.item?.let { CastPlayback.titlesOf(it, letters) } ?: ("" to null) }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             title,

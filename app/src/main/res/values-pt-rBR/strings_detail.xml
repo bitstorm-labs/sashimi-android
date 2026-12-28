@@ -39,10 +39,10 @@
     <string name="detail_delete_item_text">Tem certeza de que deseja excluir este item? Esta ação não pode ser desfeita.</string>
     <string name="detail_show_more">Mostrar mais</string>
     <string name="detail_show_less">Mostrar menos</string>
-    <string name="detail_play_episode">Reproduzir T%1$d:E%2$d</string>
-    <string name="detail_resume_episode">Retomar T%1$d:E%2$d</string>
-    <string name="detail_season_play_episode">Reproduzir T%1$d·E%2$d</string>
-    <string name="detail_season_resume_episode">Retomar T%1$d·E%2$d</string>
+    <string name="detail_play_episode">Reproduzir %1$s</string>
+    <string name="detail_resume_episode">Retomar %1$s</string>
+    <string name="detail_season_play_episode">Reproduzir %1$s</string>
+    <string name="detail_season_resume_episode">Retomar %1$s</string>
     <string name="detail_seasons_heading">Temporadas</string>
     <string name="detail_episodes_heading">Episódios</string>
     <string name="detail_more_episodes_heading">Mais episódios</string>

@@ -165,6 +165,8 @@ A viewer's words go in `res/values/strings*.xml` and in `values-es`, `-de`, `-fr
 `:core` has no resources: it returns typed values, and the app puts them into words. What outlives a
 screen (view model state, a stored error) holds a `UiText` or a code, never the finished sentence, so a
 change of language shows at once. Where Apple has the same English, use its wording.
+Episode codes ("S2:E4", "S2:F4" in German) are written only by `EpisodeLetters`; what is sent to a
+Cast receiver uses `EpisodeLetters.ENGLISH`.
 
 ### Parity: when an item counts as played
 

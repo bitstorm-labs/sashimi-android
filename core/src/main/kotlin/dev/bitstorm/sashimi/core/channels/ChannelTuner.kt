@@ -23,7 +23,7 @@ data class TunedChannel(
 /** What the channel's bar says is on, and what follows. */
 data class OnAir(
     val title: String,
-    val detail: String?,
+    val detail: ProgrammeLine?,
     val isNew: Boolean,
     val start: Instant,
     val end: Instant,

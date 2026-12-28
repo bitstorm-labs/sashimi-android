@@ -517,7 +517,7 @@ internal fun PlayerTopBar(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            state.subtitle?.let {
+            state.subtitle?.asString()?.let {
                 Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             state.streamInfo?.let { StreamChip(it, state.activeQuality) }

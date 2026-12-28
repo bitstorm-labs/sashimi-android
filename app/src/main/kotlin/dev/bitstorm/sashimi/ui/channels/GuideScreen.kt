@@ -79,6 +79,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.after
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import java.time.Instant
 
@@ -247,7 +248,7 @@ private fun ChannelWeek(
                         )
                         if (programme.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 9.sp)
                     }
-                    programme.detail?.let { Quiet(it) }
+                    programme.detail?.let { Quiet(it.words(episodeLetters())) }
                     Quiet(programme.airs(time, use24Hour, resources), if (isOn) SashimiLink else SashimiTextSecondary)
                 }
             }
@@ -300,7 +301,7 @@ private fun ProgrammeSheet(
         }
         Text(channel.name.uppercase(), color = SashimiLink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         Text(programme.title, color = SashimiTextPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        programme.detail?.let { Quiet(it) }
+        programme.detail?.let { Quiet(it.words(episodeLetters())) }
         Quiet(programme.times(use24Hour, LocalContext.current.resources))
         item?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = SashimiTextSecondary, fontSize = 14.sp) }
         Text(stringResource(R.string.player_guide_not_yet), color = SashimiTextPrimary, fontSize = 14.sp)

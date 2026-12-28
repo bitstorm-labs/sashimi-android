@@ -78,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 
 private val UpKeys = setOf(Key.DirectionUp, Key.ChannelUp)
 private val DownKeys = setOf(Key.DirectionDown, Key.ChannelDown)
@@ -212,12 +213,13 @@ internal fun TvChannelPlayer(
         val guideWord = stringResource(R.string.player_guide)
         val channelUp = stringResource(R.string.player_channel_up)
         val channelDown = stringResource(R.string.player_channel_down)
+        val subtitle = state.subtitle?.asString()
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures(onLongPress = { openOptions() }) { toggleBar() } }
                 .semantics {
-                    contentDescription = listOfNotNull(channel?.channel?.name, state.title, state.subtitle).joinToString(". ")
+                    contentDescription = listOfNotNull(channel?.channel?.name, state.title, subtitle).joinToString(". ")
                     stateDescription =
                         when {
                             state.isLoading -> switchingTo ?: loading
@@ -315,7 +317,7 @@ private fun BarColumn(
         .announced(
             channel.channel.name,
             channel.onAir?.title,
-            channel.onAir?.detail,
+            channel.onAir?.detail?.words(episodeLetters()),
             nextSpoken,
         ).fillMaxWidth()
         .background(Color.Black.copy(alpha = 0.72f))
@@ -344,7 +346,7 @@ private fun BarColumn(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelTag(stringResource(R.string.player_channel_tag_now), SashimiAccent, 10.sp)
             Words(onAir.title, 16.sp, modifier = Modifier.weight(1f, fill = false), weight = FontWeight.Bold)
-            onAir.detail?.let { Words(it, 13.sp, 0.75f, Modifier.weight(1f, fill = false)) }
+            onAir.detail?.let { Words(it.words(episodeLetters()), 13.sp, 0.75f, Modifier.weight(1f, fill = false)) }
             if (onAir.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 10.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

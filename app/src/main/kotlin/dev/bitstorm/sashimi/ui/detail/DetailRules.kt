@@ -39,7 +39,7 @@ internal fun playButtonLabel(
     val season = next.parentIndexNumber
     val number = next.indexNumber
     return if (season != null && number != null) {
-        uiText(if (progress) R.string.detail_resume_episode else R.string.detail_play_episode, season, number)
+        uiText(if (progress) R.string.detail_resume_episode else R.string.detail_play_episode, UiText.Episode(season, number, ":"))
     } else {
         uiText(if (progress) R.string.common_resume else R.string.common_play)
     }

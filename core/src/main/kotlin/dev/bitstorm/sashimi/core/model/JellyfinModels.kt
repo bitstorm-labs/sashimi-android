@@ -241,18 +241,17 @@ data class BaseItemDto(
         get() = productionYear ?: premiereDate?.takeIf { it.length >= 4 }?.take(4)?.toIntOrNull()
 
     /** Series + SxEy title for episodes; the plain name otherwise. */
-    val displayTitle: String
-        get() {
-            if (type == ItemType.EPISODE && seriesName != null) {
-                val parts =
-                    buildList {
-                        parentIndexNumber?.let { add("S$it") }
-                        indexNumber?.let { add("E$it") }
-                    }
-                return "$seriesName ${parts.joinToString("")}".trim()
-            }
-            return name
+    fun displayTitle(letters: EpisodeLetters): String {
+        if (type == ItemType.EPISODE && seriesName != null) {
+            val parts =
+                buildList {
+                    parentIndexNumber?.let { add(letters.season(it)) }
+                    indexNumber?.let { add(letters.episode(it)) }
+                }
+            return "$seriesName ${parts.joinToString("")}".trim()
         }
+        return name
+    }
 
     /** Playback progress as a fraction 0.0–1.0. */
     val progressPercent: Double

@@ -107,4 +107,6 @@
     <string name="common_tv_guide_failed">No se pudo cargar la guía</string>
     <string name="common_tv_list_gone">No se encuentra esta lista</string>
     <string name="common_tv_list_failed">No se pudo cargar esta lista</string>
+    <string name="common_season_letter">T</string>
+    <string name="common_episode_letter">E</string>
 </resources>

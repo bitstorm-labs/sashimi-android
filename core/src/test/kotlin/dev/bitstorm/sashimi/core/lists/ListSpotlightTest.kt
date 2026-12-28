@@ -65,7 +65,7 @@ class ListSpotlightTest {
             )
         val info = ListSpotlight.info(ep)
         assertEquals("Mayday", info.title)
-        assertEquals(listOf(SpotlightFact.Text("S2:E4 · Pilot"), SpotlightFact.Runtime(45)), info.facts)
+        assertEquals(listOf(SpotlightFact.Episode(2, 4, "Pilot"), SpotlightFact.Runtime(45)), info.facts)
     }
 
     @Test

@@ -48,6 +48,7 @@ import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HeroTitles
 import dev.bitstorm.sashimi.core.model.BackdropFade
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
 import dev.bitstorm.sashimi.ui.channels.ChannelLogo
@@ -61,6 +62,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -138,7 +140,7 @@ private fun Words(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        heroEpisodeLine(item, isYouTube)?.let {
+        heroEpisodeLine(item, isYouTube, episodeLetters())?.let {
             Text(
                 it,
                 color = Color.White.copy(alpha = 0.92f),
@@ -193,12 +195,13 @@ private fun TimeLeft(end: Instant) =
 internal fun heroEpisodeLine(
     item: BaseItemDto,
     isYouTube: Boolean,
+    letters: EpisodeLetters,
 ): String? {
     if (item.type != ItemType.EPISODE) return null
     val season = item.parentIndexNumber
     val episode = item.indexNumber
     if (isYouTube || season == null || episode == null) return item.name
-    return "S$season E$episode • ${item.name}"
+    return "${letters.code(season, episode, " ")} • ${item.name}"
 }
 
 @Composable

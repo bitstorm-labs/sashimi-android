@@ -161,4 +161,8 @@
     <string name="common_tv_guide_failed">Couldn\'t load the guide</string>
     <string name="common_tv_list_gone">Can\'t find this list</string>
     <string name="common_tv_list_failed">Couldn\'t load this list</string>
+    <!-- The letter before a season's number in a code such as "S2:E4" (Season 2, Episode 4). Keep it very short. -->
+    <string name="common_season_letter">S</string>
+    <!-- The letter before an episode's number in a code such as "S2:E4". Keep it very short. -->
+    <string name="common_episode_letter">E</string>
 </resources>

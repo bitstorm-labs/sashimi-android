@@ -62,9 +62,16 @@ object PosterStack {
 
 /** One piece of the line under a title; the app words the ones that aren't the server's own text. */
 sealed interface SpotlightFact {
-    /** A year, a rating, genres, an episode's code and name: shown as it is. */
+    /** A year, a rating, genres, an episode's name: shown as it is. */
     data class Text(
         val value: String,
+    ) : SpotlightFact
+
+    /** A numbered episode: the screen writes the code in its language. */
+    data class Episode(
+        val season: Int,
+        val number: Int,
+        val name: String,
     ) : SpotlightFact
 
     data class Seasons(
@@ -118,7 +125,7 @@ object ListSpotlight {
                 if (item.type == ItemType.EPISODE) {
                     val s = item.parentIndexNumber
                     val e = item.indexNumber
-                    add(SpotlightFact.Text(if (s != null && e != null) "S$s:E$e · ${item.name}" else item.name))
+                    add(if (s != null && e != null) SpotlightFact.Episode(s, e, item.name) else SpotlightFact.Text(item.name))
                 } else {
                     item.displayYear?.let { add(SpotlightFact.Text(it.toString())) }
                 }

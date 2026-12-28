@@ -38,6 +38,18 @@ sealed interface UiText : Serializable {
         val parts: List<UiText>,
     ) : UiText
 
+    /** An episode's code, in the language's letters. */
+    data class Episode(
+        val season: Int,
+        val number: Int,
+        val separator: String,
+    ) : UiText
+
+    /** Facts that each stand alone, with a dot between: a code, a name, a year. */
+    data class Facts(
+        val parts: List<UiText>,
+    ) : UiText
+
     fun resolve(resources: Resources): String =
         when (this) {
             is Res ->
@@ -48,6 +60,8 @@ sealed interface UiText : Serializable {
                 }
             is Plural -> resources.getQuantityString(id, count, *resolved(args, resources))
             is Raw -> value
+            is Episode -> resources.episodeLetters().code(season, number, separator)
+            is Facts -> parts.joinToString(" · ") { it.resolve(resources) }
             is Sentences ->
                 parts
                     .map { it.resolve(resources) }

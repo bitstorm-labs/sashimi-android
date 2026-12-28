@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -49,7 +50,10 @@ object StreamCards {
             null -> StreamState.OTHER
         }
 
-    fun title(item: BaseItemDto?): CardTitle {
+    fun title(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): CardTitle {
         item ?: return CardTitle("", AdminText.EMPTY, "")
         val year =
             item.productionYear
@@ -57,7 +61,7 @@ object StreamCards {
                 ?.toString()
                 .orEmpty()
         return when (item.type) {
-            ItemType.EPISODE -> CardTitle(item.name, AdminText.Raw(item.seriesName.orEmpty()), episodeTag(item))
+            ItemType.EPISODE -> CardTitle(item.name, AdminText.Raw(item.seriesName.orEmpty()), episodeTag(item, letters))
             ItemType.MOVIE -> CardTitle(item.name, movieLine(year), "")
             else -> CardTitle(item.name, AdminText.Raw(year), "")
         }
@@ -67,10 +71,13 @@ object StreamCards {
         if (year.isEmpty()) words(AdminWord.MOVIE) else words(AdminWord.MOVIE_OF_YEAR, AdminText.Raw(year))
 
     /** "S04E03"; "E07" with no season; "" for anything but an episode. */
-    fun episodeTag(item: BaseItemDto?): String {
+    fun episodeTag(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): String {
         if (item?.type != ItemType.EPISODE) return ""
-        val season = item.parentIndexNumber?.let { "S" + pad2(it) }.orEmpty()
-        val episode = item.indexNumber?.let { "E" + pad2(it) }.orEmpty()
+        val season = item.parentIndexNumber?.let { letters.season(pad2(it)) }.orEmpty()
+        val episode = item.indexNumber?.let { letters.episode(pad2(it)) }.orEmpty()
         return season + episode
     }
 

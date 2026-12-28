@@ -51,15 +51,14 @@
     <!-- Button: shorten the description again. -->
     <string name="detail_show_less">Show Less</string>
 
-    <!-- Playing. %1$d is the season number, %2$d the episode number. -->
-    <!-- Button. %1$d is the season number, %2$d the episode number. -->
-    <string name="detail_play_episode">Play S%1$d:E%2$d</string>
-    <!-- Button. %1$d is the season number, %2$d the episode number. -->
-    <string name="detail_resume_episode">Resume S%1$d:E%2$d</string>
-    <!-- Button on a season page. %1$d is the season number, %2$d the episode number. -->
-    <string name="detail_season_play_episode">Play S%1$d·E%2$d</string>
-    <!-- Button on a season page. %1$d is the season number, %2$d the episode number. -->
-    <string name="detail_season_resume_episode">Resume S%1$d·E%2$d</string>
+    <!-- Button. %1$s is an episode code, such as "S2:E4". -->
+    <string name="detail_play_episode">Play %1$s</string>
+    <!-- Button. %1$s is an episode code, such as "S2:E4". -->
+    <string name="detail_resume_episode">Resume %1$s</string>
+    <!-- Button on a season page. %1$s is an episode code, such as "S2·E4". -->
+    <string name="detail_season_play_episode">Play %1$s</string>
+    <!-- Button on a season page. %1$s is an episode code, such as "S2·E4". -->
+    <string name="detail_season_resume_episode">Resume %1$s</string>
 
     <!-- Seasons and episodes. -->
     <string name="detail_seasons_heading">Seasons</string>

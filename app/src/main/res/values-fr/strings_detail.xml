@@ -39,10 +39,10 @@
     <string name="detail_delete_item_text">Voulez-vous vraiment supprimer cet élément\u00A0? Cette action est irréversible.</string>
     <string name="detail_show_more">Afficher plus</string>
     <string name="detail_show_less">Afficher moins</string>
-    <string name="detail_play_episode">Lire S%1$d:É%2$d</string>
-    <string name="detail_resume_episode">Reprendre S%1$d:É%2$d</string>
-    <string name="detail_season_play_episode">Lire S%1$d·É%2$d</string>
-    <string name="detail_season_resume_episode">Reprendre S%1$d·É%2$d</string>
+    <string name="detail_play_episode">Lire %1$s</string>
+    <string name="detail_resume_episode">Reprendre %1$s</string>
+    <string name="detail_season_play_episode">Lire %1$s</string>
+    <string name="detail_season_resume_episode">Reprendre %1$s</string>
     <string name="detail_seasons_heading">Saisons</string>
     <string name="detail_episodes_heading">Épisodes</string>
     <string name="detail_more_episodes_heading">Autres épisodes</string>

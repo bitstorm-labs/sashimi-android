@@ -153,6 +153,7 @@ import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.blurUnless
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.failed
 import dev.bitstorm.sashimi.ui.util.posterScrim
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
@@ -1429,7 +1430,7 @@ private fun EpisodeRow(
             val aired = Formatting.shortAirDate(episode.premiereDate)
             if (epNum != null) {
                 Row {
-                    Text("E$epNum", color = SashimiAccent, fontSize = 12.sp)
+                    Text(episodeLetters().episode(epNum), color = SashimiAccent, fontSize = 12.sp)
                     if (aired != null) Text(" • $aired", color = SashimiTextTertiary, fontSize = 12.sp)
                 }
             }

@@ -5,6 +5,7 @@ import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.seerr.SeerrDay
@@ -168,9 +169,9 @@ class TvHomeRowTest {
     @Test
     fun `the hero names an episode, and a video by its title alone`() {
         val episode = BaseItemDto(id = "e", name = "Dead Air", type = ItemType.EPISODE, parentIndexNumber = 2, indexNumber = 4)
-        assertEquals("S2 E4 • Dead Air", heroEpisodeLine(episode, isYouTube = false))
-        assertEquals("Dead Air", heroEpisodeLine(episode, isYouTube = true))
-        assertNull(heroEpisodeLine(item, isYouTube = false))
+        assertEquals("S2 E4 • Dead Air", heroEpisodeLine(episode, isYouTube = false, EpisodeLetters.ENGLISH))
+        assertEquals("Dead Air", heroEpisodeLine(episode, isYouTube = true, EpisodeLetters.ENGLISH))
+        assertNull(heroEpisodeLine(item, isYouTube = false, EpisodeLetters.ENGLISH))
     }
 }
 

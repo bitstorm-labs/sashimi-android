@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,13 +25,13 @@ class SessionTitlesTest {
     @Test
     fun `an episode shows its series with the episode line below`() {
         assertEquals("The 100", SessionTitles.title(episode).en)
-        assertEquals("S6:E10 · Matryoshka", SessionTitles.episodeLine(episode))
+        assertEquals("S6:E10 · Matryoshka", SessionTitles.episodeLine(episode, EpisodeLetters.ENGLISH))
     }
 
     @Test
     fun `a movie shows its own name and no episode line`() {
         assertEquals("300", SessionTitles.title(movie).en)
-        assertNull(SessionTitles.episodeLine(movie))
+        assertNull(SessionTitles.episodeLine(movie, EpisodeLetters.ENGLISH))
     }
 
     @Test

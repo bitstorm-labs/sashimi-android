@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.playback.UpNextState
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -107,6 +108,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The system's "remove animations" / animator-duration-scale 0. */
@@ -302,9 +304,10 @@ private fun Details(
                 letterSpacing = 2.sp,
             )
             Spacer(Modifier.height(8.dp))
+            val number = episodeNumber(ep, episodeLetters())
             Text(
                 buildAnnotatedString {
-                    episodeNumber(ep)?.let {
+                    number?.let {
                         withStyle(SpanStyle(color = Color.White.copy(alpha = 0.7f))) { append(it) }
                         append("  ")
                     }
@@ -313,7 +316,7 @@ private fun Details(
                 // A screen reader starts on Play, which doesn't say what.
                 Modifier.semantics {
                     liveRegion = LiveRegionMode.Polite
-                    contentDescription = listOfNotNull(upNextWords, episodeNumber(ep), ep.name).joinToString(". ")
+                    contentDescription = listOfNotNull(upNextWords, number, ep.name).joinToString(". ")
                 },
                 color = Color.White,
                 style = MaterialTheme.typography.headlineMedium,
@@ -337,12 +340,15 @@ private fun Details(
 }
 
 /** "S2 · E5", or null when the numbering is unknown. */
-private fun episodeNumber(ep: BaseItemDto): String? {
+private fun episodeNumber(
+    ep: BaseItemDto,
+    letters: EpisodeLetters,
+): String? {
     val s = ep.parentIndexNumber
     val e = ep.indexNumber
     return when {
-        s != null && e != null -> "S$s · E$e"
-        e != null -> "E$e"
+        s != null && e != null -> letters.code(s, e, " · ")
+        e != null -> letters.episode(e)
         else -> null
     }
 }

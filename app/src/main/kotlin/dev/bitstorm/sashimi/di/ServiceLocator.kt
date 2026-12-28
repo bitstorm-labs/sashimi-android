@@ -106,6 +106,7 @@ import dev.bitstorm.sashimi.reminders.AndroidReminderAlarm
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import dev.bitstorm.sashimi.ui.theme.ServerAccent
 import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -587,6 +588,7 @@ object ServiceLocator {
                 plexEntries = PlexDownloadEntries(PrefsPlexDownloadRecordStore(app)),
                 allowsMobileData = appSettings.downloadOverMobileData,
                 deletesWatched = appSettings.deleteDownloadsAfterWatching,
+                episodeLetters = { app.resources.episodeLetters() },
             )
         startKeepNextEpisodes(app)
         startCasting(app)

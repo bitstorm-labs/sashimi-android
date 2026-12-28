@@ -123,7 +123,7 @@ class TvPlayerTest {
         PlayerUiState(
             isLoading = false,
             title = "Marrow Bay Radio",
-            subtitle = "S2:E4 · Dead Air After Midnight",
+            subtitle = UiText.Raw("S2:E4 · Dead Air After Midnight"),
             streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "HEVC 1080p"),
             audioTracks = audio,
             selectedAudioIndex = 1,

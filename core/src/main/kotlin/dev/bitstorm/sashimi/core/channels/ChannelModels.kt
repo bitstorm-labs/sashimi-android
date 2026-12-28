@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.channels
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
 import kotlinx.serialization.KSerializer
@@ -87,11 +88,11 @@ data class Programme(
     fun isOnAt(time: Instant) = time >= start && time < end
 
     val title: String get() = programmeTitle(type == ItemType.EPISODE.wireName, name, seriesName)
-    val detail: String? get() = programmeDetail(type == ItemType.EPISODE.wireName, name, seriesName, season, episode, year)
+    val detail: ProgrammeLine? get() = programmeDetail(type == ItemType.EPISODE.wireName, name, seriesName, season, episode, year)
 }
 
 val BaseItemDto.programmeTitle: String get() = programmeTitle(type == ItemType.EPISODE, name, seriesName)
-val BaseItemDto.programmeDetail: String?
+val BaseItemDto.programmeDetail: ProgrammeLine?
     get() = programmeDetail(type == ItemType.EPISODE, name, seriesName, parentIndexNumber, indexNumber, productionYear)
 
 private fun programmeTitle(
@@ -101,6 +102,18 @@ private fun programmeTitle(
 ): String = (if (isEpisode) seriesName ?: name else name).orEmpty().cleanedYouTubeTitle()
 
 /** "S2 E5 · The Long Way Down" for an episode, the year for a film. */
+data class ProgrammeLine(
+    val season: Int?,
+    val episode: Int?,
+    /** An episode's own name, or a film's year. */
+    val rest: String?,
+) {
+    fun words(letters: EpisodeLetters): String {
+        val code = if (season != null && episode != null) letters.code(season, episode, " ") else null
+        return listOfNotNull(code, rest).joinToString(" · ")
+    }
+}
+
 private fun programmeDetail(
     isEpisode: Boolean,
     name: String?,
@@ -108,14 +121,15 @@ private fun programmeDetail(
     season: Int?,
     episode: Int?,
     year: Int?,
-): String? {
-    if (!isEpisode) return year?.toString()
+): ProgrammeLine? {
+    if (!isEpisode) return year?.let { ProgrammeLine(null, null, it.toString()) }
     // A video channel numbers its uploads by date ("S2025 E102999"), which says nothing.
     val isDated = season != null && episode != null && season >= FIRST_YEAR && episode > LAST_REAL_EPISODE
-    val number = if (season != null && episode != null && !isDated) "S$season E$episode" else null
+    val isNumbered = season != null && episode != null && !isDated
     // Many episodes are named after their show.
     val own = name?.takeUnless { it == seriesName || it == seriesName?.replace(Regex(""" \(\d{4}\)$"""), "") }
-    return listOfNotNull(number, own).joinToString(" · ").ifEmpty { null }
+    if (!isNumbered && own.isNullOrEmpty()) return null
+    return ProgrammeLine(season.takeIf { isNumbered }, episode.takeIf { isNumbered }, own)
 }
 
 private const val FIRST_YEAR = 1900

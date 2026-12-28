@@ -61,6 +61,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 internal val PosterSize = DpSize(110.dp, 165.dp)
@@ -227,7 +228,7 @@ fun TvContinueWatchingCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                episodeInfo(item, isYouTubeItem(item, card.libraryName)) ?: yearText(item).orEmpty(),
+                episodeInfo(item, isYouTubeItem(item, card.libraryName), episodeLetters()) ?: yearText(item).orEmpty(),
                 Modifier.fillMaxWidth().padding(top = 2.dp),
                 color = SashimiTextSecondary,
                 fontSize = 12.sp,

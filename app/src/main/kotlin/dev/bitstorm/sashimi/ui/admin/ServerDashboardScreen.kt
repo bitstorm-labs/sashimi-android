@@ -72,6 +72,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import java.time.Instant
 
@@ -232,7 +233,7 @@ private fun StreamCard(
     onMessage: () -> Unit,
 ) {
     val item = session.nowPlayingItem
-    val title = StreamCards.title(item)
+    val title = StreamCards.title(item, episodeLetters())
     Row(
         modifier =
             Modifier
@@ -500,7 +501,7 @@ private fun StreamDetailsSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            SessionTitles.episodeLine(session.nowPlayingItem)?.let { Text(it, color = SashimiTextSecondary) }
+            SessionTitles.episodeLine(session.nowPlayingItem, episodeLetters())?.let { Text(it, color = SashimiTextSecondary) }
             PlayModeBadge(PlayModes.of(session.transcodingInfo))
             SessionTitles.details(session).forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {

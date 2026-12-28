@@ -12,6 +12,7 @@ import androidx.work.WorkRequest
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ChapterInfo
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
@@ -95,6 +96,8 @@ class DownloadManager(
     private val allowsMobileData: StateFlow<Boolean> = MutableStateFlow(true),
     /** "Delete Downloads After Watching"; see [deleteWatched]. */
     private val deletesWatched: StateFlow<Boolean> = MutableStateFlow(false),
+    /** For the titles a viewer reads: the notification, and what was deleted. */
+    private val episodeLetters: () -> EpisodeLetters = { EpisodeLetters.ENGLISH },
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
@@ -750,7 +753,7 @@ class DownloadManager(
                 repository.get(key) ?: return@withContext androidx.work.ListenableWorker.Result
                     .success()
             if (isHeld()) return@withContext hold(key, row)
-            val notifyTitle = row.displayTitle
+            val notifyTitle = row.displayTitle(episodeLetters())
 
             // Cancelled and queued again while this run was still going: the row
             // under this key is the new run's, so this one must not mark it. A
@@ -1428,7 +1431,7 @@ class DownloadManager(
                         repository.get(row.key)?.takeIf { it.dateAdded == row.dateAdded && isToDelete(it) }?.let { it to removeRow(it.key) }
                     } ?: continue
                 removeFiles(row.key, removed.second)
-                names += row.displayTitle
+                names += row.displayTitle(episodeLetters())
             }
             if (names.isNotEmpty()) _deletedAfterWatching.emit(names)
         }

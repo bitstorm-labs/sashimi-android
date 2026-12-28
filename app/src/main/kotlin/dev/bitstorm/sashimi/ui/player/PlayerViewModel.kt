@@ -110,8 +110,10 @@ import dev.bitstorm.sashimi.ui.downloads.OfflineImages
 import dev.bitstorm.sashimi.ui.plex.words
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.exhaustedWords
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiFacts
 import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,7 +138,7 @@ data class PlayerUiState(
     val isLoading: Boolean = true,
     val error: UiText? = null,
     val title: String = "",
-    val subtitle: String? = null,
+    val subtitle: UiText? = null,
     val streamInfo: StreamInfo? = null,
     val audioTracks: List<AudioTrack> = emptyList(),
     val subtitleTracks: List<SubtitleTrack> = emptyList(),
@@ -1360,7 +1362,10 @@ class PlayerViewModel(
 
     /** What the MediaSession, and so every system media surface, shows. */
     private fun mediaMetadataFor(item: BaseItemDto): MediaMetadata {
-        val now = NowPlaying.from(item) { images.cardPoster(it, MEDIA_SESSION_ARTWORK_WIDTH) }
+        val now =
+            NowPlaying.from(item, getApplication<Application>().resources.episodeLetters()) {
+                images.cardPoster(it, MEDIA_SESSION_ARTWORK_WIDTH)
+            }
         return MediaMetadata
             .Builder()
             .setTitle(now.title)
@@ -2535,22 +2540,22 @@ class PlayerViewModel(
             else -> item.name
         }
 
-    private fun subtitleFor(item: BaseItemDto): String? =
+    private fun subtitleFor(item: BaseItemDto): UiText? =
         if (channelId != null) {
-            item.programmeDetail
+            item.programmeDetail?.uiText()
         } else {
             subtitleOf(item)
         }
 
-    private fun subtitleOf(item: BaseItemDto): String? =
+    private fun subtitleOf(item: BaseItemDto): UiText? =
         when (item.type) {
             ItemType.EPISODE -> {
                 val s = item.parentIndexNumber
                 val e = item.indexNumber
-                val prefix = if (s != null && e != null) "S$s:E$e" else null
-                listOfNotNull(prefix, item.name).joinToString(" · ").ifEmpty { null }
+                val code = if (s != null && e != null) UiText.Episode(s, e, ":") else null
+                uiFacts(code, item.name.takeIf { it.isNotEmpty() }?.let(UiText::Raw))
             }
-            else -> item.productionYear?.toString()
+            else -> item.productionYear?.let { UiText.Raw(it.toString()) }
         }
 
     override fun onCleared() {

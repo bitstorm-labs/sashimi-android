@@ -47,6 +47,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import java.io.File
 
 /**
@@ -213,7 +214,7 @@ private fun ContinueCard(
         ) {
             AsyncImage(
                 model = OfflineImages.localBackdrop(row.key),
-                contentDescription = row.displayTitle,
+                contentDescription = row.displayTitle(episodeLetters()),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -225,7 +226,13 @@ private fun ContinueCard(
                     .background(SashimiAccent),
             )
         }
-        Text(row.displayTitle, color = SashimiTextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            row.displayTitle(episodeLetters()),
+            color = SashimiTextPrimary,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Text(stringResource(R.string.downloads_minutes_watch_left, remaining.toInt()), color = SashimiTextTertiary, fontSize = 11.sp)
     }
 }

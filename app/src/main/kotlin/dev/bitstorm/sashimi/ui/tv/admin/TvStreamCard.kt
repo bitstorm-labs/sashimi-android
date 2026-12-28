@@ -54,6 +54,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val CardWidth = 260.dp
@@ -106,7 +107,7 @@ internal fun TvStreamCard(
 
 @Composable
 private fun About(session: SessionInfoDto) {
-    val title = StreamCards.title(session.nowPlayingItem)
+    val title = StreamCards.title(session.nowPlayingItem, episodeLetters())
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             title.title,

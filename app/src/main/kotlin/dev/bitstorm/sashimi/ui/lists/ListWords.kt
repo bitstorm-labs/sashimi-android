@@ -15,6 +15,7 @@ import java.util.Locale
 fun SpotlightFact.words(): UiText =
     when (this) {
         is SpotlightFact.Text -> UiText.Raw(value)
+        is SpotlightFact.Episode -> UiText.Facts(listOf(UiText.Episode(season, number, ":"), UiText.Raw(name)))
         is SpotlightFact.Seasons -> uiPlural(R.plurals.lists_fact_seasons, count)
         is SpotlightFact.Runtime ->
             if (minutes >= 60) {

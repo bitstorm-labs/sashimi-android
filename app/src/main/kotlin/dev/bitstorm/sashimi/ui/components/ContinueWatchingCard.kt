@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -42,6 +43,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val ProgressTrack = Color(0xFF404040)
@@ -138,7 +140,7 @@ fun ContinueWatchingCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 6.dp),
         )
-        val caption = episodeInfo(item, isYt) ?: yearText(item)
+        val caption = episodeInfo(item, isYt, episodeLetters()) ?: yearText(item)
         if (caption != null) {
             Text(
                 text = caption,
@@ -162,13 +164,14 @@ internal fun displayTitle(item: BaseItemDto): String =
 internal fun episodeInfo(
     item: BaseItemDto,
     isYouTube: Boolean,
+    letters: EpisodeLetters,
 ): String? {
     if (item.type != ItemType.EPISODE) return null
     // YouTube: show just the video title (no date) : parity across platforms.
     if (isYouTube) return item.name
     val season = item.parentIndexNumber ?: 1
     val episode = item.indexNumber ?: 1
-    return "S$season:E$episode - ${item.name}"
+    return "${letters.code(season, episode, ":")} - ${item.name}"
 }
 
 internal fun yearText(item: BaseItemDto): String? {

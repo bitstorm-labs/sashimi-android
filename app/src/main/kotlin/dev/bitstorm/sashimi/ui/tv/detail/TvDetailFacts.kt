@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.SeriesStatusBadge
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
@@ -48,6 +49,7 @@ import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import dev.bitstorm.sashimi.ui.util.uiPlural
 
@@ -97,7 +99,7 @@ private fun TitleWords(
     isYouTube: Boolean,
     overview: String,
 ) {
-    val title = tvTitle(item, isYouTube)
+    val title = tvTitle(item, isYouTube, episodeLetters())
     val images = LocalImageUrls.current
     val logoWidth = rememberImageWidth(300.dp)
     // Channels have no logos.
@@ -129,13 +131,14 @@ private fun TitleWords(
 internal fun tvTitle(
     item: BaseItemDto,
     isYouTube: Boolean,
+    letters: EpisodeLetters,
 ): String {
     val season = item.parentIndexNumber
     val episode = item.indexNumber
     return when {
         item.type != ItemType.EPISODE -> item.name.cleanedYouTubeTitle()
         isYouTube || season == null || episode == null -> item.name
-        else -> "S$season:E$episode · ${item.name}"
+        else -> "${letters.code(season, episode, ":")} · ${item.name}"
     }
 }
 

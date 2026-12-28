@@ -32,6 +32,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
 import dev.bitstorm.sashimi.core.channels.OnAir
+import dev.bitstorm.sashimi.core.channels.ProgrammeLine
 import dev.bitstorm.sashimi.core.channels.TunedChannel
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -70,7 +71,7 @@ class TvChannelPlayerTest {
             isLoading = false,
             isChannel = true,
             title = "Marrow Bay Radio",
-            subtitle = "S2 E4 · Dead Air After Midnight",
+            subtitle = UiText.Raw("S2 E4 · Dead Air After Midnight"),
             showPlayButton = false,
             subtitleTracks = listOf(SubtitleTrack.OFF, SubtitleTrack(4, "English - SUBRIP", "eng", isExternal = false)),
         ),
@@ -81,7 +82,7 @@ class TvChannelPlayerTest {
             films,
             OnAir(
                 title = "Marrow Bay Radio",
-                detail = "S2 E4 · Dead Air After Midnight",
+                detail = ProgrammeLine(2, 4, "Dead Air After Midnight"),
                 isNew = true,
                 start = now.minusSeconds(1_200),
                 end = now.plusSeconds(1_490),
@@ -227,7 +228,7 @@ class TvChannelPlayerTest {
         val item = BaseItemDto(id = "e", name = "The Paper Regatta", type = ItemType.MOVIE, productionYear = 2019)
         val next = ChannelNowPlaying("e", 0.0, now.plusSeconds(90), now.plusSeconds(6_000), isBreak = true)
         channel = ChannelUi(films, upNext = TunedChannel(films, next, item, 0))
-        state = state.copy(title = "The Paper Regatta", subtitle = "2019")
+        state = state.copy(title = "The Paper Regatta", subtitle = UiText.Raw("2019"))
         show()
         tv.text("Up next on Late Films").assertIsDisplayed()
         tv.text("The Paper Regatta").assertIsDisplayed()

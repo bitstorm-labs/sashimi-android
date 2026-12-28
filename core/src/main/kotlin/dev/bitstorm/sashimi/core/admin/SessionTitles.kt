@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
@@ -16,14 +17,17 @@ object SessionTitles {
     }
 
     /** "S6:E10 · Matryoshka" for an episode; null otherwise. */
-    fun episodeLine(item: BaseItemDto?): String? {
+    fun episodeLine(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): String? {
         if (item?.type != ItemType.EPISODE || item.seriesName.isNullOrBlank()) return null
         val season = item.parentIndexNumber
         val episode = item.indexNumber
         val code =
             when {
-                season != null && episode != null -> "S$season:E$episode"
-                episode != null -> "E$episode"
+                season != null && episode != null -> letters.code(season, episode, ":")
+                episode != null -> letters.episode(episode)
                 else -> null
             }
         return listOfNotNull(code, item.name.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }

@@ -45,6 +45,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -87,11 +88,13 @@ internal fun timeLeftSpoken(
 
 /** "S2 E5 · Pilot · 2019 · ★ 8.1 · TV-14 · 45 min", without what the server doesn't know. */
 internal fun ChannelCard.facts(resources: Resources): String {
-    val item = item ?: return current?.detail.orEmpty()
+    val letters = resources.episodeLetters()
+    val item = item ?: return current?.detail?.words(letters).orEmpty()
+    val line = item.programmeDetail?.words(letters)
     return listOfNotNull(
-        item.programmeDetail,
+        line,
         // A film's detail already is its year.
-        item.productionYear?.toString()?.takeIf { it != item.programmeDetail },
+        item.productionYear?.toString()?.takeIf { it != line },
         item.communityRating?.takeIf { it > 0 }?.let { "★ " + String.format(Locale.getDefault(), "%.1f", it) },
         item.officialRating,
         item.runTimeTicks?.takeIf { it >= Ticks.PER_SECOND * 60 }?.let { Formatting.runtime(it).resolve(resources) },

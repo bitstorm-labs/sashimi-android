@@ -101,4 +101,6 @@
     <string name="common_tv_guide_failed">Programm konnte nicht geladen werden</string>
     <string name="common_tv_list_gone">Liste nicht gefunden</string>
     <string name="common_tv_list_failed">Liste konnte nicht geladen werden</string>
+    <string name="common_season_letter">S</string>
+    <string name="common_episode_letter">F</string>
 </resources>

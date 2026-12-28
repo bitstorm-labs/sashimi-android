@@ -75,7 +75,7 @@ class PlayingLineTest {
         PlayerUiState(
             isLoading = false,
             title = "The Night the Lighthouse Forgot Its Own Name",
-            subtitle = "S2:E4 · Harbour Lights",
+            subtitle = UiText.Raw("S2:E4 · Harbour Lights"),
             streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "24 Mbps"),
             activeQuality = UiText.Raw("Auto"),
             playing = best,

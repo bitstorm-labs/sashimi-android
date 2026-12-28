@@ -40,6 +40,29 @@ class HardCodedTextTest {
     }
 
     @Test
+    fun `no episode code is built by hand`() {
+        // The letters differ between languages: EpisodeLetters writes every code, stored ones too.
+        val found =
+            (sources("src/main/kotlin") + sources("../core/src/main/kotlin")).flatMap { file ->
+                literals(file.readText())
+                    .filter { it.isEpisodeCode() }
+                    .map { "${file.name}:${it.line}: \"${it.text}\"" }
+            }
+        assertEquals("Write these with EpisodeLetters", emptyList<String>(), found)
+    }
+
+    @Test
+    fun `the guard knows an episode code when it sees one`() {
+        fun codes(code: String) = literals(code).filter { it.isEpisodeCode() }.size
+        assertEquals(1, codes("val a = \"S${'$'}s:E${'$'}e\""))
+        assertEquals(1, codes("val a = \"S${'$'}season E${'$'}episode • ${'$'}name\""))
+        assertEquals(1, codes("parts.add(\"E${'$'}it\")"))
+        assertEquals(1, codes("val a = item.index?.let { \"S\" + pad2(it) }"))
+        assertEquals(0, codes("val a = \"season:${'$'}id\""))
+        assertEquals(0, codes("val a = \"IDS${'$'}id\""))
+    }
+
+    @Test
     fun `the guard knows words when it sees them`() {
         fun words(code: String) = literals(code).filter { it.isWords() }.map { it.text }
         assertEquals(listOf("Play"), words("""Text("Play")"""))
@@ -71,6 +94,8 @@ class HardCodedTextTest {
         val lineText: String,
         val before: String,
     ) {
+        fun isEpisodeCode(): Boolean = EPISODE_CODE.containsMatchIn(text) || ((text == "S" || text == "E") && "\"$text\" +" in lineText)
+
         fun isWords(): Boolean {
             if (NOT_FOR_A_VIEWER.containsMatchIn(lineText) || NOT_SHOWN.containsMatchIn(before)) return false
             val bare = text.replace(HOLE, "\u0000")
@@ -158,6 +183,9 @@ class HardCodedTextTest {
 
     private companion object {
         const val HOLE = "${'$'}{…}"
+
+        /** "S" or "E" on its own, straight before a number. */
+        val EPISODE_CODE = Regex("(^|\\P{L})[SE]" + Regex.escape(HOLE))
         val CHARACTER = Regex("'(\\\\u[0-9a-fA-F]{4}|\\\\.|[^'\\\\])'")
         val SHOWN =
             Regex(

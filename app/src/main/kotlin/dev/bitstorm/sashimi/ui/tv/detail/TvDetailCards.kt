@@ -50,6 +50,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val EpisodeSize = DpSize(120.dp, 67.5.dp)
@@ -158,7 +159,7 @@ internal fun tvEpisodeCaption(
     val lead =
         when {
             isYouTube -> Formatting.shortAirDate(episode.premiereDate)
-            season != null && number != null -> "S$season:E$number"
+            season != null && number != null -> resources.episodeLetters().code(season, number, ":")
             else -> null
         }
     return listOfNotNull(lead, episode.runTimeTicks?.let { Formatting.runtimeMinutes(it).resolve(resources) }).joinToString(" • ")

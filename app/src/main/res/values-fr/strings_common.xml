@@ -107,4 +107,6 @@
     <string name="common_tv_guide_failed">Impossible de charger le guide</string>
     <string name="common_tv_list_gone">Liste introuvable</string>
     <string name="common_tv_list_failed">Impossible de charger cette liste</string>
+    <string name="common_season_letter">S</string>
+    <string name="common_episode_letter">É</string>
 </resources>

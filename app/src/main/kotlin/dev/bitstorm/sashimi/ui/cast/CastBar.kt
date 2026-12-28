@@ -46,6 +46,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.delay
 
 /** What plays on the TV, under every page while it does. Opens the controls. */
@@ -77,7 +78,8 @@ internal fun CastBar(
                     contentScale = ContentScale.Crop,
                 )
                 Column(Modifier.weight(1f)) {
-                    val title = state.item?.let { CastPlayback.titlesOf(it).first }.orEmpty()
+                    val letters = episodeLetters()
+                    val title = state.item?.let { CastPlayback.titlesOf(it, letters).first }.orEmpty()
                     Text(title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Filled.CastConnected, contentDescription = null, Modifier.size(14.dp), tint = SashimiAccent)
