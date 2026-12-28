@@ -25,6 +25,7 @@ import dev.bitstorm.sashimi.core.session.PlexSignIn
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -306,12 +307,14 @@ class PlexSharedAccountTest {
             accounts.adopt("account-token")
             val plex = linkedNow?.let { """{"username":"$it"}""" }
             jellyfin.routes["GET /SashimiLists/Watchlist"] = 200 to """{"plex":$plex,"entries":[]}"""
+            // Only this link's own call counts: an earlier one in the same test has asked already.
+            val askedBefore = jellyfin.calls(linkCall).size
             val isAsked = CompletableDeferred<Unit>()
             val answer = CountDownLatch(1)
             jellyfin.held[linkCall] = answer
             val link =
                 launch(Dispatchers.IO) {
-                    launch { while (jellyfin.calls(linkCall).isEmpty()) delay(5) }.invokeOnCompletion { isAsked.complete(Unit) }
+                    launch { while (jellyfin.calls(linkCall).size == askedBefore) delay(5) }.invokeOnCompletion { isAsked.complete(Unit) }
                     linkWatchlist()
                 }
             isAsked.await()
@@ -320,8 +323,9 @@ class PlexSharedAccountTest {
                 answer.countDown()
                 link.join()
             }
-            val out = async(Dispatchers.IO) { PlexSignOut(accounts, session, seerr, linker).run(known) }
-            delay(100)
+            // Undispatched: the sign-out has run up to its first wait (for the link) by the time this goes on.
+            val out = async(Dispatchers.IO, CoroutineStart.UNDISPATCHED) { PlexSignOut(accounts, session, seerr, linker).run(known) }
+            if (!cut) assertFalse("waits for the link", out.isCompleted)
             whileWaiting()
             answer.countDown()
             link.join()
