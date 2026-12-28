@@ -4,12 +4,17 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -143,6 +148,7 @@ import dev.bitstorm.sashimi.ui.requests.SeerrTitleScreen
 import dev.bitstorm.sashimi.ui.search.SearchScreen
 import dev.bitstorm.sashimi.ui.settings.SettingsScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryRoute
 
 /**
@@ -655,7 +661,14 @@ private fun AppShell(
                     }
                 }
             } else if (isCasting && !isFullScreenRoute) {
-                CastRouteBar(navController::openCast, Modifier.navigationBarsPadding())
+                Surface(color = SashimiCard) {
+                    CastRouteBar(
+                        navController::openCast,
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        ),
+                    )
+                }
             }
         },
         // Only the bottom-bar layout pads its content, as before: the player
@@ -740,8 +753,9 @@ private fun AppShell(
                     // own top bar adds the status bar height a second time.
                     Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
                 } else {
-                    // Only the bar of what plays on the TV has a height here.
-                    Modifier.fillMaxSize().padding(bottom = innerPadding.calculateBottomPadding())
+                    // Only the bar of what plays on the TV has a height here, and it is above the system's own.
+                    val below = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                    Modifier.fillMaxSize().padding(below).consumeWindowInsets(below)
                 },
             )
         }
