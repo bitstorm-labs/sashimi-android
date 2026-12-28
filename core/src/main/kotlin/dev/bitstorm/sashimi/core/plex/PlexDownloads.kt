@@ -11,6 +11,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
+import java.net.HttpURLConnection
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -317,6 +318,8 @@ internal class PlexDownloads(
         if (!picture.isHttps || !PlexArtwork.isPicture(picture, origin)) return null
         val path = picture.encodedPath.removePrefix(origin.encodedPath.trimEnd('/')) + "?" + picture.encodedQuery.orEmpty()
         val reply = server.send(path)
+        // Not finding it is an answer; any other refusal may pass.
+        if (!reply.isSuccessful && reply.code != HttpURLConnection.HTTP_NOT_FOUND) throw PlexError.HttpStatus(reply.code)
         return reply.bytes.takeIf { reply.isSuccessful && it.isNotEmpty() }
     }
 

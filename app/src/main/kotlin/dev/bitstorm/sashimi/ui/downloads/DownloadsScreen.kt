@@ -159,6 +159,7 @@ fun DownloadsScreen(
                     onPlay = { onPlay(it.key) },
                     onDelete = { pendingRemove = it },
                     posterOf = ::posterOf,
+                    showPosterOf = ::showPosterOf,
                     waitingForWifi = if (waiting == DownloadWait.WIFI) leftOut else emptySet(),
                 )
             }
@@ -265,6 +266,9 @@ private fun SectionHeader(title: String) {
 
 internal fun posterOf(row: DownloadedItemEntity): Any? =
     OfflineImages.posterModel(row.key, fallbackImageItemId = row.seriesId ?: row.itemId)
+
+internal fun showPosterOf(episodes: List<DownloadedItemEntity>): Any? =
+    OfflineImages.localShowPoster(episodes.map { it.key }) ?: posterOf(episodes.first())
 
 @Composable
 internal fun DownloadPoster(

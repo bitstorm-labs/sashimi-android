@@ -102,6 +102,14 @@ class DownloadFileManager(
         fileName: String,
     ): File = File(itemDirectory(key), fileName)
 
+    /**
+     * The poster for [keys], one title or a show's episodes: the show's own from whichever of them
+     * has it, else any picture of an episode.
+     */
+    fun posterFile(keys: List<DownloadKey>): File? =
+        keys.firstNotNullOfOrNull { localFile(it, SERIES_POSTER_NAME) }
+            ?: keys.firstNotNullOfOrNull { localFile(it, POSTER_NAME) }
+
     /** The per-item `subtitles/` directory (created on demand). */
     fun subtitlesDirectory(key: DownloadKey): File = File(itemDirectory(key), SUBTITLES_DIR).apply { mkdirs() }
 

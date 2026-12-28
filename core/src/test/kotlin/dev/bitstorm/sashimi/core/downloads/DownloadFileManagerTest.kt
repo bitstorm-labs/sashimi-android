@@ -29,6 +29,17 @@ class DownloadFileManagerTest {
     private val above = File(context.filesDir, "video.mp4")
     private val inOldLayout = listOf("a/b", "a b", "a".repeat(129)).map { File(root, "$it/video.mp4") }
 
+    @Test
+    fun `a show's poster comes from another episode when the first has none`() {
+        val episodes = listOf("e1", "e2", "e3").map { DownloadKey("server-a", it) }
+        val still = files.imageFile(episodes[1], DownloadFileManager.POSTER_NAME).apply { write() }
+        assertEquals(still, files.posterFile(episodes))
+
+        // The show's own, whoever has it, over an episode's picture.
+        val own = files.imageFile(episodes[2], DownloadFileManager.SERIES_POSTER_NAME).apply { write() }
+        assertEquals(own, files.posterFile(episodes))
+    }
+
     private fun File.write() = apply { parentFile?.mkdirs() }.writeBytes(ByteArray(10))
 
     /** Another finished download, and a file wherever one of [notPlainIds] would lead. */

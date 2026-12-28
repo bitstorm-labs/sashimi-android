@@ -14,9 +14,10 @@ object OfflineImages {
     private val files: DownloadFileManager get() = ServiceLocator.downloadFileManager
 
     /** Local poster for a downloaded item (series poster wins for episodes), or null. */
-    fun localPoster(key: DownloadKey): File? =
-        files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME)
-            ?: files.localFile(key, DownloadFileManager.POSTER_NAME)
+    fun localPoster(key: DownloadKey): File? = files.posterFile(listOf(key))
+
+    /** A show's, from any of its downloaded episodes. */
+    fun localShowPoster(keys: List<DownloadKey>): File? = files.posterFile(keys)
 
     /** The item's own landscape art (an episode's still), for the Up Next card; else its backdrop. */
     fun localThumbnail(key: DownloadKey): File? =

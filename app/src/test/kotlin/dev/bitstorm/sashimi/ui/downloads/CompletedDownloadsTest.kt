@@ -124,6 +124,7 @@ class CompletedDownloadsTest {
                             onPlay = { played += it.key },
                             onDelete = { deleted += it.itemId },
                             posterOf = { null },
+                            showPosterOf = { null },
                         )
                     }
                 }

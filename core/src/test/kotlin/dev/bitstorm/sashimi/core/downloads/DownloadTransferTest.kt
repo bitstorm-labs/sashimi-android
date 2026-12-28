@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -35,11 +37,14 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Runs [DownloadManager.performDownload] against a local server, with a real
@@ -67,6 +72,8 @@ class DownloadTransferTest {
 
     /** As [routes], for an answer that depends on the request; asked first. */
     private val ranged = mutableMapOf<String, (RecordedRequest) -> MockResponse>()
+
+    private val network by lazy { NetworkMonitor(context) }
 
     @Before
     fun setUp() {
@@ -96,7 +103,7 @@ class DownloadTransferTest {
                 repository = repository,
                 fileManager = files,
                 clientFor = { client },
-                networkMonitor = NetworkMonitor(context),
+                networkMonitor = network,
                 authenticated = authenticated,
                 scope = scope,
                 tierEncodes = ledger,
@@ -110,6 +117,14 @@ class DownloadTransferTest {
         server.shutdown()
         db.close()
         root.deleteRecursively()
+    }
+
+    private fun setOnline(isOnline: Boolean) {
+        val connectivity = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val wifi = ShadowNetworkCapabilities.newInstance()
+        if (isOnline) shadowOf(wifi).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork, wifi)
+        network.refresh()
     }
 
     /**
@@ -281,6 +296,35 @@ class DownloadTransferTest {
             withTimeout(10_000) { while (files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME) == null) delay(10) }
             assertEquals("episode", files.localFile(key, DownloadFileManager.POSTER_NAME)!!.readText())
             assertEquals("show", files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME)!!.readText())
+        }
+
+    @Test
+    fun `a poster the server failed to give is asked for again, and doesn't cost the show its own`() =
+        runBlocking {
+            insertRow(DownloadQuality.ORIGINAL)
+            repository.upsert(repository.get(key)!!.copy(itemType = "Episode", seriesId = "show-1"))
+            routes["/Items/item-1/Download"] = { MockResponse().setBody("video") }
+            routes["/Items/item-1/Images/Primary"] = { MockResponse().setResponseCode(503) }
+            download()
+
+            routes["/Items/show-1/Images/Primary"] = { MockResponse().setBody("show") }
+            val asked = AtomicInteger()
+            routes["/Items/item-1/Images/Primary"] = {
+                if (asked.getAndIncrement() == 0) MockResponse().setResponseCode(503) else MockResponse().setBody("episode")
+            }
+            authenticated.value = true
+            withTimeout(10_000) { while (files.localFile(key, DownloadFileManager.SERIES_POSTER_NAME) == null) delay(10) }
+
+            // Gone and back: the server can be reached again.
+            withTimeout(10_000) {
+                while (files.localFile(key, DownloadFileManager.POSTER_NAME) == null) {
+                    setOnline(false)
+                    delay(20)
+                    setOnline(true)
+                    delay(20)
+                }
+            }
+            assertEquals("episode", files.localFile(key, DownloadFileManager.POSTER_NAME)!!.readText())
         }
 
     @Test

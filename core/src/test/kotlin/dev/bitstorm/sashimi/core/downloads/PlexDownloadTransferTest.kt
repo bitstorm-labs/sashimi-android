@@ -660,6 +660,27 @@ class PlexDownloadTransferTest {
     }
 
     @Test
+    fun `a poster the server failed to give is asked for again while the app runs`() {
+        insert(DownloadQuality.ORIGINAL)
+        plex.answer(FILE, MockResponse().setBody("the film"))
+        download()
+        plex.answer(
+            "/photo/:/transcode",
+            MockResponse().setResponseCode(503),
+            MockResponse().setBody("picture"),
+        )
+        authenticated.value = true
+        until {
+            setOnline(false)
+            Thread.sleep(20)
+            setOnline(true)
+            Thread.sleep(20)
+            files.localFile(key, "poster.jpg") != null
+        }
+        assertEquals("picture", files.localFile(key, "poster.jpg")!!.readText())
+    }
+
+    @Test
     fun `a poster the server doesn't have is asked for once while the app runs`() {
         insert(DownloadQuality.ORIGINAL)
         plex.answer(FILE, MockResponse().setBody("the film"))
