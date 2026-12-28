@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Two whole sentences in one message: what failed, then what to do. Japanese takes no space. -->
+    <string name="common_two_sentences">%1$s %2$s</string>
+</resources>
