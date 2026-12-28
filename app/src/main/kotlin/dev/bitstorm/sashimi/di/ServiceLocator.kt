@@ -638,6 +638,7 @@ object ServiceLocator {
                 hides = continueWatchingHides,
                 scope = appScope + Dispatchers.Main.immediate,
                 now = SystemClock::elapsedRealtime,
+                refusals = route.refusals,
             )
         casting = Casting(devices, playback)
         appScope.launch(Dispatchers.Main.immediate) {

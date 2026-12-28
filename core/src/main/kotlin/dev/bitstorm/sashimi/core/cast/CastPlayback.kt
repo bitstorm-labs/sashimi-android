@@ -47,12 +47,14 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -109,6 +111,9 @@ enum class CastTrouble {
     OTHER_NETWORK,
     SERVER,
     NOT_CONVERTED,
+
+    /** The VPN runs over mobile data, which the viewer hasn't allowed. */
+    MOBILE_DATA,
     TV,
 
     /** Nobody's fault: the TV's remote, somebody else's phone, or the TV is gone. */
@@ -158,6 +163,8 @@ class CastPlayback(
     private val hides: ContinueWatchingHides?,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    /** The relay didn't ask the server, as that would have taken mobile data: see [RelayRoute.refusals]. */
+    refusals: Flow<Unit> = emptyFlow(),
 ) {
     private val _state = MutableStateFlow<CastState?>(null)
 
@@ -240,6 +247,7 @@ class CastPlayback(
 
     init {
         scope.launch { devices.connection.collect(::onConnection) }
+        scope.launch { refusals.collect { finish(CastTrouble.MOBILE_DATA) } }
     }
 
     /** Where the title is, by its own clock. */

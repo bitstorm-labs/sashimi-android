@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
@@ -88,6 +89,7 @@ class CastPlaybackTest {
 
     @Volatile private var hasBegunRelay = false
     private var hasSameAddress = true
+    private val refusals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val client by lazy {
         JellyfinClient("dev").apply { configure(server.url("/").toString().trimEnd('/'), TOKEN, "u") }
     }
@@ -122,6 +124,7 @@ class CastPlaybackTest {
             hides = null,
             scope = scope,
             now = { scheduler.currentTime },
+            refusals = refusals,
         )
     }
     private val ends = mutableListOf<CastEnd>()
@@ -263,7 +266,7 @@ class CastPlaybackTest {
         until("closed") { !isReachable(url) }
         assertNull(playback.state.value)
         assertEquals(true, devices.stoppedTv)
-        assertNull(relays.single().serve(CastSource(server.url("/x.m3u8").toString())))
+        until("for good") { relays.single().serve(CastSource(server.url("/x.m3u8").toString())) == null }
     }
 
     @Test
@@ -301,6 +304,27 @@ class CastPlaybackTest {
         assertNotNull(playback.state.value)
         tv.says(TvState.PLAYING, url = "http://10.0.0.9/theirs")
         until("somebody else's") { playback.state.value == null }
+    }
+
+    @Test
+    fun `it ends and says why when only mobile data is left, before it plays and after`() {
+        tv.answer = CompletableDeferred()
+        playback.castTo("tv", this) { request() }
+        until("loading") { tv.loaded.size == 1 }
+        val url = tv.video.url
+        refusals.tryEmit(Unit)
+        until("over") { !playback.isInUse.value }
+        until("closed") { !isReachable(url) }
+        until("ended on the server") { "DELETE /Videos/ActiveEncodings" in asked }
+
+        tv.answer = CompletableDeferred(true)
+        playback.castTo("tv", this) { request() }
+        isOnTv(2)
+        pass(20_000)
+        refusals.tryEmit(Unit)
+        until("over") { !playback.isInUse.value }
+        assertEquals(List(2) { CastEnd(tv.name, CastTrouble.MOBILE_DATA) }, ends)
+        assertEquals(80_000L, playback.takeBack(this)?.positionMs)
     }
 
     @Test

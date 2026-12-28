@@ -29,6 +29,7 @@
     <string name="cast_trouble_network">%1$s is on another network. Connect this device to the same Wi-Fi.</string>
     <string name="cast_trouble_server">Couldn\'t get this from the server to play on %1$s.</string>
     <string name="cast_trouble_not_converted">The server didn\'t convert this video, so it can\'t be played on %1$s.</string>
+    <string name="cast_trouble_mobile_data">Not playing on %1$s: your VPN is using mobile data. Connect it over Wi-Fi, or turn on Download over Mobile Data in Settings.</string>
     <string name="cast_trouble_tv">%1$s couldn\'t play this.</string>
     <string name="cast_trouble_stopped">Stopped on %1$s.</string>
 </resources>

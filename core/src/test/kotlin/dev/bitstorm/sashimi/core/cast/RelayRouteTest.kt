@@ -9,8 +9,18 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkInfo
 import androidx.test.core.app.ApplicationProvider
+import dev.bitstorm.sashimi.core.server.LocalNetwork
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import okhttp3.Dns
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -25,6 +35,7 @@ import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowNetworkInfo
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.InetAddress
 
 /** Which network a film for the TV is fetched over. */
@@ -87,19 +98,70 @@ class RelayRouteTest {
     }
 
     @Test
-    fun `a server behind a VPN is reached through the VPN`() {
+    fun `with a VPN it is the usual way`() {
         wifi()
         network(0, "100.64.0.3", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI, isUsual = true)
         assertEquals(true, route.client(here).isUsual())
     }
 
     @Test
-    fun `a VPN over mobile data is used only by who allows mobile data`() {
-        val wifi = wifi()
-        network(0, "100.64.0.3", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_CELLULAR, isUsual = true)
-        assertEquals(true, route.client(here).isOver(wifi))
-        allowsMobileData = true
+    fun `with a VPN that isn't the usual way yet it isn't the Wi-Fi either`() {
+        network(0, "192.168.5.7", NetworkCapabilities.TRANSPORT_WIFI, isUsual = true)
+        assertEquals(false, route.client(here).isUsual())
+        network(5, "100.64.0.3", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI)
         assertEquals(true, route.client(here).isUsual())
+        network(6, "100.64.0.4", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_CELLULAR)
+        assertThrows(IOException::class.java) { route.client(here) }
+    }
+
+    private fun ask(
+        client: OkHttpClient,
+        server: MockWebServer,
+    ) = client.newCall(Request.Builder().url(server.url("/")).build()).execute().use { it.code }
+
+    @Test
+    fun `a VPN over mobile data is used only by who allows mobile data, and the server isn't asked otherwise`() {
+        val refused = mutableListOf<Unit>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        scope.launch { route.refusals.collect(refused::add) }
+        val local = InetAddress.getByName("127.0.0.1") as Inet4Address
+        wifi()
+        network(0, "100.64.0.3", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_CELLULAR, isUsual = true)
+        MockWebServer().use { server ->
+            server.dispatcher =
+                object : Dispatcher() {
+                    override fun dispatch(request: RecordedRequest) = MockResponse().setBody("#EXTM3U\n#EXT-X-ENDLIST\n")
+                }
+            server.start(local, 0)
+            CastRelay.start(local, listOf(LocalNetwork(local, 8, open = { error("Not for this") })), route::client)!!.use { relay ->
+                val url = relay.serve(CastSource(server.url("/x.m3u8").toString()))!!
+
+                fun status() = OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { it.code }
+                assertEquals(502, status())
+                assertEquals(0, server.requestCount)
+                assertEquals(1, refused.size)
+
+                allowsMobileData = true
+                assertEquals(200, status())
+                assertEquals(1, server.requestCount)
+                assertEquals(1, refused.size)
+            }
+        }
+        scope.cancel()
+    }
+
+    @Test
+    fun `nothing is asked on the way there was, once it is another`() {
+        network(0, "100.64.0.3", NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI, isUsual = true)
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse())
+            val client = route.client(here)
+            assertEquals(200, ask(client, server))
+            shadowOf(manager).clearAllNetworks()
+            wifi()
+            assertThrows(IOException::class.java) { ask(client, server) }
+            assertEquals(1, server.requestCount)
+        }
     }
 
     @Test

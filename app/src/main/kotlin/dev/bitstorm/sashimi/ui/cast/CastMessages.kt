@@ -18,6 +18,7 @@ internal fun castMessage(
             CastTrouble.OTHER_NETWORK -> R.string.cast_trouble_network
             CastTrouble.SERVER -> R.string.cast_trouble_server
             CastTrouble.NOT_CONVERTED -> R.string.cast_trouble_not_converted
+            CastTrouble.MOBILE_DATA -> R.string.cast_trouble_mobile_data
             CastTrouble.TV -> R.string.cast_trouble_tv
             CastTrouble.STOPPED -> R.string.cast_trouble_stopped
         }
