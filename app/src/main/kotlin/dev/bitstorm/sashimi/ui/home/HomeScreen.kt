@@ -83,8 +83,8 @@ import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.ServerAddress
 import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
 import dev.bitstorm.sashimi.ui.library.libraryIcon
-import dev.bitstorm.sashimi.ui.settings.originAmong
 import dev.bitstorm.sashimi.ui.lists.rowTitleWords
+import dev.bitstorm.sashimi.ui.settings.originAmong
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary

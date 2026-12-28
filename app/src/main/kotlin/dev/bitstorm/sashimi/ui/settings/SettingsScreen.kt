@@ -65,9 +65,9 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
-import dev.bitstorm.sashimi.ui.player.labelRes
 import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
+import dev.bitstorm.sashimi.ui.requests.nameWords
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -263,7 +263,7 @@ fun SettingsScreen(
                         is dev.bitstorm.sashimi.core.seerr.SeerrAuthState.SignedIn ->
                             stringResource(
                                 R.string.settings_requests_signed_in,
-                                s.account.name,
+                                s.account.nameWords().asString(),
                             )
                         dev.bitstorm.sashimi.core.seerr.SeerrAuthState.Expired -> stringResource(R.string.settings_requests_expired)
                         else -> stringResource(R.string.settings_requests)

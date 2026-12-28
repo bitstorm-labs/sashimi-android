@@ -1,7 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
 import android.app.Application
-import android.content.Context
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -155,8 +154,6 @@ class TvSettingsTest {
         tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
         assertFocused(resources.getString(section.titleRes))
     }
-
-    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     @Test
     fun `moving onto a section shows it, OK goes in, and Back returns to its line`() {

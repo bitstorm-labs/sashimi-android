@@ -90,9 +90,6 @@ internal fun TvSettingsScreen(
         if (isSignedIn && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
     var section by remember { mutableStateOf(start) }
-    // Read so that a change of language composes this again.
-    LocalConfiguration.current
-    val resources = LocalResources.current
     val plugins = serverPluginsUi(session, isNeeded = section == TvSettingsSection.PLUGINS)
     TvSettings(
         rows = { section ->

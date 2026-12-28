@@ -9,6 +9,7 @@ import dev.bitstorm.sashimi.ui.home.ListRowData
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
 import dev.bitstorm.sashimi.ui.home.displayName
 import dev.bitstorm.sashimi.ui.home.recentlyAddedTitle
+import dev.bitstorm.sashimi.ui.lists.listRowTitle
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.uiText
@@ -127,7 +128,7 @@ private fun listRow(
     data?.let {
         TvHomeRow(
             key = row.id,
-            title = UiText.Raw(it.list.rowTitle),
+            title = listRowTitle(it.list.rowTitle),
             cards = it.list.items.map { card -> TvCardItem(card.item, isNew = card.display.id in it.newIds) },
         )
     }
