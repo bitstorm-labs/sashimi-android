@@ -50,8 +50,8 @@ sealed interface CastConnection {
         val tv: CastTv,
     ) : CastConnection
 
-    /** It didn't come to a connection. */
-    data class Failed(
+    /** It didn't come to a connection. No data class: failing twice in a row is told twice. */
+    class Failed(
         val name: String,
     ) : CastConnection
 }

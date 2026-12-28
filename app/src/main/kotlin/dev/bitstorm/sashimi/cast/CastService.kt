@@ -34,6 +34,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -42,8 +43,9 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 /**
- * Runs while something plays on a TV: the notification and the lock screen's controls, and what keeps this device up and
- * awake, as the TV gets its video through it. On its own screen the app needs none of this and pauses when it is left.
+ * Runs from when a TV is picked until nothing plays on it any more: the notification and the lock screen's controls, and
+ * what keeps this device up and awake, as the TV gets its video through it. On its own screen the app needs none of this and
+ * pauses when it is left.
  */
 @OptIn(UnstableApi::class)
 class CastService : MediaSessionService() {
@@ -76,7 +78,7 @@ class CastService : MediaSessionService() {
     }
 
     private fun follow(playback: CastPlayback) {
-        val player = CastSessionPlayer(playback, mainLooper).also { this.player = it }
+        val player = CastSessionPlayer(playback, mainLooper) { getString(R.string.cast_connecting, it) }.also { this.player = it }
         val stop =
             CommandButton
                 .Builder(CommandButton.ICON_STOP)
@@ -96,12 +98,15 @@ class CastService : MediaSessionService() {
                 .also { this.session = it }
         addSession(session)
         scope.launch {
-            playback.state.collect { state ->
-                if (state == null) end() else player.refresh()
-            }
+            playback.isInUse.collect { if (!it) end() }
         }
         scope.launch {
-            playback.state.map { it?.isPlaying == true || it?.isLoading == true }.distinctUntilChanged().collectLatest { isBusy ->
+            combine(playback.state, playback.connectingTo) { state, name -> state != null || name != null }.collect { player.refresh() }
+        }
+        scope.launch {
+            combine(playback.state, playback.connectingTo) { state, name ->
+                name != null || state?.isPlaying == true || state?.isLoading == true
+            }.distinctUntilChanged().collectLatest { isBusy ->
                 if (!isBusy) delay(PAUSED_AWAKE_MS)
                 stayAwake(isBusy)
             }
@@ -156,8 +161,8 @@ class CastService : MediaSessionService() {
         session,
         ServiceLocator.casting
             ?.playback
-            ?.state
-            ?.value != null,
+            ?.isInUse
+            ?.value == true,
     )
 
     override fun onStartCommand(
@@ -169,8 +174,8 @@ class CastService : MediaSessionService() {
         // Nothing to come back to once the app was ended: the relay went with it.
         if (ServiceLocator.casting
                 ?.playback
-                ?.state
-                ?.value == null
+                ?.isInUse
+                ?.value != true
         ) {
             end()
         }
@@ -234,13 +239,13 @@ class CastService : MediaSessionService() {
         private const val PICTURE_WIDTH = 400
         private const val PICTURE_QUALITY = 85
 
-        /** Only works while the app is on screen, where casting begins. */
+        /** Only works while the app is on screen, where a TV is picked. */
         fun start(context: Context) {
             val service = Intent(context, CastService::class.java)
             try {
                 context.startService(service)
             } catch (_: IllegalStateException) {
-                // The app was left in the moment the TV answered. MainActivity asks again when it is back.
+                // The app was left in that very moment. MainActivity asks again when it is back.
             }
         }
     }

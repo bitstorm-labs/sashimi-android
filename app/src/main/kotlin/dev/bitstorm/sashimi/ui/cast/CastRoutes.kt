@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -36,16 +37,17 @@ internal fun rememberIsCasting(): Boolean {
 internal fun PlayHereOrOnTv(
     route: PlayerRoute,
     onTv: () -> Unit,
+    requestOf: (PlayerRoute) -> CastRequest? = ::castRequest,
     player: @Composable () -> Unit,
 ) {
     val isCasting = rememberIsCasting()
+    // Or the player here has handed its title over. Kept when the screen is built again: the TV isn't to start over then.
+    val wasCasting = rememberSaveable { isCasting }
     val request =
         remember {
             val isTitle = route.channelId == null && route.trailerItemId == null
-            if (isCasting && isTitle) castRequest(route) else null
+            if (isCasting && wasCasting && isTitle) requestOf(route) else null
         }
-    // Or the player here has just handed its title over.
-    val wasCasting = remember { isCasting }
     val goes = isCasting && route.channelId == null && route.trailerItemId == null && (request != null || !wasCasting)
     val go by rememberUpdatedState(onTv)
     LaunchedEffect(goes) {

@@ -6,7 +6,11 @@ import android.content.ComponentName
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.gms.cast.MediaStatus
 import com.google.android.gms.cast.framework.media.CastMediaOptions
+import dev.bitstorm.sashimi.core.cast.TvEnd
+import dev.bitstorm.sashimi.core.cast.TvState
+import dev.bitstorm.sashimi.core.cast.TvStatus
 import dev.bitstorm.sashimi.core.cast.TvVideo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -83,6 +87,34 @@ class CastManifestTest {
             media.keys().asSequence().toSet() -
                 setOf("contentId", "streamType", "contentType", "metadata", "duration", "hlsSegmentFormat", "hlsVideoSegmentFormat"),
         )
+    }
+
+    @Test
+    fun `the library's numbers become what the TV is doing, and why it stopped`() {
+        val url = "http://10.0.0.5:4000/key/0.m3u8"
+        val states =
+            mapOf(
+                MediaStatus.PLAYER_STATE_PLAYING to TvState.PLAYING,
+                MediaStatus.PLAYER_STATE_PAUSED to TvState.PAUSED,
+                MediaStatus.PLAYER_STATE_BUFFERING to TvState.BUFFERING,
+                MediaStatus.PLAYER_STATE_LOADING to TvState.BUFFERING,
+                MediaStatus.PLAYER_STATE_UNKNOWN to TvState.IDLE,
+            )
+        states.forEach { (said, state) ->
+            // The reason is left over from the video before while the next one is on.
+            assertEquals(TvStatus(state, url), tvStatus(said, MediaStatus.IDLE_REASON_NONE, url))
+            if (state != TvState.IDLE) assertEquals(TvStatus(state, url), tvStatus(said, MediaStatus.IDLE_REASON_FINISHED, url))
+        }
+        val ends =
+            mapOf(
+                MediaStatus.IDLE_REASON_NONE to TvEnd.NONE,
+                MediaStatus.IDLE_REASON_FINISHED to TvEnd.FINISHED,
+                MediaStatus.IDLE_REASON_CANCELED to TvEnd.STOPPED,
+                MediaStatus.IDLE_REASON_ERROR to TvEnd.FAILED,
+                MediaStatus.IDLE_REASON_INTERRUPTED to TvEnd.NONE,
+            )
+        ends.forEach { (said, end) -> assertEquals(TvStatus(TvState.IDLE, url, end), tvStatus(MediaStatus.PLAYER_STATE_IDLE, said, url)) }
+        assertEquals("nothing said yet", TvStatus(), tvStatus(null, null, null))
     }
 
     /** A TV has no Play services module for it, and loading a class of the library there could end the app. */

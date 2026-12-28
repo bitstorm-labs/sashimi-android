@@ -96,8 +96,8 @@ class MainActivity : ComponentActivity() {
         ServiceLocator.remotePresence.setForeground(true)
         if (ServiceLocator.casting
                 ?.playback
-                ?.state
-                ?.value != null
+                ?.isInUse
+                ?.value == true
         ) {
             CastService.start(this)
         }

@@ -116,6 +116,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -397,6 +398,15 @@ class PlayerViewModel(
     /** Came back from a TV that somebody else stopped: the first thing loaded waits to be played. */
     private var standsStill = false
 
+    /** The title has been handed to a TV, and nothing plays here until it comes back: see [returnFromTv]. */
+    private val isOnTv = MutableStateFlow(false)
+
+    /** What came back from the TV and isn't loaded yet. It can be another episode than the one that went. */
+    private var goesOnFrom: CastHandBack? = null
+
+    /** Whether it played when the app was left, which pauses it. */
+    private var playedWhenLeft = false
+
     // MARK: Up Next
     private var upNextTicker: Job? = null
     private var followingJob: Job? = null
@@ -600,8 +610,8 @@ class PlayerViewModel(
             renegotiate { watch { tuner.tune(channelId) } }
             return
         }
-        val playbackTargetId = trailerItemId ?: itemId
-        val fromTv = if (startsOver || trailerItemId != null) null else cast?.takeHandBack(itemId, serverId)
+        val playbackTargetId = trailerItemId ?: goesOnFrom?.itemId ?: itemId
+        val fromTv = goesOnFrom ?: if (startsOver || trailerItemId != null) null else cast?.takeHandBack(itemId, serverId)
         fromTv?.let(::takeOver)
         // Prefer a completed local download whenever one exists — even online
         // (matches the Swift MobilePlayerView localFileURL gate). Trailers never
@@ -609,6 +619,7 @@ class PlayerViewModel(
         val localFile = if (trailerItemId == null) runCatchingCancellable { localDownload(playbackTargetId) }.getOrNull() else null
 
         if (localFile != null) {
+            goesOnFrom = null
             prepareLocal(localFile.first, localFile.second, startTicksOverride = fromTv?.let { it.positionMs * Ticks.PER_MS })
             return
         }
@@ -635,6 +646,7 @@ class PlayerViewModel(
             return
         }
         currentItem = fresh
+        goesOnFrom = null
         // Trailers always play from the beginning.
         val fromBeginning = startFromBeginning || trailerItemId != null
         startTracks(fresh)
@@ -678,7 +690,7 @@ class PlayerViewModel(
                 itemId = item.id,
                 startMs = ticks / Ticks.PER_MS,
                 quality = _state.value.selectedQuality,
-                plays = player.playWhenReady || _state.value.isLoading,
+                plays = if (isBackgrounded) playedWhenLeft else isMeantToPlay(),
             )
         listOf(initialLoad, prepareJob, downloadJob, watchdogJob, segmentsJob).forEach { it?.cancel() }
         stopProgressLoop()
@@ -696,7 +708,44 @@ class PlayerViewModel(
         // This may be gone in a moment, and the reports aren't.
         prior?.takeIf { it.isTranscoding }?.playSessionId?.let { session -> reports.send { engine.stopTranscode(session) } }
         _state.update { it.copy(isLoading = true, error = null, errorRetryable = false, switchingTo = null, skipSegment = null) }
+        lastGoodPositionMs = ticks / Ticks.PER_MS
+        isOnTv.value = true
         return request
+    }
+
+    private fun isMeantToPlay() = player.playWhenReady || (_state.value.isLoading && !standsStill)
+
+    /**
+     * Goes on here once the TV is done with what this handed over, for as long as this is called. The screen calls it while
+     * it is in front: usually the TV's controls have taken its place by then, and this player is gone. But when the app was
+     * left meanwhile, or the TV gave up at once, it is still there with nothing to play.
+     */
+    suspend fun returnFromTv() {
+        val cast = cast ?: return
+        combine(isOnTv, cast.isInUse) { isOnTv, isInUse -> isOnTv && !isInUse }.collect { if (it) takeBack(cast) }
+    }
+
+    private fun takeBack(cast: CastPlayback) {
+        isOnTv.value = false
+        val back = cast.takeBack(this)?.takeIf { it.serverId == serverId }
+        if (back?.hasEnded == true) {
+            _state.update { it.copy(playbackEnded = true) }
+            return
+        }
+        if (back == null) {
+            // Nothing is known of it. The place it left from is.
+            standsStill = true
+            retryPlayback()
+            return
+        }
+        initialLoad?.cancel()
+        prepareJob?.cancel()
+        // Another episode's have nothing to do with this one, and a download may be of the first.
+        recovery.nextItem()
+        localKey = null
+        lastGoodPositionMs = back.positionMs
+        goesOnFrom = back
+        initialLoad = scope.launch { loadInitial() }
     }
 
     private fun startWatchdog() {
@@ -1474,7 +1523,7 @@ class PlayerViewModel(
             renegotiate { watch { tuner.tune(wanted) } }
             return
         }
-        val item = currentItem
+        val item = currentItem.takeIf { goesOnFrom == null }
         if (item == null) {
             _state.update { it.copy(isLoading = true, error = null, errorRetryable = false) }
             initialLoad = scope.launch { loadInitial() }
@@ -2179,6 +2228,8 @@ class PlayerViewModel(
 
     /** The app left the foreground (not for PiP): nothing plays or counts down until it is back. */
     fun onBackgrounded() {
+        // A TV that is still being connected plays on, though this has to stop.
+        if (!isBackgrounded) playedWhenLeft = isMeantToPlay()
         isBackgrounded = true
         player.pause()
         dispatchUpNext(UpNextEvent.Pause)

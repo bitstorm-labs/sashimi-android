@@ -17,6 +17,7 @@ import dev.bitstorm.sashimi.core.cast.CastLedger
 import dev.bitstorm.sashimi.core.cast.CastPlayback
 import dev.bitstorm.sashimi.core.cast.CastRelay
 import dev.bitstorm.sashimi.core.cast.PrefsCastLedger
+import dev.bitstorm.sashimi.core.cast.RelayRoute
 import dev.bitstorm.sashimi.core.cast.endLastCast
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.HomeChannels
@@ -618,11 +619,13 @@ object ServiceLocator {
         app: Context,
         devices: CastDevices,
         ledger: CastLedger,
+        commands: () -> Flow<RemoteCommand> = { remoteControl.commands },
     ) {
+        val route = RelayRoute(app) { appSettings.downloadOverMobileData.value }
         val playback =
             CastPlayback(
                 devices = devices,
-                startRelay = { tv -> CastRelay.start(tv, localNetworks()) },
+                startRelay = { tv -> CastRelay.start(tv, localNetworks(), route::client) },
                 isStillAt = { tv, url ->
                     localNetworks().firstOrNull { it.contains(tv) }?.address?.hostAddress == url.toHttpUrlOrNull()?.host
                 },
@@ -638,16 +641,13 @@ object ServiceLocator {
             )
         casting = Casting(devices, playback)
         appScope.launch(Dispatchers.Main.immediate) {
-            // The notification, and what keeps this device awake to hand the TV its video.
-            playback.state
-                .map { it != null }
-                .distinctUntilChanged()
-                .filter { it }
-                .collect { CastService.start(app) }
+            // The notification, and what keeps this device awake to hand the TV its video. From when the TV is picked: once
+            // it is connected the app may be out of sight, and Android doesn't let it begin then.
+            playback.isInUse.filter { it }.collect { CastService.start(app) }
         }
         appScope.launch(Dispatchers.Main.immediate) {
             // Stop on the server's dashboard. The socket is the active server's.
-            remoteControl.commands.filter { it == RemoteCommand.Stop }.collect {
+            commands().filter { it == RemoteCommand.Stop }.collect {
                 if (playback.state.value?.serverId == session.activeServerId.value) playback.stop(bringsBack = false)
             }
         }

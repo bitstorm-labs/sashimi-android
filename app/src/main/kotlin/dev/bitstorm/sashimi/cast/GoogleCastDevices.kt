@@ -235,6 +235,30 @@ class GoogleCastDevices private constructor(
     }
 }
 
+/** What the library's numbers say. Null while the TV has said nothing. */
+internal fun tvStatus(
+    playerState: Int?,
+    idleReason: Int?,
+    contentId: String?,
+): TvStatus {
+    val state =
+        when (playerState) {
+            MediaStatus.PLAYER_STATE_PLAYING -> TvState.PLAYING
+            MediaStatus.PLAYER_STATE_PAUSED -> TvState.PAUSED
+            MediaStatus.PLAYER_STATE_BUFFERING, MediaStatus.PLAYER_STATE_LOADING -> TvState.BUFFERING
+            else -> TvState.IDLE
+        }
+    val end =
+        when (idleReason.takeIf { state == TvState.IDLE }) {
+            MediaStatus.IDLE_REASON_FINISHED -> TvEnd.FINISHED
+            MediaStatus.IDLE_REASON_ERROR -> TvEnd.FAILED
+            MediaStatus.IDLE_REASON_CANCELED -> TvEnd.STOPPED
+            // Interrupted: by another video, which says so itself.
+            else -> TvEnd.NONE
+        }
+    return TvStatus(state, contentId, end)
+}
+
 private class SessionTv(
     private val session: CastSession,
 ) : CastTv {
@@ -267,22 +291,7 @@ private class SessionTv(
 
     private fun refresh() {
         val said = client?.mediaStatus
-        val state =
-            when (said?.playerState) {
-                MediaStatus.PLAYER_STATE_PLAYING -> TvState.PLAYING
-                MediaStatus.PLAYER_STATE_PAUSED -> TvState.PAUSED
-                MediaStatus.PLAYER_STATE_BUFFERING, MediaStatus.PLAYER_STATE_LOADING -> TvState.BUFFERING
-                else -> TvState.IDLE
-            }
-        val end =
-            when (said?.idleReason.takeIf { state == TvState.IDLE }) {
-                MediaStatus.IDLE_REASON_FINISHED -> TvEnd.FINISHED
-                MediaStatus.IDLE_REASON_ERROR -> TvEnd.FAILED
-                MediaStatus.IDLE_REASON_CANCELED -> TvEnd.STOPPED
-                // Interrupted: by another video, which says so itself.
-                else -> TvEnd.NONE
-            }
-        _status.value = TvStatus(state, said?.mediaInfo?.contentId, end)
+        _status.value = tvStatus(said?.playerState, said?.idleReason, said?.mediaInfo?.contentId)
     }
 
     override val positionMs: Long get() = client?.approximateStreamPosition ?: 0

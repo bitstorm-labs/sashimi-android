@@ -61,6 +61,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
@@ -729,7 +730,7 @@ class PlayerViewModelTest {
         val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)) as Inet4Address
         return CastPlayback(
             devices = tvs,
-            startRelay = { CastRelay.start(it, listOf(LocalNetwork(here, 8, open = { error("Not for this") }))) },
+            startRelay = { CastRelay.start(it, listOf(LocalNetwork(here, 8, open = { error("Not for this") }))) { OkHttpClient() } },
             isStillAt = { _, _ -> true },
             engineFor = {
                 PlaybackEngine(it, DeviceProfileBuilder(FixedCodecCapabilities(emptySet(), emptyMap(), AudioOutput(emptySet(), 2))))
@@ -830,6 +831,98 @@ class PlayerViewModelTest {
         assertNull(cast.state.value)
     }
 
+    /** As when the phone is locked right after the TV was picked. */
+    private fun leftWhileConnecting(
+        cast: CastPlayback,
+        vm: PlayerViewModel,
+    ) {
+        tvs.answers = false
+        vm.isOnAt(620_000)
+        vm.castTo("tv")
+        until("asked for") { tvs.connection.value is CastConnection.Connecting }
+        vm.onBackgrounded()
+        tvs.connection.value = CastConnection.Connected(tvs.tv)
+        until("on the TV") { cast.state.value?.item != null && cast.state.value?.isLoading == false }
+    }
+
+    private fun PlayerViewModel.comesBack() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        onForegrounded()
+        castScope.launch { returnFromTv() }
+    }
+
+    @Test
+    fun `left before the TV answers, it still plays there`() {
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        leftWhileConnecting(cast, vm)
+        assertTrue(tvs.tv.video.plays)
+        assertEquals(620_000L, tvs.tv.video.startMs)
+        cast.stop(bringsBack = false)
+    }
+
+    @Test
+    fun `paused and left before the TV answers, it is paused there`() {
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        vm.isOnAt(620_000)
+        vm.player.pause()
+        leftWhileConnecting(cast, vm)
+        assertFalse(tvs.tv.video.plays)
+        cast.stop(bringsBack = false)
+    }
+
+    @Test
+    fun `a player that finds the TV done when the app comes back goes on from there`() {
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        leftWhileConnecting(cast, vm)
+        cast.seekTo(700_000)
+        tvs.tv.says(TvState.IDLE, TvEnd.STOPPED)
+        until("over") { !cast.isInUse.value }
+        assertTrue(vm.state.value.isLoading)
+        vm.comesBack()
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertEquals(700L, startedAtSeconds(negotiations.last()))
+        assertFalse("nobody pressed play", vm.player.playWhenReady)
+        vm.player.play()
+        assertTrue(vm.player.playWhenReady)
+    }
+
+    @Test
+    fun `it goes on with the episode the TV got to, and closes after the last`() {
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        leftWhileConnecting(cast, vm)
+        until("its neighbours are known") {
+            cast.state.value
+                ?.neighbours
+                ?.next != null
+        }
+        cast.playNext()
+        until("the next is on") { tvs.tv.loaded.size == 2 && cast.state.value?.isLoading == false }
+        cast.stop(bringsBack = false)
+        vm.comesBack()
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        assertTrue(vm.state.value.title, "Episode 2" in "${vm.state.value.title} ${vm.state.value.subtitle}")
+
+        episodes = 2
+        tvs.answers = true
+        vm.player.play()
+        vm.castTo("tv")
+        until("on the TV again") { tvs.tv.loaded.size == 3 && cast.state.value?.isPlaying == true }
+        cast.seekTo(cast.state.value!!.durationMs - 1_000)
+        until("near its end") { cast.positionMs > 0 }
+        tvs.tv.says(TvState.IDLE, TvEnd.FINISHED)
+        until("over") { !cast.isInUse.value }
+        vm.comesBack()
+        until("closed") { vm.state.value.playbackEnded }
+    }
+
     /** Other apps can read what the session says, and the system shows it on the lock screen. */
     @Test
     fun `the system's controls steer the TV, and are told no address`() {
@@ -840,7 +933,7 @@ class PlayerViewModelTest {
             castTo("tv")
         }
         until("on the TV") { cast.state.value?.isPlaying == true && cast.state.value?.item != null }
-        val outside = CastSessionPlayer(cast, Looper.getMainLooper())
+        val outside = CastSessionPlayer(cast, Looper.getMainLooper()) { it }
         outside.show("e1", byteArrayOf(1))
         val item = checkNotNull(outside.currentMediaItem)
         assertNull(item.localConfiguration)

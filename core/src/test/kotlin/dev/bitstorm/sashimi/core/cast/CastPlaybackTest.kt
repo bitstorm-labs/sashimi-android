@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.mockwebserver.Dispatcher
@@ -44,6 +45,8 @@ import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Casting with a made-up TV, a made-up server and the relay between them as it is. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,8 +77,16 @@ class CastPlaybackTest {
     private val tv = FakeTv()
     private val devices = FakeCastDevices(tv)
     private val ledger = InMemoryCastLedger()
+    private val upstream = OkHttpClient()
     private val relays = mutableListOf<CastRelay>()
     private var isOnNetwork = true
+
+    /** Holds up the relay's start, and the server's answer to where it was stopped. */
+    @Volatile private var starting = CountDownLatch(0)
+
+    @Volatile private var stopping = CountDownLatch(0)
+
+    @Volatile private var hasBegunRelay = false
     private var hasSameAddress = true
     private val client by lazy {
         JellyfinClient("dev").apply { configure(server.url("/").toString().trimEnd('/'), TOKEN, "u") }
@@ -84,6 +95,8 @@ class CastPlaybackTest {
         CastPlayback(
             devices = devices,
             startRelay = { address ->
+                hasBegunRelay = true
+                starting.await(20, TimeUnit.SECONDS)
                 val networks =
                     if (isOnNetwork) {
                         listOf(
@@ -92,7 +105,7 @@ class CastPlaybackTest {
                     } else {
                         emptyList()
                     }
-                CastRelay.start(address, networks)?.also(relays::add)
+                CastRelay.start(address, networks) { upstream }?.also(relays::add)
             },
             isStillAt = { _, _ -> hasSameAddress },
             engineFor = {
@@ -122,6 +135,8 @@ class CastPlaybackTest {
     @After
     fun tearDown() {
         scope.cancel()
+        starting.countDown()
+        stopping.countDown()
         relays.forEach { it.close() }
         server.shutdown()
     }
@@ -130,6 +145,7 @@ class CastPlaybackTest {
         val path = request.requestUrl!!.encodedPath
         asked += "${request.method} $path"
         if (request.bodySize > 0) told += path to request.body.readUtf8()
+        if (path == "/Sessions/Playing/Stopped") stopping.await(20, TimeUnit.SECONDS)
         val json =
             when {
                 path == "/Users/Me" ->
@@ -248,6 +264,109 @@ class CastPlaybackTest {
         assertNull(playback.state.value)
         assertEquals(true, devices.stoppedTv)
         assertNull(relays.single().serve(CastSource(server.url("/x.m3u8").toString())))
+    }
+
+    @Test
+    fun `stopped while the server takes its time over the last place, it still ends what it converts`() {
+        cast()
+        stopping = CountDownLatch(1)
+        playback.selectQuality(QualityOption.P720)
+        until("told where the first one was") { told.any { it.first == "/Sessions/Playing/Stopped" } }
+        playback.stop(bringsBack = false)
+        stopping.countDown()
+        until("ended on the server") { "DELETE /Videos/ActiveEncodings" in asked }
+        until("nothing left to end at the next start") { ledger.load() == null }
+    }
+
+    @Test
+    fun `stopped while the relay starts, it doesn't go on listening`() {
+        starting = CountDownLatch(1)
+        playback.castTo("tv", this) { request() }
+        until("starting") { hasBegunRelay }
+        playback.stop(bringsBack = false)
+        starting.countDown()
+        until("closed") { relays.isNotEmpty() && relays.single().serve(CastSource(server.url("/x.m3u8").toString())) == null }
+    }
+
+    @Test
+    fun `what the TV says late of the stream before is not somebody else's`() {
+        cast()
+        val before = tv.video.url
+        playback.selectQuality(QualityOption.P720)
+        isOnTv(2)
+        tv.says(TvState.PLAYING, url = before)
+        scheduler.runCurrent()
+        tv.says(TvState.IDLE, TvEnd.STOPPED, url = before)
+        scheduler.runCurrent()
+        assertNotNull(playback.state.value)
+        tv.says(TvState.PLAYING, url = "http://10.0.0.9/theirs")
+        until("somebody else's") { playback.state.value == null }
+    }
+
+    @Test
+    fun `the app is needed from when a TV is picked until it is over`() {
+        devices.answers = false
+        val used = mutableListOf<Boolean>()
+        playback.isInUse.onEach(used::add).launchIn(CoroutineScope(scope.coroutineContext + UnconfinedTestDispatcher(scheduler)))
+        playback.castTo("tv", this) { request() }
+        assertEquals("Living Room TV", playback.connectingTo.value)
+        assertNull(playback.state.value)
+        devices.connection.value = CastConnection.Connected(tv)
+        isOnTv(1)
+        assertNull(playback.connectingTo.value)
+        playback.stop(bringsBack = false)
+        until("over") { !playback.isInUse.value }
+        assertEquals("without a gap", listOf(false, true, false), used)
+    }
+
+    @Test
+    fun `a TV that can't be reached isn't waited for, and is told of each time`() {
+        devices.answers = false
+        repeat(2) {
+            playback.castTo("tv", this) { request() }
+            devices.connection.value = CastConnection.Failed(tv.name)
+            until("given up") { !playback.isInUse.value }
+        }
+        assertEquals(List(2) { CastEnd(tv.name, CastTrouble.CONNECTION) }, ends)
+
+        playback.castTo("tv", this) { request() }
+        scheduler.advanceTimeBy(61_000)
+        scheduler.runCurrent()
+        assertFalse("nor one that says nothing", playback.isInUse.value)
+        assertEquals(3, ends.size)
+        assertEquals(CastConnection.None, devices.connection.value)
+
+        playback.castTo("tv", this) { request() }
+        scheduler.runCurrent()
+        playback.stop(bringsBack = false)
+        assertFalse("called off", playback.isInUse.value)
+        assertEquals(CastConnection.None, devices.connection.value)
+    }
+
+    @Test
+    fun `the player it came from gets it back whenever it asks, and no other does`() {
+        cast()
+        pass(20_000)
+        assertNull("still on the TV", playback.takeBack(this))
+        playback.stop(bringsBack = true)
+        scheduler.advanceTimeBy(3_600_000)
+        assertNull(playback.takeBack("another"))
+        val back = playback.takeBack(this)!!
+        assertEquals("e1" to 80_000L, back.itemId to back.positionMs)
+        assertFalse("not by itself, an hour later", back.plays)
+        assertNull("once", playback.takeBack(this))
+
+        playback.castTo("tv", this) { request() }
+        isOnTv(2)
+        playback.stop(bringsBack = true)
+        assertTrue("at once it goes on", playback.takeBack(this)!!.plays)
+        scheduler.runCurrent()
+
+        playback.castTo("tv", this) { request() }
+        isOnTv(3)
+        playback.forget(this)
+        playback.stop(bringsBack = true)
+        assertNull("it was closed", playback.takeBack(this))
     }
 
     @Test

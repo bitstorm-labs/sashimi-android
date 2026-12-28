@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 internal class CastSessionPlayer(
     private val playback: CastPlayback,
     looper: Looper,
+    private val connectingLine: (tvName: String) -> String,
 ) : SimpleBasePlayer(looper) {
     /** The picture, and the title it is of. */
     private var picture: Pair<String, ByteArray?>? = null
@@ -40,7 +41,7 @@ internal class CastSessionPlayer(
     }
 
     override fun getState(): State {
-        val current = playback.state.value ?: return State.Builder().setAvailableCommands(Player.Commands.EMPTY).build()
+        val current = playback.state.value ?: return playback.connectingTo.value?.let(::connecting) ?: nothing()
         val isWaiting = current.isLoading || current.isLost
         return State
             .Builder()
@@ -54,6 +55,41 @@ internal class CastSessionPlayer(
             .setSeekForwardIncrementMs(PlayerViewModel.SEEK_INCREMENT_MS)
             .setDeviceInfo(DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE).setMaxVolume(VOLUME_STEPS).build())
             .setDeviceVolume((playback.volume * VOLUME_STEPS).roundToInt())
+            .build()
+    }
+
+    private fun nothing() = State.Builder().setAvailableCommands(Player.Commands.EMPTY).build()
+
+    /** The TV has been picked: there is nothing to steer yet, but it can be called off. */
+    private fun connecting(tvName: String): State {
+        val line = MediaMetadata.Builder().setTitle(connectingLine(tvName)).build()
+        return State
+            .Builder()
+            .setAvailableCommands(
+                Player.Commands
+                    .Builder()
+                    .addAll(
+                        Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_GET_TIMELINE,
+                        Player.COMMAND_GET_METADATA,
+                        Player.COMMAND_STOP,
+                        Player.COMMAND_RELEASE,
+                    ).build(),
+            ).setPlaybackState(Player.STATE_BUFFERING)
+            .setPlayWhenReady(true, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+            .setPlaylist(
+                listOf(
+                    MediaItemData
+                        .Builder("connecting")
+                        .setMediaItem(
+                            MediaItem
+                                .Builder()
+                                .setMediaId("cast")
+                                .setMediaMetadata(line)
+                                .build(),
+                        ).build(),
+                ),
+            ).setCurrentMediaItemIndex(0)
             .build()
     }
 

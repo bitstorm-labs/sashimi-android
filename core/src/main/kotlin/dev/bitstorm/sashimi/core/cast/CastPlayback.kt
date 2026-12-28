@@ -130,6 +130,8 @@ data class CastHandBack(
     val plays: Boolean,
     val tvName: String,
     val trouble: CastTrouble?,
+    /** It played to the end, and there was nothing after it. */
+    val hasEnded: Boolean = false,
 )
 
 /**
@@ -162,13 +164,31 @@ class CastPlayback(
     /** Null while nothing is cast. */
     val state: StateFlow<CastState?> = _state.asStateFlow()
 
+    private val _isInUse = MutableStateFlow(false)
+
+    /** From the moment a TV is picked, before it is connected, until nothing is cast. The app has to live that long. */
+    val isInUse: StateFlow<Boolean> = _isInUse.asStateFlow()
+
+    private val _connectingTo = MutableStateFlow<String?>(null)
+
+    /** The name of the TV that was picked and isn't connected yet. */
+    val connectingTo: StateFlow<String?> = _connectingTo.asStateFlow()
+
     private val _ends = MutableSharedFlow<CastEnd>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val ends: SharedFlow<CastEnd> = _ends.asSharedFlow()
 
     private val reports = PlaybackReports(scope)
 
     /** Who asked to be on the TV once it is connected, and what they play by then. */
-    private var waiting: Pair<Any, () -> CastRequest?>? = null
+    private var waiting: Waiting? = null
+        set(value) {
+            field = value
+            tellUse()
+        }
+
+    /** The player the title came from, while it is there, and what it is to go on from. */
+    private var giver: Any? = null
+    private var left: Pair<Long, CastHandBack>? = null
     private var tv: CastTv? = null
     private var request: CastRequest? = null
     private var engine: PlaybackEngine? = null
@@ -183,6 +203,9 @@ class CastPlayback(
 
     /** The address the TV was given. What it says about any other is not about this title. */
     private var url: String? = null
+
+    /** All it was given. A TV can say something of the last one when it has the next already. */
+    private val ownUrls = mutableSetOf<String>()
 
     /** From the moment another stream is wanted until the TV has it: what the TV says is about the one before. */
     private var isPreparing = false
@@ -245,13 +268,46 @@ class CastPlayback(
         owner: Any,
         request: () -> CastRequest?,
     ) {
-        waiting = owner to request
+        val name =
+            devices.devices.value
+                .firstOrNull { it.id == id }
+                ?.name
+                .orEmpty()
+        val asked = Waiting(owner, name, request)
+        waiting = asked
+        scope.launch {
+            // The library gives up by itself. Should it say nothing, the app isn't kept awake for it.
+            delay(CONNECT_MS)
+            if (waiting === asked) {
+                waiting = null
+                devices.disconnect(stopsTv = true)
+                _ends.tryEmit(CastEnd(name, CastTrouble.CONNECTION))
+            }
+        }
         devices.connect(id)
+    }
+
+    private class Waiting(
+        val owner: Any,
+        val tvName: String,
+        val request: () -> CastRequest?,
+    )
+
+    private fun tellUse() {
+        _connectingTo.value = waiting?.tvName
+        _isInUse.value = waiting != null || _state.value != null
     }
 
     /** The one who wanted to be on the TV is gone. */
     fun forget(owner: Any) {
-        if (waiting?.first !== owner) return
+        if (giver === owner) {
+            giver = null
+            left = null
+        }
+        if (waiting?.owner === owner) stopWaiting()
+    }
+
+    private fun stopWaiting() {
         waiting = null
         devices.disconnect(stopsTv = true)
     }
@@ -282,13 +338,16 @@ class CastPlayback(
     }
 
     private fun onConnected(connected: CastTv) {
-        val wanted = waiting?.second?.invoke()
-        waiting = null
+        val asked = waiting
+        val wanted = asked?.request?.invoke()
         if (wanted == null) {
+            waiting = null
             devices.disconnect(stopsTv = false)
             return
         }
         tv = connected
+        giver = asked.owner
+        left = null
         keepNext?.playerOpened(this)
         statusJob = scope.launch { connected.status.collect(::onStatus) }
         tickJob =
@@ -299,6 +358,8 @@ class CastPlayback(
                 }
             }
         begin(wanted)
+        // Only now, or it would look for a moment as if nobody wanted the TV.
+        waiting = null
     }
 
     private fun begin(next: CastRequest) {
@@ -402,6 +463,7 @@ class CastPlayback(
 
         val address = addressFor(tv, stream, client) ?: return finish(CastTrouble.OTHER_NETWORK)
         url = address
+        ownUrls += address
         reports.start(
             ProgressReporter(client, item.id, stream.playSessionId, stream.playMethod.reportedPlayMethod, startMs * Ticks.PER_MS, now),
             startMs * Ticks.PER_MS,
@@ -488,23 +550,25 @@ class CastPlayback(
         val before = relay?.takeIf { relayTv == address }?.serve(served)
         if (before != null && isStillAt(address, before)) return before
         closeRelay()
-        val open =
-            // Not to be cancelled: one that was started and forgotten would go on listening.
-            withContext(NonCancellable + Dispatchers.IO) {
-                try {
-                    startRelay(address)
-                } catch (_: IOException) {
-                    null
+        // Kept or closed before this can be cancelled: one that was started and forgotten would go on listening.
+        return withContext(NonCancellable) {
+            val open =
+                withContext(Dispatchers.IO) {
+                    try {
+                        startRelay(address)
+                    } catch (_: IOException) {
+                        null
+                    }
                 }
-            } ?: return null
-        relay = open
-        relayTv = address
-        if (this.tv !== tv) {
-            // It ended meanwhile.
-            closeRelay()
-            return null
+            if (open != null && (this@CastPlayback.tv !== tv || relay != null)) {
+                // It ended meanwhile.
+                withContext(Dispatchers.IO) { open.close() }
+                return@withContext null
+            }
+            relay = open
+            relayTv = address
+            open?.serve(served)
         }
-        return open.serve(served)
     }
 
     /** What the TV has is over, for the server and for the relay. */
@@ -512,13 +576,22 @@ class CastPlayback(
         progressJob?.cancel()
         url = null
         relay?.stopServing()
+        reports.retire(atMs * Ticks.PER_MS)
+        endOnServer()
+        // First what was seen of it, then its end, and only then the next one is asked for.
+        withTimeoutOrNull(SETTLE_MS) { reports.settle() }
+    }
+
+    /** After the reports there are, and whatever becomes of the job that asked for it. */
+    private fun endOnServer() {
+        val stream = source ?: return
         val end = endSource
         source = null
         endSource = null
-        reports.retire(atMs * Ticks.PER_MS)
-        // First what was seen of it, then its end, and only then the next one is asked for.
-        withTimeoutOrNull(SETTLE_MS) { reports.settle() }
-        end?.invoke()
+        reports.send {
+            end?.invoke()
+            if (ledger.load()?.playSessionId == stream.playSessionId) ledger.save(null)
+        }
     }
 
     // MARK: - What the TV does
@@ -526,14 +599,14 @@ class CastPlayback(
     private fun onStatus(status: TvStatus) {
         val tv = tv ?: return
         // Of somebody else, who has the TV now. Theirs isn't ours to stop.
-        if (!isPreparing && status.state != TvState.IDLE && status.url != null && status.url != url) {
+        if (!isPreparing && status.state != TvState.IDLE && status.url != null && status.url !in ownUrls) {
             finish(CastTrouble.STOPPED, stopsTv = false, plays = false)
             return
         }
         if (isPreparing || isHandlingEnd) return
+        // Said of the stream before.
+        if (status.url != null && status.url != url) return
         if (status.state == TvState.IDLE) {
-            // Said of the title before, or of nothing yet.
-            if (status.url != null && status.url != url) return
             when (status.end) {
                 TvEnd.FINISHED -> if (isNearEnd()) onEnded() else onFailed()
                 TvEnd.FAILED -> onFailed()
@@ -698,7 +771,11 @@ class CastPlayback(
 
     /** Ends it. With [bringsBack] the phone goes on from the same place, for whoever looks at the controls. */
     fun stop(bringsBack: Boolean) {
-        if (tv != null) finish(trouble = null, plays = bringsBack)
+        if (tv != null) {
+            finish(trouble = null, plays = bringsBack)
+        } else if (waiting != null) {
+            stopWaiting()
+        }
     }
 
     // MARK: - Intro and credits
@@ -914,6 +991,19 @@ class CastPlayback(
         return back.takeIf { now() < until && it.itemId == itemId && (serverId == null || it.serverId == serverId) }
     }
 
+    /**
+     * What the player that handed its title over goes on from, now that it is over on the TV: however long ago that was,
+     * but after a while without playing by itself. Null for any other player.
+     */
+    fun takeBack(owner: Any): CastHandBack? {
+        if (giver !== owner || _isInUse.value) return null
+        val (until, back) = left ?: return null
+        giver = null
+        left = null
+        handBack = null
+        return back.copy(plays = back.plays && now() < until)
+    }
+
     /** The title there is to go on with on this device, for whoever was at the controls when it ended. */
     fun handedBack(): CastHandBack? = handBack?.takeIf { now() < it.first }?.second
 
@@ -934,20 +1024,16 @@ class CastPlayback(
         prepareJob = null
         tracker = null
         val isWanted = !hasEnded && (plays || trouble != null)
-        handBack =
-            state?.takeIf { isWanted }?.let {
-                now() + HAND_BACK_MS to CastHandBack(it.serverId, it.itemId, atMs, it.quality, plays, name, trouble)
+        val back =
+            state?.let {
+                now() + HAND_BACK_MS to CastHandBack(it.serverId, it.itemId, atMs, it.quality, plays, name, trouble, hasEnded)
             }
+        handBack = back.takeIf { isWanted }
+        left = back.takeIf { giver != null }
         reports.retire(atMs * Ticks.PER_MS)
-        val stream = source
-        val end = endSource
-        source = null
-        endSource = null
+        endOnServer()
         url = null
-        reports.send {
-            end?.invoke()
-            if (ledger.load()?.playSessionId == stream?.playSessionId) ledger.save(null)
-        }
+        ownUrls.clear()
         // Closed for the TV before anything else gets a turn.
         relay?.stopServing()
         scope.launch { closeRelay() }
@@ -962,6 +1048,7 @@ class CastPlayback(
         _state.value = null
         _ends.tryEmit(CastEnd(name, trouble))
         devices.disconnect(stopsTv)
+        tellUse()
         // Last: it may be the one running this.
         preparing?.cancel()
     }
@@ -987,6 +1074,7 @@ class CastPlayback(
 
         /** A server can take a while to begin converting. */
         private const val LOAD_MS = 60_000L
+        private const val CONNECT_MS = 60_000L
         private const val SEEK_MS = 5_000L
         private const val SEEK_SLACK_MS = 3_000L
         private const val SETTLE_MS = 3_000L
