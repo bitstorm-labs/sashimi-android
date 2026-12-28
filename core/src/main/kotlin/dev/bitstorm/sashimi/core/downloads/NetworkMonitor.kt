@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import dev.bitstorm.sashimi.core.net.capabilitiesOrNull
 import dev.bitstorm.sashimi.core.playback.LinkKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -98,7 +99,7 @@ class NetworkMonitor(
     }
 
     private fun currentlyFree(): Boolean {
-        val caps = connectivityManager.activeNetwork?.let(connectivityManager::getNetworkCapabilities) ?: return false
+        val caps = connectivityManager.activeNetwork?.let(connectivityManager::capabilitiesOrNull) ?: return false
         return DownloadNetworkRule.isFree(
             isMobile = caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR),
             isMetered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED),
@@ -111,7 +112,7 @@ class NetworkMonitor(
     /** Unknown counts as metered, so nothing optional streams on a guess. */
     private fun currentlyMetered(): Boolean {
         val network = connectivityManager.activeNetwork ?: return true
-        val caps = connectivityManager.getNetworkCapabilities(network) ?: return true
+        val caps = connectivityManager.capabilitiesOrNull(network) ?: return true
         if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) return false
         // An unlimited 5G plan marks itself temporarily unmetered (API 30+).
         return !(
@@ -126,7 +127,7 @@ class NetworkMonitor(
      * between Wi-Fi and mobile data mid-episode. Unknown counts as metered.
      */
     fun linkKind(): LinkKind {
-        val caps = connectivityManager.activeNetwork?.let(connectivityManager::getNetworkCapabilities)
+        val caps = connectivityManager.activeNetwork?.let(connectivityManager::capabilitiesOrNull)
         return LinkKind.classify(
             isEthernet = caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true,
             isMetered = currentlyMetered(),
@@ -135,7 +136,13 @@ class NetworkMonitor(
 
     private fun currentlyOnline(): Boolean {
         val network = connectivityManager.activeNetwork ?: return false
-        val caps = connectivityManager.getNetworkCapabilities(network) ?: return false
+        val caps =
+            try {
+                connectivityManager.getNetworkCapabilities(network) ?: return false
+            } catch (_: SecurityException) {
+                // There is a network, and Android won't say more (see capabilitiesOrNull): offline would be the worse guess.
+                return true
+            }
         // Require INTERNET but NOT VALIDATED: validation is Google's "reaches the
         // public internet" probe, which lags Wi-Fi wake by up to a minute on the
         // Fold — launching while locked booted the app into offline mode through

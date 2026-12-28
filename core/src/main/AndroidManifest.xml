@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Which network the device is on: downloads, casting, the search for servers at home. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- DownloadWorker runs in the foreground, so long downloads survive Doze and show progress. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <application>
+        <!-- WorkManager hosts our download worker in ITS service, and
+             DownloadWorker returns ForegroundInfo with a dataSync type. From
+             API 34, startForeground() with a type throws
+             MissingForegroundServiceTypeException unless the manifest declares
+             that type. The throw happens inside WorkManager's own service, so
+             the runCatching around setForeground() never sees it: downloads
+             crashed outright on every Android 14+ device. Lint on the app
+             cannot catch this, because its ForegroundServiceType check only
+             inspects startForeground() calls in your own Service subclasses. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+    </application>
+</manifest>

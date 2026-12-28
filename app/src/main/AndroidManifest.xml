@@ -130,20 +130,6 @@
                 tools:node="remove" />
         </service>
 
-        <!-- WorkManager hosts our download worker in ITS service, and
-             DownloadWorker returns ForegroundInfo with a dataSync type. From
-             API 34, startForeground() with a type throws
-             MissingForegroundServiceTypeException unless the manifest declares
-             that type. The throw happens inside WorkManager's own service, so
-             the runCatching around setForeground() never sees it: downloads
-             crashed outright on every Android 14+ device. Lint cannot catch
-             this either, because its ForegroundServiceType check only inspects
-             startForeground() calls in your own Service subclasses. -->
-        <service
-            android:name="androidx.work.impl.foreground.SystemForegroundService"
-            android:foregroundServiceType="dataSync"
-            tools:node="merge" />
-
         <!-- WorkManager takes its configuration from SashimiApplication, whose
              worker factory builds DownloadWorker. Its startup initializer would
              run first with a default configuration that cannot build it, and

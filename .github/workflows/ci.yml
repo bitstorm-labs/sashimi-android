@@ -60,14 +60,16 @@ jobs:
       # `longVersionCode` call above minSdk shipped unnoticed -- it degraded
       # the Settings screen on Android 8.x rather than failing the build.
       - name: Android Lint (release)
-        run: ./gradlew :app:lintRelease
+        run: ./gradlew :core:lintRelease :app:lintRelease
 
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lint-results
-          path: app/build/reports/lint-results-release.*
+          path: |
+            app/build/reports/lint-results-release.*
+            core/build/reports/lint-results-release.*
           if-no-files-found: ignore
 
       - name: Test the release signature check

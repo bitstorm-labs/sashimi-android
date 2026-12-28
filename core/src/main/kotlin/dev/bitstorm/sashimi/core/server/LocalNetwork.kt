@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import dev.bitstorm.sashimi.core.net.capabilitiesOrNull
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -43,7 +44,7 @@ class LocalNetwork(
  * The networks a search asks on. Mobile data has no servers to find, and a VPN is left out and gone
  * round, so the question never leaves the house.
  *
- * No permission is needed for this up to a target SDK of 36: INTERNET covers the local network. From
+ * The person is asked for nothing up to a target SDK of 36: INTERNET covers the local network. From
  * 37 on, Android asks for ACCESS_LOCAL_NETWORK, for this and for every other request to a server at
  * home. A multicast lock isn't needed either: the answers come to this device alone.
  */
@@ -53,7 +54,7 @@ fun localNetworks(context: Context): List<LocalNetwork> {
     // A list of them all is what is wanted, once: the callbacks that replace it are for following changes.
     @Suppress("DEPRECATION")
     val all = manager.allNetworks
-    return all.filter { manager.getNetworkCapabilities(it)?.isLocal() == true }.flatMap { network ->
+    return all.filter { manager.capabilitiesOrNull(it)?.isLocal() == true }.flatMap { network ->
         manager
             .getLinkProperties(network)
             ?.linkAddresses
