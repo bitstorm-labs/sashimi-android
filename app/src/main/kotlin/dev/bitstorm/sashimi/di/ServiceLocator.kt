@@ -713,8 +713,8 @@ object ServiceLocator {
                 store = keepNextEpisodes,
                 clientFor = { serverId -> serverClients.clientFor(serverId)?.takeIf { it.capabilities.keepNextEpisodes } },
                 downloads = { downloadManager.downloads.value },
-                enqueue = { items, quality, serverId -> downloadManager.enqueueDownloads(items, quality, serverId) },
-                delete = downloadManager::delete,
+                enqueue = { items, quality, serverId -> downloadManager.enqueueDownloads(items, quality, serverId, byKeepNext = true) },
+                delete = { downloadManager.deleteForKeepNext(it) },
                 isOnline = { networkMonitor.isOnline.value && session.isAuthenticated.value },
                 scope = appScope,
             )
