@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.seerr.PlexPinSignIn
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrClient
 import dev.bitstorm.sashimi.core.seerr.SeerrFixtures
+import dev.bitstorm.sashimi.core.seerr.SeerrMessage
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.seerr.SeerrStub
 import dev.bitstorm.sashimi.core.server.ActiveServerClient
@@ -153,7 +154,7 @@ class PlexSharedAccountTest {
             requestsTake(403)
             signInToRequests()
             assertFalse(seerr.isActive)
-            assertEquals("That Plex account doesn't have access to Seerr.", seerr.errorMessage.value)
+            assertEquals(SeerrMessage.PlexNoAccess("Seerr"), seerr.errorMessage.value)
             assertTrue("no page without being asked again", pins.isEmpty())
             assertEquals("account-token", accounts.token())
             signInToRequests()

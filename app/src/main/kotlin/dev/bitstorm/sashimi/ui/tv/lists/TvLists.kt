@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -49,8 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.SharedList
-import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.ui.lists.ListsUiState
 import dev.bitstorm.sashimi.ui.lists.ListsViewModel
 import dev.bitstorm.sashimi.ui.lists.PosterStackCover
@@ -158,23 +159,36 @@ internal fun TvLists(
                 .verticalScroll(scroll)
                 .padding(top = 33.dp, bottom = TvMargins.Vertical),
         ) {
-            Text("Lists", Modifier.padding(start = PageStart), fontSize = 26.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold)
-            ShelfTitle("Your lists")
+            Text(
+                stringResource(R.string.lists_page_title),
+                Modifier.padding(start = PageStart),
+                fontSize = 26.sp,
+                lineHeight = 31.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            ShelfTitle(stringResource(R.string.lists_yours))
             val tiles = listOfNotNull(state.watchlist?.let(Tile::Titles)) + state.mine.map(Tile::Shared) + Tile.New
             TvShelf(tiles, { it.key }, mine, Modifier.onFocusChanged { if (it.hasFocus) inUse = Shelf.MINE }) { tile, modifier ->
                 when (tile) {
                     is Tile.Titles -> {
                         val posters = watchlistStackPosters(tile.slot, stackPosterWidth(CoverWidth))
-                        TvListCard(Watchlist.NAME, watchlistMeta(tile.slot), posters, Icons.Filled.Bookmark, onOpenWatchlist, modifier)
+                        TvListCard(
+                            stringResource(R.string.lists_watchlist),
+                            watchlistMeta(tile.slot),
+                            posters,
+                            Icons.Filled.Bookmark,
+                            onOpenWatchlist,
+                            modifier,
+                        )
                     }
                     is Tile.Shared -> TvListCard(tile.list, tile.list.id in state.subscribed, onOpenList, modifier)
                     Tile.New -> NewCard({ isNaming = true }, modifier)
                 }
             }
-            ShelfTitle("From others")
+            ShelfTitle(stringResource(R.string.lists_from_others))
             if (state.others.isEmpty()) {
                 Text(
-                    "No one has shared a list yet.",
+                    stringResource(R.string.lists_none_shared),
                     Modifier.padding(start = PageStart, top = 6.dp),
                     color = SashimiTextTertiary,
                     fontSize = 14.sp,
@@ -193,8 +207,8 @@ internal fun TvLists(
     }
     if (isNaming) {
         TvListNamePanel(
-            title = "New List",
-            confirmLabel = "Create",
+            title = stringResource(R.string.lists_new_list),
+            confirmLabel = stringResource(R.string.lists_create),
             onDismiss = { isNaming = false },
             onDone = { name, isPublic ->
                 isNaming = false
@@ -240,7 +254,7 @@ private fun TvListCard(
     modifier: Modifier,
 ) = TvListCard(
     name = list.name,
-    meta = listMeta(list) + if (isSubscribed) " · Subscribed" else "",
+    meta = if (isSubscribed) stringResource(R.string.lists_meta_subscribed, listMeta(list)) else listMeta(list),
     posters = listStackPosters(list, stackPosterWidth(CoverWidth)),
     placeholder = Icons.AutoMirrored.Filled.PlaylistPlay,
     onClick = { onOpen(list.id) },
@@ -281,7 +295,7 @@ private fun NewCard(
         Alignment.CenterHorizontally,
     ) { Icon(Icons.Filled.Add, contentDescription = null, Modifier.size(28.dp), tint = SashimiTextSecondary) }
     Text(
-        "New List",
+        stringResource(R.string.lists_new_list),
         // Level with the names beside it.
         Modifier.padding(top = 6.dp + stackPosterWidth(CoverWidth) * 1.5f * 0.12f),
         fontSize = 14.sp,

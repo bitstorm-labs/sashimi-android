@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -32,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ConnectPlexOutcome
 import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -111,10 +113,8 @@ internal fun TvPlexCodePanel(
     error: String?,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
-    waiting: String = CODE_WAITING,
+    waiting: String = stringResource(R.string.lists_code_waiting),
 ) = TvSidePanel(onCancel) { TvPlexCodeContent(code, error, onRetry, onCancel, waiting = waiting) }
-
-private const val CODE_WAITING = "Waiting… this screen continues on its own."
 
 /** [TvPlexCodePanel] without the panel, for a page of its own. */
 @Composable
@@ -125,8 +125,8 @@ internal fun TvPlexCodeContent(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     /** While there is no code. */
-    pending: String = "Getting a code…",
-    waiting: String = CODE_WAITING,
+    pending: String = stringResource(R.string.lists_code_getting),
+    waiting: String = stringResource(R.string.lists_code_waiting),
 ) {
     val button = remember { FocusRequester() }
     // Try Again comes and goes, and takes focus with it.
@@ -136,7 +136,7 @@ internal fun TvPlexCodeContent(
         // Letter by letter, not as a word.
         val spelled = code?.toList()?.joinToString(" ")
         // On the button with the focus: TalkBack drops anything else announced as the focus moves there.
-        val spoken = error ?: spelled?.let { "On your phone or computer, go to plex.tv/link and enter $it. $status" } ?: status
+        val spoken = error ?: spelled?.let { stringResource(R.string.lists_code_spoken, it, status) } ?: status
         val focused = Modifier.focusRequester(button).semantics { stateDescription = spoken }
         // One height whatever it says, so the buttons stay put.
         Column(
@@ -167,14 +167,14 @@ internal fun TvPlexCodeContent(
         Row(Modifier.padding(top = 18.dp), Arrangement.spacedBy(14.dp)) {
             if (error != null) {
                 TvButton(
-                    "Try Again",
+                    stringResource(R.string.common_try_again),
                     onRetry,
                     focused,
                     style = TvButtonStyle.Large,
                 )
             }
             TvButton(
-                "Cancel",
+                stringResource(R.string.common_cancel),
                 onCancel,
                 if (error == null) focused else Modifier,
                 icon = Icons.Filled.Close,
@@ -187,14 +187,14 @@ internal fun TvPlexCodeContent(
 @Composable
 private fun Code(spelled: String) {
     Text(
-        "On your phone or computer, go to",
+        stringResource(R.string.lists_code_go_to),
         color = SashimiTextSecondary,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
     )
     Text("plex.tv/link", Modifier.padding(top = 5.dp), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
     Text(
-        "and enter",
+        stringResource(R.string.lists_code_and_enter),
         Modifier.padding(top = 7.dp),
         color = SashimiTextSecondary,
         fontSize = 15.sp,

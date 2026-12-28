@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,7 +116,7 @@ fun ListDetailScreen(
             val list = state.list
             when {
                 list == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                state.gone -> Message("This list is no longer available.")
+                state.gone -> Message(stringResource(R.string.lists_gone))
                 list == null -> CannotLoad(state.error?.asString() ?: stringResource(R.string.lists_load_failed), vm::retry)
                 editMode != EditMode.NONE ->
                     EditTitles(list, editMode, isCompact, vm, onDone = { editMode = EditMode.NONE })
@@ -147,10 +148,10 @@ private fun ListBody(
     // The full item once it arrives: a series card is only its first episode's outline.
     val spotlitItem = selectedCard?.let { loaded[it.item.id] ?: it.item }
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
-    val titles = if (list.count == 1) "1 title" else "${list.count} titles"
+    val titles = titleCount(list.count)
     SpotlightPage(
         isCompact = isCompact,
-        overline = "${list.name} · $titles",
+        overline = stringResource(R.string.lists_two_facts, list.name, titles),
         entries = list.items,
         key = { it.display.id },
         selectedKey = selectedKey,
@@ -164,17 +165,17 @@ private fun ListBody(
             },
         onSelect = { key -> vm.spotlight.select(key, key) },
         onOpen = { onOpenDetail(it.item.id) },
-        emptyText = if (list.isMine) "Nothing here yet. Use Add to List on a movie or show." else "This list is empty.",
+        emptyText = stringResource(if (list.isMine) R.string.lists_empty_own else R.string.lists_empty),
         actions = {
             spotlitItem?.let { item ->
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { vm.play(item, onPlay) }) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Play", modifier = Modifier.padding(start = 4.dp))
+                        Text(stringResource(R.string.common_play), modifier = Modifier.padding(start = 4.dp))
                     }
                     FilledTonalButton(onClick = { onOpenDetail(item.id) }) {
                         Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Details", modifier = Modifier.padding(start = 4.dp))
+                        Text(stringResource(R.string.lists_details), modifier = Modifier.padding(start = 4.dp))
                     }
                 }
             }
@@ -209,21 +210,22 @@ private fun Header(
                     )
                 }
             }
-            Text(listOfNotNull(listByline(list), countLine(list, state)).joinToString(" · "), color = SashimiTextTertiary, fontSize = 13.sp)
+            val facts = listOfNotNull(listByline(list), countLine(list, state))
+            Text(facts.joinToString(" · "), color = SashimiTextTertiary, fontSize = 13.sp)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.subscribed) {
                 OutlinedButton(onClick = vm::toggleSubscribe) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Subscribed", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.lists_subscribed), modifier = Modifier.padding(start = 4.dp))
                 }
             } else {
-                OutlinedButton(onClick = vm::toggleSubscribe) { Text("Subscribe") }
+                OutlinedButton(onClick = vm::toggleSubscribe) { Text(stringResource(R.string.lists_subscribe)) }
             }
             if (list.items.isNotEmpty()) {
                 OutlinedButton(onClick = { vm.shuffleTarget()?.let(onOpenDetail) }) {
                     Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Shuffle", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.common_shuffle), modifier = Modifier.padding(start = 4.dp))
                 }
             }
             if (list.isMine) OwnerMenu(list, state.publicSaving, vm, onEdit)
@@ -231,19 +233,21 @@ private fun Header(
     }
 }
 
+@Composable
 internal fun countLine(
     list: SharedList,
     state: ListDetailUiState,
 ): String? =
     when {
-        state.subscribed && state.newIds.isNotEmpty() -> "${state.newIds.size} new since you last looked"
+        state.subscribed && state.newIds.isNotEmpty() ->
+            pluralStringResource(R.plurals.lists_new_since, state.newIds.size, state.newIds.size)
         list.isMine ->
             if (state.publicSaving) {
-                "Saving…"
+                stringResource(R.string.common_saving)
             } else if (list.isPublic) {
-                "Public: everyone on the server can see and subscribe"
+                stringResource(R.string.lists_public_explained)
             } else {
-                "Private: only you can see it"
+                stringResource(R.string.lists_private_explained)
             }
         else -> null
     }
@@ -261,30 +265,32 @@ private fun OwnerMenu(
     Box {
         OutlinedButton(onClick = { open = true }) {
             Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Edit List", modifier = Modifier.padding(start = 4.dp))
+            Text(stringResource(R.string.lists_edit_list), modifier = Modifier.padding(start = 4.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Rename") }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.lists_rename)) }, onClick = {
                 open = false
                 renaming = true
             })
-            DropdownMenuItem(text = { Text(if (list.isPublic) "Make Private" else "Make Public") }, enabled = !publicSaving, onClick = {
+            DropdownMenuItem(text = {
+                Text(stringResource(if (list.isPublic) R.string.lists_make_private else R.string.lists_make_public))
+            }, enabled = !publicSaving, onClick = {
                 open = false
                 vm.setPublic(!list.isPublic)
             })
             if (list.items.size > 1) {
-                DropdownMenuItem(text = { Text("Reorder Titles") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.lists_reorder_titles)) }, onClick = {
                     open = false
                     onEdit(EditMode.REORDER)
                 })
             }
             if (list.items.isNotEmpty()) {
-                DropdownMenuItem(text = { Text("Remove a Title") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.lists_remove_a_title)) }, onClick = {
                     open = false
                     onEdit(EditMode.REMOVE)
                 })
             }
-            DropdownMenuItem(text = { Text("Delete List", color = Color(0xFFFF6B6B)) }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.lists_delete_list), color = Color(0xFFFF6B6B)) }, onClick = {
                 open = false
                 confirmDelete = true
             })
@@ -299,15 +305,15 @@ private fun OwnerMenu(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete “${list.name}”?") },
-            text = { Text("It disappears for everyone subscribed to it. The movies and shows stay in your library.") },
+            title = { Text(stringResource(R.string.lists_delete_question, list.name)) },
+            text = { Text(stringResource(R.string.lists_delete_explained)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     vm.delete()
-                }) { Text("Delete", color = Color(0xFFFF6B6B)) }
+                }) { Text(stringResource(R.string.common_delete), color = Color(0xFFFF6B6B)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -330,13 +336,19 @@ private fun EditTitles(
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (mode == EditMode.REORDER) "Reorder Titles" else "Remove a Title",
+                    if (mode ==
+                        EditMode.REORDER
+                    ) {
+                        stringResource(R.string.lists_reorder_titles)
+                    } else {
+                        stringResource(R.string.lists_remove_a_title)
+                    },
                     color = SashimiTextPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = onDone) { Text("Done") }
+                Button(onClick = onDone) { Text(stringResource(R.string.common_done)) }
             }
         }
         itemsIndexed(list.items, key = { _, card -> card.display.id }) { index, card ->
@@ -377,14 +389,14 @@ private fun EditRow(
         )
         if (mode == EditMode.REORDER) {
             IconButton(enabled = index > 0, onClick = { vm.move(card, -1) }) {
-                Icon(Icons.Filled.ArrowUpward, contentDescription = "Move up")
+                Icon(Icons.Filled.ArrowUpward, contentDescription = stringResource(R.string.lists_move_up))
             }
             IconButton(enabled = index < size - 1, onClick = { vm.move(card, +1) }) {
-                Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down")
+                Icon(Icons.Filled.ArrowDownward, contentDescription = stringResource(R.string.lists_move_down))
             }
         } else {
             IconButton(onClick = { vm.remove(card) }) {
-                Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = SashimiAccent)
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_remove), tint = SashimiAccent)
             }
         }
     }

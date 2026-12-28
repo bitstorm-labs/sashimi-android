@@ -534,7 +534,7 @@ private fun ResultRows(
                                             item.item,
                                             onClick = { actions.onOpenElsewhere(item.item.target) },
                                             modifier,
-                                            tag = SeerrStatusLabel(item.item.badge.label, item.item.badge),
+                                            tag = SeerrStatusLabel.of(item.item.badge),
                                         )
                                 }
                             }

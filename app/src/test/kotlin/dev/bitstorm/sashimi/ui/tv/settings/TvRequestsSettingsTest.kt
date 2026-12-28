@@ -18,6 +18,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.seerr.SeerrSettingsStore
 import dev.bitstorm.sashimi.core.session.JellyfinAccount
 import dev.bitstorm.sashimi.core.session.TokenStore
+import dev.bitstorm.sashimi.english
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +150,7 @@ class TvRequestsSettingsTest {
 
         tv.press(KEYCODE_DPAD_CENTER)
         type("http://requests.example.com")
-        tv.text(SeerrSession.UNENCRYPTED_WARNING).assertExists()
+        tv.text("This server uses http://, so your password, Plex sign-in and requests are sent unencrypted.").assertExists()
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertFocused("Requests server")
@@ -244,7 +246,12 @@ class TvRequestsSettingsTest {
         until { session.errorMessage.value != null }
         assertEquals(SeerrAuthState.NotConfigured, session.state.value)
         assertFocused("Sign In")
-        tv.text(session.errorMessage.value.orEmpty()).assertExists()
+        tv
+            .text(
+                session.errorMessage.value!!
+                    .words()
+                    .english(),
+            ).assertExists()
         passwordWorks = true
         tv.press(KEYCODE_DPAD_CENTER)
         untilShown("Alice")

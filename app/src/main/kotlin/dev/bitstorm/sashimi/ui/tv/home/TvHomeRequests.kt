@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -16,7 +17,11 @@ import dev.bitstorm.sashimi.core.seerr.SeerrHomeRequests
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.dayWords
 import dev.bitstorm.sashimi.ui.requests.pill
+import dev.bitstorm.sashimi.ui.requests.requesterWords
+import dev.bitstorm.sashimi.ui.requests.seerrTitleWords
+import dev.bitstorm.sashimi.ui.requests.titleRes
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.components.PosterSize
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterTitle
@@ -24,6 +29,8 @@ import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeerrPoster
 import dev.bitstorm.sashimi.ui.tv.requests.TvStatusTag
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Home's requests row: its name, and what is in it. */
 data class TvHomeRequests(
@@ -39,10 +46,18 @@ data class TvHomeRequest(
     val id: String get() = row.id.toString()
 
     /** "Approved Tue". How far the download is shows as a bar. */
-    val day: String get() = row.subtitle.substringBefore(" · ")
+    val day: UiText get() = row.subtitle.dayWords()
 }
 
-fun tvHomeRequests(model: SeerrHomeRequests) = TvHomeRequests(model.title, model.homeRows().map { TvHomeRequest(it, model.requester(it)) })
+fun tvHomeRequests(
+    model: SeerrHomeRequests,
+    resources: Resources,
+) = TvHomeRequests(
+    resources.getString(model.titleRes),
+    model.homeRows().map {
+        TvHomeRequest(it, if (model.showsEveryone) it.requesterWords().resolve(resources) else null)
+    },
+)
 
 @Composable
 internal fun TvRequestCard(
@@ -65,8 +80,8 @@ internal fun TvRequestCard(
         }
     },
     caption = {
-        TvPosterTitle(request.row.title)
-        Line(request.day)
+        TvPosterTitle(seerrTitleWords(request.row.title).asString())
+        Line(request.day.asString())
         request.requester?.let { Line(it) }
     },
 )

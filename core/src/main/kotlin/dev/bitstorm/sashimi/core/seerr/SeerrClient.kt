@@ -21,33 +21,75 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** What went wrong talking to Seerr or plex.tv; [message] is what the screen shows. */
-sealed class SeerrError(
-    override val message: String,
-) : Exception(message) {
-    data object InvalidServerUrl : SeerrError("That doesn't look like a server address.")
+/** What went wrong talking to Seerr or plex.tv; the app puts it into words. */
+sealed class SeerrError : Exception() {
+    data object InvalidServerUrl : SeerrError()
 
     /** 401/403 on a signed-in call. Usually an expired session; the session checks `/auth/me` first. */
-    data object Unauthorized : SeerrError("Seerr didn't allow that.")
+    data object Unauthorized : SeerrError()
 
     /** A sign-in the server turned down. */
-    data object InvalidCredentials : SeerrError("That email and password didn't work.")
+    data object InvalidCredentials : SeerrError()
 
     /** The server signed us in but sent no session cookie to keep. */
-    data object NoSession : SeerrError("The server signed in but didn't start a session. Check the server address.")
+    data object NoSession : SeerrError()
 
-    data object NothingToRequest : SeerrError("Pick at least one season.")
+    data object NothingToRequest : SeerrError()
 
     data class Server(
         val status: Int,
+        /** The server's own words, when it sent any. */
         val serverMessage: String?,
-    ) : SeerrError(serverMessage?.takeIf { it.isNotEmpty() } ?: "The request server answered with an error ($status).")
+    ) : SeerrError() {
+        override val message: String? get() = serverMessage
+    }
 
-    data object Decoding : SeerrError("The request server sent something unexpected.")
+    data object Decoding : SeerrError()
 
     data class Network(
-        val text: String,
-    ) : SeerrError(text)
+        val problem: Problem,
+    ) : SeerrError()
+
+    enum class Problem { UNREACHABLE, REDIRECTED, PLEX_UNREACHABLE }
+}
+
+/** A line about Requests for the viewer, kept as what happened so the app can say it in their language. */
+sealed interface SeerrMessage {
+    /** A call failed. */
+    data class Failed(
+        val cause: Throwable,
+    ) : SeerrMessage
+
+    /** A title's page couldn't be read. */
+    data class TitleLoadFailed(
+        val cause: Throwable,
+    ) : SeerrMessage
+
+    data class SignInFirst(
+        val appTitle: String,
+    ) : SeerrMessage
+
+    data class BadSavedAddress(
+        val address: String,
+    ) : SeerrMessage
+
+    data object ConfirmServerFirst : SeerrMessage
+
+    data object ServerChanged : SeerrMessage
+
+    data object CouldNotSave : SeerrMessage
+
+    data class PlexStartFailed(
+        val cause: Throwable,
+    ) : SeerrMessage
+
+    data object PlexCodeExpired : SeerrMessage
+
+    data class PlexNoAccess(
+        val appTitle: String,
+    ) : SeerrMessage
+
+    data object AddressNeeded : SeerrMessage
 }
 
 /** A successful sign-in: who, and the session cookie to send from now on. */
@@ -226,9 +268,9 @@ class SeerrClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: SameServerOnly.LeftServer) {
-                throw SeerrError.Network(REDIRECTED_AWAY)
+                throw SeerrError.Network(SeerrError.Problem.REDIRECTED)
             } catch (_: IOException) {
-                throw SeerrError.Network("Couldn't reach the request server.")
+                throw SeerrError.Network(SeerrError.Problem.UNREACHABLE)
             }
         run {
             val text = it.body
@@ -280,7 +322,6 @@ class SeerrClient(
 
     companion object {
         const val SESSION_COOKIE_NAME = "connect.sid"
-        internal const val REDIRECTED_AWAY = "The request server sent this app to a different address. Check the server address."
         private val JSON = "application/json".toMediaType()
 
         /** Ephemeral: no cookie jar, no cache, short timeouts. */
@@ -356,7 +397,7 @@ class PlexPinClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (_: IOException) {
-                throw SeerrError.Network("Couldn't reach plex.tv.")
+                throw SeerrError.Network(SeerrError.Problem.PLEX_UNREACHABLE)
             }
         run {
             if (it.code !in 200..299) throw SeerrError.Server(it.code, null)

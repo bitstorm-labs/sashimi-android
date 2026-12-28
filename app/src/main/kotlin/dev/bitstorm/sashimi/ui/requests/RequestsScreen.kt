@@ -49,12 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrImages
@@ -70,6 +72,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * The Requests page (Apple #845 parity): Discover, like Seerr web's home,
@@ -92,10 +95,10 @@ fun RequestsScreen(
     Column(modifier.fillMaxSize()) {
         if (onBack != null) {
             dev.bitstorm.sashimi.ui.components
-                .BackTopBar(title = "Requests", onBack = onBack)
+                .BackTopBar(title = stringResource(R.string.requests_title), onBack = onBack)
         } else {
             Text(
-                "Requests",
+                stringResource(R.string.requests_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = SashimiTextPrimary,
                 modifier = Modifier.padding(16.dp),
@@ -124,7 +127,7 @@ fun RequestsScreen(
             },
             singleLine = true,
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            placeholder = { Text("Search $appTitle") },
+            placeholder = { Text(stringResource(R.string.requests_search_app, appTitle)) },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         if (query.isNotBlank()) {
@@ -133,8 +136,8 @@ fun RequestsScreen(
         }
         var tab by rememberSaveable { mutableStateOf(0) }
         TabRow(selectedTabIndex = tab, modifier = Modifier.padding(top = 8.dp)) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Discover") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Requests") })
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text(stringResource(R.string.requests_tab_discover)) })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text(stringResource(R.string.requests_title)) })
         }
         if (tab == 0) DiscoverTab(vm, onOpenTarget) else RequestListTab(vm, onOpenTarget)
     }
@@ -152,11 +155,13 @@ private fun SignedOutNotice(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            if (expired) "Your $appTitle sign-in has expired." else "Sign in to $appTitle to request movies and shows.",
+            stringResource(if (expired) R.string.requests_expired else R.string.requests_sign_in_to_request, appTitle),
             color = SashimiTextSecondary,
             textAlign = TextAlign.Center,
         )
-        TextButton(onClick = onOpenSettings) { Text(if (expired) "Sign In Again" else "Open Settings", color = SashimiAccent) }
+        TextButton(onClick = onOpenSettings) {
+            Text(stringResource(if (expired) R.string.requests_sign_in_again else R.string.requests_open_settings), color = SashimiAccent)
+        }
     }
 }
 
@@ -173,11 +178,11 @@ private fun SearchResults(
     val current = answer?.takeIf { it.query == query.trim() }
     when {
         current?.failed == true -> {
-            Message("Couldn't reach $appTitle.", onRetry = { vm.search(query) })
+            Message(stringResource(R.string.requests_unreachable_app, appTitle), onRetry = { vm.search(query) })
             return
         }
         current != null && items.isEmpty() -> {
-            Message("No results for \"${query.trim()}\".", onRetry = null)
+            Message(stringResource(R.string.requests_no_results_for, query.trim()), onRetry = null)
             return
         }
         current == null && items.isEmpty() -> {
@@ -219,12 +224,15 @@ private fun DiscoverTab(
     when {
         !state.hasLoaded -> Loading()
         state.rows.isEmpty() ->
-            Message(state.errorMessage ?: "Nothing to discover right now.", onRetry = vm::reloadAll)
+            Message(
+                state.errorMessage?.words()?.asString() ?: stringResource(R.string.requests_nothing_to_discover),
+                onRetry = vm::reloadAll,
+            )
         else ->
             LazyColumn(contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 items(state.rows, key = { it.slider.name }) { row ->
                     SeerrPosterRow(
-                        title = row.title,
+                        title = stringResource(row.slider.titleRes),
                         items = row.items,
                         key = { it.id },
                         onItemShown = { vm.loadMore(row.slider, it) },
@@ -252,7 +260,7 @@ private fun RequestListTab(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SeerrRequestFilter.entries.forEach { f ->
-                    FilterChip(selected = f == filter, onClick = { vm.setFilter(f) }, label = { Text(f.title) })
+                    FilterChip(selected = f == filter, onClick = { vm.setFilter(f) }, label = { Text(stringResource(f.labelRes)) })
                 }
             }
         }
@@ -264,7 +272,7 @@ private fun RequestListTab(
                             selected = s == scope,
                             onClick = { vm.setScope(s) },
                             shape = SegmentedButtonDefaults.itemShape(index, SeerrRequestScope.entries.size),
-                        ) { Text(s.title) }
+                        ) { Text(stringResource(s.labelRes)) }
                     }
                 }
             }
@@ -272,7 +280,7 @@ private fun RequestListTab(
         state.count?.let { count ->
             item {
                 Text(
-                    count.summary,
+                    count.parts().map { it.asString() }.joinToString(" · "),
                     color = SashimiTextTertiary,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(16.dp, 8.dp),
@@ -282,14 +290,20 @@ private fun RequestListTab(
         state.errorMessage?.let { error ->
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(error, color = SeerrBadge.DECLINED.color(), modifier = Modifier.weight(1f))
-                    TextButton(onClick = vm::clearListError) { Text("OK") }
+                    Text(error.words().asString(), color = SeerrBadge.DECLINED.color(), modifier = Modifier.weight(1f))
+                    TextButton(onClick = vm::clearListError) { Text(stringResource(R.string.common_ok)) }
                 }
             }
         }
         when {
             !state.hasLoaded -> item { Loading() }
-            state.rows.isEmpty() && state.errorMessage == null -> item { Message("No requests here.", onRetry = null) }
+            state.rows.isEmpty() && state.errorMessage == null ->
+                item {
+                    Message(
+                        stringResource(R.string.requests_none_here),
+                        onRetry = null,
+                    )
+                }
             else ->
                 items(state.rows, key = { it.id }) { row ->
                     LaunchedEffect(row.id) { vm.loadMore(row) }
@@ -312,15 +326,19 @@ private fun RequestListTab(
     confirm?.let { (action, row) ->
         AlertDialog(
             onDismissRequest = { confirm = null },
-            title = { Text("${action.title}?") },
-            text = { Text("${row.displayTitle}, requested by ${row.requesterName}.") },
+            title = { Text(stringResource(action.questionRes)) },
+            text = {
+                Text(
+                    stringResource(R.string.requests_confirm_text, row.displayTitleWords().asString(), row.requesterWords().asString()),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     vm.perform(action, row)
                     confirm = null
-                }) { Text(action.title, color = SeerrBadge.DECLINED.color()) }
+                }) { Text(stringResource(action.labelRes), color = SeerrBadge.DECLINED.color()) }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Keep") } },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text(stringResource(R.string.requests_keep)) } },
         )
     }
 }
@@ -350,9 +368,11 @@ private fun RequestListRow(
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(row.title, color = SashimiTextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(row.kindLabel, color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
-            val who = if (showsRequester) "${row.requestedLabel()} by ${row.requesterName}" else row.requestedLabel()
+            Text(seerrTitleWords(row.title).asString(), color = SashimiTextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(row.kindWords().asString(), color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
+            val requested = row.requested()
+            val who =
+                (if (showsRequester) requestedByWords(requested, row.requesterWords()) else requested.words()).asString()
             Text(
                 who,
                 color = SashimiTextTertiary,
@@ -374,7 +394,7 @@ private fun RequestListRow(
                     actions.forEach { action ->
                         TextButton(onClick = { onAction(action) }, enabled = !busy, contentPadding = PaddingValues(horizontal = 8.dp)) {
                             Text(
-                                action.title,
+                                stringResource(action.labelRes),
                                 color = if (action.isDestructive) SeerrBadge.DECLINED.color() else SeerrBadge.AVAILABLE.color(),
                             )
                         }
@@ -399,7 +419,7 @@ private fun Message(
         Text(text, color = SashimiTextTertiary, textAlign = TextAlign.Center)
         if (onRetry != null) {
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = onRetry) { Text("Try Again", color = SashimiAccent) }
+            TextButton(onClick = onRetry) { Text(stringResource(R.string.common_try_again), color = SashimiAccent) }
         }
     }
 }

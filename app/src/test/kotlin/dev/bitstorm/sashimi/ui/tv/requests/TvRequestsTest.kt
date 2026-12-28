@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.requests
 
 import android.app.Application
+import android.content.Context
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
@@ -25,14 +27,17 @@ import dev.bitstorm.sashimi.core.seerr.SeerrDownload
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaInfo
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaStatus
+import dev.bitstorm.sashimi.core.seerr.SeerrMessage
 import dev.bitstorm.sashimi.core.seerr.SeerrRequest
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestAction
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestCount
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestEvent
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestList
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestScope
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestStatus
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestSubtitle
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestUser
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
@@ -40,6 +45,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSearchResult
 import dev.bitstorm.sashimi.core.seerr.SeerrUser
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
+import dev.bitstorm.sashimi.ui.requests.labelRes
+import dev.bitstorm.sashimi.ui.requests.titleRes
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
@@ -53,6 +60,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 /** The Requests page beside the side menu, with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -114,7 +122,16 @@ class TvRequestsTest {
                 media = media,
                 requestedBy = SeerrRequestUser(1, displayName = "Marge"),
             )
-        return SeerrRequestRow(id, request, SeerrMediaKind.MOVIE, id, name, "/$name.jpg", SeerrRequestState.of(request), "")
+        return SeerrRequestRow(
+            id,
+            request,
+            SeerrMediaKind.MOVIE,
+            id,
+            name,
+            "/$name.jpg",
+            SeerrRequestState.of(request),
+            SeerrRequestSubtitle.Dated(SeerrRequestEvent.REQUESTED, null),
+        )
     }
 
     private val requests =
@@ -145,17 +162,19 @@ class TvRequestsTest {
         ),
     )
 
+    private fun english(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
     private val actions =
         TvRequestsActions(
             onOpen = { done += "open ${it.title}" },
             onSignIn = { done += "sign in" },
             onRetry = { done += "retry" },
             onFilter = {
-                done += "filter ${it.title}"
+                done += "filter ${english(it.labelRes)}"
                 state = state.copy(filter = it)
             },
             onScope = {
-                done += "scope ${it.title}"
+                done += "scope ${english(it.labelRes)}"
                 state = state.copy(scope = it)
             },
             onTitleShown = { slider, item ->
@@ -165,11 +184,11 @@ class TvRequestsTest {
                         .items
                         .last()
                 ) {
-                    done += "more ${slider.title}"
+                    done += "more ${english(slider.titleRes)}"
                 }
             },
             actionsFor = { listOf(SeerrRequestAction.APPROVE, SeerrRequestAction.DELETE) },
-            onPerform = { action, row -> done += "${action.title} ${row.title}" },
+            onPerform = { action, row -> done += "${english(action.labelRes)} ${row.title}" },
             onSearch = { done += "search $it" },
         )
 
@@ -412,7 +431,11 @@ class TvRequestsTest {
     fun `a page that couldn't load offers Try Again, and none of the requests is not an error`() {
         state =
             state.copy(
-                discover = SeerrDiscover.State(hasLoaded = true, errorMessage = "Couldn't reach the server."),
+                discover =
+                    SeerrDiscover.State(
+                        hasLoaded = true,
+                        errorMessage = SeerrMessage.Failed(IOException("Couldn't reach the server.")),
+                    ),
                 list = SeerrRequestList.State(hasLoaded = true),
             )
         show()

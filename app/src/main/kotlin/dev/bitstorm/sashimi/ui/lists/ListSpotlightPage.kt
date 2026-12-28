@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -47,6 +48,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The title in the spotlight: what it says and its picture (a backdrop, else its poster). */
 internal data class SpotlightContent(
@@ -240,7 +242,13 @@ private fun Backdrop(
 
 @Composable
 private fun Overline(text: String) {
-    Text(text.uppercase(), color = SashimiTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
+    Text(
+        text.uppercase(LocalConfiguration.current.locales[0]),
+        color = SashimiTextSecondary,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 1.sp,
+    )
 }
 
 @Composable
@@ -258,7 +266,7 @@ private fun Headline(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val facts = listOfNotNull(content.tag) + content.info.facts
+        val facts = listOfNotNull(content.tag) + content.info.facts.map { it.words().asString() }
         if (facts.isNotEmpty()) {
             Text(facts.joinToString(" · "), color = SashimiTextSecondary, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }

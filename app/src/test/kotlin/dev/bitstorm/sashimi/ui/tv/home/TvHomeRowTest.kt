@@ -7,13 +7,17 @@ import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
+import dev.bitstorm.sashimi.core.seerr.SeerrDay
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrRequest
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestEvent
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestSubtitle
 import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -22,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -116,8 +121,14 @@ class TvHomeRowTest {
 
     @Test
     fun `a request says when, and leaves how far it is to the bar`() {
-        val request = homeRequest(1, "Dune", SeerrRequestState.Coming(0.62), subtitle = "Approved Tue · 62% downloaded")
-        assertEquals("Approved Tue", request.day)
+        val request = homeRequest(1, "Dune", SeerrRequestState.Coming(0.62), subtitle = approvedTuesday(62))
+        assertEquals("Approved Tue", request.day.english())
+        assertEquals(
+            "Approved Tue · 62% downloaded",
+            request.row.subtitle
+                .words()
+                .english(),
+        )
     }
 
     @Test
@@ -157,10 +168,14 @@ class TvHomeRowTest {
     }
 }
 
+/** "Approved Tue · 62% downloaded": the 3rd of November 2026 was a Tuesday. */
+internal fun approvedTuesday(percent: Int) =
+    SeerrRequestSubtitle.Dated(SeerrRequestEvent.APPROVED, SeerrDay.Weekday(LocalDate.of(2026, 11, 3)), percent)
+
 internal fun homeRequest(
     id: Int,
     title: String,
     state: SeerrRequestState,
     requester: String? = null,
-    subtitle: String = "Requested today",
+    subtitle: SeerrRequestSubtitle = SeerrRequestSubtitle.Dated(SeerrRequestEvent.REQUESTED, SeerrDay.Today),
 ) = TvHomeRequest(SeerrRequestRow(id, SeerrRequest(id = id, status = 1), SeerrMediaKind.MOVIE, id, title, null, state, subtitle), requester)

@@ -28,7 +28,10 @@ class ListSpotlightTest {
             )
         val info = ListSpotlight.info(movie)
         assertEquals("The Right Stuff", info.title)
-        assertEquals(listOf("1983", "3h 13m", "PG", "Drama, History"), info.facts)
+        assertEquals(
+            listOf(SpotlightFact.Text("1983"), SpotlightFact.Runtime(193), SpotlightFact.Text("PG"), SpotlightFact.Text("Drama, History")),
+            info.facts,
+        )
         assertEquals("The Mercury 7.", info.overview)
     }
 
@@ -44,8 +47,8 @@ class ListSpotlightTest {
                 runTimeTicks =
                     43 * ticksPerMinute,
             )
-        assertEquals(listOf("2018", "4 seasons"), ListSpotlight.info(show).facts)
-        assertEquals(listOf("1 season"), ListSpotlight.info(show.copy(productionYear = null, childCount = 1)).facts)
+        assertEquals(listOf(SpotlightFact.Text("2018"), SpotlightFact.Seasons(4)), ListSpotlight.info(show).facts)
+        assertEquals(listOf(SpotlightFact.Seasons(1)), ListSpotlight.info(show.copy(productionYear = null, childCount = 1)).facts)
     }
 
     @Test
@@ -62,7 +65,7 @@ class ListSpotlightTest {
             )
         val info = ListSpotlight.info(ep)
         assertEquals("Mayday", info.title)
-        assertEquals(listOf("S2:E4 · Pilot", "45 min"), info.facts)
+        assertEquals(listOf(SpotlightFact.Text("S2:E4 · Pilot"), SpotlightFact.Runtime(45)), info.facts)
     }
 
     @Test
@@ -76,7 +79,7 @@ class ListSpotlightTest {
                 genres = emptyList(),
                 officialRating = " ",
             )
-        assertEquals(listOf("50 min"), ListSpotlight.info(bare).facts)
+        assertEquals(listOf(SpotlightFact.Runtime(50)), ListSpotlight.info(bare).facts)
         assertNull(ListSpotlight.info(bare.copy(overview = "  ")).overview)
     }
 
@@ -85,9 +88,9 @@ class ListSpotlightTest {
         val entry = WatchlistEntry(id = "w", type = "Series", title = "Sinners", year = 2025, addedAt = "2026-11-10T00:00:00Z")
         val info = ListSpotlight.info(entry)
         assertEquals("Sinners", info.title)
-        assertEquals(listOf("2025", "Show"), info.facts)
+        assertEquals(listOf(SpotlightFact.Text("2025"), SpotlightFact.Show), info.facts)
         assertNull(info.overview)
-        assertEquals(listOf("Movie"), ListSpotlight.info(entry.copy(type = "Movie", year = null)).facts)
+        assertEquals(listOf(SpotlightFact.Movie), ListSpotlight.info(entry.copy(type = "Movie", year = null)).facts)
     }
 
     @Test

@@ -25,15 +25,19 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.components.SpotlightWashes
 import dev.bitstorm.sashimi.ui.lists.NotOnServerFilter
 import dev.bitstorm.sashimi.ui.lists.SpotlightContent
+import dev.bitstorm.sashimi.ui.lists.words
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -45,6 +49,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** What the page does with the list's titles. */
 internal class TvSpotlightActions<T>(
@@ -79,7 +84,7 @@ internal fun <T> TvSpotlight(
     /** Something else is over the page and has the focus. */
     isCovered: Boolean = false,
     /** Over the list's own menu. */
-    menuTitle: String = "More",
+    menuTitle: String = stringResource(R.string.common_more),
     start: Dp = PageStart,
     poster: @Composable (entry: T, isHeld: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) -> Unit,
 ) {
@@ -205,7 +210,7 @@ internal fun TvSpotlightText(
 ) {
     if (overline != null) {
         Text(
-            overline.uppercase(),
+            overline.uppercase(LocalConfiguration.current.locales[0]),
             color = SashimiTextSecondary,
             fontSize = 12.sp,
             lineHeight = 15.sp,
@@ -223,7 +228,7 @@ internal fun TvSpotlightText(
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
     )
-    val facts = listOfNotNull(content.tag) + content.info.facts
+    val facts = listOfNotNull(content.tag) + content.info.facts.map { it.words().asString() }
     if (facts.isNotEmpty()) {
         Text(
             facts.joinToString(" · "),

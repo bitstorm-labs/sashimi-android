@@ -24,17 +24,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.nameWords
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -43,6 +47,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.lists.TvPlexCodePanel
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,7 +73,7 @@ internal fun requestsRows(
     val account = state.user
     if (account != null) {
         return listOfNotNull(
-            TvSettingRow.Info("Signed in as", account.name),
+            TvSettingRow.Info("Signed in as", account.nameWords().asString()),
             address ?: server?.let { TvSettingRow.Info(SERVER_LABEL, it) },
             TvSettingRow.Action("Sign Out", Icons.AutoMirrored.Filled.Logout) { scope.launch { session.signOut() } },
         )
@@ -178,7 +183,7 @@ private fun PlexSignIn(
     TvPlexCodePanel(
         code,
         // Not one left from before.
-        error.takeIf { hasStarted && waiting == null },
+        error?.takeIf { hasStarted && waiting == null }?.words()?.asString(),
         onRetry = {
             hasStarted = false
             attempt++
@@ -230,7 +235,7 @@ private fun AccountSignIn(
             session.clearError()
             onDone()
         },
-        error = error.takeIf { hasTried && !isBusy },
+        error = error?.takeIf { hasTried && !isBusy }?.words()?.asString(),
     ) { first ->
         TvTextField(
             label = "Email or username",
@@ -273,7 +278,7 @@ private fun ServerAddress(
         onDismiss = onDone,
         error = error,
         // A typed http:// address works, but in the clear.
-        note = SeerrSession.UNENCRYPTED_WARNING.takeIf { SeerrSession.isUnencrypted(address) },
+        note = stringResource(R.string.requests_unencrypted).takeIf { SeerrSession.isUnencrypted(address) },
     ) { first ->
         TvTextField(
             label = "Server address",

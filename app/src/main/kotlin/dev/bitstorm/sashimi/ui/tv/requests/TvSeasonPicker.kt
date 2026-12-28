@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -48,7 +49,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrSeasonPlan
+import dev.bitstorm.sashimi.ui.requests.buttonWords
+import dev.bitstorm.sashimi.ui.requests.detailWords
+import dev.bitstorm.sashimi.ui.requests.titleWords
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -61,6 +66,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * Which seasons to ask for. The missing ones are ticked, the others are listed
@@ -106,7 +112,7 @@ internal fun TvSeasonPicker(
             ) {
                 if (hasAll) {
                     SeasonLine(
-                        "All missing seasons",
+                        stringResource(R.string.requests_all_missing_seasons),
                         plan.missing.size.toString(),
                         isOn = plan.allMissingSelected,
                         canChange = true,
@@ -117,8 +123,8 @@ internal fun TvSeasonPicker(
                 plan.rows.forEach { row ->
                     key(row.id) {
                         SeasonLine(
-                            row.title,
-                            row.detail,
+                            row.titleWords().asString(),
+                            row.detailWords()?.asString().orEmpty(),
                             isOn = row.seasons.all { it in plan.selected },
                             canChange = row.isPickable,
                             onClick = { row.seasons.forEach { plan = plan.toggle(it) } },
@@ -131,13 +137,13 @@ internal fun TvSeasonPicker(
             val buttons = Modifier.focusProperties { onEnter = { request.requestFocus() } }.focusGroup()
             Row(buttons.padding(top = 14.dp), Arrangement.spacedBy(14.dp)) {
                 TvButton(
-                    plan.buttonTitle,
+                    plan.buttonWords().asString(),
                     onClick = { if (isReady) onRequest(plan) },
                     Modifier.focusRequester(request),
                     icon = Icons.Filled.Add,
                     style = if (isReady) TvButtonStyle.Prominent else TvButtonStyle.OnCard,
                 )
-                TvButton("Cancel", onDismiss, icon = Icons.Filled.Close, style = TvButtonStyle.OnCard)
+                TvButton(stringResource(R.string.common_cancel), onDismiss, icon = Icons.Filled.Close, style = TvButtonStyle.OnCard)
             }
         }
     }

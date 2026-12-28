@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -49,6 +50,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The pill colours, one family per tone (Apple SeerrBadge.color). */
 fun SeerrBadge.color(): Color =
@@ -63,10 +65,10 @@ fun SeerrBadge.color(): Color =
 /** A Home-row request state as a pill. */
 fun SeerrRequestState.pill(): SeerrStatusLabel =
     when (this) {
-        SeerrRequestState.Pending -> SeerrStatusLabel(label, SeerrBadge.PENDING)
-        is SeerrRequestState.Coming -> SeerrStatusLabel(label, SeerrBadge.COMING)
-        SeerrRequestState.Ready -> SeerrStatusLabel(label, SeerrBadge.AVAILABLE)
-        SeerrRequestState.Declined, SeerrRequestState.Failed -> SeerrStatusLabel(label, SeerrBadge.DECLINED)
+        SeerrRequestState.Pending -> SeerrStatusLabel(word, SeerrBadge.PENDING)
+        is SeerrRequestState.Coming -> SeerrStatusLabel(word, SeerrBadge.COMING)
+        SeerrRequestState.Ready -> SeerrStatusLabel(word, SeerrBadge.AVAILABLE)
+        SeerrRequestState.Declined, SeerrRequestState.Failed -> SeerrStatusLabel(word, SeerrBadge.DECLINED)
     }
 
 @Composable
@@ -76,7 +78,7 @@ fun StatusPill(
 ) {
     val color = label.tone.color()
     Text(
-        label.label,
+        stringResource(label.word.labelRes),
         color = if (label.tone == SeerrBadge.REQUEST) SashimiOnAccent else Color.White,
         fontSize = 11.sp,
         fontWeight = FontWeight.SemiBold,
@@ -174,15 +176,17 @@ fun SeerrHomeRow(
     val rows by vm.model.rows.collectAsStateWithLifecycle()
     val shown = remember(rows) { vm.model.homeRows() }
     if (shown.isEmpty()) return
-    SeerrPosterRow(title = vm.model.title, items = shown, key = { it.id }, modifier = modifier) { row: SeerrRequestRow, width ->
+    SeerrPosterRow(title = stringResource(vm.model.titleRes), items = shown, key = {
+        it.id
+    }, modifier = modifier) { row: SeerrRequestRow, width ->
         SeerrPosterCard(
-            title = row.title,
+            title = seerrTitleWords(row.title).asString(),
             posterPath = row.posterPath,
             width = width,
             onClick = { onOpenTarget(row.target) },
             pill = row.state.pill(),
-            subtitle = row.subtitle,
-            caption = vm.model.requester(row),
+            subtitle = row.subtitle.words().asString(),
+            caption = if (vm.model.showsEveryone) row.requesterWords().asString() else null,
             progress = (row.state as? SeerrRequestState.Coming)?.progress,
         )
     }

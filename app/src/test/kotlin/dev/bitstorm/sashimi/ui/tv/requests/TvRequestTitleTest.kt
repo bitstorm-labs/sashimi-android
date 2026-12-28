@@ -17,10 +17,13 @@ import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.seerr.SeerrCastMember
 import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
+import dev.bitstorm.sashimi.core.seerr.SeerrMessage
+import dev.bitstorm.sashimi.core.seerr.SeerrQuotaLine
 import dev.bitstorm.sashimi.core.seerr.SeerrSeasonPlan
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.core.seerr.SeerrTitleDetails
+import dev.bitstorm.sashimi.core.seerr.SeerrTitleStatus
 import dev.bitstorm.sashimi.ui.lists.TitleDetailsState
 import dev.bitstorm.sashimi.ui.lists.WatchlistTitleUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
@@ -35,6 +38,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 /** A title that can be requested, and which of its seasons, with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -78,7 +82,13 @@ class TvRequestTitleTest {
             partialRequestsEnabled = true,
         )
 
-    private var state by mutableStateOf(SeerrTitle.State(details, SeerrTitle.Action.ChooseSeasons, quotaNote = "2 of 5 requests left"))
+    private var state by mutableStateOf(
+        SeerrTitle.State(
+            details,
+            SeerrTitle.Action.ChooseSeasons,
+            quotaNote = SeerrQuotaLine(SeerrMediaKind.MOVIE, left = 2, limit = 5, resetDays = null),
+        ),
+    )
 
     private fun actions(onTrailer: (() -> Unit)? = null) =
         TvRequestTitleActions(
@@ -149,7 +159,7 @@ class TvRequestTitleTest {
         show()
         assertFocused("Checking…")
         tv.press(KEYCODE_DPAD_CENTER)
-        state = state.copy(action = SeerrTitle.Action.Failed("Couldn't load this title."))
+        state = state.copy(action = SeerrTitle.Action.Failed(SeerrMessage.TitleLoadFailed(IOException())))
         tv.compose.waitForIdle()
         tv.text("Couldn't load this title.").assertExists()
         assertFocused("Try Again")
@@ -162,7 +172,7 @@ class TvRequestTitleTest {
         tv.compose.waitForIdle()
         assertFocused("Requesting…")
         tv.press(KEYCODE_DPAD_CENTER)
-        state = SeerrTitle.State(details, SeerrTitle.Action.Status("Requested · waiting for approval"))
+        state = SeerrTitle.State(details, SeerrTitle.Action.Status(SeerrTitleStatus.WAITING_APPROVAL))
         tv.compose.waitForIdle()
         assertFocused("Requested · waiting for approval")
         tv.press(KEYCODE_DPAD_CENTER)
@@ -172,7 +182,11 @@ class TvRequestTitleTest {
     @Test
     fun `a title that has arrived opens in the library`() {
         state =
-            SeerrTitle.State(details, SeerrTitle.Action.Status("On your server"), libraryItem = BaseItemDto(id = "7", name = "Night Desk"))
+            SeerrTitle.State(
+                details,
+                SeerrTitle.Action.Status(SeerrTitleStatus.ON_SERVER),
+                libraryItem = BaseItemDto(id = "7", name = "Night Desk"),
+            )
         show()
         assertFocused("Open in Library")
         tv.press(KEYCODE_DPAD_CENTER)

@@ -45,12 +45,15 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListCover
 import dev.bitstorm.sashimi.core.lists.PosterStack
 import dev.bitstorm.sashimi.core.lists.SharedList
@@ -66,37 +69,43 @@ import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 /** The "N new" pill on a subscribed row and on a list's header. */
 internal val NewBlue = Color(0xFF3D7BFD)
 
+/** "1 title", "12 titles". */
+@Composable
+internal fun titleCount(count: Int): String = pluralStringResource(R.plurals.lists_title_count, count, count)
+
 /** "Public · 12 titles" for your own; "Marge · 18 titles" for someone else's. */
+@Composable
 internal fun listMeta(list: SharedList): String {
-    val titles = if (list.count == 1) "1 title" else "${list.count} titles"
     val who =
         when {
-            list.isMine -> if (list.isPublic) "Public" else "Private"
-            else -> list.ownerName ?: "Shared list"
+            list.isMine -> stringResource(if (list.isPublic) R.string.lists_public else R.string.lists_private)
+            else -> list.ownerName ?: stringResource(R.string.lists_shared_list)
         }
-    return "$who · $titles"
+    return stringResource(R.string.lists_two_facts, who, titleCount(list.count))
 }
 
 /** "Private · 8 titles", under the Watchlist's card. */
+@Composable
 internal fun watchlistMeta(slot: WatchlistSlot): String =
     when (slot) {
         is WatchlistSlot.Ready ->
-            "Private \u00b7 " + if (slot.view.entries.size == 1) "1 title" else "${slot.view.entries.size} titles"
-        WatchlistSlot.Failed -> "Couldn't load"
+            stringResource(R.string.lists_two_facts, stringResource(R.string.lists_private), titleCount(slot.view.entries.size))
+        WatchlistSlot.Failed -> stringResource(R.string.lists_could_not_load)
     }
 
 /** Who made it, for the detail header. */
+@Composable
 internal fun listByline(list: SharedList): String =
     when {
-        list.isMine -> "Your list"
-        list.ownerName != null -> "A list by ${list.ownerName}"
-        else -> "Shared list"
+        list.isMine -> stringResource(R.string.lists_your_list)
+        list.ownerName != null -> stringResource(R.string.lists_by_owner, list.ownerName.orEmpty())
+        else -> stringResource(R.string.lists_shared_list)
     }
 
 @Composable
 internal fun NewPill(count: Int) {
     Text(
-        "$count new",
+        pluralStringResource(R.plurals.lists_new_count, count, count),
         color = Color.White,
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
@@ -253,7 +262,7 @@ internal fun ListCard(
             )
             if (subscribed) {
                 Text(
-                    "✓ Subscribed",
+                    stringResource(R.string.lists_subscribed_tick),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -294,7 +303,7 @@ internal fun WatchlistCard(
             fanned = interaction.fanned(),
             placeholder = Icons.Filled.Bookmark,
         )
-        Text(Watchlist.NAME, color = SashimiTextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(stringResource(R.string.lists_watchlist), color = SashimiTextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(
             watchlistMeta(slot),
             color = SashimiTextTertiary,
@@ -321,7 +330,7 @@ internal fun NewListCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.Add, contentDescription = null, tint = SashimiTextTertiary)
-            Text("New List", color = SashimiTextTertiary, modifier = Modifier.padding(start = 4.dp))
+            Text(stringResource(R.string.lists_new_list), color = SashimiTextTertiary, modifier = Modifier.padding(start = 4.dp))
         }
     }
 }
@@ -341,16 +350,21 @@ internal fun NewListDialog(
     var isPublic by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New List") },
+        title = { Text(stringResource(R.string.lists_new_list)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.lists_name)) },
+                    singleLine = true,
+                )
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Public", modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.lists_public), modifier = Modifier.weight(1f))
                     Switch(checked = isPublic, onCheckedChange = { isPublic = it })
                 }
                 Text(
-                    if (isPublic) "Everyone on the server can find and subscribe to it." else "Only you can see it.",
+                    stringResource(if (isPublic) R.string.lists_public_note else R.string.lists_private_note),
                     color = SashimiTextTertiary,
                     fontSize = 13.sp,
                 )
@@ -358,10 +372,10 @@ internal fun NewListDialog(
         },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && !busy, onClick = { onCreate(name, isPublic) }) {
-                Text(if (busy) "Saving…" else confirmLabel, color = SashimiAccent)
+                Text(if (busy) stringResource(R.string.common_saving) else confirmLabel, color = SashimiAccent)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -375,13 +389,20 @@ internal fun RenameDialog(
     var name by remember { mutableStateOf(current) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename List") },
-        text = { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name") }, singleLine = true) },
+        title = { Text(stringResource(R.string.lists_rename_list)) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(stringResource(R.string.lists_name)) },
+                singleLine = true,
+            )
+        },
         confirmButton = {
             TextButton(enabled = name.isNotBlank() && name.trim() != current, onClick = { onRename(name) }) {
-                Text("Rename", color = SashimiAccent)
+                Text(stringResource(R.string.lists_rename), color = SashimiAccent)
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

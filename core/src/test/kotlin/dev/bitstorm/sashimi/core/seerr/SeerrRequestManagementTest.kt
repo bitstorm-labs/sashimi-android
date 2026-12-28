@@ -74,7 +74,8 @@ class SeerrRequestManagementTest {
         assertEquals("https://seerr.test/avatarproxy/9", user.avatarUrl(SeerrFixtures.SERVER))
         val plex = SeerrRequestUser(id = 3, avatar = "https://plex.tv/users/3/avatar")
         assertEquals("https://plex.tv/users/3/avatar", plex.avatarUrl(SeerrFixtures.SERVER))
-        assertEquals("User 3", plex.name)
+        assertNull(plex.name)
+        assertEquals(3, plex.id)
     }
 
     // MARK: Request list: a REQUEST-only account (sashimi-test)
@@ -138,11 +139,7 @@ class SeerrRequestManagementTest {
             assertEquals("pending", sent.query("filter"))
             assertEquals("added", sent.query("sort"))
             assertEquals("desc", sent.query("sortDirection"))
-            assertEquals(
-                "493 requests · 0 pending · 78 processing · 56 available",
-                model.state.value.count
-                    ?.summary,
-            )
+            assertEquals(SeerrRequestCount(total = 493, pending = 0, processing = 78, available = 56), model.state.value.count)
             val row = model.rows.first()
             assertEquals("user7", row.requesterName)
             assertEquals(listOf(SeerrRequestAction.APPROVE, SeerrRequestAction.DECLINE, SeerrRequestAction.DELETE), model.actions(row))
@@ -200,10 +197,10 @@ class SeerrRequestManagementTest {
             model.perform(SeerrRequestAction.DECLINE, model.rows.first())
             assertEquals(1, stub.requests("POST", "/api/v1/request/5/decline").size)
             assertEquals(
-                "Declined",
+                SeerrStatusWord.DECLINED,
                 model.rows
                     .first()
-                    .requestStatus.label,
+                    .requestStatus.word,
             )
             assertEquals(listOf(SeerrRequestAction.DELETE), model.actions(model.rows.first()))
         }
@@ -222,12 +219,15 @@ class SeerrRequestManagementTest {
             val model = SeerrRequestList(session)
             model.reload()
             model.perform(SeerrRequestAction.APPROVE, model.rows.first())
-            assertEquals("Only pending requests can be approved or declined.", model.state.value.errorMessage)
             assertEquals(
-                "Pending",
+                "Only pending requests can be approved or declined.",
+                (model.state.value.errorMessage as SeerrMessage.Failed).cause.message,
+            )
+            assertEquals(
+                SeerrStatusWord.PENDING,
                 model.rows
                     .first()
-                    .requestStatus.label,
+                    .requestStatus.word,
             )
             assertTrue(
                 model.state.value.busy
@@ -322,11 +322,12 @@ class SeerrRequestManagementTest {
                 "media":{"tmdbId":5,"mediaType":"tv","status":3,"downloadStatus":[{"size":100,"sizeLeft":25}]},"requestedBy":{"id":3,"displayName":"chad"}}""",
             )
         val row = SeerrRequestRow.of(request, SeerrTitleCache())!!
-        assertEquals("Series · S1–3", row.kindLabel)
-        assertEquals("Unknown title · S1–3", row.displayTitle)
+        assertEquals(SeerrMediaKind.TV, row.kind)
+        assertEquals(SeerrSeasonSpan.Range(1, 3), row.seasonSpan)
+        assertEquals("", row.title)
         assertEquals("chad", row.requesterName)
-        assertEquals(SeerrStatusLabel("Approved", SeerrBadge.COMING), row.requestStatus)
-        assertEquals(SeerrStatusLabel("Processing", SeerrBadge.COMING), row.mediaStatus)
+        assertEquals(SeerrStatusLabel(SeerrStatusWord.APPROVED, SeerrBadge.COMING), row.requestStatus)
+        assertEquals(SeerrStatusLabel(SeerrStatusWord.PROCESSING, SeerrBadge.COMING), row.mediaStatus)
         assertEquals(0.75, row.progress!!, 0.001)
     }
 
@@ -374,22 +375,22 @@ class SeerrRequestManagementTest {
             assertEquals(SeerrBadge.PENDING, recent.badge)
             assertEquals(SeerrBadge.AVAILABLE, rows[1].items.first().badge)
             assertEquals(SeerrBadge.COMING, rows[4].items.first().badge)
-            assertEquals("Requested", recent.discoverTag?.label)
+            assertEquals(SeerrStatusWord.REQUESTED, recent.discoverTag?.word)
             assertEquals(
-                "Available",
+                SeerrStatusWord.AVAILABLE,
                 rows[1]
                     .items
                     .first()
                     .discoverTag
-                    ?.label,
+                    ?.word,
             )
             assertEquals(
-                "Processing",
+                SeerrStatusWord.PROCESSING,
                 rows[4]
                     .items
                     .first()
                     .discoverTag
-                    ?.label,
+                    ?.word,
             )
             assertNull("nobody has asked for it: no pill", rows[2].items.first().discoverTag)
             val sent = stub.requests("GET", "/api/v1/request").first()
@@ -595,15 +596,15 @@ class SeerrRequestManagementTest {
             SeerrJson.json.decodeFromString<SeerrQuota>(
                 """{"movie":{"days":7,"limit":0,"used":0,"restricted":false},"tv":{"days":7,"limit":0,"used":0,"restricted":false}}""",
             )
-        assertNull(unlimited.summary(SeerrMediaKind.MOVIE))
-        assertNull(unlimited.summary(SeerrMediaKind.TV))
+        assertNull(unlimited.line(SeerrMediaKind.MOVIE))
+        assertNull(unlimited.line(SeerrMediaKind.TV))
         val limited =
             SeerrQuota(
                 movie = SeerrQuotaStatus(days = 7, limit = 5, used = 2, remaining = 3, restricted = false),
                 tv = SeerrQuotaStatus(days = 1, limit = 4, used = 4, remaining = 0, restricted = true),
             )
-        assertEquals("3 of 5 movie requests left · resets over 7 days", limited.summary(SeerrMediaKind.MOVIE))
-        assertEquals("You've used all 4 of your season requests · resets over 1 day", limited.summary(SeerrMediaKind.TV))
+        assertEquals(SeerrQuotaLine(SeerrMediaKind.MOVIE, left = 3, limit = 5, resetDays = 7), limited.line(SeerrMediaKind.MOVIE))
+        assertEquals(SeerrQuotaLine(SeerrMediaKind.TV, left = 0, limit = 4, resetDays = 1), limited.line(SeerrMediaKind.TV))
     }
 
     @Test
@@ -615,7 +616,7 @@ class SeerrRequestManagementTest {
             val model = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "Jodorowsky's Dune"), session, noLibrary)
             model.load()
             assertEquals(SeerrTitle.Action.Request, model.action)
-            assertEquals("4 of 5 movie requests left · resets over 7 days", model.state.value.quotaNote)
+            assertEquals(SeerrQuotaLine(SeerrMediaKind.MOVIE, left = 4, limit = 5, resetDays = 7), model.state.value.quotaNote)
         }
 
     @Test
@@ -636,7 +637,7 @@ class SeerrRequestManagementTest {
             assertEquals(SeerrTitle.Action.Request, model.action)
             model.requestMovie()
             assertEquals(1, stub.requests("POST", "/api/v1/request").size)
-            assertEquals(SeerrTitle.Action.Status("Requested · waiting for approval"), model.action)
+            assertEquals(SeerrTitle.Action.Status(SeerrTitleStatus.WAITING_APPROVAL), model.action)
             assertEquals(1, session.requestsRevision.value)
         }
 
@@ -656,7 +657,7 @@ class SeerrRequestManagementTest {
             model.load()
             assertEquals(SeerrTitle.Action.ChooseSeasons, model.action)
             val plan = model.seasonPlan()!!
-            assertEquals("Request 1 season", plan.buttonTitle)
+            assertEquals(1, plan.requestSeasons.size)
             model.requestSeasons(plan)
             val body = stub.requests("POST", "/api/v1/request").single().json!!
             assertEquals(listOf(1), body["seasons"]!!.jsonArray.map { it.jsonPrimitive.int })
@@ -669,7 +670,7 @@ class SeerrRequestManagementTest {
             stub.on("GET", "/api/v1/movie/1", body = """{"id":1,"title":"A","mediaInfo":{"status":3}}""")
             val coming = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "A"), session, noLibrary)
             coming.load()
-            assertEquals(SeerrTitle.Action.Status("Coming soon"), coming.action)
+            assertEquals(SeerrTitle.Action.Status(SeerrTitleStatus.COMING_SOON), coming.action)
 
             stub.on("GET", "/api/v1/movie/2", body = """{"id":2,"title":"B","mediaInfo":{"status":5}}""")
             var asked: Pair<Int, SeerrMediaKind>? = null
@@ -686,7 +687,7 @@ class SeerrRequestManagementTest {
                     ?.id,
             )
             assertEquals(2 to SeerrMediaKind.MOVIE, asked)
-            assertEquals(SeerrTitle.Action.Status("On your server"), available.action)
+            assertEquals(SeerrTitle.Action.Status(SeerrTitleStatus.ON_SERVER), available.action)
         }
 
     @Test
@@ -715,7 +716,7 @@ class SeerrRequestManagementTest {
             val model = SeerrTitle(SeerrTarget(SeerrMediaKind.MOVIE, 1, "A"), session, noLibrary)
             model.load()
             model.requestMovie()
-            assertEquals(SeerrTitle.Action.Status("Requested · waiting for approval"), model.action)
+            assertEquals(SeerrTitle.Action.Status(SeerrTitleStatus.WAITING_APPROVAL), model.action)
             assertNull(model.state.value.errorMessage)
             assertEquals(1, session.requestsRevision.value)
         }
@@ -855,19 +856,14 @@ class SeerrRequestManagementTest {
             val fromMenu = picker(SeerrTitle.missingSeasonsTarget(libraryShow("77"), session)!!)
             assertEquals(listOf(2), fromMenu.requestSeasons)
             assertEquals("it can still be picked", listOf(1, 2), fromMenu.toggle(1).requestSeasons)
-            assertEquals(listOf("10 episodes · In 4K", "10 episodes"), fromMenu.rows.map { it.detail })
-            assertEquals(
-                "ticked, it still says so",
-                "10 episodes · In 4K",
-                fromMenu
-                    .toggle(1)
-                    .rows
-                    .first()
-                    .detail,
-            )
+            val fromMenuTen = SeerrSeasonPlan.Detail.Episodes(10)
+            assertEquals(listOf(fromMenuTen to true, fromMenuTen to false), fromMenu.rows.map { it.detail to it.isIn4k })
+            val ticked = fromMenu.toggle(1).rows.first()
+            assertEquals("ticked, it still says so", SeerrSeasonPlan.Detail.Episodes(10) to true, ticked.detail to ticked.isIn4k)
             val fromRequests = picker(SeerrTarget(SeerrMediaKind.TV, 77, "Love Is Blind"))
             assertEquals(listOf(1, 2), fromRequests.requestSeasons)
-            assertEquals(listOf("10 episodes", "10 episodes"), fromRequests.rows.map { it.detail })
+            val fromRequestsTen = SeerrSeasonPlan.Detail.Episodes(10)
+            assertEquals(listOf(fromRequestsTen to false, fromRequestsTen to false), fromRequests.rows.map { it.detail to it.isIn4k })
         }
 
     @Test
@@ -889,7 +885,7 @@ class SeerrRequestManagementTest {
             val plan = model.seasonPlan()!!
             assertFalse(plan.rows.any { it.isPickable })
             assertEquals(listOf(1, 2), plan.requestSeasons)
-            assertEquals(listOf("10 episodes", "10 episodes"), plan.rows.map { it.detail })
+            assertEquals(listOf(SeerrSeasonPlan.Detail.Episodes(10), SeerrSeasonPlan.Detail.Episodes(10)), plan.rows.map { it.detail })
         }
 
     @Test
@@ -921,8 +917,7 @@ class SeerrRequestManagementTest {
             assertEquals(listOf(SeerrRequestState.Pending, SeerrRequestState.Coming(null)), model.rows.value.map { it.state })
             assertEquals("7", stub.requests("GET", "/api/v1/request").first().query("requestedBy"))
             assertEquals(2, model.homeRows().size)
-            assertEquals("Your Requests", model.title)
-            assertNull("always the person themselves, so no name", model.requester(model.rows.value.first()))
+            assertFalse(model.showsEveryone)
         }
 
     @Test
@@ -944,8 +939,14 @@ class SeerrRequestManagementTest {
             model.load()
             assertNull("everyone's, not just mine", stub.requests("GET", "/api/v1/request").first().query("requestedBy"))
             assertEquals("the newest request per title", listOf(9, 7), model.rows.value.map { it.id })
-            assertEquals("Recent Requests", model.title)
-            assertEquals("who asked, under the title", "Kurt", model.requester(model.rows.value.first()))
+            assertTrue("who asked shows under the title", model.showsEveryone)
+            assertEquals(
+                "who asked, under the title",
+                "Kurt",
+                model.rows.value
+                    .first()
+                    .requesterName,
+            )
         }
 
     @Test

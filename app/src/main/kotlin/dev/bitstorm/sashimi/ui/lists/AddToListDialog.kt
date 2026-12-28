@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -39,7 +40,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.AddToListError
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
-import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -71,7 +71,7 @@ fun AddToListDialog(
 
     if (newList) {
         NewListDialog(
-            confirmLabel = "Create and Add",
+            confirmLabel = stringResource(R.string.lists_create_and_add),
             busy = state.busy,
             onDismiss = { newList = false },
             onCreate = { name, isPublic ->
@@ -86,7 +86,7 @@ fun AddToListDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add “$title” to…", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        title = { Text(stringResource(R.string.lists_add_to_title, title), maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 when {
@@ -101,7 +101,7 @@ fun AddToListDialog(
                         )
                     state.showsLists && state.rows.isEmpty() && state.watchlist == null ->
                         Text(
-                            "You have no lists yet.",
+                            stringResource(R.string.lists_none_yet),
                             color = SashimiTextTertiary,
                             modifier = Modifier.padding(vertical = 8.dp),
                         )
@@ -126,14 +126,19 @@ fun AddToListDialog(
                             tint = if (row.alreadyOn) SashimiTextTertiary else SashimiTextPrimary,
                         )
                         Text(
-                            Watchlist.NAME,
+                            stringResource(R.string.lists_watchlist),
                             color = if (row.alreadyOn) SashimiTextTertiary else SashimiTextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            if (row.alreadyOn) "Already on this list" else row.count?.let { "Private \u00b7 $it" } ?: "Private",
+                            if (row.alreadyOn) {
+                                stringResource(R.string.lists_already_on_this)
+                            } else {
+                                row.count?.let { stringResource(R.string.lists_private_count, it) }
+                                    ?: stringResource(R.string.lists_private)
+                            },
                             color = SashimiTextTertiary,
                             fontSize = 13.sp,
                         )
@@ -162,14 +167,18 @@ fun AddToListDialog(
                             modifier = Modifier.weight(1f),
                         )
                         Text(
-                            if (row.alreadyOn) "Already on this list" else pickerMeta(row.list),
+                            if (row.alreadyOn) stringResource(R.string.lists_already_on_this) else pickerMeta(row.list),
                             color = SashimiTextTertiary,
                             fontSize = 13.sp,
                         )
                     }
                 }
                 if (state.busy) {
-                    Text("Saving…", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = SashimiTextTertiary)
+                    Text(
+                        stringResource(R.string.common_saving),
+                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = SashimiTextTertiary,
+                    )
                 }
                 if (!state.isLoading && state.error == null && state.showsLists) {
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -182,19 +191,24 @@ fun AddToListDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = null, tint = SashimiTextPrimary)
-                        Text("New List…", color = SashimiTextPrimary, modifier = Modifier.padding(start = 8.dp))
+                        Text(
+                            stringResource(R.string.lists_new_ellipsis),
+                            color = SashimiTextPrimary,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
 /** "Public · 12" (the mockup's picker line). */
+@Composable
 internal fun pickerMeta(list: dev.bitstorm.sashimi.core.lists.SharedList): String =
-    "${if (list.isPublic) "Public" else "Private"} \u00b7 ${list.count}"
+    stringResource(if (list.isPublic) R.string.lists_public_count else R.string.lists_private_count, list.count)
 
 /** Shows [message] on the page that asked, or where the viewer is now once they have left it. */
 internal fun CoroutineScope.sayOn(

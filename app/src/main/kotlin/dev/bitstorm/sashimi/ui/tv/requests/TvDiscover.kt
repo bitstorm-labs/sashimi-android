@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -50,12 +51,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrDiscoverRow
 import dev.bitstorm.sashimi.core.seerr.SeerrImages
 import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
 import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.labelRes
+import dev.bitstorm.sashimi.ui.requests.titleRes
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.theme.accentShade
@@ -72,6 +77,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Where the row in use has its title, with the end of the one above it still showing. */
 private val RowTop = 24.dp
@@ -94,7 +100,9 @@ internal fun TvDiscover(
     if (rows.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             CouldNotLoad(
-                state.discover.errorMessage ?: "Nothing to discover right now.",
+                state.discover.errorMessage
+                    ?.words()
+                    ?.asString() ?: stringResource(R.string.requests_nothing_to_discover),
                 actions.onRetry,
                 focusRequester = focusRequester,
             )
@@ -133,7 +141,7 @@ internal fun TvDiscover(
         ) {
             item(key = FIELD) {
                 SearchField(
-                    "Search ${state.appTitle} for a movie or show",
+                    stringResource(R.string.requests_search_app_for, state.appTitle),
                     onSearch,
                     Modifier.focusRequester(field).onFocusChanged { if (it.isFocused) inUse = FIELD },
                 )
@@ -159,7 +167,13 @@ private fun DiscoverRow(
     focusRequester: FocusRequester,
     modifier: Modifier,
 ) = Column(modifier.padding(top = 21.dp)) {
-    Text(row.title, Modifier.padding(start = PageStart), fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold)
+    Text(
+        stringResource(row.slider.titleRes),
+        Modifier.padding(start = PageStart),
+        fontSize = 17.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold,
+    )
     TvRow(
         items = row.items,
         key = { it.id },
@@ -243,7 +257,7 @@ internal fun TvStatusTag(
 ) {
     val shape = RoundedCornerShape(4.dp)
     Text(
-        status.label,
+        stringResource(status.word.labelRes),
         modifier
             .background(Color(0xD9121118), shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.18f), shape)

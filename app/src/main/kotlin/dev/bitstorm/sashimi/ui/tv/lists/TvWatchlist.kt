@@ -57,7 +57,10 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.ui.lists.NotOnServerFilter
 import dev.bitstorm.sashimi.ui.lists.WatchlistUiState
 import dev.bitstorm.sashimi.ui.lists.WatchlistViewModel
+import dev.bitstorm.sashimi.ui.lists.labelRes
+import dev.bitstorm.sashimi.ui.lists.titleCount
 import dev.bitstorm.sashimi.ui.lists.watchlistSpotlight
+import dev.bitstorm.sashimi.ui.requests.labelRes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -174,7 +177,12 @@ internal fun TvWatchlist(
     if (view == null) {
         when {
             state.gone ->
-                Text("Your server no longer has a Watchlist.", Modifier.align(Alignment.Center), SashimiTextSecondary, fontSize = 16.sp)
+                Text(
+                    stringResource(R.string.lists_watchlist_gone),
+                    Modifier.align(Alignment.Center),
+                    SashimiTextSecondary,
+                    fontSize = 16.sp,
+                )
             state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             else ->
                 CouldNotLoad(
@@ -196,23 +204,40 @@ internal fun TvWatchlist(
     val images = LocalImageUrls.current
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
     val count = view.entries.size
+    // Resolved here: the menu's rows are built by a plain function, at the press.
+    val resources = LocalContext.current.resources
 
-    fun tag(entry: WatchlistEntry): String? = Watchlist.tag(entry, state.badges[entry.id])?.label
+    fun tag(entry: WatchlistEntry): String? = Watchlist.tag(entry, state.badges[entry.id])?.let { resources.getString(it.labelRes) }
 
     fun moreRows(): List<TvMenuRow> =
         listOfNotNull(
-            TvMenuRow("Connect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex == null },
-            TvMenuRow("Reconnect Plex", Icons.Filled.Link) { isConnecting = true }.takeIf { view.plex?.needsReconnect == true },
-            TvMenuRow("Disconnect Plex", Icons.Filled.LinkOff) { asksToDisconnect = true }.takeIf { view.plex != null },
-            selected?.let { TvMenuRow("Remove ${it.title}", Icons.Filled.Delete, startsGroup = true) { actions.onRemove(it) } },
+            TvMenuRow(resources.getString(R.string.lists_connect_plex), Icons.Filled.Link) { isConnecting = true }.takeIf {
+                view.plex ==
+                    null
+            },
+            TvMenuRow(resources.getString(R.string.lists_reconnect_plex), Icons.Filled.Link) { isConnecting = true }.takeIf {
+                view.plex?.needsReconnect ==
+                    true
+            },
+            TvMenuRow(resources.getString(R.string.lists_disconnect_plex), Icons.Filled.LinkOff) { asksToDisconnect = true }.takeIf {
+                view.plex !=
+                    null
+            },
+            selected?.let {
+                TvMenuRow(
+                    resources.getString(R.string.lists_remove_named, it.title),
+                    Icons.Filled.Delete,
+                    startsGroup = true,
+                ) { actions.onRemove(it) }
+            },
         )
     TvSpotlight(
-        overline = "${Watchlist.NAME} · ${if (count == 1) "1 title" else "$count titles"}",
+        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(count)),
         note =
             when {
-                view.plex == null -> "Private: only you can see it"
-                view.plex?.needsReconnect == true -> "Plex stopped syncing. Reconnect to pick it up again."
-                else -> "Private: only you can see it · Synced with Plex"
+                view.plex == null -> stringResource(R.string.lists_private_explained)
+                view.plex?.needsReconnect == true -> stringResource(R.string.lists_plex_stopped)
+                else -> stringResource(R.string.lists_private_synced)
             },
         entries = view.entries,
         key = { it.id },
@@ -220,15 +245,27 @@ internal fun TvWatchlist(
         selectedKey = spotlit.key,
         spotlight =
             selected?.let { watchlistSpotlight(it, selectedItem, spotlit.missing[it.id], tag(it), images, imageWidth) },
-        emptyText = "Nothing here yet." + if (canAdd) " Add finds movies and shows to put here." else "",
+        emptyText = stringResource(if (canAdd) R.string.lists_nothing_here_add else R.string.lists_nothing_here),
         buttons =
             listOfNotNull(
-                selectedItem?.let { TvDetailButton(PLAY_KEY, "Play", Icons.Filled.PlayArrow) { actions.onPlay(it) } },
-                selected?.let { TvDetailButton("DETAILS", "Details", Icons.Outlined.Info) { actions.onOpen(it) } },
-                TvDetailButton("ADD", "Add", Icons.Filled.Add, onClick = actions.onAdd).takeIf { canAdd },
-                TvDetailButton("SHUFFLE", "Shuffle", Icons.Filled.Shuffle, onClick = actions.onShuffle)
+                selectedItem?.let {
+                    TvDetailButton(
+                        PLAY_KEY,
+                        stringResource(R.string.common_play),
+                        Icons.Filled.PlayArrow,
+                    ) { actions.onPlay(it) }
+                },
+                selected?.let {
+                    TvDetailButton(
+                        "DETAILS",
+                        stringResource(R.string.lists_details),
+                        Icons.Outlined.Info,
+                    ) { actions.onOpen(it) }
+                },
+                TvDetailButton("ADD", stringResource(R.string.common_add), Icons.Filled.Add, onClick = actions.onAdd).takeIf { canAdd },
+                TvDetailButton("SHUFFLE", stringResource(R.string.common_shuffle), Icons.Filled.Shuffle, onClick = actions.onShuffle)
                     .takeIf { view.entries.any { it.itemId != null } },
-                TvDetailButton(MORE_KEY, "More", Icons.Filled.MoreVert) {},
+                TvDetailButton(MORE_KEY, stringResource(R.string.common_more), Icons.Filled.MoreVert) {},
             ),
         actions =
             TvSpotlightActions(
@@ -238,7 +275,13 @@ internal fun TvWatchlist(
                 menuRows = { entry ->
                     val rows = item(entry)?.let(actions.itemRows).orEmpty()
                     rows +
-                        TvMenuRow("Remove from Watchlist", Icons.Filled.Delete, startsGroup = rows.isNotEmpty()) { actions.onRemove(entry) }
+                        TvMenuRow(
+                            resources.getString(R.string.lists_remove_from_watchlist),
+                            Icons.Filled.Delete,
+                            startsGroup = rows.isNotEmpty(),
+                        ) {
+                            actions.onRemove(entry)
+                        }
                 },
             ),
         card =
@@ -259,11 +302,11 @@ internal fun TvWatchlist(
     if (isConnecting) plexCode { isConnecting = false }
     if (asksToDisconnect) {
         TvDialog(
-            title = "Disconnect Plex?",
-            text = "Your Watchlist stays as it is. Changes stop syncing with Plex.",
-            dismissLabel = "Cancel",
+            title = stringResource(R.string.lists_disconnect_question),
+            text = stringResource(R.string.lists_disconnect_explained),
+            dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = { asksToDisconnect = false },
-            confirmLabel = "Disconnect",
+            confirmLabel = stringResource(R.string.lists_disconnect),
             onConfirm = {
                 asksToDisconnect = false
                 actions.onDisconnect()
@@ -284,16 +327,21 @@ private fun PlexCard(
         .padding(14.dp),
     Arrangement.spacedBy(6.dp),
 ) {
-    Text("Use Plex too?", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.lists_use_plex_too), fontSize = 16.sp, fontWeight = FontWeight.Bold)
     Text(
-        "Connect it and your Plex watchlist and this one stay the same.",
+        stringResource(R.string.lists_use_plex_explained),
         color = SashimiTextSecondary,
         fontSize = 13.sp,
         lineHeight = 17.sp,
     )
     Row(Modifier.padding(top = 5.dp), Arrangement.spacedBy(10.dp)) {
-        TvButton("Connect Plex", onConnect, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Prominent)
-        TvButton("Not Now", onNotNow, style = TvButtonStyle.OnCard)
+        TvButton(
+            stringResource(R.string.lists_connect_plex),
+            onConnect,
+            Modifier.focusRequester(focusRequester),
+            style = TvButtonStyle.Prominent,
+        )
+        TvButton(stringResource(R.string.lists_not_now_title), onNotNow, style = TvButtonStyle.OnCard)
     }
 }
 
@@ -311,7 +359,7 @@ internal fun TvEntryCard(
     artSize = PosterSize,
     modifier = modifier,
     onLongClick = onLongClick,
-    onLongClickLabel = "More options",
+    onLongClickLabel = stringResource(R.string.lists_more_options),
     isHeld = isHeld,
     art = {
         if (entry.posterUrl != null) {

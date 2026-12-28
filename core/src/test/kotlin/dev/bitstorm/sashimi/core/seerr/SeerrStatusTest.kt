@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 /** Port of sashimi-apple SeerrStatusTests: pills, request states, the Home row rule. */
@@ -62,14 +63,9 @@ class SeerrStatusTest {
     @Test
     fun `pill labels match the mockups`() {
         assertEquals(
-            listOf(
-                "Request",
-                "Pending",
-                "Coming",
-                "Declined",
-            ),
+            listOf(SeerrStatusWord.REQUEST, SeerrStatusWord.PENDING, SeerrStatusWord.COMING, SeerrStatusWord.DECLINED),
             listOf(SeerrBadge.REQUEST, SeerrBadge.PENDING, SeerrBadge.COMING, SeerrBadge.DECLINED).map {
-                it.label
+                SeerrStatusLabel.of(it).word
             },
         )
     }
@@ -117,10 +113,22 @@ class SeerrStatusTest {
         val ready = request(SeerrRequestStatus.APPROVED, media = arrived, created = "2026-10-30T09:00:00.000Z")
         val declined = request(SeerrRequestStatus.DECLINED, created = "2026-10-01T09:00:00.000Z")
 
-        assertEquals("Requested today", SeerrRequestState.subtitle(pending, now, utc))
-        assertEquals("Approved Tue · 62% downloaded", SeerrRequestState.subtitle(approved, now, utc))
-        assertEquals("Arrived yesterday", SeerrRequestState.subtitle(ready, now, utc))
-        assertEquals("Requested Oct 1", SeerrRequestState.subtitle(declined, now, utc))
+        assertEquals(
+            SeerrRequestSubtitle.Dated(SeerrRequestEvent.REQUESTED, SeerrDay.Today),
+            SeerrRequestState.subtitle(pending, now, utc),
+        )
+        assertEquals(
+            SeerrRequestSubtitle.Dated(SeerrRequestEvent.APPROVED, SeerrDay.Weekday(LocalDate.of(2026, 11, 3)), 62),
+            SeerrRequestState.subtitle(approved, now, utc),
+        )
+        assertEquals(
+            SeerrRequestSubtitle.Dated(SeerrRequestEvent.ARRIVED, SeerrDay.Yesterday),
+            SeerrRequestState.subtitle(ready, now, utc),
+        )
+        assertEquals(
+            SeerrRequestSubtitle.Dated(SeerrRequestEvent.REQUESTED, SeerrDay.MonthDay(LocalDate.of(2026, 10, 1))),
+            SeerrRequestState.subtitle(declined, now, utc),
+        )
     }
 
     @Test
@@ -137,11 +145,11 @@ class SeerrStatusTest {
 
     @Test
     fun `TMDB show statuses map to the series badge words`() {
-        assertEquals("Continuing", SeerrTitleDetails.seriesStatusFor("Returning Series"))
-        assertEquals("Continuing", SeerrTitleDetails.seriesStatusFor("In Production"))
-        assertEquals("Ended", SeerrTitleDetails.seriesStatusFor("Ended"))
-        assertEquals("Ended", SeerrTitleDetails.seriesStatusFor("Canceled"))
-        assertEquals("Upcoming", SeerrTitleDetails.seriesStatusFor("Planned"))
+        assertEquals(SeerrSeriesStatus.CONTINUING, SeerrTitleDetails.seriesStatusFor("Returning Series"))
+        assertEquals(SeerrSeriesStatus.CONTINUING, SeerrTitleDetails.seriesStatusFor("In Production"))
+        assertEquals(SeerrSeriesStatus.ENDED, SeerrTitleDetails.seriesStatusFor("Ended"))
+        assertEquals(SeerrSeriesStatus.ENDED, SeerrTitleDetails.seriesStatusFor("Canceled"))
+        assertEquals(SeerrSeriesStatus.UPCOMING, SeerrTitleDetails.seriesStatusFor("Planned"))
         assertNull(SeerrTitleDetails.seriesStatusFor(null))
     }
 

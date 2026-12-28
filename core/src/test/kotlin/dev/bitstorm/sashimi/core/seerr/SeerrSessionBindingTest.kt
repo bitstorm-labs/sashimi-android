@@ -105,11 +105,7 @@ class SeerrSessionBindingTest {
 
             assertEquals(SeerrAuthState.NotConfigured, session.state.value)
             assertFalse(session.isActive)
-            assertTrue(
-                session.errorMessage.value
-                    .orEmpty()
-                    .contains("Couldn't save"),
-            )
+            assertEquals(SeerrMessage.CouldNotSave, session.errorMessage.value)
         }
 
     @Test
@@ -178,11 +174,11 @@ class SeerrSessionBindingTest {
 
                     val signedIn = SeerrClient(base, SeerrFixtures.SESSION_COOKIE)
                     val me = runCatching { withContext(Dispatchers.IO) { signedIn.currentUser() } }.exceptionOrNull()
-                    assertEquals(SeerrClient.REDIRECTED_AWAY, me?.message)
+                    assertEquals(SeerrError.Problem.REDIRECTED, (me as? SeerrError.Network)?.problem)
 
                     val fresh = SeerrClient(base, null)
                     val login = runCatching { withContext(Dispatchers.IO) { fresh.signInLocal("mom@example.com", "pw") } }.exceptionOrNull()
-                    assertEquals(SeerrClient.REDIRECTED_AWAY, login?.message)
+                    assertEquals(SeerrError.Problem.REDIRECTED, (login as? SeerrError.Network)?.problem)
 
                     assertEquals("nothing reached the other host", 0, elsewhere.requestCount)
                 }
