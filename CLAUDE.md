@@ -158,6 +158,14 @@ image loader is made with `addPlexPictures`. Send nothing with a token around th
 `tools/plex-stand-in.py` is a small made-up Plex server on this computer to try the app
 against, with a debug-only activity that adds it (see the top of the file).
 
+### Every text is a string resource, in six languages
+
+A viewer's words go in `res/values/strings*.xml` and in `values-es`, `-de`, `-fr`, `-pt-rBR`, `-ja`.
+`TranslationsTest`, `HardCodedTextTest` and lint's `MissingTranslation` fail the build otherwise.
+`:core` has no resources: it returns typed values, and the app puts them into words. What outlives a
+screen (view model state, a stored error) holds a `UiText` or a code, never the finished sentence, so a
+change of language shows at once. Where Apple has the same English, use its wording.
+
 ### Parity: when an item counts as played
 
 The three clients differ, on purpose or by history. Android: a natural end sends
