@@ -105,6 +105,8 @@ No screenshots yet.
   Wi-Fi or metered mobile data) and steps up when throughput allows. It never
   steps up on a metered connection. A **quality menu** re-negotiates from your
   current position, and an OSD chip shows the streams in force.
+  A short line says what picture and sound are really playing, such as
+  "4K · Dolby Vision · Atmos".
 - **Audio and subtitle tracks.** What you pick is remembered for the next
   episode.
 - **Preview pictures** while you scrub, when the server has them.

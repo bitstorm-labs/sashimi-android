@@ -114,6 +114,8 @@ data class MediaStream(
     @SerialName("BitRate") val bitRate: Int? = null,
     @SerialName("RealFrameRate") val realFrameRate: Float? = null,
     @SerialName("AverageFrameRate") val averageFrameRate: Float? = null,
+    /** "Dolby Digital Plus + Dolby Atmos": what the server makes of the track. */
+    @SerialName("Profile") val profile: String? = null,
 )
 
 @Serializable

@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
+import dev.bitstorm.sashimi.core.model.MediaStream
 
 /**
  * How the negotiated stream is being delivered. [reportedPlayMethod] is the
@@ -25,7 +26,8 @@ enum class StreamMethod {
 
 /**
  * The OSD chip data: a coloured label plus an optional bitrate/codec detail
- * ("1080p HEVC · 12 Mbps"). Ported from the Swift refreshStreamInfo chip; the
+ * ("HEVC 12 Mbps"). The size of the picture is not in it: [PlayingBadges] says
+ * that, of what is really playing. Ported from the Swift refreshStreamInfo chip; the
  * Android version classifies from the negotiation result rather than a live
  * /Sessions poll (a deliberate simplification — see PlaybackEngine).
  */
@@ -128,6 +130,8 @@ data class PlaybackSource(
     val mayBurnIn: Boolean = true,
     /** The source file's size in bytes, when the server sent it: part of the subtitle cache key. */
     val sourceSize: Long? = null,
+    /** The source file's own tracks, not what a conversion makes of them. */
+    val mediaStreams: List<MediaStream> = emptyList(),
 )
 
 sealed class PlaybackError(

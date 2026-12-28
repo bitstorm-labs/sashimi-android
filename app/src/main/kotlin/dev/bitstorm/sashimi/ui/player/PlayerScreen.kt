@@ -93,6 +93,7 @@ import androidx.media3.ui.PlayerView
 import dev.bitstorm.sashimi.MainActivity
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.playback.AudioTrack
+import dev.bitstorm.sashimi.core.playback.PictureRange
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.SkipCountdown
@@ -448,37 +449,14 @@ private fun PlayerOverlay(
     // labels under the gesture pill on every device.
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f))) {
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-            // Top bar: close, title/subtitle, stream chip, PiP, settings.
-            Row(
-                modifier = Modifier.fillMaxWidth().align(Alignment.TopStart).padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
-                }
-                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                    Text(
-                        state.title,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    state.subtitle?.let {
-                        Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    state.streamInfo?.let { StreamChip(it, state.activeQuality) }
-                }
-                val activity = rememberActivity()
-                if (vm.canCast) ServiceLocator.casting?.let { CastButton(it.devices, vm::castTo, onHeld = onHeld) }
-                IconButton(onClick = { activity.enterPip(state) }) {
-                    Icon(Icons.Filled.PictureInPicture, contentDescription = "Picture in picture", tint = Color.White)
-                }
-                IconButton(onClick = onOpenSettings) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
-                }
-            }
+            val activity = rememberActivity()
+            PlayerTopBar(
+                state,
+                onClose,
+                onPip = { activity.enterPip(state) },
+                onOpenSettings,
+                Modifier.align(Alignment.TopStart),
+            ) { if (vm.canCast) ServiceLocator.casting?.let { CastButton(it.devices, vm::castTo, onHeld = onHeld) } }
 
             val episodes by vm.episodeButtons.collectAsStateWithLifecycle()
             val showsEpisodes by ServiceLocator.appSettings.showEpisodeButtons.collectAsStateWithLifecycle()
@@ -504,6 +482,51 @@ private fun PlayerOverlay(
             }
         }
     }
+}
+
+/** Close, what is playing and the buttons, with the line of what picture and sound under them. */
+@Composable
+internal fun PlayerTopBar(
+    state: PlayerUiState,
+    onClose: () -> Unit,
+    onPip: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    display: Set<PictureRange> = rememberDisplayRanges(),
+    castButton: @Composable () -> Unit = {},
+) = Column(modifier) {
+    // Top bar: close, title/subtitle, stream chip, PiP, settings.
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose) {
+            Icon(Icons.Filled.Close, contentDescription = "Close", tint = Color.White)
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            Text(
+                state.title,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            state.subtitle?.let {
+                Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            state.streamInfo?.let { StreamChip(it, state.activeQuality) }
+        }
+        castButton()
+        IconButton(onClick = onPip) {
+            Icon(Icons.Filled.PictureInPicture, contentDescription = "Picture in picture", tint = Color.White)
+        }
+        IconButton(onClick = onOpenSettings) {
+            Icon(Icons.Filled.Settings, contentDescription = "Settings", tint = Color.White)
+        }
+    }
+    // A row of its own under the buttons: the title gives up nothing to it.
+    PlayingLine(state, Modifier.fillMaxWidth().padding(start = 16.dp, end = 24.dp), display)
 }
 
 @OptIn(UnstableApi::class)

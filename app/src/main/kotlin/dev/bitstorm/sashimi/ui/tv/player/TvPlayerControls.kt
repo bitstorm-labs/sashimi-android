@@ -83,6 +83,7 @@ import dev.bitstorm.sashimi.core.time.Ticks
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.PlayingLine
 import dev.bitstorm.sashimi.ui.player.chapterMarks
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
@@ -211,24 +212,38 @@ private fun BoxScope.TitleBar(
     positionMs: Long,
     durationMs: Long,
     use24Hour: Boolean,
-) = Row(
+) = Column(
     Modifier
         .align(Alignment.TopCenter)
         .fillMaxWidth()
         .background(Color.Black.copy(alpha = 0.45f))
         .padding(start = TvMargins.Side, end = TvMargins.Side, top = TvMargins.Vertical, bottom = 12.dp),
-    Arrangement.SpaceBetween,
-    Alignment.CenterVertically,
+    Arrangement.spacedBy(6.dp),
 ) {
     val isEpisode = item?.type == ItemType.EPISODE
-    Column(Modifier.weight(1f).padding(end = 24.dp), Arrangement.spacedBy(6.dp)) {
-        val images = LocalImageUrls.current
-        val width = rememberImageWidth(220.dp)
-        val logo = item?.let { if (isEpisode) images.seriesLogo(it, width) else images.logo(it, width) }
-        LogoImage(logo, fallback = { Title(state.title) }, Modifier.heightIn(max = 48.dp).widthIn(max = 220.dp))
-        // A film's year is with the other facts.
-        if (isEpisode) state.subtitle?.let { Title(it) }
-        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 24.dp), Arrangement.spacedBy(6.dp)) {
+            val images = LocalImageUrls.current
+            val width = rememberImageWidth(220.dp)
+            val logo = item?.let { if (isEpisode) images.seriesLogo(it, width) else images.logo(it, width) }
+            LogoImage(logo, fallback = { Title(state.title) }, Modifier.heightIn(max = 48.dp).widthIn(max = 220.dp))
+            // A film's year is with the other facts.
+            if (isEpisode) state.subtitle?.let { Title(it) }
+        }
+        Text(
+            ClockFormat.time(Instant.now().atZone(ZoneId.systemDefault()), use24Hour),
+            fontSize = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = Digits,
+        )
+    }
+    // Under the clock, and on the facts' line: beside the title it would take the title's room.
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.padding(end = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             val facts = tvPlayerFacts(state, item, positionMs, durationMs, use24Hour)
             Fact(facts.joinToString(" · "))
             state.streamInfo?.let { stream ->
@@ -237,16 +252,11 @@ private fun BoxScope.TitleBar(
                 Fact(stream.label)
             }
         }
+        PlayingLine(state, Modifier.weight(1f))
     }
-    Text(
-        ClockFormat.time(Instant.now().atZone(ZoneId.systemDefault()), use24Hour),
-        fontSize = 21.sp,
-        fontWeight = FontWeight.SemiBold,
-        style = Digits,
-    )
 }
 
-/** "October 14, 2025", "1080p", "Finishes at 9:28 PM". */
+/** "October 14, 2025", "Finishes at 9:28 PM". */
 internal fun tvPlayerFacts(
     state: PlayerUiState,
     item: BaseItemDto?,
@@ -260,22 +270,9 @@ internal fun tvPlayerFacts(
     val leftMs = ((durationMs - positionMs) / state.speed).toLong()
     return listOfNotNull(
         if (item?.type == ItemType.EPISODE) Formatting.premiereDateLong(item.premiereDate) else item?.productionYear?.toString(),
-        state.videoHeight.takeIf { it > 0 }?.let { pictureSize(state.videoWidth, it) },
         ClockFormat.endTime(leftMs * Ticks.PER_MS, use24Hour, now, zone)?.takeIf { durationMs > 0 }?.let { "Finishes at $it" },
     )
 }
-
-/** By width first: a wide film is fewer than 1080 lines tall and still 1080p. */
-private fun pictureSize(
-    width: Int,
-    height: Int,
-): String =
-    when {
-        width >= 3200 || height >= 2160 -> "4K"
-        width >= 1800 || height >= 1080 -> "1080p"
-        width >= 1200 || height >= 720 -> "720p"
-        else -> "${height}p"
-    }
 
 private val StreamMethod.color: Color
     get() =

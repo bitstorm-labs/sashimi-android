@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.plex.PlexFixture
 import dev.bitstorm.sashimi.core.plex.thrownBy
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -202,6 +203,12 @@ class PlexEngineTest {
         val info = converted().streamInfo
         assertEquals(StreamMethod.TRANSCODE, info?.method)
         assertTrue(info?.detail.orEmpty(), info?.detail.orEmpty().contains("Mbps"))
+    }
+
+    @Test
+    fun `the chip leaves the size of the picture to the line that says what is playing`() {
+        val detail = converted().streamInfo.detail.orEmpty()
+        assertFalse(detail, Regex("""4K|\b\d{3,4}p\b""").containsMatchIn(detail))
     }
 
     @Test
