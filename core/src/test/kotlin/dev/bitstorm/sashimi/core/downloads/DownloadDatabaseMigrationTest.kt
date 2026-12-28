@@ -226,6 +226,8 @@ class DownloadDatabaseMigrationTest {
             assertEquals(listOf(ChapterInfo(5, "Opening")), row.chapters)
             assertEquals("video.mp4", row.videoFileName)
             assertEquals("server-a", row.serverId)
+            // From before it was noted who queued what.
+            assertNull(row.queuedByKeepNext)
         }
 
     /**

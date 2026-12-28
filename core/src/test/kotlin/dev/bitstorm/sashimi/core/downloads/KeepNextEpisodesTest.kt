@@ -317,6 +317,29 @@ class KeepNextEpisodesSyncTest {
         }
 
     @Test
+    fun `an episode the user downloaded stays once it is watched`() =
+        runTest {
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            // e1 watched on the server, e2 offline.
+            rows = watchedOffline().map { it.copy(queuedByKeepNext = false) }
+            server.stopStatus = 204
+
+            sync().runSync()
+
+            assertEquals(emptyList<DownloadKey>(), deleted)
+            assertEquals(listOf(listOf("e3", "e4") to DownloadQuality.LOW), enqueued)
+        }
+
+    @Test
+    fun `an episode this queued goes once it is watched`() =
+        runTest {
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            rows = listOf(row("e1").copy(queuedByKeepNext = true))
+            sync().runSync()
+            assertEquals(listOf(DownloadKey.of("srv", "e1")), deleted)
+        }
+
+    @Test
     fun `nothing runs offline or while a player is open`() =
         runTest {
             store.set(2, "srv", "show", DownloadQuality.LOW)

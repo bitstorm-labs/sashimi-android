@@ -1018,7 +1018,10 @@ private fun BulkDownloadMenu(
             if (fresh == null) {
                 flow.failed("Couldn't load the episodes. Check your connection and try again.")
             } else {
-                flow.stage(BulkDownloadPlanner.select(action, fresh, manager.downloads.value, server.downloadServerId))
+                flow.stage(
+                    BulkDownloadPlanner.select(action, fresh, manager.downloads.value, server.downloadServerId),
+                    chosen = BulkDownloadPlanner.select(action, fresh, emptyList(), server.downloadServerId),
+                )
             }
         }
     }

@@ -18,12 +18,14 @@ import dev.bitstorm.sashimi.core.session.TokenStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
@@ -36,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -522,6 +525,116 @@ class DownloadStateMachineTest {
             assertOnlyFinishedOnesLeft()
             assertTrue(outside.exists())
             assertTrue(outside.parentFile!!.deleteRecursively())
+        }
+
+    private val episode = BaseItemDto(id = key.itemId, name = "Pilot", type = ItemType.EPISODE, seriesId = "show")
+
+    /** "Keep next episodes" as the app sets it up, for a show whose one episode was watched long after its download. */
+    private suspend fun keepNextOnceWatched() {
+        routes["/Shows/show/Episodes"] = {
+            MockResponse().setBody(
+                """{"Items":[{"Id":"item-1","Name":"Pilot","Type":"Episode","SeriesId":"show","ParentIndexNumber":1,
+                "UserData":{"Played":true,"LastPlayedDate":"2099-01-01T00:00:00Z"}}],"TotalRecordCount":1}""",
+            )
+        }
+        val store = KeepNextEpisodesStore(InMemoryKeepNextEpisodesPersistence())
+        store.set(1, key.serverId, "show")
+        val rows = repository.all()
+        val deletes = mutableListOf<Job>()
+        KeepNextEpisodesSync(
+            store = store,
+            clientFor = { client },
+            downloads = { rows },
+            enqueue = { _, _, _ -> },
+            delete = { deletes += manager.deleteForKeepNext(it) },
+            isOnline = { true },
+            scope = scope,
+        ).runSync()
+        withTimeout(20_000) { deletes.joinAll() }
+    }
+
+    @Test
+    fun `keep next leaves an episode the user downloaded, also after a retry`() =
+        runBlocking {
+            manager.enqueueDownload(episode, DownloadQuality.ORIGINAL, key.serverId)
+            awaitUntil { row() != null }
+            repository.updateStatus(key, DownloadStatus.FAILED, "gone")
+            manager.retry(key)
+            awaitUntil { row()!!.errorMessage != "gone" }
+
+            keepNextOnceWatched()
+
+            assertNotNull(row())
+        }
+
+    @Test
+    fun `keep next clears what it queued itself, also after the user's own was deleted`() =
+        runBlocking {
+            manager.enqueueDownload(episode, DownloadQuality.ORIGINAL, key.serverId)
+            awaitUntil { row() != null }
+            withTimeout(20_000) { manager.delete(key).join() }
+            manager.enqueueDownloads(listOf(episode), DownloadQuality.ORIGINAL, key.serverId, byKeepNext = true)
+            awaitUntil { row() != null }
+
+            keepNextOnceWatched()
+
+            assertNull(row())
+        }
+
+    @Test
+    fun `keep next clears a download from before it was noted who queued it`() =
+        runBlocking {
+            insertRow()
+            repository.upsert(row()!!.copy(seriesId = "show"))
+
+            keepNextOnceWatched()
+
+            assertNull(row())
+        }
+
+    @Test
+    fun `an episode keep next queued is the user's once they download it too`() =
+        runBlocking {
+            insertRow(status = DownloadStatus.COMPLETED)
+            repository.upsert(row()!!.copy(seriesId = "show", queuedByKeepNext = true))
+            manager.enqueueDownload(episode, DownloadQuality.ORIGINAL, key.serverId)
+            awaitUntil { row()!!.queuedByKeepNext == false }
+
+            keepNextOnceWatched()
+
+            assertNotNull(row())
+        }
+
+    /** The episode is asked for in the menu, where only what isn't here yet is queued. */
+    @Test
+    fun `a download the user asks for just as keep next is to clear it stays`() =
+        runBlocking {
+            insertRow(status = DownloadStatus.COMPLETED)
+            repository.upsert(row()!!.copy(queuedByKeepNext = true))
+            manager.noteByHand(listOf(key))
+            awaitUntil { row()!!.queuedByKeepNext == false }
+
+            manager.deleteForKeepNext(key).join()
+
+            assertNotNull(row())
+        }
+
+    @Test
+    fun `keep next never queues over a download that came in meanwhile`() =
+        runBlocking {
+            insertRow(dateAdded = 7)
+            repository.noteByHand(key)
+
+            manager.enqueueDownloads(
+                listOf(episode, episode.copy(id = "item-2")),
+                DownloadQuality.ORIGINAL,
+                key.serverId,
+                byKeepNext = true,
+            )
+            awaitUntil { repository.get(DownloadKey(key.serverId, "item-2")) != null }
+
+            assertEquals(7L, row()!!.dateAdded)
+            assertEquals(false, row()!!.queuedByKeepNext)
         }
 
     @Test

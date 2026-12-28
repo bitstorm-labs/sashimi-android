@@ -55,6 +55,8 @@ object KeepNextEpisodesPlanner {
         val dateAdded: Long,
         /** Played to the end offline, so the server may not know yet. */
         val isWatchedLocally: Boolean,
+        /** False for one that must stay until the user deletes it. */
+        val mayDelete: Boolean = true,
     )
 
     data class Plan(
@@ -104,6 +106,7 @@ object KeepNextEpisodesPlanner {
         episode: Episode,
         download: Download,
     ): Boolean {
+        if (!download.mayDelete) return false
         if (download.isWatchedLocally) return true
         val lastPlayed = episode.lastPlayedAt ?: return false
         return episode.isPlayed && lastPlayed > download.dateAdded
@@ -120,7 +123,13 @@ object KeepNextEpisodesPlanner {
     fun download(row: DownloadedItemEntity): Download {
         val runTime = row.runTimeTicks ?: 0L
         val watched = runTime > 0 && row.localPositionTicks.toDouble() / runTime >= PLAYED_FRACTION
-        return Download(itemId = row.itemId, dateAdded = row.dateAdded, isWatchedLocally = watched)
+        return Download(
+            itemId = row.itemId,
+            dateAdded = row.dateAdded,
+            isWatchedLocally = watched,
+            // Only what this queued itself. The feature is older than the note, and always deleted what has none.
+            mayDelete = row.queuedByKeepNext != false,
+        )
     }
 }
 
@@ -205,7 +214,7 @@ class KeepNextEpisodesStore(
 
 /**
  * Keeps each opted-in show's next episodes downloaded: deletes the episodes
- * watched since they were downloaded and queues the next unwatched ones.
+ * it queued itself once they are watched and queues the next unwatched ones.
  * Debounced; the app triggers it on foreground, when the network comes back,
  * after a player closes and after a download completes. Never offline and
  * never while a player is open.

@@ -88,6 +88,13 @@ interface DownloadDao {
         subtitlesJson: String?,
     )
 
+    /** The user asked for it too: it is theirs from now on. */
+    @Query("UPDATE downloaded_items SET queuedByKeepNext = 0 WHERE serverId = :serverId AND itemId = :itemId")
+    suspend fun noteByHand(
+        serverId: String,
+        itemId: String,
+    )
+
     /** Only when it is still at [ticks], which its server was told: a position saved meanwhile hasn't been. How many were. */
     @Query(
         "UPDATE downloaded_items SET pendingProgressSync = 0 " +
@@ -106,7 +113,7 @@ abstract class DownloadDatabase : RoomDatabase() {
 
     companion object {
         /** The schema version. A bump needs a migration in [migrations]; a test checks every version has a path. */
-        const val VERSION = 5
+        const val VERSION = 6
 
         const val NAME = "sashimi_downloads.db"
 
@@ -129,7 +136,7 @@ abstract class DownloadDatabase : RoomDatabase() {
 
         /** Every migration, oldest first; see [migration3To4] for [legacyServerId]. */
         fun migrations(legacyServerId: () -> String): List<Migration> =
-            listOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(legacyServerId), MIGRATION_4_5)
+            listOf(MIGRATION_1_2, MIGRATION_2_3, migration3To4(legacyServerId), MIGRATION_4_5, MIGRATION_5_6)
 
         /**
          * Adds [DownloadedItemEntity.subtitlesJson]. Version 1 never reached a
@@ -159,6 +166,14 @@ abstract class DownloadDatabase : RoomDatabase() {
             object : Migration(4, 5) {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL("ALTER TABLE downloaded_items ADD COLUMN chaptersJson TEXT")
+                }
+            }
+
+        /** Adds [DownloadedItemEntity.queuedByKeepNext]. */
+        val MIGRATION_5_6: Migration =
+            object : Migration(5, 6) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE downloaded_items ADD COLUMN queuedByKeepNext INTEGER")
                 }
             }
 

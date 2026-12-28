@@ -284,18 +284,28 @@ class DownloadManager(
 
     /**
      * Queues every item in [items] (a season, a whole series) at one quality,
-     * skipping any already downloaded, queued or downloading.
+     * skipping any already downloaded, queued or downloading. [byKeepNext]:
+     * "Keep next episodes" queues them, not the user.
      */
     fun enqueueDownloads(
         items: List<BaseItemDto>,
         quality: DownloadQuality,
         serverId: String?,
+        byKeepNext: Boolean = false,
     ) {
         scope.launch {
             forgetRefusals(setOf(serverId))
-            items.forEach { insertQueued(it, quality, serverId) }
+            items.forEach { insertQueued(it, quality, serverId, byKeepNext) }
             promote()
         }
+    }
+
+    /**
+     * The user asked for these and they are here already, maybe because "Keep next episodes" queued them: they are
+     * the user's now, and stay once watched.
+     */
+    fun noteByHand(keys: List<DownloadKey>) {
+        scope.launch { keys.forEach { repository.noteByHand(it) } }
     }
 
     /**
@@ -337,17 +347,23 @@ class DownloadManager(
         item: BaseItemDto,
         quality: DownloadQuality,
         serverId: String?,
+        byKeepNext: Boolean = false,
     ) {
         val key = DownloadKey.of(serverId, item.id)
         val existing = repository.get(key)
-        if (DownloadPolicy.isDuplicate(existing)) return
+        // It only queues what has no download, so this one came in meanwhile.
+        if (byKeepNext && existing != null) return
+        if (DownloadPolicy.isDuplicate(existing)) {
+            repository.noteByHand(key)
+            return
+        }
         // A re-enqueue at a different quality must not resume onto the old
         // partial (different encoding) — drop it so the download restarts clean.
         if (DownloadPolicy.shouldDeletePartialOnReenqueue(existing, quality) && ownsDirectory(key)) {
             fileManager.partialFile(key).delete()
         }
         if (ownsDirectory(key)) fileManager.forgetFailures(key)
-        val queued = DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis()).orRefused()
+        val queued = DownloadRecords.queued(item, quality, serverId, now = System.currentTimeMillis(), byKeepNext).orRefused()
         repository.upsert(
             // Where a failed one was watched to before is told first; see [queueAgain].
             existing?.takeIf { it.pendingProgressSync }?.let {
@@ -466,6 +482,12 @@ class DownloadManager(
 
     /** Cancel and delete are the same operation (Swift semantics): wipe files + row. */
     fun delete(key: DownloadKey) = cancel(key)
+
+    /** "Keep next episodes" clears a watched one, unless the user asked for it by now. */
+    fun deleteForKeepNext(key: DownloadKey): Job =
+        scope.launch {
+            if (repository.get(key)?.queuedByKeepNext != false) removeFiles(key, removeRow(key))
+        }
 
     fun retry(key: DownloadKey) {
         scope.launch {

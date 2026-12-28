@@ -55,6 +55,13 @@ object BulkDownloadPlanner {
             .toList()
     }
 
+    /** The downloads of what was [chosen] but isn't [queued] with it, being here already. */
+    fun alreadyHere(
+        chosen: List<BaseItemDto>,
+        queued: List<BaseItemDto>,
+        serverId: String?,
+    ): List<DownloadKey> = (chosen.map { it.id } - queued.map { it.id }.toSet()).distinct().map { DownloadKey.of(serverId, it) }
+
     /** True for a special: an episode filed under season 0. */
     fun isSpecial(episode: BaseItemDto): Boolean = episode.parentIndexNumber == 0
 
