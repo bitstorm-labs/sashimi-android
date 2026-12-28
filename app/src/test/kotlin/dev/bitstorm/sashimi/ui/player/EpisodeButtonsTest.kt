@@ -248,6 +248,9 @@ class EpisodeButtonsTest {
             val isOn = item.value?.id == id && player.mediaItemCount > 0 && !state.value.isLoading
             if (isOn) {
                 player.pause()
+                // The pause is taken on the playback thread. A test that moves the clock next would otherwise,
+                // on a busy machine, have the title play through all of that time.
+                shadowOf(player.playbackLooper).idle()
                 startedAtMs = player.currentPosition
             }
             isOn
