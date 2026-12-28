@@ -62,6 +62,7 @@ import dev.bitstorm.sashimi.core.cast.CastState
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.QualityOption
+import dev.bitstorm.sashimi.core.playback.ReceiverStream
 import dev.bitstorm.sashimi.core.playback.SubtitleTrack
 import dev.bitstorm.sashimi.ui.player.ChoiceChip
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
@@ -170,7 +171,13 @@ internal fun CastControls(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(Icons.Filled.CastConnected, contentDescription = null, Modifier.size(20.dp), tint = SashimiAccent)
-                    Text(castStatus(LocalResources.current, state), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        castStatus(LocalResources.current, state),
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 IconButton({ isSettingsOpen = true }) {
                     Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.cast_settings), tint = Color.White)
@@ -254,6 +261,7 @@ private fun Controls(
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             title,
+            color = Color.White,
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -307,12 +315,15 @@ internal fun CastSettings(
             Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val (low, usual) = QualityOption.entries.partition { it.lowBandwidth }
+            // No TV is sent more than 1080p, so 4K isn't on offer. Picked in the player, it means the best there is.
+            val offered = remember { QualityOption.entries.filter { (it.maxBitrate ?: 0) <= ReceiverStream().maxBitrate } }
+            val current = state.quality.takeIf { it in offered } ?: QualityOption.AUTO
+            val (low, usual) = offered.partition { it.lowBandwidth }
 
             @Composable
             fun chips(options: List<QualityOption>) =
                 options.forEach {
-                    ChoiceChip(it.menuLabel, selected = state.quality == it) {
+                    ChoiceChip(it.menuLabel, selected = current == it) {
                         actions.quality(it)
                         onDone()
                     }

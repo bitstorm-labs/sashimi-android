@@ -64,6 +64,9 @@ class FakeCastDevices(
     override val connection = MutableStateFlow<CastConnection>(CastConnection.None)
     val lookers = mutableSetOf<Any>()
 
+    /** False for a TV that takes its time: it stays at that until a test connects it. */
+    var answers = true
+
     /** What [disconnect] was told, once it was. */
     var stoppedTv: Boolean? = null
 
@@ -75,7 +78,7 @@ class FakeCastDevices(
     }
 
     override fun connect(id: String) {
-        connection.value = CastConnection.Connected(tv)
+        connection.value = if (answers) CastConnection.Connected(tv) else CastConnection.Connecting(tv.name)
     }
 
     override fun disconnect(stopsTv: Boolean) {

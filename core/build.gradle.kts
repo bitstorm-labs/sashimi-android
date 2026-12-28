@@ -30,6 +30,12 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // The made-up TV, for the tests of :app too.
+    sourceSets
+        .getByName("test")
+        .kotlin.directories
+        .add("src/sharedTest/kotlin")
 }
 
 // TV-readiness discipline (see spec Architecture): :core must never depend on

@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.player
 import android.app.Application
 import android.media.AudioManager
 import android.os.Looper
+import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -14,6 +15,15 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import dev.bitstorm.sashimi.cast.CastSessionPlayer
+import dev.bitstorm.sashimi.core.cast.CastConnection
+import dev.bitstorm.sashimi.core.cast.CastPlayback
+import dev.bitstorm.sashimi.core.cast.CastRelay
+import dev.bitstorm.sashimi.core.cast.FakeCastDevices
+import dev.bitstorm.sashimi.core.cast.FakeTv
+import dev.bitstorm.sashimi.core.cast.InMemoryCastLedger
+import dev.bitstorm.sashimi.core.cast.TvEnd
+import dev.bitstorm.sashimi.core.cast.TvState
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.downloads.DownloadDao
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
@@ -31,19 +41,23 @@ import dev.bitstorm.sashimi.core.downloads.NetworkMonitor
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.playback.AudioOutput
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfileBuilder
+import dev.bitstorm.sashimi.core.playback.FixedCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.InMemoryTrackMemoryStore
 import dev.bitstorm.sashimi.core.playback.PlaybackEngine
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.TrackMemory
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
+import dev.bitstorm.sashimi.core.server.LocalNetwork
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
@@ -68,6 +82,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
@@ -176,6 +192,8 @@ class PlayerViewModelTest {
                     paths += path
                     return when {
                         path.startsWith("/VirtualChannels") -> broadcast(path)
+                        path == "/Users/Me" ->
+                            json("""{"Id":"u1","Policy":{"EnableVideoPlaybackTranscoding":true,"EnableAudioPlaybackTranscoding":true}}""")
                         path.startsWith("/Items/e") && path.endsWith("/PlaybackInfo") -> {
                             val id = path.split("/")[2]
                             val tracks = nextSound.takeIf { id == "e2" } ?: sound
@@ -247,6 +265,7 @@ class PlayerViewModelTest {
         stream.countDown()
         tuning.countDown()
         store.clear()
+        castScope.cancel()
         server.shutdown()
         // Joined: a job still reading the closed database fails whichever test runs next.
         runBlocking { withTimeout(10_000) { scope.coroutineContext.job.cancelAndJoin() } }
@@ -651,6 +670,7 @@ class PlayerViewModelTest {
         itemId: String = "e1",
         channelId: String? = null,
         client: MediaServerClient = jellyfin(http),
+        cast: CastPlayback? = null,
     ): PlayerViewModel {
         val noDecoders =
             object : CodecCapabilities {
@@ -693,7 +713,179 @@ class PlayerViewModelTest {
             trackMemory = memory,
             offersDownloads = offersDownloads,
             channelId = channelId,
+            serverId = "a",
+            cast = cast,
         ).also { store.put("player", it) }
+    }
+
+    // MARK: - On a TV
+
+    private val tvs = FakeCastDevices()
+
+    /** On the main thread, which waits for the other one at the end. */
+    private val castScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private fun casting(): CastPlayback {
+        val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)) as Inet4Address
+        return CastPlayback(
+            devices = tvs,
+            startRelay = { CastRelay.start(it, listOf(LocalNetwork(here, 8, open = { error("Not for this") }))) },
+            isStillAt = { _, _ -> true },
+            engineFor = {
+                PlaybackEngine(it, DeviceProfileBuilder(FixedCodecCapabilities(emptySet(), emptyMap(), AudioOutput(emptySet(), 2))))
+            },
+            settings = AppSettings(app),
+            trackMemory = memory,
+            ledger = InMemoryCastLedger(),
+            presence = RemoteControlPresence(),
+            keepNext = null,
+            hides = null,
+            scope = castScope,
+            now = SystemClock::elapsedRealtime,
+        )
+    }
+
+    private fun PlayerViewModel.isOnAt(ms: Long) {
+        until("it is on") { player.mediaItemCount > 0 && !state.value.isLoading }
+        player.seekTo(ms)
+    }
+
+    @Test
+    fun `a TV goes on where the phone is, and the phone falls silent`() {
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        vm.isOnAt(620_000)
+        assertTrue(vm.canCast)
+        vm.castTo("tv")
+        until("on the TV") { tvs.tv.loaded.isNotEmpty() }
+        assertEquals(620_000L, tvs.tv.video.startMs)
+        assertEquals("Show", tvs.tv.video.title)
+        assertFalse(vm.player.isPlaying)
+        until("the phone's own stream is over") { paths.any { it == "/Sessions/Playing/Stopped" } }
+        val stops = paths.count { it == "/Sessions/Playing/Stopped" }
+        closedAndSettled()
+        assertEquals("said once, and nothing from the phone after it", stops, paths.count { it == "/Sessions/Playing/Stopped" })
+        cast.stop(bringsBack = false)
+    }
+
+    @Test
+    fun `a download that goes on on the TV has its place saved first`() {
+        downloaded("e1", 0)
+        convertsOnDemand = true
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
+        vm.player.pause()
+        vm.player.seekTo(1_000)
+        vm.castTo("tv")
+        until("on the TV") { tvs.tv.loaded.isNotEmpty() }
+        assertEquals(1_000L, tvs.tv.video.startMs)
+        assertFalse("paused here, paused there", tvs.tv.video.plays)
+        until("saved") { saved("e1").first == 10_000_000L }
+        cast.stop(bringsBack = false)
+    }
+
+    @Test
+    fun `back from the TV it goes on here, and stands still when somebody else stopped it`() {
+        convertsOnDemand = true
+        val cast = casting()
+        viewModel(cast = cast).run {
+            isOnAt(620_000)
+            castTo("tv")
+        }
+        until("on the TV") { cast.state.value?.isPlaying == true }
+        store.clear()
+        tvs.tv.positionMs = 700_000
+        cast.seekTo(700_000)
+        cast.stop(bringsBack = true)
+        val back = viewModel(cast = cast)
+        until("it is on") { back.player.mediaItemCount > 0 && !back.state.value.isLoading }
+        assertEquals("not from where the server has it", 700L, startedAtSeconds(negotiations.last()))
+        assertTrue(back.player.playWhenReady)
+        assertNull(back.state.value.notice)
+
+        back.castTo("tv")
+        until("on the TV again") { cast.state.value?.isPlaying == true }
+        store.clear()
+        tvs.tv.says(TvState.IDLE, TvEnd.STOPPED)
+        until("over") { cast.state.value == null }
+        val still = viewModel(cast = cast)
+        until("it is on") { still.player.mediaItemCount > 0 && !still.state.value.isLoading }
+        assertFalse(still.player.playWhenReady)
+        assertEquals("Stopped on Living Room TV.", still.state.value.notice)
+    }
+
+    @Test
+    fun `a player closed before the TV answers takes it back`() {
+        tvs.answers = false
+        val cast = casting()
+        val vm = viewModel(cast = cast)
+        vm.isOnAt(0)
+        vm.castTo("tv")
+        until("asked for") { tvs.connection.value is CastConnection.Connecting }
+        store.clear()
+        tvs.connection.value = CastConnection.Connected(FakeTv())
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+        assertNull(cast.state.value)
+    }
+
+    /** Other apps can read what the session says, and the system shows it on the lock screen. */
+    @Test
+    fun `the system's controls steer the TV, and are told no address`() {
+        convertsOnDemand = true
+        val cast = casting()
+        viewModel(cast = cast).run {
+            isOnAt(620_000)
+            castTo("tv")
+        }
+        until("on the TV") { cast.state.value?.isPlaying == true && cast.state.value?.item != null }
+        val outside = CastSessionPlayer(cast, Looper.getMainLooper())
+        outside.show("e1", byteArrayOf(1))
+        val item = checkNotNull(outside.currentMediaItem)
+        assertNull(item.localConfiguration)
+        assertNull(item.requestMetadata.mediaUri)
+        assertNull(item.mediaMetadata.artworkUri)
+        val said = "${item.toBundle()} ${item.mediaMetadata.toBundle()}"
+        assertFalse(said, "127.0.0.1" in said || "token" in said || "http" in said || server.port.toString() in said)
+        assertEquals("Episode 1", item.mediaMetadata.title.toString())
+        assertEquals("Show · S1:E1 · Living Room TV", item.mediaMetadata.subtitle.toString())
+        assertEquals(620_000L, outside.currentPosition)
+        assertTrue(outside.isPlaying)
+
+        outside.seekForward()
+        assertEquals("seek 630000", tvs.tv.told.last())
+        outside.seekBack()
+        assertEquals("seek 620000", tvs.tv.told.last())
+        outside.pause()
+        until("paused") { cast.state.value?.isPlaying == false }
+        assertEquals("pause", tvs.tv.told.last())
+        outside.setDeviceVolume(20, 0)
+        assertEquals(1f, tvs.tv.volume)
+        until("its neighbours are known") {
+            cast.state.value
+                ?.neighbours
+                ?.next != null
+        }
+        outside.refresh()
+        outside.seekToNext()
+        until("the next is on") { cast.state.value?.itemId == "e2" && tvs.tv.loaded.size == 2 }
+        outside.refresh()
+        assertNull("the last one's picture", outside.mediaMetadata.artworkData)
+        outside.stop()
+        until("over") { cast.state.value == null }
+        assertEquals(true, tvs.stoppedTv)
+        outside.release()
+    }
+
+    @Test
+    fun `a channel, and a download of a server this isn't signed in to, stay here`() {
+        airs["a"] = airing("e1")
+        assertFalse(viewModel(itemId = "", channelId = "a", cast = casting()).canCast)
+        signedInTo = emptySet()
+        assertFalse(viewModel(cast = casting()).canCast)
+        signedInTo = setOf("a")
+        assertFalse("nothing to cast with", viewModel().canCast)
     }
 
     /** Runs the main thread (and its clock) until [condition] holds. */

@@ -80,6 +80,11 @@ android {
         .getByName("test")
         .resources.directories
         .add("../core/src/test/resources")
+    // And the made-up TV.
+    sourceSets
+        .getByName("test")
+        .kotlin.directories
+        .add("../core/src/sharedTest/kotlin")
 
     testOptions {
         unitTests.isIncludeAndroidResources = true

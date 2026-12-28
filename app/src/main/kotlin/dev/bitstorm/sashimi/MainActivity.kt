@@ -94,7 +94,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ServiceLocator.remotePresence.setForeground(true)
-        if (ServiceLocator.casting?.playback?.state?.value != null) CastService.start(this)
+        if (ServiceLocator.casting
+                ?.playback
+                ?.state
+                ?.value != null
+        ) {
+            CastService.start(this)
+        }
     }
 
     override fun onResume() {

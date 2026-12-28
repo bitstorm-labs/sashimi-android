@@ -87,6 +87,11 @@ No screenshots yet.
 - **Seasons and episodes.** Season tabs and an episode list, with next-up
   logic for series, cast, ratings and media badges.
 - **Mark Watched**, Favorite and Add to List.
+- **Chromecast.** The Cast button in the player, on phones and tablets, plays
+  the title on a TV, with the controls in the app and in a notification. The
+  phone passes the video on, so the TV never learns the server's address or
+  your sign-in, and the phone has to stay on the same Wi-Fi. The server converts
+  the video for it, up to 1080p. Needs Google Play services.
 - **Downloads** of a title or a whole season, on phones and tablets. See
   [Offline](#offline).
 - **For admins,** on phones and tablets: Edit Metadata and Edit Artwork.
