@@ -80,6 +80,11 @@ android {
         .getByName("test")
         .resources.directories
         .add("../core/src/test/resources")
+    // And the made-up TV.
+    sourceSets
+        .getByName("test")
+        .kotlin.directories
+        .add("../core/src/sharedTest/kotlin")
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -126,6 +131,10 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+
+    // Chromecast: finding a TV and telling it what to play. Phones and tablets only.
+    implementation(libs.cast.framework)
+    implementation(libs.androidx.mediarouter)
 
     testImplementation(libs.junit)
     // Robolectric: StreamHandoffTest drives a real ExoPlayer on the JVM.

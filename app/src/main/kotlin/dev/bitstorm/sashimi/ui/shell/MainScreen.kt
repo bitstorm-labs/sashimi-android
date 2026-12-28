@@ -4,12 +4,17 @@ import android.widget.Toast
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
@@ -71,6 +76,12 @@ import dev.bitstorm.sashimi.ui.auth.PlexLeftOutDialog
 import dev.bitstorm.sashimi.ui.auth.SignInAgainSheet
 import dev.bitstorm.sashimi.ui.auth.SignedOut
 import dev.bitstorm.sashimi.ui.auth.UnsharedServerDialog
+import dev.bitstorm.sashimi.ui.cast.CastEndMessages
+import dev.bitstorm.sashimi.ui.cast.CastRouteBar
+import dev.bitstorm.sashimi.ui.cast.CastRouteScreen
+import dev.bitstorm.sashimi.ui.cast.OpenCastControls
+import dev.bitstorm.sashimi.ui.cast.PlayHereOrOnTv
+import dev.bitstorm.sashimi.ui.cast.rememberIsCasting
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
 import dev.bitstorm.sashimi.ui.channels.ReminderBanner
 import dev.bitstorm.sashimi.ui.components.ItemEditors
@@ -96,6 +107,7 @@ import dev.bitstorm.sashimi.ui.lists.WatchlistScreen
 import dev.bitstorm.sashimi.ui.lists.WatchlistTitleScreen
 import dev.bitstorm.sashimi.ui.nav.AdminActivityRoute
 import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
+import dev.bitstorm.sashimi.ui.nav.CastRoute
 import dev.bitstorm.sashimi.ui.nav.ChannelGuideRoute
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.DownloadsRoute
@@ -121,6 +133,7 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistAddRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistRoute
 import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
+import dev.bitstorm.sashimi.ui.nav.openCast
 import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.person.PersonScreen
 import dev.bitstorm.sashimi.ui.player.PlayerScreen
@@ -135,6 +148,7 @@ import dev.bitstorm.sashimi.ui.requests.SeerrTitleScreen
 import dev.bitstorm.sashimi.ui.search.SearchScreen
 import dev.bitstorm.sashimi.ui.settings.SettingsScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryRoute
 
 /**
@@ -580,14 +594,24 @@ private fun AppShell(
                 // here, and the theme and hero trailer must be silent before the player's audio
                 // starts. Cheap and idempotent when both are already gone.
                 LaunchedEffect(Unit) { DetailAmbience.stopForPlayback() }
-                PlayerScreen(
-                    itemId = route.itemId,
-                    startFromBeginning = route.startFromBeginning,
-                    trailerItemId = route.trailerItemId,
-                    serverId = route.serverId,
-                    downloadServerId = route.downloadServerId,
-                    channelId = route.channelId,
-                    onExit = { navController.popBackStack() },
+                PlayHereOrOnTv(route, onTv = navController::openCast) {
+                    PlayerScreen(
+                        itemId = route.itemId,
+                        startFromBeginning = route.startFromBeginning,
+                        trailerItemId = route.trailerItemId,
+                        serverId = route.serverId,
+                        downloadServerId = route.downloadServerId,
+                        channelId = route.channelId,
+                        onExit = { navController.popBackStack() },
+                    )
+                }
+            }
+            composable<CastRoute> {
+                CastRouteScreen(
+                    onClose = {
+                        if (navController.currentDestination?.hasRoute(CastRoute::class) == true) navController.popBackStack()
+                    },
+                    onBackHere = { route -> navController.navigate(route) { popUpTo<CastRoute> { inclusive = true } } },
                 )
             }
         }
@@ -616,19 +640,34 @@ private fun AppShell(
     // the chrome around it varies now.
     val showRail = expanded && hasNavigation
     val showBottomBar = !expanded && hasNavigation
+    val isCasting = rememberIsCasting()
+    OpenCastControls(isCasting, navController::openCast)
+    CastEndMessages(isAtControls = { navController.currentDestination?.hasRoute(CastRoute::class) == true })
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
-                    destinations.forEach { dest ->
-                        NavigationBarItem(
-                            selected = currentDestination.isOnTab(dest),
-                            onClick = { navigateToTab(dest) },
-                            icon = { DestinationIcon(dest) },
-                            // Six or seven tabs with Lists and the Watchlist: a smaller label keeps "Downloads" whole on a phone.
-                            label = { NavLabel(dest.label, small = destinations.size > 5) },
-                        )
+                Column {
+                    if (isCasting) CastRouteBar(navController::openCast)
+                    NavigationBar {
+                        destinations.forEach { dest ->
+                            NavigationBarItem(
+                                selected = currentDestination.isOnTab(dest),
+                                onClick = { navigateToTab(dest) },
+                                icon = { DestinationIcon(dest) },
+                                // Six or seven tabs with Lists and the Watchlist: a smaller label keeps "Downloads" whole on a phone.
+                                label = { NavLabel(dest.label, small = destinations.size > 5) },
+                            )
+                        }
                     }
+                }
+            } else if (isCasting && !isFullScreenRoute) {
+                Surface(color = SashimiCard) {
+                    CastRouteBar(
+                        navController::openCast,
+                        Modifier.windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                        ),
+                    )
                 }
             }
         },
@@ -714,7 +753,9 @@ private fun AppShell(
                     // own top bar adds the status bar height a second time.
                     Modifier.fillMaxSize().padding(innerPadding).consumeWindowInsets(innerPadding)
                 } else {
-                    Modifier.fillMaxSize()
+                    // Only the bar of what plays on the TV has a height here, and it is above the system's own.
+                    val below = PaddingValues(bottom = innerPadding.calculateBottomPadding())
+                    Modifier.fillMaxSize().padding(below).consumeWindowInsets(below)
                 },
             )
         }
@@ -733,7 +774,8 @@ private fun DestinationIcon(dest: Destination) {
     }
 }
 
-private fun NavDestination.isFullScreen() = hierarchy.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(WrappedRoute::class) }
+private fun NavDestination.isFullScreen() =
+    hierarchy.any { it.hasRoute(PlayerRoute::class) || it.hasRoute(CastRoute::class) || it.hasRoute(WrappedRoute::class) }
 
 /** Also a page with something to lose: Back asks first or waits for the server, and a tap on a tab would not. */
 internal fun NavDestination.isWithoutNavigation() =

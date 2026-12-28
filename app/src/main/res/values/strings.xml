@@ -1,4 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Sashimi</string>
+
+    <!-- Chromecast. %1$s is always the name of the TV. -->
+    <string name="cast_button">Play on a TV</string>
+    <string name="cast_connecting">Connecting to %1$s</string>
+    <string name="cast_picker_title">Play on</string>
+    <string name="cast_picker_empty">Looking for TVs…</string>
+    <string name="cast_picker_cancel">Cancel</string>
+    <string name="cast_playing_on">Playing on %1$s</string>
+    <string name="cast_loading_on">Starting on %1$s…</string>
+    <string name="cast_paused_on">Paused on %1$s</string>
+    <string name="cast_lost">Lost the connection to %1$s. Trying again…</string>
+    <string name="cast_stop">Stop casting</string>
+    <string name="cast_play">Play</string>
+    <string name="cast_pause">Pause</string>
+    <string name="cast_close">Close the controls</string>
+    <string name="cast_open">Open the controls</string>
+    <string name="cast_settings">Quality, audio and subtitles</string>
+    <string name="cast_quality">Quality</string>
+    <string name="cast_quality_low">Low bandwidth</string>
+    <string name="cast_audio">Audio</string>
+    <string name="cast_subtitles">Subtitles</string>
+    <string name="cast_no_subtitle">These subtitles can\'t be shown on the TV.</string>
+    <!-- The kind of notification, in the system's settings. -->
+    <string name="cast_channel">Playing on a TV</string>
+    <string name="cast_trouble_connection">Couldn\'t connect to %1$s.</string>
+    <string name="cast_trouble_network">%1$s is on another network. Connect this device to the same Wi-Fi.</string>
+    <string name="cast_trouble_server">Couldn\'t get this from the server to play on %1$s.</string>
+    <string name="cast_trouble_not_converted">The server didn\'t convert this video, so it can\'t be played on %1$s.</string>
+    <string name="cast_trouble_mobile_data">Not playing on %1$s: your VPN is using mobile data. Connect it over Wi-Fi, or turn on Download over Mobile Data in Settings.</string>
+    <string name="cast_trouble_tv">%1$s couldn\'t play this.</string>
+    <string name="cast_trouble_stopped">Stopped on %1$s.</string>
 </resources>

@@ -39,7 +39,7 @@ class CastSource(
 class CastRelay private constructor(
     private val tv: InetAddress,
     private val server: ServerSocket,
-    http: OkHttpClient,
+    private val http: (here: InetAddress) -> OkHttpClient,
     private val limits: Limits,
 ) : Closeable {
     /** Milliseconds, but for the first. Others than these are for tests. */
@@ -53,21 +53,28 @@ class CastRelay private constructor(
         val playlistBytes: Long = 8L * 1024 * 1024,
     )
 
-    private val http =
-        http
-            .newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            // A piece can take the server as long as it takes to convert, and the TV as long as it is paused.
-            .readTimeout(UPSTREAM_SECONDS, TimeUnit.SECONDS)
-            .callTimeout(0, TimeUnit.SECONDS)
-            .build()
-
     // Guarded by this.
+    private var upstream: Pair<OkHttpClient, OkHttpClient>? = null
     private val connections = mutableSetOf<Socket>()
     private var isClosed = false
 
     @Volatile private var title: RelayTitle? = null
+
+    /** Asked for each time: the way to the server can change while this listens. */
+    private fun upstream(): OkHttpClient {
+        val given = http(server.inetAddress)
+        return synchronized(this) {
+            upstream?.takeIf { it.first === given }?.second ?: given
+                .newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                // A piece can take the server as long as it takes to convert, and the TV as long as it is paused.
+                .readTimeout(UPSTREAM_SECONDS, TimeUnit.SECONDS)
+                .callTimeout(0, TimeUnit.SECONDS)
+                .build()
+                .also { upstream = given to it }
+        }
+    }
 
     private fun listen() {
         thread(name = "cast-relay", isDaemon = true) {
@@ -230,7 +237,7 @@ class CastRelay private constructor(
             val response =
                 SameOrigin.open(
                     request,
-                    http,
+                    upstream(),
                     onCall = {
                         calls += it
                         title.begin(it)
@@ -294,18 +301,19 @@ class CastRelay private constructor(
 
         /**
          * Starts one for [tv], at this device's address on the same network. Null when the TV is on none of [networks]
-         * ([dev.bitstorm.sashimi.core.server.localNetworks]). Throws an [IOException] when there is no port to be had.
+         * ([dev.bitstorm.sashimi.core.server.localNetworks]). [http] asks the server for the relay at that address of this
+         * device: see [RelayRoute]. Throws an [IOException] when there is no port to be had.
          */
         fun start(
             tv: InetAddress,
             networks: List<LocalNetwork>,
-            http: OkHttpClient = OkHttpClient(),
+            http: (here: InetAddress) -> OkHttpClient,
         ): CastRelay? = start(tv, networks, http, Limits())
 
         internal fun start(
             tv: InetAddress,
             networks: List<LocalNetwork>,
-            http: OkHttpClient,
+            http: (here: InetAddress) -> OkHttpClient,
             limits: Limits,
         ): CastRelay? {
             val here = networks.firstOrNull { it.contains(tv) } ?: return null

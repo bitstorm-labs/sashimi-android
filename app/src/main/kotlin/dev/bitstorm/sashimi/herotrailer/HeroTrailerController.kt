@@ -73,6 +73,8 @@ class HeroTrailerController(
     /** Fires as a theme begins its natural end fade (see ThemeSongService.endingNaturally). */
     private val themeEnding: Flow<Unit>,
     private val appScope: CoroutineScope,
+    /** A film on the TV, with this device as its remote. */
+    private val isCasting: () -> Boolean = { false },
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(appScope.coroutineContext + Dispatchers.Main.immediate)
@@ -185,7 +187,7 @@ class HeroTrailerController(
                 screenServerId = screenServerId,
                 activeServerId = activeServerId(),
             ).isEligible
-        val sourceId = if (eligible && item != null) HeroTrailerPolicy.trailerSourceId(item) else null
+        val sourceId = if (eligible && item != null && !isCasting()) HeroTrailerPolicy.trailerSourceId(item) else null
         if (sourceId != null && item != null) HeroTrailerPolicy.trailerKind(item)?.let { sourceKinds[sourceId] = it }
         // The newest screen decides the cap; a start it triggers uses it.
         caps = HeroTrailerCaps.forWidth(isCompactWidth)

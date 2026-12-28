@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -83,7 +84,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -99,6 +102,8 @@ import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.cast.CastButton
+import dev.bitstorm.sashimi.ui.cast.LookForTvs
 import dev.bitstorm.sashimi.ui.channels.NoRemindersFor
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
@@ -149,7 +154,17 @@ fun PlayerScreen(
     val vm: PlayerViewModel =
         viewModel(
             key = "player-${serverId ?: "active"}-$itemId-${trailerItemId ?: ""}-${channelId ?: ""}",
-            factory = PlayerViewModel.Factory(app, client, itemId, startOver, trailerItemId, downloadFrom, channelId = channelId),
+            factory =
+                PlayerViewModel.Factory(
+                    app,
+                    client,
+                    itemId,
+                    startOver,
+                    trailerItemId,
+                    downloadFrom,
+                    channelId = channelId,
+                    serverId = ServiceLocator.playbackServerId(serverId, downloadFrom),
+                ),
         )
     val state by vm.state.collectAsStateWithLifecycle()
     val chapters by vm.chapters.collectAsStateWithLifecycle()
@@ -170,6 +185,11 @@ fun PlayerScreen(
         ServiceLocator.remoteControl.commands.first { it == RemoteCommand.Stop }
         exit()
     }
+
+    if (vm.canCast) ServiceLocator.casting?.let { LookForTvs(it.devices) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // In front, and not on the way out to the TV's controls: those bring it back themselves.
+    LaunchedEffect(vm, lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.returnFromTv() } }
 
     val playerActivity = rememberActivity()
     WhileOutOfSight(
@@ -451,6 +471,7 @@ private fun PlayerOverlay(
                     state.streamInfo?.let { StreamChip(it, state.activeQuality) }
                 }
                 val activity = rememberActivity()
+                if (vm.canCast) ServiceLocator.casting?.let { CastButton(it.devices, vm::castTo, onHeld = onHeld) }
                 IconButton(onClick = { activity.enterPip(state) }) {
                     Icon(Icons.Filled.PictureInPicture, contentDescription = "Picture in picture", tint = Color.White)
                 }
@@ -554,7 +575,7 @@ private fun StreamChip(
  * polls; a seek simply moves the next poll, so the fill follows it.
  */
 @Composable
-private fun SkipCountdownPill(
+internal fun SkipCountdownPill(
     segment: MediaSegmentDto,
     positionMs: () -> Long,
     onClick: () -> Unit,
@@ -712,7 +733,7 @@ private fun SettingsSheet(
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun SettingsGroup(
+internal fun SettingsGroup(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
     content: @Composable () -> Unit,
@@ -728,7 +749,7 @@ private fun SettingsGroup(
 }
 
 @Composable
-private fun ChoiceChip(
+internal fun ChoiceChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

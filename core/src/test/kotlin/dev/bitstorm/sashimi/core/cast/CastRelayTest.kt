@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class CastRelayTest {
+    private val upstream = OkHttpClient()
     private val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
     private val network = LocalNetwork(here as Inet4Address, 8, open = { error("Not for this") })
     private val piece = ByteArray(200_000) { (it % 251).toByte() }
@@ -67,7 +68,7 @@ class CastRelayTest {
     private fun start(
         tv: InetAddress = here,
         limits: CastRelay.Limits = CastRelay.Limits(),
-    ) = CastRelay.start(tv, listOf(network), OkHttpClient(), limits)!!
+    ) = CastRelay.start(tv, listOf(network), { upstream }, limits)!!
 
     private fun text(
         path: String,
@@ -199,10 +200,12 @@ class CastRelayTest {
     fun `it listens at the address on the TV's network and nowhere else`() {
         assertTrue(relay.serve(source())!!.startsWith("http://127.0.0.1:"))
         val home = LocalNetwork(InetAddress.getByName("192.168.5.7") as Inet4Address, 24, open = { error("Not for this") })
-        assertNull(CastRelay.start(here, listOf(home)))
-        assertNull(CastRelay.start(here, emptyList()))
+        assertNull(CastRelay.start(here, listOf(home), { upstream }))
+        assertNull(CastRelay.start(here, emptyList(), { upstream }))
         // The home network's address isn't this machine's, so to try it is to fail: it doesn't fall back to all of them.
-        assertThrows(IOException::class.java) { CastRelay.start(InetAddress.getByName("192.168.5.20"), listOf(network, home)) }
+        assertThrows(
+            IOException::class.java,
+        ) { CastRelay.start(InetAddress.getByName("192.168.5.20"), listOf(network, home), { upstream }) }
     }
 
     @Test
@@ -704,11 +707,9 @@ class CastRelayTest {
         val trusts = HandshakeCertificates.Builder().addTrustedCertificate(certificate.certificate).build()
         relay.close()
         relay =
-            CastRelay.start(
-                here,
-                listOf(network),
-                OkHttpClient.Builder().sslSocketFactory(trusts.sslSocketFactory(), trusts.trustManager).build(),
-            )!!
+            OkHttpClient.Builder().sslSocketFactory(trusts.sslSocketFactory(), trusts.trustManager).build().let { trusting ->
+                CastRelay.start(here, listOf(network), { trusting })!!
+            }
 
         fun sentTo(url: String) {
             answers["/v/old.m3u8"] = { MockResponse().setResponseCode(302).setHeader("Location", url) }

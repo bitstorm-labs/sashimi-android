@@ -38,6 +38,7 @@ Some features also connect to other services, and only if you use or have set up
 - **Signing in with Plex**, for Requests or to connect the Watchlist to Plex: to plex.tv, to get a sign-in code. You enter your Plex password on Plex's own page, never in Sashimi. Plex then gives the app a token for your Plex account. For Requests, the app passes it to your request server. For the Watchlist, it passes it to the Sashimi Lists plugin on your Jellyfin server, which keeps it to sync your Watchlist. After you sign in to Requests with Plex, the app may offer to connect the Watchlist too, and passes the token on only if you say yes. The app itself does not store the token.
 - **Pictures in Requests, the Watchlist, and Lists**: posters and other artwork can come straight from The Movie Database (image.tmdb.org) or Plex.
 - **Choosing a picture in Edit Artwork**, for server admins: the pictures on offer load straight from the providers your Jellyfin server uses, such as The Movie Database.
+- **Playing on a TV with Chromecast**, on phones and tablets: while the player is open, the app looks for Cast devices on your network through Google Play services, which is part of Android. When you pick one, your device passes the video on: the TV gets it from your phone or tablet and is never given your server's address or your sign-in. The TV and Google's player on it are told the title, how long it is and where it is, and other devices on your network can ask the TV for that. While something plays there, your device answers that one TV on your network, and stops when casting ends. Google's Cast library can send Google statistics about its use; Sashimi leaves that part out, but Google Play services and the TV have [Google's own privacy policy](https://policies.google.com/privacy).
 - **Trailers in Requests**: open on YouTube, in the YouTube app or your browser.
 
 Like any website, these services see your IP address and what was asked for, such as which picture was loaded.
@@ -48,8 +49,9 @@ If you connect over `http://` rather than `https://`, that traffic, including yo
 
 - **Internet and network state**: to reach your server and the services above, and to know when you are offline.
 - **Notifications and foreground service (data sync)**: to show download progress while a download you started runs in the background. Notifications also show reminders you set.
+- **Foreground service (media playback)**: to keep passing the video on to your TV, with its controls in a notification, while the app is in the background.
 - **Run at startup**: to set those reminders again after the device restarts.
-- **Keep the device awake**: so that background work, such as a download, can finish.
+- **Keep the device awake**: so that background work, such as a download, can finish, and so that a video on your TV goes on when the screen is off.
 
 ### Third-party content
 
