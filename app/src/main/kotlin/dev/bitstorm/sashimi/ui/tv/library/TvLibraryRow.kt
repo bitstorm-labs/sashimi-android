@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,12 +35,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.LibraryGroup
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
 import dev.bitstorm.sashimi.ui.components.WatchedGreen
 import dev.bitstorm.sashimi.ui.components.cardTitle
 import dev.bitstorm.sashimi.ui.library.LibraryFacts
+import dev.bitstorm.sashimi.ui.library.title
 import dev.bitstorm.sashimi.ui.library.titles
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -48,6 +51,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val CoverWidth = 48.dp
@@ -76,7 +80,11 @@ internal fun TvLibraryRow(
         }
     }
     if (!isDetailed) item.displayYear?.let { Detail(it.toString(), lines = 1) }
-    if (item.userData?.played == true) Icon(Icons.Filled.CheckCircle, "Watched", Modifier.size(16.dp), tint = WatchedGreen)
+    if (item.userData?.played ==
+        true
+    ) {
+        Icon(Icons.Filled.CheckCircle, stringResource(R.string.library_filter_watched), Modifier.size(16.dp), tint = WatchedGreen)
+    }
 }
 
 /** A group as a row: its name and how many titles it has. */
@@ -87,7 +95,7 @@ internal fun TvLibraryGroupRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) = RowFrame(group.cover.takeIf { isDetailed }, isCircular = false, onClick, modifier) {
-    Box(Modifier.weight(1f)) { Name(group.name, isBold = isDetailed) }
+    Box(Modifier.weight(1f)) { Name(group.title.asString(), isBold = isDetailed) }
     Detail(titles(group.items.size), lines = 1)
 }
 
@@ -102,11 +110,12 @@ private fun RowFrame(
     isHeld: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val moreOptions = stringResource(R.string.library_more_options)
     val interaction = remember { TvInteractionSource() }
     Row(
         modifier
             .tvRowHighlight(interaction.isHighlighted() || isHeld, SashimiCard.copy(alpha = 0.55f))
-            .tvClickable(interaction, onLongClick, "More options".takeIf { onLongClick != null }, onClick)
+            .tvClickable(interaction, onLongClick, moreOptions.takeIf { onLongClick != null }, onClick)
             .fillMaxWidth()
             .heightIn(min = 32.dp)
             .padding(horizontal = 13.dp, vertical = if (cover != null) 8.dp else 5.dp),

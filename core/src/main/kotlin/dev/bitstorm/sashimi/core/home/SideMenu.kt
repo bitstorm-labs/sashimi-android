@@ -69,11 +69,6 @@ object SideMenu {
     /** Always in the menu, first and last; there is no way to hide or move them. */
     val ALWAYS_SHOWN: List<SideMenuItem> = listOf(SideMenuItem.Home, SideMenuItem.Settings)
 
-    /** The settings footnote listing [ALWAYS_SHOWN]. */
-    const val ALWAYS_SHOWN_NOTE = "Always shown: Home, Settings"
-
-    const val ONLY_FROM_SEARCH_NOTE = "Only reachable from Search"
-
     /**
      * The menu for [rows] (the user's Home row order and toggles) and
      * [libraries] (what the server reports now, in its order). Home comes

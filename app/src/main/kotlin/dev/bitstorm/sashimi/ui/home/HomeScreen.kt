@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -150,7 +151,7 @@ fun HomeScreen(
         scope.launch {
             ServiceLocator.wrapped
                 .routeTo(year, shownWrapped?.year) {
-                    Toast.makeText(context, "Couldn't open your $year Wrapped. Try again.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, context.getString(R.string.home_wrapped_failed, year), Toast.LENGTH_SHORT).show()
                 }?.let { onOpenWrapped(it.year) }
         }
     }
@@ -169,15 +170,15 @@ fun HomeScreen(
                     is RemovalNotice.Removed -> {
                         val result =
                             snackbar.showSnackbar(
-                                message = "Removed from Continue Watching",
-                                actionLabel = "Undo",
+                                message = context.getString(R.string.home_removed_from_continue),
+                                actionLabel = context.getString(R.string.home_undo),
                                 // Long: an Undo that vanishes in 4 s is easy to miss.
                                 duration = SnackbarDuration.Long,
                             )
                         if (result == SnackbarResult.ActionPerformed) vm.undoRemoval(notice.receipt)
                     }
-                    RemovalNotice.Failed -> snackbar.showSnackbar("Couldn't remove it from Continue Watching. Try again.")
-                    RemovalNotice.UndoFailed -> snackbar.showSnackbar("Couldn't put it back. Try again.")
+                    RemovalNotice.Failed -> snackbar.showSnackbar(context.getString(R.string.home_remove_continue_failed))
+                    RemovalNotice.UndoFailed -> snackbar.showSnackbar(context.getString(R.string.home_restore_continue_failed))
                 }
             }
         }
@@ -288,7 +289,7 @@ fun HomeScreen(
                 } else if (state.continueWatching.isEmpty() && state.libraries.isEmpty() && !state.isLoading) {
                     item {
                         Box(Modifier.fillMaxWidth().height(300.dp), Alignment.Center) {
-                            Text("Start watching something to see it here.", color = SashimiTextTertiary)
+                            Text(stringResource(R.string.home_nothing_started), color = SashimiTextTertiary)
                         }
                     }
                 }
@@ -338,7 +339,7 @@ internal fun HomeTopBar(
                 )
                 Icon(
                     Icons.Filled.ExpandMore,
-                    contentDescription = "Switch server",
+                    contentDescription = stringResource(R.string.home_switch_server),
                     tint = SashimiTextTertiary,
                 )
             }
@@ -378,7 +379,7 @@ internal fun HomeTopBar(
                 }
                 HorizontalDivider()
                 DropdownMenuItem(
-                    text = { Text("Add Server…") },
+                    text = { Text(stringResource(R.string.home_add_server_more)) },
                     leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null) },
                     onClick = {
                         menuOpen = false
@@ -406,7 +407,12 @@ internal fun HomeShuffleMenu(
         IconButton({ if (direct != null) onShuffle(direct) else isOpen = true }) {
             Icon(
                 Icons.Filled.Shuffle,
-                contentDescription = if (direct != null) "Shuffle ${direct.name}" else "Shuffle",
+                contentDescription =
+                    if (direct != null) {
+                        stringResource(R.string.home_shuffle_library, direct.name)
+                    } else {
+                        stringResource(R.string.common_shuffle)
+                    },
                 tint = SashimiTextPrimary,
             )
         }
@@ -473,7 +479,7 @@ private fun ContinueWatchingRow(
     onRemove: (BaseItemDto) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionHeader(title = "Continue Watching")
+        SectionHeader(title = stringResource(R.string.home_continue_watching))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding =
@@ -519,7 +525,7 @@ private fun RecentlyAddedRow(
     if (data != null && data.items.isEmpty()) return
 
     val isYouTube = YouTubeLibrary.matches(libraryName)
-    val title = "Recently Added $libraryName".let { if (it.endsWith(" - Videos")) it.dropLast(9) else it }
+    val title = recentlyAddedTitle(libraryName).asString()
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
@@ -529,7 +535,7 @@ private fun RecentlyAddedRow(
             Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = SashimiTextPrimary, modifier = Modifier.weight(1f))
             if (data != null && data.items.size > 6) {
                 TextButton(onClick = { onSeeAll(libraryId, libraryName, collectionType) }) {
-                    Text("See All", color = SashimiLink)
+                    Text(stringResource(R.string.home_see_all), color = SashimiLink)
                 }
             }
         }
@@ -600,7 +606,7 @@ private fun ListRow(
                         .NewPill(data.newIds.size)
                 }
             }
-            TextButton(onClick = { onOpenList(listId) }) { Text("See All", color = SashimiLink) }
+            TextButton(onClick = { onOpenList(listId) }) { Text(stringResource(R.string.home_see_all), color = SashimiLink) }
         }
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),

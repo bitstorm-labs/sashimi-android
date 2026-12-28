@@ -197,7 +197,7 @@ internal fun TvMenuEditor(
                 )
             }
         }
-        Text(SideMenu.ALWAYS_SHOWN_NOTE, Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
+        Text(stringResource(R.string.home_menu_always_shown), Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
     }
 }
 

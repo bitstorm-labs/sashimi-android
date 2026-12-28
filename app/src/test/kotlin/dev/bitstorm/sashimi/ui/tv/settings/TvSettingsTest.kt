@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
 import android.app.Application
+import android.content.Context
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
 import android.view.KeyEvent.KEYCODE_DPAD_DOWN
@@ -154,6 +155,8 @@ class TvSettingsTest {
         tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
         assertFocused(resources.getString(section.titleRes))
     }
+
+    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     @Test
     fun `moving onto a section shows it, OK goes in, and Back returns to its line`() {
@@ -422,7 +425,7 @@ class TvSettingsTest {
             HomeRowConfig.Kind.entries.map { kind ->
                 if (kind == HomeRowConfig.Kind.LIBRARY) HomeRowConfig.library("m", "Movies") else HomeRowConfig(kind)
             }
-        val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = true)
+        val offered = tvEditorRows(rows, resources, showLists = true, showsRequests = true, isAdmin = true, hasChannels = true)
         assertEquals(
             listOf("Continue Watching", "Movies", "List", "Requests", "Lists", "Dashboard", "Watchlist", "Search", "SashimiTV"),
             offered.map {
@@ -432,17 +435,17 @@ class TvSettingsTest {
         val onHome = offered.filter { it.isOnHome != null }.map { it.name }
         assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests", "SashimiTV"), onHome)
         assertEquals("the guide", true, offered.last().isInMenu)
-        val without = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
+        val without = tvEditorRows(rows, resources, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
         assertFalse(without.any { it.name == "SashimiTV" })
         val hidden = listOf(HomeRowConfig.requests().copy(isEnabled = false))
-        assertEquals(false, tvEditorRows(hidden, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
+        assertEquals(false, tvEditorRows(hidden, resources, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
     }
 
     @Test
     fun `the editor lists what applies`() {
         val rows =
             listOf(HomeRowConfig.continueWatching(), HomeRowConfig.library("m", "Movies").copy(isEnabled = false, showInSideMenu = false))
-        val shown = tvEditorRows(rows, showLists = true, showsRequests = false, isAdmin = false)
+        val shown = tvEditorRows(rows, resources, showLists = true, showsRequests = false, isAdmin = false)
         assertEquals(listOf("Continue Watching", "Movies"), shown.map { it.name })
         assertEquals(null, shown[0].isInMenu)
         assertEquals("Only reachable from Search", shown[1].note)

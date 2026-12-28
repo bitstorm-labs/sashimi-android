@@ -36,6 +36,8 @@ import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
+import dev.bitstorm.sashimi.ui.home.displayName
+import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
@@ -88,6 +90,9 @@ internal fun TvSettingsScreen(
         if (isSignedIn && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
     var section by remember { mutableStateOf(start) }
+    // Read so that a change of language composes this again.
+    LocalConfiguration.current
+    val resources = LocalResources.current
     val plugins = serverPluginsUi(session, isNeeded = section == TvSettingsSection.PLUGINS)
     TvSettings(
         rows = { section ->
@@ -99,7 +104,7 @@ internal fun TvSettingsScreen(
                 TvSettingsSection.REQUESTS -> requests
                 TvSettingsSection.ABOUT ->
                     listOf(
-                        TvSettingRow.Info(versionLabel, AppVersion(BuildConfig.VERSION_NAME).label),
+                        TvSettingRow.Info(versionLabel, AppVersion(BuildConfig.VERSION_NAME).label.resolve(resources)),
                         TvSettingRow.Info(buildLabel, BuildConfig.VERSION_CODE.toString()),
                     )
                 TvSettingsSection.HOME, TvSettingsSection.SIGN_OUT -> emptyList()
@@ -366,10 +371,14 @@ private fun MenuEditor(
     val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
+    // Read so that a change of language composes this again.
+    LocalConfiguration.current
+    val resources = LocalResources.current
     TvMenuEditor(
         rows =
             tvEditorRows(
                 rows,
+                resources,
                 showLists,
                 showsRequests = seerr.showsRequestsEntry,
                 isAdmin = isAdmin,
@@ -390,6 +399,7 @@ private fun MenuEditor(
 /** The phone's rows without what a TV hasn't got. Their places in the saved order stay. */
 internal fun tvEditorRows(
     rows: List<HomeRowConfig>,
+    resources: Resources,
     showLists: Boolean,
     showsRequests: Boolean,
     isAdmin: Boolean,
@@ -408,7 +418,7 @@ internal fun tvEditorRows(
         }.map { row ->
             TvEditorRow(
                 id = row.id,
-                name = if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
+                name = row.libraryName.takeIf { row.isSideMenuDestination } ?: row.displayName.resolve(resources),
                 isOnHome = row.isEnabled.takeUnless { row.isMenuOnly },
                 isInMenu =
                     when {
@@ -416,6 +426,6 @@ internal fun tvEditorRows(
                         row.isSideMenuDestination -> row.showInSideMenu
                         else -> null
                     },
-                note = SideMenu.ONLY_FROM_SEARCH_NOTE.takeIf { row.isOnlyReachableFromSearch },
+                note = resources.getString(R.string.home_menu_only_search).takeIf { row.isOnlyReachableFromSearch },
             )
         }

@@ -46,6 +46,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.util.AppVersion
+import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -66,6 +68,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The strip the closed menu takes; pages start to the right of it, and the open menu covers them. */
 val TvMenuClosedWidth = 84.dp
@@ -132,7 +135,7 @@ fun TvSideMenu(
         Account(userName, isOpen, onOpenAccount, Modifier.focusRequester(accountLine))
         Text(
             // The closed strip has room for "v0.34", not for "v0.34.2".
-            "v" + AppVersion(version).run { if (isOpen) label else number.substringBeforeLast('.') },
+            "v" + AppVersion(version).let { if (isOpen) it.label.asString() else it.number.substringBeforeLast('.') },
             Modifier.padding(top = 3.dp),
             color = Color.White.copy(alpha = 0.45f),
             fontSize = 11.sp,
@@ -219,6 +222,7 @@ private fun Account(
     onOpenAccount: () -> Unit,
     modifier: Modifier,
 ) {
+    val spoken = stringResource(R.string.home_switch_server_of, userName)
     val interaction = remember { TvInteractionSource() }
     val hasFocus = interaction.isHighlighted()
     val isUnderPointer by interaction.collectIsHoveredAsState()
@@ -226,7 +230,7 @@ private fun Account(
         highlighted = (isOpen && hasFocus) || isUnderPointer,
         modifier =
             modifier.tvClickable(interaction, onClick = onOpenAccount).semantics {
-                contentDescription = "$userName, switch server"
+                contentDescription = spoken
                 role = Role.Button
             },
         height = 32.dp,
@@ -245,7 +249,7 @@ private fun Account(
             Column {
                 Text(userName, Modifier.notSpoken(), fontSize = 12.sp, lineHeight = 14.sp, maxLines = 1, softWrap = false)
                 Text(
-                    "Switch server",
+                    stringResource(R.string.home_switch_server),
                     Modifier.notSpoken(),
                     color = Color.White.copy(alpha = 0.6f),
                     fontSize = 11.sp,

@@ -260,7 +260,7 @@ class LibraryBrowseViewModelTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.showsGroups)
             assertEquals(
-                setOf("G" to 249, "Not rated" to 1),
+                setOf("G" to 249, "" to 1),
                 vm.state.value.groups
                     .map { it.name to it.items.size }
                     .toSet(),

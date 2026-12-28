@@ -53,10 +53,12 @@ import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
+import dev.bitstorm.sashimi.ui.home.displayName
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlin.math.roundToInt
 
 internal val RowHeight = 56.dp
@@ -156,14 +158,14 @@ fun HomeRowOrderScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             // A library row is about the library in both places now ("Movies").
-                            if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
+                            (row.libraryName.takeIf { row.isSideMenuDestination } ?: row.displayName.asString()),
                             color = SashimiTextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (row.isOnlyReachableFromSearch) {
                             Text(
-                                SideMenu.ONLY_FROM_SEARCH_NOTE,
+                                stringResource(R.string.home_menu_only_search),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SashimiTextTertiary,
                                 maxLines = 1,
@@ -175,7 +177,7 @@ fun HomeRowOrderScreen(
                     } else {
                         ToggleCell(
                             on = row.isEnabled,
-                            description = stringResource(R.string.settings_on_home, row.displayName),
+                            description = stringResource(R.string.settings_on_home, row.displayName.asString()),
                             onToggle = { settings.toggleRow(row.id) },
                         )
                     }
@@ -189,7 +191,7 @@ fun HomeRowOrderScreen(
                     } else if (row.isSideMenuDestination) {
                         ToggleCell(
                             on = row.showInSideMenu,
-                            description = stringResource(R.string.settings_in_side_menu, row.displayName),
+                            description = stringResource(R.string.settings_in_side_menu, row.displayName.asString()),
                             onToggle = { settings.toggleSideMenu(row.id) },
                         )
                     } else {
@@ -236,7 +238,7 @@ fun HomeRowOrderScreen(
             }
         }
         Text(
-            SideMenu.ALWAYS_SHOWN_NOTE,
+            stringResource(R.string.home_menu_always_shown),
             style = MaterialTheme.typography.bodySmall,
             color = SashimiTextTertiary,
             modifier = Modifier.padding(top = 4.dp),

@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.shadow.Shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -38,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
@@ -102,12 +104,12 @@ internal fun TvKeyboard(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(Gap)) {
             Key(
-                description = "Space",
+                description = stringResource(R.string.search_space),
                 onClick = { onEdit { withCharacter(it, ' ') } },
                 modifier = Modifier.weight(1f).then(keyModifier(SPACE)),
             ) { tint -> Icon(Icons.Filled.SpaceBar, contentDescription = null, Modifier.size(20.dp), tint) }
             Key(
-                description = "Delete",
+                description = stringResource(R.string.common_delete),
                 onClick = { onEdit(::withoutLast) },
                 onLongClick = { onEdit { "" } },
                 modifier = Modifier.weight(1f).then(keyModifier(DELETE)),
@@ -124,6 +126,7 @@ private fun Key(
     onLongClick: (() -> Unit)? = null,
     content: @Composable (tint: Color) -> Unit,
 ) {
+    val clear = stringResource(R.string.search_clear)
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(5.dp)
@@ -140,7 +143,7 @@ private fun Key(
     Box(
         modifier
             .then(look)
-            .tvClickable(interaction, onLongClick, "Clear".takeIf { onLongClick != null }, onClick)
+            .tvClickable(interaction, onLongClick, clear.takeIf { onLongClick != null }, onClick)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = description

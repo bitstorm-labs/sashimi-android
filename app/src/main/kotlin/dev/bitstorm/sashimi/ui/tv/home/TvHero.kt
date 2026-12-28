@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -166,7 +167,7 @@ private fun Words(
 @Composable
 private fun OnAir(card: ChannelCard) =
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelTag("LIVE", LiveRed, 9.5.sp)
+        ChannelTag(stringResource(R.string.home_live), LiveRed, 9.5.sp)
         ChannelLogo(card.channel, 18.dp, inWhite = true)
         Text(
             card.channel.name.uppercase(),

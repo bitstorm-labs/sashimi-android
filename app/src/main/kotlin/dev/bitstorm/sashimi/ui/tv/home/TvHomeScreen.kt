@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.wrapped.rowYears
@@ -92,8 +93,8 @@ fun TvHomeScreen(
         home.removals.collect { notice ->
             val text =
                 when (notice) {
-                    is RemovalNotice.Removed -> "Removed from Continue Watching"
-                    RemovalNotice.Failed -> "Couldn't remove it from Continue Watching. Try again."
+                    is RemovalNotice.Removed -> context.getString(R.string.home_removed_from_continue)
+                    RemovalNotice.Failed -> context.getString(R.string.home_remove_continue_failed)
                     RemovalNotice.UndoFailed -> return@collect
                 }
             TvToast.show(context, text, isFailure = notice == RemovalNotice.Failed)
@@ -141,7 +142,8 @@ fun TvHomeScreen(
                 open {
                     val route =
                         ServiceLocator.wrapped.routeTo(year, wrapped?.year) {
-                            TvToast.show(context, "Couldn't open your $year Wrapped. Try again.", isFailure = true, person = person)
+                            val failed = context.getString(R.string.home_wrapped_failed, year)
+                            TvToast.show(context, failed, isFailure = true, person = person)
                         }
                     route?.let { { onOpenWrapped(it.year) } }
                 }
@@ -151,7 +153,7 @@ fun TvHomeScreen(
             use24Hour = use24Hour,
             onOpenChannel = { card ->
                 if (card.isOffAir) {
-                    TvToast.show(context, "${card.channel.name} is off the air right now.")
+                    TvToast.show(context, context.getString(R.string.home_channel_off_air, card.channel.name))
                 } else {
                     onOpenChannel(card.channel.id)
                 }

@@ -119,12 +119,12 @@ class TvHomeTest {
     private fun row(
         title: String,
         vararg names: String,
-    ) = TvHomeRow(key = title, title = title, cards = names.map { movie(it) })
+    ) = TvHomeRow(key = title, title = UiText.Raw(title), cards = names.map { movie(it) })
 
     private val watching =
         TvHomeRow(
             key = "cw",
-            title = "Continue Watching",
+            title = UiText.Raw("Continue Watching"),
             cards =
                 listOf(
                     episode("Marrow Bay Radio", "Dead Air After Midnight", 0.4),
@@ -211,7 +211,7 @@ class TvHomeTest {
             )
         return TvHomeRow(
             key = "channels",
-            title = "SashimiTV",
+            title = UiText.Raw("SashimiTV"),
             cards = emptyList(),
             channels =
                 listOf(
@@ -252,7 +252,7 @@ class TvHomeTest {
     private var story: Wrapped? = null
 
     private fun requests(vararg requests: TvHomeRequest) =
-        TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
+        TvHomeRow(key = "requests", title = UiText.Raw("Recent Requests"), cards = emptyList(), requests = requests.toList())
 
     private val winter = homeRequest(1, "Winter Atlas", SeerrRequestState.Pending, "Nell")
     private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", "Approved Tue · 46% downloaded")
@@ -365,7 +365,14 @@ class TvHomeTest {
 
     @Test
     fun `Continue Watching that fails to load says so, and Try Again hands focus to its cards`() {
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = UiText.Raw("Couldn't load it."))
+        val failed =
+            TvHomeRow(
+                "cw",
+                UiText.Raw("Continue Watching"),
+                emptyList(),
+                isContinueWatching = true,
+                notice = UiText.Raw("Couldn't load it."),
+            )
         rows = listOf(failed, row("Movies", "A"))
         show()
         tv.text("Couldn't load it.").assertExists()
@@ -386,7 +393,14 @@ class TvHomeTest {
     @Test
     fun `moving on from Try Again leaves the next row on the card it was left on`() {
         val films = (1..12).map { "Film $it" }.toTypedArray()
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = UiText.Raw("Couldn't load it."))
+        val failed =
+            TvHomeRow(
+                "cw",
+                UiText.Raw("Continue Watching"),
+                emptyList(),
+                isContinueWatching = true,
+                notice = UiText.Raw("Couldn't load it."),
+            )
         rows = listOf(failed, row("Movies", *films))
         show()
         tv.press(KEYCODE_DPAD_DOWN)
@@ -851,7 +865,7 @@ class TvHomeTest {
         }
     }
 
-    private val wrapped = TvHomeRow("wrapped", "Sashimi Wrapped", cards = emptyList(), wrappedYears = listOf(2026, 2025))
+    private val wrapped = TvHomeRow("wrapped", UiText.Raw("Sashimi Wrapped"), cards = emptyList(), wrappedYears = listOf(2026, 2025))
 
     @Test
     fun `Wrapped has the first focus, opens a year, and Back returns to it`() {

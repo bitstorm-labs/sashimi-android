@@ -8,4 +8,61 @@
     <!-- %1$s is the name of a title. -->
     <string name="home_restore_continue_failed_named">Couldn\'t put “%1$s” back in Continue Watching. Try again.</string>
     <string name="home_recently_added_load_failed">Couldn\'t load these titles.</string>
+    <!-- A Home row, and the server plugin that ranks it. -->
+    <string name="home_continue_watching">Continue Watching</string>
+    <!-- %1$s is the name of a library. -->
+    <string name="home_recently_added">Recently Added %1$s</string>
+    <!-- Noun: a list of titles whose own name has not loaded. -->
+    <string name="home_list">List</string>
+    <!-- Noun, plural: titles asked for. -->
+    <string name="home_requests">Requests</string>
+    <!-- Noun, plural: lists of titles. -->
+    <string name="home_lists">Lists</string>
+    <string name="home_dashboard">Dashboard</string>
+    <!-- Noun: titles saved to watch later. -->
+    <string name="home_watchlist">Watchlist</string>
+    <!-- Noun, plural. -->
+    <string name="home_downloads">Downloads</string>
+    <!-- Noun, plural: the server\'s media libraries. -->
+    <string name="home_libraries">Libraries</string>
+    <!-- Noun: the start page. -->
+    <string name="home_tab">Home</string>
+    <!-- %1$d is a year. Wrapped is a name. -->
+    <string name="home_wrapped_failed">Couldn\'t open your %1$d Wrapped. Try again.</string>
+    <string name="home_removed_from_continue">Removed from Continue Watching</string>
+    <!-- Verb, a button. -->
+    <string name="home_undo">Undo</string>
+    <string name="home_remove_continue_failed">Couldn\'t remove it from Continue Watching. Try again.</string>
+    <string name="home_restore_continue_failed">Couldn\'t put it back. Try again.</string>
+    <string name="home_nothing_started">Start watching something to see it here.</string>
+    <!-- Read by a screen reader and in the TV menu. -->
+    <string name="home_switch_server">Switch server</string>
+    <!-- Title of the TV menu of servers. -->
+    <string name="home_switch_server_title">Switch Server</string>
+    <!-- Read by a screen reader. %1$s is the user\'s name. -->
+    <string name="home_switch_server_of">%1$s, switch server</string>
+    <!-- Menu item. -->
+    <string name="home_add_server_more">Add Server…</string>
+    <!-- Menu item. -->
+    <string name="home_add_server">Add Server</string>
+    <!-- Noun: stands in for the user\'s name. -->
+    <string name="home_account">Account</string>
+    <!-- Verb, read by a screen reader. %1$s is the name of a library. -->
+    <string name="home_shuffle_library">Shuffle %1$s</string>
+    <!-- Button: open the whole row. -->
+    <string name="home_see_all">See All</string>
+    <!-- Wrapped is a name. -->
+    <string name="home_hide_wrapped">Hide Wrapped</string>
+    <!-- %1$s is the name of a TV channel. -->
+    <string name="home_channel_off_air">%1$s is off the air right now.</string>
+    <!-- Tag on a channel that is on now. -->
+    <string name="home_live">LIVE</string>
+    <!-- Under the list of side menu entries. -->
+    <string name="home_menu_always_shown">Always shown: Home, Settings</string>
+    <!-- Under a library hidden from Home and the menu. -->
+    <string name="home_menu_only_search">Only reachable from Search</string>
+    <!-- The app\'s version: %1$s is "0.38.0", %2$s the number of the test build. -->
+    <string name="home_version_beta">%1$s (beta %2$s)</string>
+    <!-- Two separate statements on one line. -->
+    <string name="home_dot_join">%1$s · %2$s</string>
 </resources>

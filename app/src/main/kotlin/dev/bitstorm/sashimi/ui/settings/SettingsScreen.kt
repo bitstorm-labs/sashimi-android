@@ -66,6 +66,7 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.player.labelRes
+import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -353,7 +354,7 @@ fun SettingsScreen(
                             info.versionName to code
                         }.getOrDefault("?" to 0L)
                     }
-                InfoRow(stringResource(R.string.settings_version), AppVersion(versionName ?: "?").label)
+                InfoRow(stringResource(R.string.settings_version), AppVersion(versionName ?: "?").label.asString())
                 InfoRow(stringResource(R.string.settings_build), versionCode.toString())
                 val uriHandler = LocalUriHandler.current
                 NavRow(stringResource(R.string.settings_privacy_policy)) { uriHandler.openUri(PRIVACY_POLICY_URL) }

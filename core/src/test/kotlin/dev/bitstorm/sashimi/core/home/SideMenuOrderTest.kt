@@ -36,8 +36,6 @@ class SideMenuOrderTest {
         val downloads = HomeRowConfig.downloads()
         assertEquals("menu:search", search.id)
         assertEquals("menu:downloads", downloads.id)
-        assertEquals("Search", search.displayName)
-        assertEquals("Downloads", downloads.displayName)
         for (row in listOf(search, downloads)) {
             assertTrue(row.isSideMenuDestination)
             assertTrue("Home draws no row for it", row.isMenuOnly)
@@ -172,7 +170,6 @@ class SideMenuOrderTest {
         val allHidden = settings.rows.value.map { if (it.isSideMenuDestination) it.copy(showInSideMenu = false) else it }
         assertEquals(SideMenu.ALWAYS_SHOWN, SideMenu.items(allHidden, listOf(movies, tv)))
         assertEquals(listOf(SideMenuItem.Home, SideMenuItem.Settings), SideMenu.ALWAYS_SHOWN)
-        assertEquals("Always shown: Home, Settings", SideMenu.ALWAYS_SHOWN_NOTE)
     }
 
     @Test

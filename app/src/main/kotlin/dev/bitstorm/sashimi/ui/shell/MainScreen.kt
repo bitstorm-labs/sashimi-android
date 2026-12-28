@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
@@ -150,6 +151,7 @@ import dev.bitstorm.sashimi.ui.search.SearchScreen
 import dev.bitstorm.sashimi.ui.settings.SettingsScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryRoute
 
 /**
@@ -658,7 +660,7 @@ private fun AppShell(
                                 onClick = { navigateToTab(dest) },
                                 icon = { DestinationIcon(dest) },
                                 // Six or seven tabs with Lists and the Watchlist: a smaller label keeps "Downloads" whole on a phone.
-                                label = { NavLabel(dest.label, small = destinations.size > 5) },
+                                label = { NavLabel(stringResource(dest.labelRes), small = destinations.size > 5) },
                             )
                         }
                     }
@@ -742,9 +744,9 @@ private fun AppShell(
                                     }
                                 },
                                 icon = {
-                                    if (dest != null) DestinationIcon(dest) else Icon(item.icon, contentDescription = item.label)
+                                    if (dest != null) DestinationIcon(dest) else Icon(item.icon, contentDescription = item.label.asString())
                                 },
-                                label = { NavLabel(item.label) },
+                                label = { NavLabel(item.label.asString()) },
                             )
                         }
                     }
@@ -771,9 +773,9 @@ private fun AppShell(
 @Composable
 private fun DestinationIcon(dest: Destination) {
     if (dest == Destination.DOWNLOADS) {
-        DownloadsDestinationIcon(dest.icon, dest.label)
+        DownloadsDestinationIcon(dest.icon, stringResource(dest.labelRes))
     } else {
-        Icon(dest.icon, contentDescription = dest.label)
+        Icon(dest.icon, contentDescription = stringResource(dest.labelRes))
     }
 }
 

@@ -41,9 +41,9 @@ class TvHomeRowTest {
     fun `rows keep the viewer's order, and a hidden one is left out`() {
         val added = mapOf("m" to RecentlyAddedData(listOf(item)), "y" to RecentlyAddedData(listOf(item)))
         val shown = rows(listOf(videos, HomeRowConfig.continueWatching(), movies), added, watching = listOf(item))
-        assertEquals(listOf("Recently Added YouTube", "Continue Watching", "Recently Added Movies"), shown.map { it.title })
+        assertEquals(listOf("Recently Added YouTube", "Continue Watching", "Recently Added Movies"), shown.map { it.title.english() })
         val hidden = rows(listOf(videos.copy(isEnabled = false), movies), added)
-        assertEquals(listOf("Recently Added Movies"), hidden.map { it.title })
+        assertEquals(listOf("Recently Added Movies"), hidden.map { it.title.english() })
     }
 
     @Test
@@ -62,7 +62,7 @@ class TvHomeRowTest {
         fun titles(
             rows: List<HomeRowConfig>,
             channels: List<ChannelCard>,
-        ) = tvHomeRows(rows, loaded, added, emptyMap(), channels = channels).map { it.title }
+        ) = tvHomeRows(rows, loaded, added, emptyMap(), channels = channels).map { it.title.english() }
         assertEquals(listOf("Continue Watching", "SashimiTV", "Recently Added Movies"), titles(configs, one))
         assertEquals(listOf("Continue Watching", "Recently Added Movies"), titles(configs, emptyList()))
         assertEquals(
@@ -92,7 +92,7 @@ class TvHomeRowTest {
         fun titles(
             requests: TvHomeRequests?,
             state: HomeUiState = loaded,
-        ) = tvHomeRows(configs, state, added, emptyMap(), requests).map { it.title }
+        ) = tvHomeRows(configs, state, added, emptyMap(), requests).map { it.title.english() }
         val without = listOf("Recently Added Movies", "Continue Watching")
         assertEquals(without, titles(null))
         assertEquals(without, titles(TvHomeRequests("Your Requests", emptyList())))
@@ -108,7 +108,13 @@ class TvHomeRowTest {
         fun titles(
             years: List<Int>,
             state: HomeUiState = loaded,
-        ) = tvHomeRows(listOf(HomeRowConfig.continueWatching()), state, emptyMap(), emptyMap(), wrappedYears = years).map { it.title }
+        ) = tvHomeRows(
+            listOf(HomeRowConfig.continueWatching()),
+            state,
+            emptyMap(),
+            emptyMap(),
+            wrappedYears = years,
+        ).map { it.title.english() }
         assertEquals(listOf("Sashimi Wrapped", "Continue Watching"), titles(listOf(2026, 2025)))
         assertEquals(listOf("Continue Watching"), titles(emptyList()))
         assertEquals(listOf("Continue Watching"), titles(listOf(2026), loaded.copy(libraries = emptyList())))
@@ -131,7 +137,7 @@ class TvHomeRowTest {
         assertNull(kept.notice)
         // The whole page says that the server can't be reached; one row needn't.
         val unreachable = tvHomeRows(configs, HomeUiState(error = UiText.Raw("down")), emptyMap(), emptyMap())
-        assertEquals(listOf("Recently Added Movies"), unreachable.map { it.title })
+        assertEquals(listOf("Recently Added Movies"), unreachable.map { it.title.english() })
     }
 
     @Test

@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiPlural
 import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -55,21 +56,16 @@ data class SearchUiState(
     val answeredQuery: String = "",
 ) {
     /** What there is to say about [titles] besides how many there are. */
-    val missing: String?
+    val missing: UiText?
         get() {
             if (failedServers == 0 || error != null) return null
-            val servers = if (failedServers == 1) "1 server" else "$failedServers servers"
-            return "$servers couldn't be ${if (hasRefusal) "searched" else "reached"}, so this list may be incomplete."
+            val id = if (hasRefusal) R.plurals.search_servers_unsearched else R.plurals.search_servers_unreached
+            return uiPlural(id, failedServers)
         }
 
-    /** After the count, while titles may still be added. */
-    val stillWaiting: String
-        get() =
-            when (waitingServers) {
-                0 -> ""
-                1 -> " · 1 server hasn't answered yet"
-                else -> " · $waitingServers servers haven't answered yet"
-            }
+    /** Beside the count, while titles may still be added. */
+    val stillWaiting: UiText?
+        get() = waitingServers.takeIf { it > 0 }?.let { uiPlural(R.plurals.search_servers_waiting, it) }
 
     /** Nothing to show for [searchText] so far. [hasMore] is whether there is something to request. */
     fun isStillEmpty(hasMore: Boolean) = isPending && titles.isEmpty() && !(hasMore && answeredQuery == searchText)

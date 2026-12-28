@@ -42,6 +42,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.PlatformTextStyle
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.AlphabetStripLayout
 import dev.bitstorm.sashimi.core.browse.FastScrollDetector
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -91,6 +93,7 @@ fun AlphabetFastScroller(
     modifier: Modifier = Modifier,
     isSideways: Boolean = false,
 ) {
+    val indexLabel = stringResource(R.string.library_alphabet_index)
     val haptics = LocalHapticFeedback.current
     val latestOnLetter by rememberUpdatedState(onLetter)
     var fastScrolling by remember { mutableStateOf(false) }
@@ -152,7 +155,7 @@ fun AlphabetFastScroller(
                         .fillMaxHeight()
                         .width(TOUCH_WIDTH)
                         .onSizeChanged { stripHeight = it.height.toFloat().coerceAtLeast(1f) }
-                        .clearAndSetSemantics { contentDescription = "Alphabet index" }
+                        .clearAndSetSemantics { contentDescription = indexLabel }
                         .pointerInput(isSideways) {
                             fun select(y: Float) {
                                 touchY = y
