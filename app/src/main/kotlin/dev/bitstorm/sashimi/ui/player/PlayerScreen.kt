@@ -160,7 +160,7 @@ fun PlayerScreen(
                     trailerItemId,
                     downloadFrom,
                     channelId = channelId,
-                    serverId = serverId ?: downloadFrom ?: ServiceLocator.session.activeServerId.value,
+                    serverId = ServiceLocator.playbackServerId(serverId, downloadFrom),
                 ),
         )
     val state by vm.state.collectAsStateWithLifecycle()

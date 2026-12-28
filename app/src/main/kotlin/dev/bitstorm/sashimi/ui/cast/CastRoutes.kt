@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +59,7 @@ internal fun PlayHereOrOnTv(
 /** Null for a title that no server can be asked for. */
 private fun castRequest(route: PlayerRoute): CastRequest? {
     val downloadFrom = route.downloadServerId ?: if (route.serverId == null) ServiceLocator.downloadServerFor(route.itemId) else null
-    val serverId = route.serverId ?: downloadFrom ?: ServiceLocator.session.activeServerId.value ?: return null
+    val serverId = ServiceLocator.playbackServerId(route.serverId, downloadFrom) ?: return null
     val client = ServiceLocator.playbackClientFor(route.serverId, downloadFrom) ?: return null
     if (!ServiceLocator.serverClients.isFor(client, serverId)) return null
     return CastRequest(client.forThisAccount(), serverId, route.itemId, startMs = if (route.startFromBeginning) 0 else null)
@@ -131,13 +132,14 @@ internal fun OpenCastControls(
 internal fun CastEndMessages(isAtControls: () -> Boolean) {
     val playback = ServiceLocator.casting?.playback ?: return
     val context = LocalContext.current
+    val resources by rememberUpdatedState(LocalResources.current)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val atControls by rememberUpdatedState(isAtControls)
     LaunchedEffect(playback) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             playback.ends.collect { end ->
                 if (atControls() && playback.handedBack() != null) return@collect
-                castMessage(context.resources, end.tvName, end.trouble)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                castMessage(resources, end.tvName, end.trouble)?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
             }
         }
     }
