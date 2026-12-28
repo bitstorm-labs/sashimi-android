@@ -1,5 +1,8 @@
 package dev.bitstorm.sashimi.core.plugins
 
+import dev.bitstorm.sashimi.core.badgeEn
+import dev.bitstorm.sashimi.core.detailEn
+import dev.bitstorm.sashimi.core.summary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
@@ -67,20 +70,20 @@ class ServerPluginRowsTest {
             )
         expected.forEach { (status, shown) ->
             val row = row(SashimiPlugin.LISTS, plugin("Sashimi Lists", "0.4.0.0", status, listsId))
-            assertEquals(shown, Triple(row.badge, row.mark, row.detail))
+            assertEquals(shown, Triple(row.badgeEn, row.mark, row.detailEn))
             assertEquals("0.4.0", row.version)
         }
         val missing = row(SashimiPlugin.LISTS)
-        assertEquals("Not installed", missing.badge)
+        assertEquals("Not installed", missing.badgeEn)
         assertEquals(PluginMark.MISSING, missing.mark)
-        assertEquals("$lost until this is installed", missing.detail)
+        assertEquals("$lost until this is installed", missing.detailEn)
         assertNull(missing.version)
     }
 
     @Test
     fun `a plugin is known by its GUID however it is written, and by its name when none matches`() {
         listOf(listsId, "D95B4484-62CB-4873-92C5-66A65B86B420", "{d95b4484-62cb-4873-92c5-66a65b86b420}").forEach {
-            assertEquals(it, "Active", row(SashimiPlugin.LISTS, plugin("Renamed", "1.0", "Active", it)).badge)
+            assertEquals(it, "Active", row(SashimiPlugin.LISTS, plugin("Renamed", "1.0", "Active", it)).badgeEn)
         }
         val namedLike = plugin("sashimi-lists", "9.9.9", "Active", "ffffffffffffffffffffffffffffffff")
         assertEquals("9.9.9", row(SashimiPlugin.LISTS, namedLike).version)
@@ -95,7 +98,7 @@ class ServerPluginRowsTest {
                 plugin("Sashimi Lists", "0.3.0.0", "Superceded", listsId),
                 plugin("Sashimi Lists", "0.4.0.0", "Restart", listsId),
             )
-        assertEquals("0.4.0" to "Restart needed", row.version to row.badge)
+        assertEquals("0.4.0" to "Restart needed", row.version to row.badgeEn)
     }
 
     @Test
@@ -107,12 +110,12 @@ class ServerPluginRowsTest {
     @Test
     fun `any provider is enough for skip segments, and each is named`() {
         val both = row(SashimiPlugin.SKIP_SEGMENTS, theIntroDb, introSkipper)
-        assertEquals("2 providers", both.badge)
+        assertEquals("2 providers", both.badgeEn)
         assertEquals("Intro Skipper 12.0.6 · TheIntroDB 1.3.0", both.providers)
-        assertEquals("Skip Intro / Skip Credits buttons", both.detail)
+        assertEquals("Skip Intro / Skip Credits buttons", both.detailEn)
         assertNull(both.version)
         val one = row(SashimiPlugin.SKIP_SEGMENTS, introSkipper, theIntroDb.copy(id = null, name = "Else"))
-        assertEquals("1 provider" to PluginMark.WORKS, one.badge to one.mark)
+        assertEquals("1 provider" to PluginMark.WORKS, one.badgeEn to one.mark)
     }
 
     @Test
@@ -123,14 +126,17 @@ class ServerPluginRowsTest {
                 plugin("Intro Skipper", "12.0.6.0", "Malfunctioned", "c83d86bba1e04c35a113e2101cf4ee6b"),
                 plugin("TheIntroDB", "1.3.0.0", "Restart", "c9e41b9563e445e29db6b83df21ae5e7"),
             )
-        assertEquals("Restart needed" to PluginMark.WARNING, row.badge to row.mark)
-        assertEquals("Skip Intro and Skip Credits won't appear until Jellyfin restarts", row.detail)
-        assertEquals("Not installed", row(SashimiPlugin.SKIP_SEGMENTS).badge)
+        assertEquals("Restart needed" to PluginMark.WARNING, row.badgeEn to row.mark)
+        assertEquals("Skip Intro and Skip Credits won't appear until Jellyfin restarts", row.detailEn)
+        assertEquals("Not installed", row(SashimiPlugin.SKIP_SEGMENTS).badgeEn)
     }
 
     @Test
     fun `the summary counts what was found and what needs attention`() {
-        val all = SashimiPlugin.entries.map { ServerPluginRow(it, badge = "", mark = PluginMark.WORKS, detail = "") }
+        val all =
+            SashimiPlugin.entries.map {
+                ServerPluginRow(it, badge = PluginBadge.Detected, mark = PluginMark.WORKS, detail = PluginDetail.Purpose)
+            }
         assertEquals("5 of 5 found on Fable House", report(all).summary)
         val restart = all.first().copy(mark = PluginMark.WARNING)
         val failed = all.first().copy(mark = PluginMark.FAILED)
@@ -149,11 +155,11 @@ class ServerPluginRowsTest {
             )
         assertEquals(
             listOf("Detected", "Not detected", "Detected", "Only an admin can check this", "Only an admin can check this"),
-            rows.map { it.badge },
+            rows.map { it.badgeEn },
         )
-        assertEquals("Continue Watching falls back to the app's own order until this is installed", rows[1].detail)
-        assertEquals("SashimiTV channels and the guide", rows[2].detail)
-        assertEquals("Theme music on show pages", rows[3].detail)
+        assertEquals("Continue Watching falls back to the app's own order until this is installed", rows[1].detailEn)
+        assertEquals("SashimiTV channels and the guide", rows[2].detailEn)
+        assertEquals("Theme music on show pages", rows[3].detailEn)
         assertEquals("2 of 3 detected on Fable House", report(rows, isAdmin = false).summary)
     }
 }

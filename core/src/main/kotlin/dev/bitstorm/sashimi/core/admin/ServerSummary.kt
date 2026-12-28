@@ -35,19 +35,23 @@ object ServerSummary {
     }
 
     /** "3 streaming · 1 converting · 142 Mbps out", or "Nobody's watching". */
-    fun headline(summary: Summary): String {
-        if (summary.streaming == 0) return "Nobody's watching"
-        val parts = mutableListOf("${summary.streaming} streaming", "${summary.converting} converting")
-        if (summary.totalBitrate > 0) parts += "${mbps(summary.totalBitrate)} out"
-        return parts.joinToString(" · ")
+    fun headline(summary: Summary): AdminText {
+        if (summary.streaming == 0) return words(AdminWord.NOBODY_WATCHING)
+        val parts =
+            mutableListOf(
+                words(AdminWord.STREAMING, count = summary.streaming),
+                words(AdminWord.CONVERTING_COUNT, count = summary.converting),
+            )
+        if (summary.totalBitrate > 0) parts += words(AdminWord.BITRATE_OUT, AdminText.Raw(mbps(summary.totalBitrate)))
+        return AdminText.join(parts)
     }
 
-    /** Whole Mbps from 10 up, one decimal below ("8.4 Mbps", "8 Mbps"). */
+    /** Whole Mbps from 10 up, one decimal below ("8.4 Mbps", "8 Mbps"), with the viewer's decimal mark. */
     fun mbps(bitsPerSecond: Long): String {
         val value = bitsPerSecond / 1_000_000.0
         if (value >= 10) return "${value.roundToLong()} Mbps"
         val tenths = (value * 10).roundToLong()
-        val text = if (tenths % 10 == 0L) "${tenths / 10}" else String.format(Locale.US, "%.1f", tenths / 10.0)
+        val text = if (tenths % 10 == 0L) "${tenths / 10}" else String.format(Locale.getDefault(), "%.1f", tenths / 10.0)
         return "$text Mbps"
     }
 }

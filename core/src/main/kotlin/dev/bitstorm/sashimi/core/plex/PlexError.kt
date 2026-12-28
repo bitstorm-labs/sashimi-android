@@ -26,8 +26,10 @@ sealed class PlexError(
 
     /** Plex won't play it, for instance away from home without a pass. In Plex's words. */
     class PlaybackRefused(
-        text: String,
-    ) : PlexError(text)
+        /** Plex's words; null when it gave only a [code]. */
+        val text: String?,
+        val code: Int? = null,
+    ) : PlexError(text ?: "Plex won't play this title (decision $code).")
 
     object Network : PlexError("Couldn't reach Plex.")
 

@@ -38,20 +38,24 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.ActivityKind
 import dev.bitstorm.sashimi.core.admin.ActivityRows
 import dev.bitstorm.sashimi.core.admin.AdminLoad
+import dev.bitstorm.sashimi.core.admin.AdminText
 import dev.bitstorm.sashimi.core.admin.HealthLevel
 import dev.bitstorm.sashimi.core.admin.HealthLines
 import dev.bitstorm.sashimi.core.admin.HealthSnapshot
@@ -62,7 +66,9 @@ import dev.bitstorm.sashimi.ui.admin.AudioFg
 import dev.bitstorm.sashimi.ui.admin.DirectFg
 import dev.bitstorm.sashimi.ui.admin.ErrorColor
 import dev.bitstorm.sashimi.ui.admin.WarningColor
+import dev.bitstorm.sashimi.ui.admin.asString
 import dev.bitstorm.sashimi.ui.admin.rememberLastReady
+import dev.bitstorm.sashimi.ui.admin.resolve
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -80,8 +86,6 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.tv.requests.Loading
 import java.time.Instant
 
-internal const val NOT_ADMIN = "Your account can't manage this server any more."
-
 /** The server's dashboard on a TV: the phone's view model, with a layout for a remote. */
 @Composable
 fun TvDashboardScreen(
@@ -94,15 +98,17 @@ fun TvDashboardScreen(
     val isForbidden by vm.forbidden.collectAsStateWithLifecycle()
     val notice by vm.notice.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val notAdmin = stringResource(R.string.admin_not_admin)
+    val resources = LocalResources.current
     LaunchedEffect(isForbidden) {
         if (isForbidden) {
-            TvToast.show(context, NOT_ADMIN, isFailure = true, length = Toast.LENGTH_LONG)
+            TvToast.show(context, notAdmin, isFailure = true, length = Toast.LENGTH_LONG)
             onClose()
         }
     }
     LaunchedEffect(notice) {
         notice?.let {
-            TvToast.show(context, it.resolve(context.resources))
+            TvToast.show(context, it.resolve(resources))
             vm.clearNotice()
         }
     }
@@ -170,7 +176,7 @@ private fun Header(state: TvDashboardState) =
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
-        Text("Dashboard", fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.admin_dashboard), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
         val info = state.health?.info
         Text(
             listOfNotNull(info?.serverName, info?.version?.let { "Jellyfin $it" }).joinToString(" · "),
@@ -183,23 +189,36 @@ private fun Header(state: TvDashboardState) =
         val streams = state.streams ?: return@Row
         val summary = ServerSummary.of(streams)
         Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            CountPill("${summary.streaming}", "streaming", StreamingColor)
-            if (summary.streaming > 0) CountPill("${summary.converting}", "converting", WarningColor)
-            if (summary.totalBitrate > 0) CountPill(ServerSummary.mbps(summary.totalBitrate), "out", Color.White)
+            val streaming = summary.streaming
+            CountPill(pluralStringResource(R.plurals.admin_count_streaming, streaming, streaming), "$streaming", StreamingColor)
+            if (streaming > 0) {
+                val converting = summary.converting
+                CountPill(
+                    pluralStringResource(R.plurals.admin_count_converting, converting, converting),
+                    "$converting",
+                    WarningColor,
+                )
+            }
+            if (summary.totalBitrate > 0) {
+                val rate = ServerSummary.mbps(summary.totalBitrate)
+                CountPill(stringResource(R.string.admin_count_out, rate), rate, Color.White)
+            }
         }
     }
 
 private val StreamingColor = Color(0xFFB28EDE)
 
+/** [text] with its [count] standing out, wherever the language puts it. */
 @Composable
 private fun CountPill(
+    text: String,
     count: String,
-    what: String,
     color: Color,
 ) = Text(
     buildAnnotatedString {
-        withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) { append(count) }
-        append(" $what")
+        append(text)
+        val start = text.indexOf(count)
+        if (start >= 0) addStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold), start, start + count.length)
     },
     Modifier.background(SashimiCard, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp),
     fontSize = 12.5.sp,
@@ -220,11 +239,11 @@ private fun NowPlaying(
     val streams = state.streams
     var lastFocused by rememberSaveable { mutableStateOf("") }
     Row(Modifier.padding(PagePadding).padding(top = 6.dp, bottom = 3.dp).height(27.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Now playing", color = SashimiTextSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.admin_now_playing), color = SashimiTextSecondary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
         if (streams != null && streams.size > CARDS_IN_VIEW) {
             val place = streams.indexOfFirst { it.id == lastFocused }.coerceAtLeast(0) + 1
-            Text("$place of ${streams.size}", color = SashimiTextSecondary, fontSize = 12.sp)
+            Text(stringResource(R.string.admin_place_of, place, streams.size), color = SashimiTextSecondary, fontSize = 12.sp)
         }
     }
     if (streams.isNullOrEmpty()) {
@@ -245,9 +264,9 @@ private fun NowPlaying(
             )
         }
     }
-    val hint = if (streams.isNullOrEmpty()) "" else "Select a stream for details, or to stop it or send a message."
+    val hint = if (streams.isNullOrEmpty()) "" else stringResource(R.string.admin_select_stream)
     Text(
-        if (state.isFailing && streams != null) "Can't reach the server. Showing the last update." else hint,
+        if (state.isFailing && streams != null) stringResource(R.string.admin_unreachable_last_update) else hint,
         Modifier.padding(PagePadding).padding(top = 7.dp).height(18.dp),
         color = if (state.isFailing) WarningColor else SashimiTextTertiary,
         fontSize = 11.5.sp,
@@ -281,13 +300,13 @@ private fun EmptyBox(
             Icon(Icons.Filled.Tv, contentDescription = null, Modifier.size(36.dp), tint = SashimiTextSecondary)
         }
         Text(
-            if (isOffline) "Can't reach the server" else "Nobody's watching",
+            stringResource(if (isOffline) R.string.admin_unreachable else R.string.admin_nobody_watching),
             Modifier.padding(top = 4.dp),
             fontSize = 18.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            if (isOffline) "Trying again every few seconds." else "Streams show up here as soon as they start.",
+            stringResource(if (isOffline) R.string.admin_trying_again else R.string.admin_streams_show_up),
             color = SashimiTextSecondary,
             fontSize = 13.sp,
         )
@@ -304,20 +323,22 @@ private fun Panels(
 ) = Row(Modifier.padding(PagePadding).padding(top = 9.dp), Arrangement.spacedBy(14.dp)) {
     val health = state.health
     val now = remember(health) { Instant.now() }
-    val waiting = if (state.isHealthFailing) "Can't reach the server" else "Checking…"
-    Panel("Recent activity", Modifier.weight(1f)) {
+    val waiting = stringResource(if (state.isHealthFailing) R.string.admin_unreachable else R.string.settings_checking)
+    Panel(stringResource(R.string.admin_recent_activity), Modifier.weight(1f)) {
         val rows = remember(health) { health?.let { ActivityRows.of(it.activity.take(PANEL_LINES), now) } }
         when {
             rows == null -> PanelRow(null, waiting)
-            rows.isEmpty() -> PanelRow(null, "No activity yet")
+            rows.isEmpty() -> PanelRow(null, stringResource(R.string.admin_no_activity))
             else -> rows.forEach { PanelRow(it.kind.color, it.text, it.`when`) }
         }
     }
-    Panel("Health", Modifier.weight(1f)) {
+    Panel(stringResource(R.string.admin_health), Modifier.weight(1f)) {
         if (health == null) {
             PanelRow(null, waiting)
         } else {
-            HealthLines.of(health, streams, now, limit = PANEL_LINES).forEach { PanelRow(it.level.color, it.label, it.value) }
+            HealthLines.of(health, streams, now, limit = PANEL_LINES).forEach {
+                PanelRow(it.level.color, it.label.asString(), it.value)
+            }
         }
     }
 }
@@ -375,26 +396,18 @@ private fun Panel(
     }
 }
 
-private val ShortAge = Regex("""(\d+) ([mhd])\b""")
-
-/** "16 m ago" for a screen reader, to which that is a length: "16 minutes ago". */
-internal fun ageSpoken(text: String): String =
-    ShortAge.replace(text) { match ->
-        val (count, letter) = match.destructured
-        val unit = mapOf("m" to "minute", "h" to "hour", "d" to "day").getValue(letter)
-        "$count $unit${if (count == "1") "" else "s"}"
-    }
-
 @Composable
 private fun PanelRow(
     dot: Color?,
     text: String,
-    trailing: String = "",
+    age: AdminText = AdminText.EMPTY,
 ) = Row(Modifier.fillMaxWidth().height(18.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
     if (dot != null) Box(Modifier.size(6.5.dp).background(dot, CircleShape))
     Text(text, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Spacer(Modifier.width(4.dp))
-    val spoken = ageSpoken(trailing)
+    val trailing = age.asString()
+    // "16 m ago" is a length to a screen reader: "16 minutes ago".
+    val spoken = age.resolve(LocalResources.current, spoken = true)
     val words = if (spoken == trailing) Modifier else Modifier.semantics { contentDescription = spoken }
     Text(trailing, words, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
 }

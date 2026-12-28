@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
+import android.content.res.Resources
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
@@ -10,9 +11,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
@@ -32,21 +37,24 @@ import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
-import dev.bitstorm.sashimi.ui.plex.SIGNING_OUT_OF_PLEX
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
 import dev.bitstorm.sashimi.ui.plugins.ServerPluginsUi
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.settings.MaxBitrateOptions
 import dev.bitstorm.sashimi.ui.settings.PlexSettingViewModel
 import dev.bitstorm.sashimi.ui.settings.ResumeThresholdOptions
 import dev.bitstorm.sashimi.ui.settings.TvShuffleOptions
 import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
 import dev.bitstorm.sashimi.ui.settings.hasUnfinishedDownloads
 import dev.bitstorm.sashimi.ui.settings.serverRowDetail
+import dev.bitstorm.sashimi.ui.settings.worded
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
 @Composable
@@ -57,6 +65,11 @@ internal fun TvSettingsScreen(
     /** Where it opens, when something else asked for a setting. */
     start: TvSettingsSection? = null,
 ) {
+    // Read so that a change of language composes the rows again.
+    LocalConfiguration.current
+    val resources = LocalResources.current
+    val versionLabel = stringResource(R.string.settings_version)
+    val buildLabel = stringResource(R.string.settings_build)
     val seerr = ServiceLocator.seerr
     val requests = requestsRows(seerr)
     val requestsAuth by seerr.state.collectAsStateWithLifecycle()
@@ -67,7 +80,8 @@ internal fun TvSettingsScreen(
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val general =
-        generalRows(ServiceLocator.appSettings, capabilities.settingsSync) + listOfNotNull(wrappedSettingRow(wrapped, onOpenWrapped))
+        generalRows(ServiceLocator.appSettings, capabilities.settingsSync) +
+            listOfNotNull(wrappedSettingRow(wrapped, resources, onOpenWrapped))
     // A read that failed at launch is tried again here, as on the phone. Without it an admin has no Dashboard.
     val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
     LaunchedEffect(isSignedIn) {
@@ -79,14 +93,14 @@ internal fun TvSettingsScreen(
         rows = { section ->
             when (section) {
                 TvSettingsSection.SERVERS -> servers
-                TvSettingsSection.PLUGINS -> pluginRows(plugins)
+                TvSettingsSection.PLUGINS -> pluginRows(plugins, resources)
                 TvSettingsSection.PLAYBACK -> playback
                 TvSettingsSection.GENERAL -> general
                 TvSettingsSection.REQUESTS -> requests
                 TvSettingsSection.ABOUT ->
                     listOf(
-                        TvSettingRow.Info("Version", AppVersion(BuildConfig.VERSION_NAME).label),
-                        TvSettingRow.Info("Build", BuildConfig.VERSION_CODE.toString()),
+                        TvSettingRow.Info(versionLabel, AppVersion(BuildConfig.VERSION_NAME).label),
+                        TvSettingRow.Info(buildLabel, BuildConfig.VERSION_CODE.toString()),
                     )
                 TvSettingsSection.HOME, TvSettingsSection.SIGN_OUT -> emptyList()
             }
@@ -109,27 +123,33 @@ internal fun TvSettingsScreen(
     )
 }
 
-internal fun pluginsIntro(plugins: ServerPluginsUi?): String? = plugins?.let { listOfNotNull(it.intro, it.note).joinToString("\n") }
+internal fun pluginsIntro(plugins: ServerPluginsUi?): UiText? =
+    plugins?.let { ui -> ui.note?.let { uiText(R.string.settings_two_lines, ui.intro, it) } ?: ui.intro }
 
 /** The last row stays while the server is asked, so that focus has somewhere to be. */
-internal fun pluginRows(plugins: ServerPluginsUi?): List<TvSettingRow> {
+internal fun pluginRows(
+    plugins: ServerPluginsUi?,
+    resources: Resources,
+): List<TvSettingRow> {
     val rows =
         plugins
             ?.report
             ?.rows
             .orEmpty()
             .map { TvSettingRow.Plugin(it) }
-    val again = if (plugins?.state is ServerPluginsState.Failed) "Try Again" else "Refresh"
-    return rows + TvSettingRow.Action(again, Icons.Filled.Refresh) { plugins?.onRefresh?.invoke() }
+    val again = if (plugins?.state is ServerPluginsState.Failed) R.string.common_try_again else R.string.common_refresh
+    return rows + TvSettingRow.Action(resources.getString(again), Icons.Filled.Refresh) { plugins?.onRefresh?.invoke() }
 }
 
 /** Also when Wrapped is hidden on Home: this is the way back to it. */
 internal fun wrappedSettingRow(
     wrapped: Wrapped?,
+    resources: Resources,
     onOpen: () -> Unit,
-): TvSettingRow? = wrapped?.takeIf { it.showsEntry }?.let { TvSettingRow.Action("Your ${it.year} Wrapped", onClick = onOpen) }
-
-private const val REMOVE_LABEL = "Sign Out and Remove"
+): TvSettingRow? =
+    wrapped?.takeIf { it.showsEntry }?.let {
+        TvSettingRow.Action(resources.getString(R.string.settings_your_wrapped, it.year), onClick = onOpen)
+    }
 
 /** Never the same for two rows, since a row is known by its label: one user can be saved under two addresses. */
 internal fun serverRowLabel(
@@ -148,32 +168,34 @@ private fun serverRows(
     val servers by session.servers.collectAsStateWithLifecycle()
     val activeId by session.activeServerId.collectAsStateWithLifecycle()
     val hasWatchlist = servers.any { it.id == activeId && it.kind == ServerKind.JELLYFIN }
+    val switchLabel = stringResource(R.string.settings_switch_to_server)
+    val removeLabel = stringResource(R.string.settings_sign_out_and_remove)
+    val removeConfirm = stringResource(R.string.common_remove)
+    val addLabel = stringResource(R.string.settings_add_server)
     return servers.map { server ->
         val isActive = server.id == activeId
         TvSettingRow.Choice(
             label = serverRowLabel(server, servers),
             value = null,
-            subtitle = serverRowDetail(server),
+            subtitle = serverRowDetail(server).asString(),
             isCurrent = isActive,
             choices =
                 listOfNotNull(
-                    TvMenuRow("Switch to This Server") { session.switchServer(server.id) }.takeIf { !isActive },
-                    TvMenuRow(REMOVE_LABEL) { session.removeServer(server.id) },
+                    TvMenuRow(switchLabel) { session.switchServer(server.id) }.takeIf { !isActive },
+                    TvMenuRow(removeLabel) { session.removeServer(server.id) },
                 ),
             confirms =
                 mapOf(
-                    REMOVE_LABEL to
+                    removeLabel to
                         TvConfirm(
-                            "Remove ${server.name}?",
-                            "You'll be signed out of ${server.name} as ${server.username} on this device.",
-                            "Remove",
+                            stringResource(R.string.settings_remove_title, server.name),
+                            stringResource(R.string.settings_remove_server_tv, server.name, server.username),
+                            removeConfirm,
                         ),
                 ),
         )
-    } + listOfNotNull(TvSettingRow.Action("Add Server", Icons.Filled.Add, onAddServer), plexAccountRow(hasWatchlist))
+    } + listOfNotNull(TvSettingRow.Action(addLabel, Icons.Filled.Add, onAddServer), plexAccountRow(hasWatchlist))
 }
-
-private const val PLEX_SIGN_OUT = "Sign Out of Plex"
 
 /** The app's Plex account, below the servers it signs in to; null without one. */
 @Composable
@@ -193,30 +215,41 @@ internal fun plexAccountRow(
     val linkedAs = (watchlist as? PlexSetting.Connected)?.username
     val isSigningOut by vm.isSigningOut.collectAsStateWithLifecycle()
     val impact = vm.impact(watchlist)
+    LocalConfiguration.current
+    val resources = LocalResources.current
+    val signingOut = stringResource(R.string.plex_signing_out)
     val row =
-        plexAccountRow(current, message?.asString(), watchlist != null, impact, hasUnfinished(impact.serverIds)) { vm.signOut(linkedAs) }
-    return if (isSigningOut) TvSettingRow.Info(row.label, SIGNING_OUT_OF_PLEX) else row
+        plexAccountRow(resources, current, message, watchlist != null, impact, hasUnfinished(impact.serverIds)) { vm.signOut(linkedAs) }
+    return if (isSigningOut) TvSettingRow.Info(row.label, signingOut) else row
 }
 
 internal fun plexAccountRow(
+    resources: Resources,
     account: PlexAccount,
-    message: String?,
+    message: UiText?,
     hasWatchlist: Boolean,
     impact: PlexSignOutImpact,
     hasUnfinished: Boolean,
-    text: String = plexSignOutText(impact, hasUnfinished = true.takeIf { hasUnfinished }),
+    text: UiText = plexSignOutText(impact, hasUnfinished = true.takeIf { hasUnfinished }),
     onSignOut: () -> Unit,
-) = TvSettingRow.Choice(
-    label = "Plex account",
-    value = account.username,
-    subtitle = message ?: plexAccountText(hasWatchlist),
-    choices = listOf(TvMenuRow(PLEX_SIGN_OUT, onClick = onSignOut)),
-    confirms =
-        mapOf(
-            PLEX_SIGN_OUT to
-                TvConfirm("Sign out of Plex?", text, "Sign Out"),
-        ),
-)
+): TvSettingRow.Choice {
+    val signOut = resources.getString(R.string.settings_sign_out_of_plex)
+    return TvSettingRow.Choice(
+        label = resources.getString(R.string.plex_row_title),
+        value = account.username,
+        subtitle = (message ?: plexAccountText(hasWatchlist)).resolve(resources),
+        choices = listOf(TvMenuRow(signOut, onClick = onSignOut)),
+        confirms =
+            mapOf(
+                signOut to
+                    TvConfirm(
+                        resources.getString(R.string.settings_sign_out_of_plex_title),
+                        text.resolve(resources),
+                        resources.getString(R.string.common_sign_out),
+                    ),
+            ),
+    )
+}
 
 /** A TV has no Downloads page, so they are only named when signing out removes some. */
 @Composable
@@ -249,23 +282,38 @@ private fun playbackRows(settings: AppSettings): List<TvSettingRow> {
     val audioLanguage by settings.preferredAudioLanguage.collectAsStateWithLifecycle()
     val subtitleLanguage by settings.preferredSubtitleLanguage.collectAsStateWithLifecycle()
     return listOf(
-        choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, maxBitrate, settings::setMaxBitrate),
-        TvSettingRow.Switch("Auto-play next episode", autoPlayNext, onChange = settings::setAutoPlayNextEpisode),
-        TvSettingRow.Switch("Show Episode Navigation Controls", episodeButtons, onChange = settings::setShowEpisodeButtons),
-        TvSettingRow.Switch("Auto-skip intro", autoSkipIntro, onChange = settings::setAutoSkipIntro),
-        TvSettingRow.Switch("Auto-skip credits", autoSkipCredits, onChange = settings::setAutoSkipCredits),
+        choice(stringResource(R.string.settings_max_bitrate), MaxBitrateOptions.worded(), maxBitrate, settings::setMaxBitrate),
+        TvSettingRow.Switch(stringResource(R.string.settings_auto_play_next), autoPlayNext, onChange = settings::setAutoPlayNextEpisode),
+        TvSettingRow.Switch(stringResource(R.string.settings_episode_controls), episodeButtons, onChange = settings::setShowEpisodeButtons),
+        TvSettingRow.Switch(stringResource(R.string.settings_skip_intro), autoSkipIntro, onChange = settings::setAutoSkipIntro),
+        TvSettingRow.Switch(stringResource(R.string.settings_skip_credits), autoSkipCredits, onChange = settings::setAutoSkipCredits),
         TvSettingRow.Switch(
-            "Always play original",
+            stringResource(R.string.settings_play_original),
             forceDirectPlay,
-            "Play the untouched file; never convert quality.",
+            stringResource(R.string.settings_play_original_detail),
             settings::setForceDirectPlay,
         ),
-        choice("Default View Mode", ViewModeOptions, viewMode, settings.videoViewModes::setDefault),
-        choice("Resume threshold", ResumeThresholdOptions, resumeThreshold, settings::setResumeThresholdSeconds),
-        choice("TV Shuffle", TvShuffleOptions, shuffle, settings::setTvShuffleMode),
-        TvSettingRow.Switch("Subtitles on by default", subtitles, onChange = settings::setSubtitlesEnabled),
-        choice("Preferred audio language", LanguageOptions, audioLanguage, settings::setPreferredAudioLanguage),
-        choice("Preferred subtitle language", LanguageOptions, subtitleLanguage, settings::setPreferredSubtitleLanguage),
+        choice(stringResource(R.string.settings_view_mode), ViewModeOptions.worded(), viewMode, settings.videoViewModes::setDefault),
+        choice(
+            stringResource(R.string.settings_resume_threshold),
+            ResumeThresholdOptions.worded(),
+            resumeThreshold,
+            settings::setResumeThresholdSeconds,
+        ),
+        choice(stringResource(R.string.settings_tv_shuffle), TvShuffleOptions.worded(), shuffle, settings::setTvShuffleMode),
+        TvSettingRow.Switch(stringResource(R.string.settings_subtitles_default), subtitles, onChange = settings::setSubtitlesEnabled),
+        choice(
+            stringResource(R.string.settings_audio_language),
+            LanguageOptions.worded(),
+            audioLanguage,
+            settings::setPreferredAudioLanguage,
+        ),
+        choice(
+            stringResource(R.string.settings_subtitle_language),
+            LanguageOptions.worded(),
+            subtitleLanguage,
+            settings::setPreferredSubtitleLanguage,
+        ),
     )
 }
 
@@ -284,27 +332,27 @@ private fun generalRows(
     return listOfNotNull(
         TvSettingRow
             .Switch(
-                "Sync settings across devices",
+                stringResource(R.string.settings_sync),
                 syncs,
-                "Playback, display and Home rows follow you to every Sashimi app on this server",
+                stringResource(R.string.settings_sync_detail),
                 ServiceLocator.settingsSync::setEnabled,
             ).takeIf { canSync },
-        TvSettingRow.Switch("Show quality badges", badges, onChange = settings::setShowQualityBadges),
-        TvSettingRow.Switch("Show Review Ratings", ratings, onChange = settings::setShowReviewRatings),
-        TvSettingRow.Switch("Use Episode Ratings", episodeRatings, onChange = settings::setUseEpisodeRatings),
+        TvSettingRow.Switch(stringResource(R.string.settings_quality_badges), badges, onChange = settings::setShowQualityBadges),
+        TvSettingRow.Switch(stringResource(R.string.settings_review_ratings), ratings, onChange = settings::setShowReviewRatings),
+        TvSettingRow.Switch(stringResource(R.string.settings_episode_ratings), episodeRatings, onChange = settings::setUseEpisodeRatings),
         TvSettingRow.Switch(
-            "Play theme songs",
+            stringResource(R.string.settings_theme_songs),
             ThemeSongPolicy.settingOn(themeSongs, isCompactWidth = false),
-            "Play a show's theme music while you browse its page.",
+            stringResource(R.string.settings_theme_songs_detail),
             settings::setThemeSongsEnabled,
         ),
         TvSettingRow.Switch(
-            "Play trailers on detail screens",
+            stringResource(R.string.settings_trailers),
             HeroTrailerPolicy.settingOn(trailers, isCompactWidth = false, rememberIsLowOnMemory()),
-            "Play a title's trailer behind its page.",
+            stringResource(R.string.settings_trailers_detail),
             settings::setHeroTrailers,
         ),
-        TvSettingRow.Switch("24-Hour Time", use24Hour, onChange = settings::setUse24HourTime),
+        TvSettingRow.Switch(stringResource(R.string.settings_24_hour), use24Hour, onChange = settings::setUse24HourTime),
     )
 }
 

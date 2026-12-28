@@ -64,7 +64,7 @@ internal fun StreamPill(
             PillKind.MODE -> badgeColors(mode)
         }
     Text(
-        pill.text,
+        pill.text.asString(),
         color = fg,
         style = style,
         fontWeight = FontWeight.ExtraBold,
@@ -84,7 +84,7 @@ internal fun badgeColors(mode: PlayMode): Pair<Color, Color> =
 internal fun PlayModeBadge(mode: PlayMode) {
     val (fg, bg) = badgeColors(mode)
     Text(
-        mode.label,
+        mode.words.asString(),
         color = fg,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.Bold,

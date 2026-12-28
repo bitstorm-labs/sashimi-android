@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,15 +23,15 @@ class StorageHealthTest {
 
     @Test
     fun `fraction is used over used plus free`() {
-        val row = StorageRow("x", usedBytes = 90, totalBytes = 100)
+        val row = StorageRow(AdminText.Raw("x"), usedBytes = 90, totalBytes = 100)
         assertEquals(0.9, row.fraction!!, 1e-9)
         assertTrue(row.isWarning)
     }
 
     @Test
     fun `a zero-size filesystem gives no row and no warning`() {
-        assertEquals(null, StorageRow("x", 0, 0).fraction)
-        assertFalse(StorageRow("x", 0, 0).isWarning)
+        assertEquals(null, StorageRow(AdminText.Raw("x"), 0, 0).fraction)
+        assertFalse(StorageRow(AdminText.Raw("x"), 0, 0).isWarning)
         val s = SystemStorageDto(transcodingTempFolder = folder(0, 0))
         assertEquals(emptyList<StorageRow>(), StorageHealth.rows(s))
     }
@@ -52,7 +53,7 @@ class StorageHealthTest {
                     ),
             )
         val rows = StorageHealth.rows(s)
-        assertEquals(listOf("Movies, TV", "Transcode & cache"), rows.map { it.label })
+        assertEquals(listOf("Movies, TV", "Transcode & cache"), rows.map { it.label.en })
         assertTrue(rows[0].isWarning)
         assertFalse(rows[1].isWarning)
         assertEquals(44_351L + 4_641L, rows[0].totalBytes)

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -24,7 +25,7 @@ class HealthLinesTest {
         health: HealthSnapshot,
         sessions: List<SessionInfoDto> = emptyList(),
         limit: Int = 5,
-    ) = HealthLines.of(health, sessions, now, limit).map { Triple(it.label, it.value, it.level) }
+    ) = HealthLines.of(health, sessions, now, limit).map { Triple(it.label.en, it.value.en, it.level) }
 
     private fun encoding(id: String) =
         SessionInfoDto(
@@ -40,7 +41,15 @@ class HealthLinesTest {
                 Triple("Movies", "8.0 TB free of 40.0 TB", HealthLevel.GOOD),
                 Triple("Shows", "90% full", HealthLevel.WARNING),
             ),
-            lines(health(storage = listOf(StorageRow("Movies", 32_000_000_000_000, 40_000_000_000_000), StorageRow("Shows", 90, 100)))),
+            lines(
+                health(
+                    storage =
+                        listOf(
+                            StorageRow(AdminText.Raw("Movies"), 32_000_000_000_000, 40_000_000_000_000),
+                            StorageRow(AdminText.Raw("Shows"), 90, 100),
+                        ),
+                ),
+            ),
         )
     }
 
@@ -58,7 +67,7 @@ class HealthLinesTest {
         val health =
             health(
                 tasks = listOf(task("Scan", "Completed", "RefreshLibrary"), task("Trickplay", "Failed"), task("Clean up", "Completed")),
-                storage = List(5) { StorageRow("Disk $it", if (it == 4) 95 else 10, 100) },
+                storage = List(5) { StorageRow(AdminText.Raw("Disk $it"), if (it == 4) 95 else 10, 100) },
                 hardware = "qsv",
             )
         val shown = lines(health, limit = 4)

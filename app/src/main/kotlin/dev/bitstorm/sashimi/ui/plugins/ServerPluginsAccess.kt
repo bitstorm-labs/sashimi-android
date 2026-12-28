@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.plugins.PluginMark
 import dev.bitstorm.sashimi.core.plugins.PluginsAsker
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
@@ -24,6 +25,8 @@ import dev.bitstorm.sashimi.ui.admin.DirectFg
 import dev.bitstorm.sashimi.ui.admin.ErrorColor
 import dev.bitstorm.sashimi.ui.admin.WarningColor
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** The active server's plugins as Settings shows them, on the phone and the TV. */
 internal data class ServerPluginsUi(
@@ -36,25 +39,26 @@ internal data class ServerPluginsUi(
     val report = (state as? ServerPluginsState.Ready)?.report ?: (state as? ServerPluginsState.Checking)?.last
 
     /** Above the plugins: whose they are, or why there are none to show. */
-    val intro: String
+    val intro: UiText
         get() =
             when (state) {
-                is ServerPluginsState.Checking -> "Checking $serverName…"
-                is ServerPluginsState.Failed -> "Couldn't check $serverName. What it has is unknown until it answers."
-                is ServerPluginsState.Ready -> state.report.serverLine
+                is ServerPluginsState.Checking -> uiText(R.string.settings_plugins_checking, serverName)
+                is ServerPluginsState.Failed -> uiText(R.string.settings_plugins_failed_intro, serverName)
+                // The server's name and version.
+                is ServerPluginsState.Ready -> UiText.Raw(state.report.serverLine)
             }
 
     /** On the row that opens them. */
-    val summary: String
+    val summary: UiText
         get() =
             when (state) {
-                is ServerPluginsState.Checking -> "Checking $serverName…"
-                is ServerPluginsState.Failed -> "Couldn't check $serverName"
-                is ServerPluginsState.Ready -> state.report.summary
+                is ServerPluginsState.Checking -> uiText(R.string.settings_plugins_checking, serverName)
+                is ServerPluginsState.Failed -> uiText(R.string.settings_plugins_failed, serverName)
+                is ServerPluginsState.Ready -> state.report.summaryWords
             }
 
     /** Why nobody but an administrator sees a version. */
-    val note: String? = if (report?.isAdmin == false) "Versions are visible to server admins." else null
+    val note: UiText? = if (report?.isAdmin == false) uiText(R.string.settings_plugins_versions_admin) else null
 }
 
 /** Null while nobody is signed in, or on a server without plugins. Asks the server once [isNeeded], and only once for each server and user. */

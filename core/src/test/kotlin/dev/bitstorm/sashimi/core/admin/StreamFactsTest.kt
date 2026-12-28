@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.MediaStream
 import org.junit.Assert.assertEquals
@@ -56,13 +57,13 @@ class StreamFactsTest {
                 "Sent as" to "1080p · H264 · AAC · 8 Mbps",
                 "Hardware" to "Intel Quick Sync",
             ),
-            StreamFacts.of(session(info)),
+            facts(info),
         )
     }
 
     @Test
     fun `one that plays as it is leaves the rest out, and never gives an address`() {
-        val facts = StreamFacts.of(session(null))
+        val facts = facts(null)
         assertEquals(listOf("Viewer", "Device", "App", "Progress", "Play mode", "Source video", "Source audio"), facts.map { it.first })
         assertEquals(emptyList<String>(), facts.map { it.second }.filter { "203" in it })
     }
@@ -70,6 +71,8 @@ class StreamFactsTest {
     @Test
     fun `a copied picture doesn't claim the hardware the server names`() {
         val info = TranscodingInfoDto(isVideoDirect = true, isAudioDirect = false, hardwareAccelerationType = "qsv")
-        assertEquals(null, StreamFacts.of(session(info)).toMap()["Hardware"])
+        assertEquals(null, facts(info).toMap()["Hardware"])
     }
+
+    private fun facts(info: TranscodingInfoDto?) = StreamFacts.of(session(info)).map { it.first.en to it.second.en }
 }

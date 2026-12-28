@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.server
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
@@ -345,7 +346,7 @@ class LocalServerFinderTest {
     private fun notes(
         vararg saved: ServerConfig,
         found: List<FoundServer> = listOf(attic),
-    ) = attic.notes(found, saved.toList())
+    ) = attic.notes(found, saved.toList()).map { it.en }
 
     @Test
     fun `a server on its own, or saved at this address, needs no word`() {

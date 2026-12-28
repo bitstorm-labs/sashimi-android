@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -25,6 +26,7 @@ import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.settings.worded
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
@@ -78,6 +80,8 @@ class TvSettingsTest {
         },
     )
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Application>().resources
+
     private fun rows(section: TvSettingsSection): List<TvSettingRow> =
         when (section) {
             TvSettingsSection.SERVERS ->
@@ -102,11 +106,14 @@ class TvSettingsTest {
                     choice("Resume threshold", mapOf("30 seconds" to 30), 30) {},
                     choice("TV Shuffle", mapOf("Random Episode" to 0), 0) {},
                     TvSettingRow.Switch("Subtitles on by default", true) {},
-                    choice("Preferred audio language", LanguageOptions, language) { language = it },
-                    choice("Preferred subtitle language", LanguageOptions, language) { language = it },
+                    choice("Preferred audio language", LanguageOptions.worded(resources), language) { language = it },
+                    choice("Preferred subtitle language", LanguageOptions.worded(resources), language) { language = it },
                 )
             TvSettingsSection.GENERAL ->
-                listOfNotNull(TvSettingRow.Switch("24-Hour Time", false) {}, wrappedSettingRow(wrapped) { nav.navigate(WrappedRoute()) })
+                listOfNotNull(
+                    TvSettingRow.Switch("24-Hour Time", false) {},
+                    wrappedSettingRow(wrapped, resources) { nav.navigate(WrappedRoute()) },
+                )
             TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("Version", "1.0"), TvSettingRow.Info("Build", "64"))
             else -> emptyList()
         }
@@ -145,7 +152,7 @@ class TvSettingsTest {
 
     private fun openSection(section: TvSettingsSection) {
         tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
-        assertFocused(section.title)
+        assertFocused(resources.getString(section.titleRes))
     }
 
     @Test
@@ -227,10 +234,10 @@ class TvSettingsTest {
 
     @Test
     fun `Wrapped has a row only while the server offers one to this person`() {
-        assertNull(wrappedSettingRow(null) {})
-        assertNull(wrappedSettingRow(wrapped?.copy(eligible = false)) {})
-        assertNull(wrappedSettingRow(wrapped?.copy(window = WrappedWindow(open = false))) {})
-        assertEquals("Your 2026 Wrapped", wrappedSettingRow(wrapped) {}?.label)
+        assertNull(wrappedSettingRow(null, resources) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(eligible = false), resources) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(window = WrappedWindow(open = false)), resources) {})
+        assertEquals("Your 2026 Wrapped", wrappedSettingRow(wrapped, resources) {}?.label)
     }
 
     @Test

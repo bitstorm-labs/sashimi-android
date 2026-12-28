@@ -22,8 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.HardwareTranscoding
 import dev.bitstorm.sashimi.core.admin.HealthSnapshot
@@ -47,11 +49,11 @@ fun AdminHealthScreen(
     LaunchedEffect(forbidden) { if (forbidden) onBack() }
     val health = rememberLastReady(load)
 
-    Scaffold(topBar = { BackTopBar("Health", onBack) }) { inner ->
+    Scaffold(topBar = { BackTopBar(stringResource(R.string.admin_health), onBack) }) { inner ->
         Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
             when {
                 health != null -> HealthList(health)
-                load is AdminLoad.Failed -> CenteredMessage("Can't reach the server. Retrying…")
+                load is AdminLoad.Failed -> CenteredMessage(stringResource(R.string.admin_unreachable_retrying))
                 else -> CircularProgressIndicator(Modifier.padding(48.dp), color = SashimiAccent)
             }
         }
@@ -69,38 +71,42 @@ private fun HealthList(health: HealthSnapshot) {
         item {
             AdminPanel {
                 val name = listOfNotNull(health.info.serverName, health.info.version).joinToString(" ")
-                DotRow(dot = null, text = "Server", trailing = name)
+                DotRow(dot = null, text = stringResource(R.string.admin_server), trailing = name)
                 LibraryScan.summary(health.tasks, now)?.let { scan ->
-                    val failed = scan.startsWith("Failed") || scan.startsWith("Aborted")
-                    DotRow(dot = if (failed) ErrorColor else null, text = "Library scan", trailing = scan)
+                    val failed = LibraryScan.hasFailed(health.tasks)
+                    DotRow(
+                        dot = if (failed) ErrorColor else null,
+                        text = stringResource(R.string.admin_library_scan),
+                        trailing = scan.asString(),
+                    )
                 }
                 val hw = health.encoding?.hardwareAccelerationType
                 if (health.encoding != null) {
                     DotRow(
                         dot = if (HardwareTranscoding.isOn(hw)) DirectFg else WarningColor,
-                        text = "Hardware transcoding",
-                        trailing = HardwareTranscoding.label(hw),
+                        text = stringResource(R.string.admin_hardware_transcoding),
+                        trailing = HardwareTranscoding.label(hw).asString(),
                     )
                 }
             }
         }
         val failed = health.tasks.filter { it.lastExecutionResult?.status in setOf("Failed", "Aborted") }
-        item { AdminSectionTitle("Scheduled tasks") }
+        item { AdminSectionTitle(stringResource(R.string.admin_scheduled_tasks)) }
         item {
             AdminPanel {
-                if (failed.isEmpty()) DotRow(dot = DirectFg, text = "No failed tasks", trailing = "")
+                if (failed.isEmpty()) DotRow(dot = DirectFg, text = stringResource(R.string.admin_no_failed_tasks), trailing = "")
                 failed.forEach {
                     DotRow(
                         dot = ErrorColor,
-                        text = "${it.name} failed",
-                        trailing = RelativeTime.short(it.lastExecutionResult?.endTimeUtc, now),
+                        text = stringResource(R.string.admin_task_failed, it.name),
+                        trailing = RelativeTime.short(it.lastExecutionResult?.endTimeUtc, now).asString(),
                         textColor = ErrorColor,
                     )
                 }
             }
         }
         if (health.storage.isNotEmpty()) {
-            item { AdminSectionTitle("Storage") }
+            item { AdminSectionTitle(stringResource(R.string.admin_storage)) }
             item { AdminPanel { health.storage.forEach { StorageLine(it) } } }
         }
     }
@@ -113,8 +119,13 @@ private fun StorageLine(row: StorageRow) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         DotRow(
             dot = null,
-            text = row.label,
-            trailing = "${(fraction * 100).roundToInt()}% · ${DownloadProgress.formatBytes(row.totalBytes - row.usedBytes)} free",
+            text = row.label.asString(),
+            trailing =
+                stringResource(
+                    R.string.admin_storage_percent_and_free,
+                    (fraction * 100).roundToInt(),
+                    DownloadProgress.formatBytes(row.totalBytes - row.usedBytes),
+                ),
             textColor = if (row.isWarning) WarningColor else androidx.compose.ui.graphics.Color.Unspecified,
         )
         LinearProgressIndicator(

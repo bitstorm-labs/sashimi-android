@@ -12,13 +12,12 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 /** How a TV library's Shuffle button picks what to play (sashimi-roku#141). */
 enum class TvShuffleMode(
     val key: String,
-    val label: String,
 ) {
     /** Any episode in the library, at random. The original behaviour. */
-    RANDOM_EPISODE("randomEpisode", "Random Episode"),
+    RANDOM_EPISODE("randomEpisode"),
 
     /** A random series, then the episode its Play button would start. */
-    RANDOM_SHOW_NEXT_EPISODE("randomShowNextEpisode", "Random Show, Next Episode"),
+    RANDOM_SHOW_NEXT_EPISODE("randomShowNextEpisode"),
     ;
 
     companion object {

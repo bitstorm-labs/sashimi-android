@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -57,7 +58,7 @@ internal fun ConnectChoice(
         style = MaterialTheme.typography.headlineLarge,
     )
     Text(
-        "Connect to your media server",
+        stringResource(R.string.auth_connect_to_server_intro),
         Modifier.padding(top = 4.dp),
         color = SashimiTextSecondary,
         style = MaterialTheme.typography.bodyLarge,
@@ -72,9 +73,9 @@ internal fun ConnectChoice(
         )
     }
     Spacer(Modifier.height(32.dp))
-    KindButton("Sign in with Jellyfin", JellyfinPurple, Color.White) { onChoose(ServerKind.JELLYFIN) }
-    KindButton("Sign in with Plex", PlexGold, OnPlexGold) { onChoose(ServerKind.PLEX) }
-    if (onCancel != null) TextButton(onCancel, Modifier.padding(top = 8.dp)) { Text("Cancel") }
+    KindButton(stringResource(R.string.auth_sign_in_with_jellyfin), JellyfinPurple, Color.White) { onChoose(ServerKind.JELLYFIN) }
+    KindButton(stringResource(R.string.auth_sign_in_with_plex), PlexGold, OnPlexGold) { onChoose(ServerKind.PLEX) }
+    if (onCancel != null) TextButton(onCancel, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.common_cancel)) }
 }
 
 @Composable

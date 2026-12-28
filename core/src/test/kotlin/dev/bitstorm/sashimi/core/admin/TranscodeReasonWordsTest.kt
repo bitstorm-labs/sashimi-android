@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -38,22 +39,22 @@ class TranscodeReasonWordsTest {
                 "StreamCountExceedsLimit" to "Too many streams",
                 "VideoRotationNotSupported" to "Video rotation not supported",
             )
-        expected.forEach { (reason, words) -> assertEquals(reason, words, TranscodeReasonWords.of(reason)) }
+        expected.forEach { (reason, words) -> assertEquals(reason, words, TranscodeReasonWords.of(reason).en) }
     }
 
     @Test
     fun `an unknown future reason is split into words, never shown raw`() {
         // Roku's humanize(): every capital after the first becomes " " + lower case.
-        assertEquals("Spatial audio not supported", TranscodeReasonWords.of("SpatialAudioNotSupported"))
-        assertEquals("", TranscodeReasonWords.of(""))
-        assertEquals("Hdr metadata missing", TranscodeReasonWords.of("HdrMetadataMissing"))
+        assertEquals("Spatial audio not supported", TranscodeReasonWords.of("SpatialAudioNotSupported").en)
+        assertEquals("", TranscodeReasonWords.of("").en)
+        assertEquals("Hdr metadata missing", TranscodeReasonWords.of("HdrMetadataMissing").en)
     }
 
     @Test
     fun `the line joins all reasons, and none gives null`() {
         assertEquals(
             "Container not supported · Audio format not supported",
-            TranscodeReasonWords.line(listOf("ContainerNotSupported", "AudioCodecNotSupported")),
+            TranscodeReasonWords.line(listOf("ContainerNotSupported", "AudioCodecNotSupported"))?.en,
         )
         assertNull(TranscodeReasonWords.line(emptyList()))
         assertNull(TranscodeReasonWords.line(null))
