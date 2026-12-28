@@ -45,6 +45,16 @@ class BulkDownloadPlannerTest {
     ) = BulkDownloadPlanner.select(action, episodes, downloads, serverId).map { it.id }
 
     @Test
+    fun `what was chosen but is here already is told apart, for the server it is from`() {
+        val queued = series.filter { it.id == "s2e1" }
+        assertEquals(
+            listOf("sp1", "s1e1", "s1e2", "s2e2").map { DownloadKey("a", it) },
+            BulkDownloadPlanner.alreadyHere(series + series, queued, "a"),
+        )
+        assertEquals(emptyList<DownloadKey>(), BulkDownloadPlanner.alreadyHere(queued, queued, "a"))
+    }
+
+    @Test
     fun `download unwatched takes every unwatched regular episode across seasons`() {
         assertEquals(listOf("s1e2", "s2e1"), ids(BulkDownloadAction.SERIES_UNWATCHED))
     }

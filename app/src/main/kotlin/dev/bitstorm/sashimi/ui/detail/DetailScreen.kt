@@ -1063,7 +1063,10 @@ private fun BulkDownloadMenu(
             if (fresh == null) {
                 flow.failed(loadFailed)
             } else {
-                flow.stage(BulkDownloadPlanner.select(action, fresh, manager.downloads.value, server.downloadServerId))
+                flow.stage(
+                    BulkDownloadPlanner.select(action, fresh, manager.downloads.value, server.downloadServerId),
+                    chosen = BulkDownloadPlanner.select(action, fresh, emptyList(), server.downloadServerId),
+                )
             }
         }
     }

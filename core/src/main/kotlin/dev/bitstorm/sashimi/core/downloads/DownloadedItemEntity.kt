@@ -59,6 +59,11 @@ data class DownloadedItemEntity(
     val serverId: String = DownloadKey.UNKNOWN_SERVER,
     /** JSON-encoded list of [ChapterInfo], for playing without the server. Null when it was never told. */
     val chaptersJson: String? = null,
+    /**
+     * True for one that "Keep next episodes" queued by itself, false for one the user asked for: that is never the
+     * feature's to delete. Null for one from before this was noted.
+     */
+    val queuedByKeepNext: Boolean? = null,
 ) {
     val downloadStatus: DownloadStatus get() = DownloadStatus.fromWire(status)
     val downloadQuality: DownloadQuality get() = DownloadQuality.fromWire(quality)

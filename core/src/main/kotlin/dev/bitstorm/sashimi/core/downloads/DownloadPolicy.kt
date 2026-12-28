@@ -176,6 +176,7 @@ object DownloadRecords {
         quality: DownloadQuality,
         serverId: String?,
         now: Long,
+        byKeepNext: Boolean = false,
     ): DownloadedItemEntity =
         DownloadedItemEntity(
             itemId = item.id,
@@ -193,5 +194,6 @@ object DownloadRecords {
             quality = quality.wireName,
             dateAdded = now,
             serverId = serverId ?: DownloadKey.UNKNOWN_SERVER,
+            queuedByKeepNext = byKeepNext,
         )
 }

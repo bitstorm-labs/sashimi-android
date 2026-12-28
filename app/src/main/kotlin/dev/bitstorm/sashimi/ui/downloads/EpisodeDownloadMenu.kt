@@ -34,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
+import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.EpisodeDownloadPlanner
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -91,7 +92,7 @@ fun EpisodeDownloadMenu(
     }
 
     /** Loads the whole series once per choice, then stages what [select] picks. */
-    fun fromSeries(select: (List<BaseItemDto>) -> List<BaseItemDto>) {
+    fun fromSeries(select: (List<BaseItemDto>, List<DownloadedItemEntity>) -> List<BaseItemDto>) {
         close()
         val id = seriesId ?: return
         scope.launch {
@@ -101,7 +102,7 @@ fun EpisodeDownloadMenu(
             if (all == null) {
                 flow.failed(loadFailed)
             } else {
-                flow.stage(select(all))
+                flow.stage(select(all, manager.downloads.value), chosen = select(all, emptyList()))
             }
         }
     }
@@ -181,7 +182,7 @@ fun EpisodeDownloadMenu(
                                 },
                                 leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                                 onClick = {
-                                    fromSeries { EpisodeDownloadPlanner.unwatchedInSeason(episode, it, manager.downloads.value, serverId) }
+                                    fromSeries { all, here -> EpisodeDownloadPlanner.unwatchedInSeason(episode, all, here, serverId) }
                                 },
                             )
                         }
@@ -189,7 +190,7 @@ fun EpisodeDownloadMenu(
                             text = { Text(stringResource(R.string.downloads_unwatched_in_series)) },
                             leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                             onClick = {
-                                fromSeries { EpisodeDownloadPlanner.unwatchedInSeries(it, manager.downloads.value, serverId) }
+                                fromSeries { all, here -> EpisodeDownloadPlanner.unwatchedInSeries(all, here, serverId) }
                             },
                         )
                         if (client.capabilities.keepNextEpisodes) {
@@ -210,7 +211,7 @@ fun EpisodeDownloadMenu(
                         DropdownMenuItem(
                             text = { Text(nextEpisodesTitle(n).asString()) },
                             onClick = {
-                                fromSeries { EpisodeDownloadPlanner.thisAndNext(episode, it, n, manager.downloads.value, serverId) }
+                                fromSeries { all, here -> EpisodeDownloadPlanner.thisAndNext(episode, all, n, here, serverId) }
                             },
                         )
                     }

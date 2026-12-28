@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadPlanner
+import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
@@ -45,6 +46,9 @@ class BulkDownloadFlow internal constructor(
     internal var notice by mutableStateOf<UiText?>(null)
     internal var pending by mutableStateOf<List<BaseItemDto>?>(null)
     internal var confirmQuality by mutableStateOf<DownloadQuality?>(null)
+
+    /** Chosen too, but here already: the user's own once the rest is confirmed. */
+    internal var alreadyHere = emptyList<DownloadKey>()
     internal var keepNextPending by mutableStateOf<KeepNextRequest?>(null)
 
     internal data class KeepNextRequest(
@@ -53,9 +57,17 @@ class BulkDownloadFlow internal constructor(
         val proxyItem: BaseItemDto,
     )
 
-    /** Queues [selection] after the quality (and, for big batches, a confirmation). */
-    fun stage(selection: List<BaseItemDto>) {
+    /**
+     * Queues [selection] after the quality (and, for big batches, a confirmation). [chosen]: with those that
+     * are here already.
+     */
+    fun stage(
+        selection: List<BaseItemDto>,
+        chosen: List<BaseItemDto> = selection,
+    ) {
+        alreadyHere = BulkDownloadPlanner.alreadyHere(chosen, selection, serverId)
         if (selection.isEmpty()) {
+            ServiceLocator.downloadManager.noteByHand(alreadyHere)
             notice = uiText(R.string.downloads_nothing_text)
         } else {
             pending = selection
@@ -102,6 +114,7 @@ fun BulkDownloadDialogs(
     ) {
         flow.pending = null
         flow.confirmQuality = null
+        manager.noteByHand(flow.alreadyHere)
         notificationGate { manager.enqueueDownloads(selection, quality, serverId) }
     }
 

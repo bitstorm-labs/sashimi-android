@@ -45,7 +45,6 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.util.Collections
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -56,12 +55,10 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 class CastPlaybackTest {
     private val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-
-    // Read by walking it while the server's threads add to it, which a synchronized list does not allow.
     private val asked: MutableList<String> = CopyOnWriteArrayList()
 
     /** Bodies of what the server was told, by the end of the path. */
-    private val told: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
+    private val told: MutableList<Pair<String, String>> = CopyOnWriteArrayList()
     private var isConverting = true
     private var segments = ""
     private var savedMs = 0L
