@@ -66,6 +66,11 @@ object KeepNextEpisodesPlanner {
         episodes: List<Episode>,
         downloads: List<Download>,
         count: Int,
+        /**
+         * Episodes whose download the user removed. They keep their place in the window, like a failed
+         * one, but are never queued again by this.
+         */
+        removedByUser: Set<String> = emptySet(),
     ): Plan {
         if (count <= 0) return Plan()
         val byId = downloads.groupBy { it.itemId }.mapValues { it.value.first() }
@@ -82,7 +87,7 @@ object KeepNextEpisodesPlanner {
 
         // Downloaded, queued and even failed episodes count toward the window;
         // a failed one is left for the user to retry.
-        val enqueue = window.map { it.id }.filter { it !in byId }
+        val enqueue = window.map { it.id }.filter { it !in byId && it !in removedByUser }
         val delete =
             episodes.mapNotNull { episode ->
                 val download = byId[episode.id] ?: return@mapNotNull null
@@ -143,15 +148,27 @@ interface KeepNextEpisodesPersistence {
     fun load(): List<KeepNextEpisodesSetting>
 
     fun save(settings: List<KeepNextEpisodesSetting>)
+
+    /** Item ids per show, keyed by [KeepNextEpisodesStore.key]. */
+    fun loadRemoved(): Map<String, Set<String>>
+
+    fun saveRemoved(removed: Map<String, Set<String>>)
 }
 
 class InMemoryKeepNextEpisodesPersistence : KeepNextEpisodesPersistence {
     private var settings = emptyList<KeepNextEpisodesSetting>()
+    private var removed = emptyMap<String, Set<String>>()
 
     override fun load() = settings
 
     override fun save(settings: List<KeepNextEpisodesSetting>) {
         this.settings = settings
+    }
+
+    override fun loadRemoved() = removed
+
+    override fun saveRemoved(removed: Map<String, Set<String>>) {
+        this.removed = removed
     }
 }
 
@@ -161,6 +178,9 @@ class KeepNextEpisodesStore(
 ) {
     private val _settings = MutableStateFlow(persistence.load().associateBy { key(it.serverId, it.seriesId) })
     val settings: StateFlow<Map<String, KeepNextEpisodesSetting>> = _settings.asStateFlow()
+
+    /** Episodes the user removed the download of, per show: left alone rather than downloaded straight back. */
+    private var removed = persistence.loadRemoved()
 
     fun setting(
         serverId: String?,
@@ -175,8 +195,9 @@ class KeepNextEpisodesStore(
 
     /**
      * Turns the setting on (count > 0) or off (0). Quality is kept from an
-     * existing setting when not given.
+     * existing setting when not given. Off also forgets what was removed.
      */
+    @Synchronized
     fun set(
         count: Int,
         serverId: String,
@@ -193,6 +214,54 @@ class KeepNextEpisodesStore(
             }
         }
         persistence.save(_settings.value.values.toList())
+        if (count <= 0) keepRemoved(removed - key)
+    }
+
+    /** The user removed this episode's download. Only a show with the setting on would bring it back. */
+    @Synchronized
+    fun noteRemoved(
+        serverId: String,
+        seriesId: String,
+        itemId: String,
+    ) {
+        val key = key(serverId, seriesId)
+        if (key in _settings.value) keepRemoved(removed + (key to removed[key].orEmpty() + itemId))
+    }
+
+    /** The user downloaded it again: it may be looked after again. */
+    @Synchronized
+    fun clearRemoved(
+        serverId: String,
+        itemId: String,
+    ) = keepRemoved(
+        removed
+            .mapValues { (key, items) -> if (key.startsWith(key(serverId, ""))) items - itemId else items }
+            .filterValues { it.isNotEmpty() },
+    )
+
+    @Synchronized
+    fun removedEpisodes(
+        serverId: String,
+        seriesId: String,
+    ): Set<String> = removed[key(serverId, seriesId)].orEmpty()
+
+    /** The server was removed, or signed out of: its shows' settings go too. */
+    fun removeServer(serverId: String) = keepOnly { !it.startsWith(key(serverId, "")) }
+
+    /** Every download is deleted: with the settings left on, the next episodes would be back at the next sync. */
+    fun removeAll() = keepOnly { false }
+
+    @Synchronized
+    private fun keepOnly(isKept: (key: String) -> Boolean) {
+        _settings.update { current -> current.filterKeys(isKept) }
+        persistence.save(_settings.value.values.toList())
+        keepRemoved(removed.filterKeys(isKept))
+    }
+
+    private fun keepRemoved(now: Map<String, Set<String>>) {
+        if (now == removed) return
+        removed = now
+        persistence.saveRemoved(now)
     }
 
     val active: List<KeepNextEpisodesSetting>
@@ -269,6 +338,8 @@ class KeepNextEpisodesSync(
                 episodes = episodes.map(KeepNextEpisodesPlanner::episode),
                 downloads = records.map(KeepNextEpisodesPlanner::download),
                 count = current.count,
+                // Read after the downloads: a removal is noted before its row goes.
+                removedByUser = store.removedEpisodes(setting.serverId, setting.seriesId),
             )
         if (plan.isEmpty) return
         val byItem = records.associateBy { it.itemId }
@@ -284,6 +355,8 @@ class KeepNextEpisodesSync(
             }
             delete(DownloadKey.of(setting.serverId, itemId))
         }
+        // It may have been turned off, by deleting every download too, while a position was reported.
+        if (store.setting(setting.serverId, setting.seriesId) == null) return
         val byId = episodes.associateBy { it.id }
         val queue = plan.enqueue.mapNotNull(byId::get)
         if (queue.isNotEmpty()) enqueue(queue, current.downloadQuality, setting.serverId)

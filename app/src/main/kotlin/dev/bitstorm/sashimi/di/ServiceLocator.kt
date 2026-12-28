@@ -574,6 +574,7 @@ object ServiceLocator {
                 DownloadSchema.legacyServerId(serverStore.getActiveServerId(), jellyfinIds)
             })
         downloadFolds = DownloadFolds(PrefsDownloadFoldStore(app))
+        keepNextEpisodes = KeepNextEpisodesStore(PrefsKeepNextEpisodesStore(app))
         downloadManager =
             DownloadManager(
                 context = app,
@@ -589,6 +590,7 @@ object ServiceLocator {
                 allowsMobileData = appSettings.downloadOverMobileData,
                 deletesWatched = appSettings.deleteDownloadsAfterWatching,
                 episodeLetters = { app.resources.episodeLetters() },
+                keepNext = keepNextEpisodes,
             )
         startKeepNextEpisodes(app)
         startCasting(app)
@@ -717,7 +719,6 @@ object ServiceLocator {
      * player closing (PlayerViewModel). The sync itself is debounced.
      */
     private fun startKeepNextEpisodes(app: Context) {
-        keepNextEpisodes = KeepNextEpisodesStore(PrefsKeepNextEpisodesStore(app))
         keepNextSync =
             KeepNextEpisodesSync(
                 store = keepNextEpisodes,

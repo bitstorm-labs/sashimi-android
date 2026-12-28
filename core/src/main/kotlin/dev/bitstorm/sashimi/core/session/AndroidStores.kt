@@ -428,7 +428,7 @@ class PrefsDownloadFoldStore(
     }
 }
 
-/** SharedPreferences-backed [KeepNextEpisodesPersistence]: one JSON list. */
+/** SharedPreferences-backed [KeepNextEpisodesPersistence]: JSON, the settings and what was removed. */
 class PrefsKeepNextEpisodesStore(
     context: Context,
 ) : KeepNextEpisodesPersistence {
@@ -446,9 +446,20 @@ class PrefsKeepNextEpisodesStore(
         prefs.edit().putString(KEY, json.encodeToString(settings)).apply()
     }
 
+    override fun loadRemoved(): Map<String, Set<String>> {
+        val raw = prefs.getString(KEY_REMOVED, null) ?: return emptyMap()
+        // A corrupt blob only costs the memory: a removed episode may be downloaded again.
+        return runCatching { json.decodeFromString<Map<String, Set<String>>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    override fun saveRemoved(removed: Map<String, Set<String>>) {
+        prefs.edit().putString(KEY_REMOVED, json.encodeToString(removed)).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "sashimi_keep_next"
         private const val KEY = "settings"
+        private const val KEY_REMOVED = "removed"
     }
 }
 

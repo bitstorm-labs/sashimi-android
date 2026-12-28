@@ -98,6 +98,8 @@ class DownloadManager(
     private val deletesWatched: StateFlow<Boolean> = MutableStateFlow(false),
     /** For the titles a viewer reads: the notification, and what was deleted. */
     private val episodeLetters: () -> EpisodeLetters = { EpisodeLetters.ENGLISH },
+    /** Told what the user removes, so that "Keep next episodes" doesn't download it straight back. */
+    private val keepNext: KeepNextEpisodesStore = KeepNextEpisodesStore(InMemoryKeepNextEpisodesPersistence()),
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
@@ -360,6 +362,7 @@ class DownloadManager(
         byKeepNext: Boolean = false,
     ) {
         val key = DownloadKey.of(serverId, item.id)
+        if (!byKeepNext) keepNext.clearRemoved(key.serverId, key.itemId)
         val existing = repository.get(key)
         // It only queues what has no download, so this one came in meanwhile.
         if (byKeepNext && existing != null) return
@@ -398,7 +401,7 @@ class DownloadManager(
     // MARK: - Cancel / delete / retry
 
     /**
-     * Removes the download: row, files and ledger entry. The returned job ends
+     * The user removes the download: row, files and ledger entry. The returned job ends
      * once the files are gone.
      *
      * `cancelUniqueWork` only asks the worker to stop. A worker that has not
@@ -407,7 +410,11 @@ class DownloadManager(
      * bytes. So the row goes first (the list updates at once), and the files
      * are wiped under the transfer's lock, after the worker has let go.
      */
-    fun cancel(key: DownloadKey): Job = scope.launch { removeFiles(key, removeRow(key)) }
+    fun cancel(key: DownloadKey): Job =
+        scope.launch {
+            repository.get(key)?.seriesId?.let { keepNext.noteRemoved(key.serverId, it, key.itemId) }
+            removeFiles(key, removeRow(key))
+        }
 
     /** The half of [cancel] that never waits for a worker. Returns the row's dateAdded, for [removeFiles]. */
     private suspend fun removeRow(key: DownloadKey): Long? {
@@ -444,6 +451,7 @@ class DownloadManager(
         serverId: String,
         client: MediaServerClient? = null,
     ) {
+        keepNext.removeServer(serverId)
         val cancelled =
             repository
                 .all()
@@ -558,10 +566,12 @@ class DownloadManager(
      * As in [cancel], a worker that has not noticed yet (saving its artwork,
      * say) would otherwise recreate its directory after the wipe and leave
      * bytes no row owns. The sweep between the two frees the space at once,
-     * and takes directories that never had a row.
+     * and takes directories that never had a row. "Keep next episodes" is
+     * turned off for every show, as on Apple.
      */
     fun deleteAll(): Job =
         scope.launch {
+            keepNext.removeAll()
             workManager.cancelAllWorkByTag(DownloadWorker.TAG)
             val deleted = repository.all()
             _live.value = emptyMap()

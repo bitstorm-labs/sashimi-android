@@ -160,6 +160,30 @@ class KeepNextEpisodesStoreTest {
         assertNull(store.setting("s", "show"))
         assertTrue(KeepNextEpisodesStore(persistence).active.isEmpty())
     }
+
+    @Test
+    fun `removals are remembered per server and show, across a relaunch, and only with the setting on`() {
+        val persistence = InMemoryKeepNextEpisodesPersistence()
+        val store = KeepNextEpisodesStore(persistence)
+        store.noteRemoved("s", "show", "e1")
+        store.set(3, "s", "show")
+        store.set(3, "other", "show")
+        assertEquals("not remembered while off", emptySet<String>(), store.removedEpisodes("s", "show"))
+
+        store.noteRemoved("s", "show", "e1")
+        store.noteRemoved("s", "show", "e2")
+        store.noteRemoved("other", "show", "e1")
+        store.set(5, "s", "show")
+        store.clearRemoved("s", "e1")
+
+        val relaunched = KeepNextEpisodesStore(persistence)
+        assertEquals(setOf("e2"), relaunched.removedEpisodes("s", "show"))
+        assertEquals(setOf("e1"), relaunched.removedEpisodes("other", "show"))
+
+        relaunched.removeServer("s")
+        assertEquals(emptySet<String>(), KeepNextEpisodesStore(persistence).removedEpisodes("s", "show"))
+        assertEquals(setOf("e1"), KeepNextEpisodesStore(persistence).removedEpisodes("other", "show"))
+    }
 }
 
 private class EpisodesServer(
@@ -168,6 +192,7 @@ private class EpisodesServer(
     var calls = 0
     var stopStatus = 404
     val stops = mutableListOf<String>()
+    var onStop: () -> Unit = {}
 
     override fun intercept(chain: Interceptor.Chain): Response {
         calls++
@@ -176,6 +201,7 @@ private class EpisodesServer(
             val buffer = okio.Buffer()
             chain.request().body?.writeTo(buffer)
             stops += buffer.readUtf8()
+            onStop()
             return Response
                 .Builder()
                 .request(chain.request())
@@ -289,6 +315,20 @@ class KeepNextEpisodesSyncTest {
                 scope = this,
             ).runSync()
             assertEquals(listOf("home.test /Shows/show/Episodes", "home.test /Sessions/Playing/Stopped"), hosts)
+        }
+
+    @Test
+    fun `nothing is queued once it is turned off while a position is reported`() =
+        runTest {
+            store.set(2, "srv", "show", DownloadQuality.LOW)
+            rows = watchedOffline()
+            server.stopStatus = 204
+            server.onStop = { store.removeAll() }
+
+            sync().runSync()
+
+            assertEquals(1, server.stops.size)
+            assertTrue(enqueued.isEmpty())
         }
 
     @Test
