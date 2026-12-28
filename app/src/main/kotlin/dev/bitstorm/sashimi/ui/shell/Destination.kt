@@ -30,14 +30,16 @@ enum class Destination(
     @param:StringRes val labelRes: Int,
     val icon: ImageVector,
     val route: Any,
+    /** For the bottom bar with six or seven tabs, where some languages' usual word doesn't fit. */
+    @param:StringRes val shortLabelRes: Int = labelRes,
 ) {
     HOME(R.string.home_tab, Icons.Filled.Home, HomeRoute),
-    LIBRARIES(R.string.home_libraries, Icons.AutoMirrored.Filled.List, LibrariesRoute),
+    LIBRARIES(R.string.home_libraries, Icons.AutoMirrored.Filled.List, LibrariesRoute, R.string.home_nav_libraries),
     LISTS(R.string.home_lists, Icons.AutoMirrored.Filled.PlaylistPlay, ListsRoute),
-    SEARCH(R.string.common_search, Icons.Filled.Search, SearchRoute),
-    WATCHLIST(R.string.home_watchlist, Icons.Filled.Bookmark, WatchlistRoute),
-    DOWNLOADS(R.string.home_downloads, Icons.Filled.Download, DownloadsRoute),
-    SETTINGS(R.string.common_settings, Icons.Filled.Settings, SettingsRoute),
+    SEARCH(R.string.common_search, Icons.Filled.Search, SearchRoute, R.string.home_nav_search),
+    WATCHLIST(R.string.home_watchlist, Icons.Filled.Bookmark, WatchlistRoute, R.string.home_nav_watchlist),
+    DOWNLOADS(R.string.home_downloads, Icons.Filled.Download, DownloadsRoute, R.string.home_nav_downloads),
+    SETTINGS(R.string.common_settings, Icons.Filled.Settings, SettingsRoute, R.string.home_nav_settings),
     ;
 
     companion object {

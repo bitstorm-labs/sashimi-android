@@ -65,4 +65,10 @@
     <string name="home_version_beta">%1$s (beta %2$s)</string>
     <!-- Two separate statements on one line. -->
     <string name="home_dot_join">%1$s · %2$s</string>
+    <!-- Labels under the icons of a phone's bottom bar when it has six or seven tabs: very little room, about 9 characters. -->
+    <string name="home_nav_libraries">Libraries</string>
+    <string name="home_nav_search">Search</string>
+    <string name="home_nav_watchlist">Watchlist</string>
+    <string name="home_nav_downloads">Downloads</string>
+    <string name="home_nav_settings">Settings</string>
 </resources>

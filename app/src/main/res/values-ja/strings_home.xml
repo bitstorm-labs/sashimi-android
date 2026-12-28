@@ -37,4 +37,9 @@
     <string name="home_menu_only_search">検索からのみ表示</string>
     <string name="home_version_beta">%1$s（ベータ%2$s）</string>
     <string name="home_dot_join">%1$s · %2$s</string>
+    <string name="home_nav_libraries">メディア</string>
+    <string name="home_nav_search">検索</string>
+    <string name="home_nav_watchlist">見たい</string>
+    <string name="home_nav_downloads">保存済み</string>
+    <string name="home_nav_settings">設定</string>
 </resources>

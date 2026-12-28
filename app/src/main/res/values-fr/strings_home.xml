@@ -37,4 +37,9 @@
     <string name="home_menu_only_search">Accessible uniquement depuis la recherche</string>
     <string name="home_version_beta">%1$s (bêta %2$s)</string>
     <string name="home_dot_join">%1$s · %2$s</string>
+    <string name="home_nav_libraries">Médias</string>
+    <string name="home_nav_search">Chercher</string>
+    <string name="home_nav_watchlist">À voir</string>
+    <string name="home_nav_downloads">Hors ligne</string>
+    <string name="home_nav_settings">Réglages</string>
 </resources>

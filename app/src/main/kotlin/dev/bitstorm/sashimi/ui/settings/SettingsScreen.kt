@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -636,11 +637,13 @@ private fun <T> DropdownRow(
     var expanded by remember { mutableStateOf(false) }
     val selectedLabel = dropdownLabel(options, selected)
     Box {
-        Row(
+        // A choice too long to sit beside its label goes under it, not squeezing it into a column.
+        FlowRow(
             modifier = Modifier.fillMaxWidth().clickable { expanded = true }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp))
             Text(selectedLabel, color = SashimiAccent, style = MaterialTheme.typography.bodyMedium)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -659,8 +661,11 @@ private fun AppShell(
                                 selected = currentDestination.isOnTab(dest),
                                 onClick = { navigateToTab(dest) },
                                 icon = { DestinationIcon(dest) },
-                                // Six or seven tabs with Lists and the Watchlist: a smaller label keeps "Downloads" whole on a phone.
-                                label = { NavLabel(stringResource(dest.labelRes), small = destinations.size > 5) },
+                                // Six or seven tabs with Lists and the Watchlist: smaller, shorter labels keep them whole on a phone.
+                                label = {
+                                    val small = destinations.size > 5
+                                    NavLabel(stringResource(if (small) dest.shortLabelRes else dest.labelRes), small)
+                                },
                             )
                         }
                     }
@@ -803,10 +808,11 @@ private fun NavDestination?.isOnTab(dest: Destination): Boolean =
 /**
  * Tab label that stays on one line. A system font scale above 1.2 is capped here
  * (the tab icon carries the meaning), otherwise at 2.0 "Libraries"/"Downloads"
- * broke mid-word; ellipsis is the last resort on a very narrow item.
+ * broke mid-word. A word too wide for its item shrinks, down to [MIN_NAV_LABEL_SIZE];
+ * ellipsis is the last resort.
  */
 @Composable
-private fun NavLabel(
+internal fun NavLabel(
     text: String,
     small: Boolean = false,
 ) {
@@ -819,10 +825,16 @@ private fun NavLabel(
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            fontSize = if (small) 11.sp else TextUnit.Unspecified,
+            autoSize =
+                TextAutoSize.StepBased(
+                    minFontSize = MIN_NAV_LABEL_SIZE,
+                    maxFontSize = if (small) 11.sp else LocalTextStyle.current.fontSize,
+                    stepSize = 0.5.sp,
+                ),
             letterSpacing = if (small) 0.sp else TextUnit.Unspecified,
         )
     }
 }
 
 private const val MAX_NAV_LABEL_FONT_SCALE = 1.2f
+private val MIN_NAV_LABEL_SIZE = 9.sp
