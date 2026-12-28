@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -59,7 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -196,7 +197,7 @@ internal fun TvMenuEditor(
                 )
             }
         }
-        Text(SideMenu.ALWAYS_SHOWN_NOTE, Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
+        Text(stringResource(R.string.home_menu_always_shown), Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
     }
 }
 

@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.LibraryPictureSize
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
@@ -140,7 +141,7 @@ internal class LibraryFacts(
 ) {
     private val year = item.displayYear?.toString()
     private val runtime = item.runTimeTicks?.takeIf { it > 0 }
-    private val rating = item.communityRating?.takeIf { showsRating && it > 0 }?.let { String.format(Locale.US, "%.1f", it) }
+    private val rating = item.communityRating?.takeIf { showsRating && it > 0 }?.let { String.format(Locale.getDefault(), "%.1f", it) }
 
     /** "2016 · 1h 56m · 7.9" */
     val shown = listOfNotNull(year, runtime?.let { Formatting.runtime(it).resolve(resources) }, rating).joinToString(" · ")
@@ -150,7 +151,7 @@ internal class LibraryFacts(
         listOfNotNull(
             year,
             runtime?.let { Formatting.spoken(it / Ticks.PER_SECOND / 60 * 60).resolve(resources) },
-            rating?.let { "rated $it" },
+            rating?.let { resources.getString(R.string.library_rated, it) },
         ).joinToString(", ")
 }
 

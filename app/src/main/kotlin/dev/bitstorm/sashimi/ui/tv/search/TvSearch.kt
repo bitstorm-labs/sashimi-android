@@ -53,6 +53,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
@@ -75,6 +78,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.search.SearchUiState
 import dev.bitstorm.sashimi.ui.search.whereItIs
+import dev.bitstorm.sashimi.ui.search.withStillWaiting
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -102,7 +106,9 @@ import dev.bitstorm.sashimi.ui.tv.person.TvServerMenu
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeerrCard
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 
 private val KeyboardWidth = 260.dp
 private val ResultsStart = 314.dp
@@ -133,28 +139,38 @@ internal sealed interface TvResult {
 
 /** Results of one kind, in a row of their own. */
 internal data class TvResultRow(
-    val title: String,
+    val title: UiText,
     val items: List<TvResult>,
-)
+) {
+    /** The same in every language, to find a row again. */
+    val key: String get() = title.toString()
+}
 
 /** What could be requested, or null without any. */
 internal fun tvElsewhereRow(
     title: String,
     items: List<SeerrSearchItem>,
-): TvResultRow? = items.takeIf { it.isNotEmpty() }?.let { TvResultRow(title, it.map(TvResult::Elsewhere)) }
+): TvResultRow? = items.takeIf { it.isNotEmpty() }?.let { TvResultRow(UiText.Raw(title), it.map(TvResult::Elsewhere)) }
 
-internal fun tvResultRows(titles: List<ServerMediaGroup>): List<TvResultRow> =
-    titles
-        .groupBy {
-            when (it.primary.item.type) {
-                ItemType.MOVIE -> "Movies"
-                ItemType.SERIES -> "TV Shows"
-                ItemType.EPISODE -> "Episodes"
-                ItemType.BOX_SET -> "Collections"
-                else -> "More"
-            }
-        }.map { (title, items) -> TvResultRow(title, items.map(TvResult::InLibrary)) }
-        .sortedBy { row -> listOf("Movies", "TV Shows", "Episodes", "Collections", "More").indexOf(row.title) }
+/** The rows of the library's own results, in this order. */
+private val KindRows =
+    listOf(
+        ItemType.MOVIE to R.string.search_row_movies,
+        ItemType.SERIES to R.string.search_row_shows,
+        ItemType.EPISODE to R.string.search_row_episodes,
+        ItemType.BOX_SET to R.string.search_row_collections,
+    )
+
+internal fun tvResultRows(titles: List<ServerMediaGroup>): List<TvResultRow> {
+    val byKind = titles.groupBy { title -> KindRows.indexOfFirst { it.first == title.primary.item.type } }
+    // Every other kind comes last.
+    return byKind.entries
+        .sortedBy { (kind, _) -> if (kind < 0) KindRows.size else kind }
+        .map { (kind, items) ->
+            val name = KindRows.getOrNull(kind)?.second ?: R.string.search_row_more
+            TvResultRow(uiText(name), items.map(TvResult::InLibrary))
+        }
+}
 
 /** Search's keyboard, recent searches and results, over plain state. */
 @Composable
@@ -289,7 +305,9 @@ private const val SHOWS_POSTERS = 2
 
 /** Shows what has been typed. The keyboard has the focus, so this never does. */
 @Composable
-internal fun TvSearchField(text: String) =
+internal fun TvSearchField(text: String) {
+    val search = stringResource(R.string.common_search)
+    val spoken = if (text.isEmpty()) search else stringResource(R.string.search_field_for, text)
     Row(
         Modifier
             .fillMaxWidth()
@@ -298,7 +316,7 @@ internal fun TvSearchField(text: String) =
             .border(1.dp, SashimiAccent, RoundedCornerShape(8.dp))
             .padding(horizontal = 13.dp)
             .semantics(mergeDescendants = true) {
-                contentDescription = if (text.isEmpty()) "Search" else "Search for $text"
+                contentDescription = spoken
                 // Each letter lands here while the focus stays on the keyboard.
                 if (text.isNotEmpty()) liveRegion = LiveRegionMode.Polite
             },
@@ -310,7 +328,7 @@ internal fun TvSearchField(text: String) =
         Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(20.dp), tint = color)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (isEmpty) "Search" else text.uppercase(),
+                if (isEmpty) search else text.uppercase(),
                 Modifier.weight(1f, fill = false).notSpoken(),
                 color = color,
                 fontSize = 19.sp,
@@ -322,6 +340,7 @@ internal fun TvSearchField(text: String) =
             if (!isEmpty) Box(Modifier.padding(start = 4.dp).size(1.5.dp, 21.dp).background(SashimiCaution))
         }
     }
+}
 
 @Composable
 private fun Recent(
@@ -330,12 +349,18 @@ private fun Recent(
     onClear: () -> Unit,
 ) = Column(Modifier.padding(top = 11.dp)) {
     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Text("RECENT", color = SashimiTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
+        Text(
+            stringResource(R.string.search_recent_caps),
+            color = SashimiTextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.5.sp,
+        )
         val interaction = remember { TvInteractionSource() }
         val highlighted = interaction.isHighlighted()
         val shape = RoundedCornerShape(50)
         Text(
-            "Clear",
+            stringResource(R.string.search_clear),
             Modifier
                 .tvFocusRing(highlighted, shape)
                 .background(if (highlighted) SashimiAccent.copy(alpha = 0.24f) else Color.Transparent, shape)
@@ -395,8 +420,8 @@ private fun Results(
 ) {
     val error = state.error?.asString()
     // Of what was answered: the posters stay while the next search runs.
-    val asked = "“${state.answeredQuery.trim().uppercase()}”"
-    val nothingHere = "Nothing in your library for $asked"
+    val asked = state.answeredQuery.trim().uppercase()
+    val nothingHere = stringResource(R.string.search_tv_nothing_in_library_for, state.answeredQuery.trim().uppercase())
     val count = state.titles.size
     when {
         state.searchText.isEmpty() -> Prompt()
@@ -413,21 +438,27 @@ private fun Results(
                     fontSize = 16.sp,
                     textAlign = TextAlign.Center,
                 )
-                TvButton("Try Again", onRetry, Modifier.focusRequester(focusRequester), style = TvButtonStyle.Large)
+                TvButton(
+                    stringResource(R.string.common_try_again),
+                    onRetry,
+                    Modifier.focusRequester(focusRequester),
+                    style = TvButtonStyle.Large,
+                )
             }
         rows.isNotEmpty() ->
             // Another search starts at the top, in every row.
             key(state.answeredQuery) {
-                val found = if (count == 0) nothingHere else "$count result${if (count == 1) "" else "s"} for $asked"
-                posters(listOfNotNull(found + state.stillWaiting, state.missing).joinToString("\n"))
+                val found = if (count == 0) nothingHere else pluralStringResource(R.plurals.search_results_for, count, count, asked)
+                val line = withStillWaiting(found, state.stillWaiting?.asString())
+                posters(listOfNotNull(line, state.missing?.asString()).joinToString("\n"))
             }
         state.isPending -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
         else ->
             Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Text(
                     listOfNotNull(
-                        if (hasSearchedElsewhere) "No results found for $asked" else nothingHere,
-                        state.missing,
+                        if (hasSearchedElsewhere) stringResource(R.string.search_tv_no_results_for, asked) else nothingHere,
+                        state.missing?.asString(),
                     ).joinToString("\n"),
                     Modifier.announced(),
                     textAlign = TextAlign.Center,
@@ -446,8 +477,8 @@ private fun Prompt() =
         Alignment.CenterHorizontally,
     ) {
         Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(50.dp), tint = Color.White.copy(alpha = 0.5f))
-        Text("Search your library", Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("Find movies and TV shows", color = SashimiTextSecondary, fontSize = 14.sp)
+        Text(stringResource(R.string.search_tv_title), Modifier.padding(top = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.search_tv_hint), color = SashimiTextSecondary, fontSize = 14.sp)
     }
 
 private class HeldResult(
@@ -475,11 +506,11 @@ private fun ResultRows(
     var hasFocus by remember { mutableStateOf(false) }
     val target = remember { FocusRequester() }
     // The only title of its kind can go in a refresh, and its row with it.
-    val lostItsRow = remember(rows.map { it.title }) { hasFocus && rows.none { it.title == lastRow } }
-    val targetTitle = (rows.firstOrNull { it.title == lastRow } ?: rows.first()).title
+    val lostItsRow = remember(rows.map { it.key }) { hasFocus && rows.none { it.key == lastRow } }
+    val targetKey = (rows.firstOrNull { it.key == lastRow } ?: rows.first()).key
     val list = rememberLazyListState()
-    val inUse = rows.indexOfFirst { it.title == targetTitle }
-    LaunchedEffect(rows.map { it.title }) { if (lostItsRow) target.requestFocusWhenPlaced() }
+    val inUse = rows.indexOfFirst { it.key == targetKey }
+    LaunchedEffect(rows.map { it.key }) { if (lostItsRow) target.requestFocusWhenPlaced() }
     val rowTop = with(LocalDensity.current) { RowTop.roundToPx() }
     LaunchedEffect(inUse) { if (inUse == 0) list.animateScrollToItem(0) else list.animateScrollToItem(inUse + 1, -rowTop) }
     Box(Modifier.fillMaxSize()) {
@@ -499,14 +530,14 @@ private fun ResultRows(
                     val heard = if (hasFocus) Modifier else Modifier.announced()
                     Text(summary, heard.padding(start = CardInset, bottom = 13.dp), color = SashimiTextSecondary, fontSize = 14.sp)
                 }
-                items(rows, key = { it.title }) { row ->
+                items(rows, key = { it.key }) { row ->
                     CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
-                        Column(Modifier.padding(bottom = 19.dp).onFocusChanged { if (it.hasFocus) lastRow = row.title }) {
+                        Column(Modifier.padding(bottom = 19.dp).onFocusChanged { if (it.hasFocus) lastRow = row.key }) {
                             RowTitle(row)
                             TvRow(
                                 items = row.items,
                                 key = { it.id },
-                                focusRequester = if (row.title == targetTitle) target else remember { FocusRequester() },
+                                focusRequester = if (row.key == targetKey) target else remember { FocusRequester() },
                                 contentPadding = PaddingValues(start = CardInset, end = TvMargins.Side),
                                 spacing = 18.dp,
                             ) { item, modifier ->
@@ -559,10 +590,11 @@ private fun ResultRows(
 }
 
 @Composable
-private fun RowTitle(row: TvResultRow) =
+private fun RowTitle(row: TvResultRow) {
+    val title = row.title.asString()
     Text(
         buildAnnotatedString {
-            append(row.title)
+            append(title)
             withStyle(SpanStyle(color = Color.White.copy(alpha = 0.5f), fontWeight = FontWeight.Normal)) { append(" · ${row.items.size}") }
         },
         Modifier.padding(start = CardInset, bottom = 10.dp),
@@ -570,3 +602,4 @@ private fun RowTitle(row: TvResultRow) =
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
     )
+}

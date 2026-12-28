@@ -36,6 +36,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -43,12 +44,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.bitstorm.sashimi.core.browse.LibraryFilter
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryLook
 import dev.bitstorm.sashimi.core.browse.SortDirection
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.library.filterLabel
 import dev.bitstorm.sashimi.ui.library.icon
+import dev.bitstorm.sashimi.ui.library.labelRes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
@@ -56,6 +59,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The buttons above a library's posters. */
 internal enum class TvLibraryPill { SORT, DIRECTION, FILTER, VIEW, SHUFFLE }
@@ -143,32 +147,31 @@ internal fun TvLibraryPills(
         }
     }
 
-    Pill(TvLibraryPill.SORT, state.sort.label, "Sort: ${state.sort.label}", icon = null, opensMenu = true)
+    val sort = stringResource(state.sort.labelRes)
+    Pill(TvLibraryPill.SORT, sort, stringResource(R.string.library_sort_spoken, sort), icon = null, opensMenu = true)
     // A random order has no direction; picking Random again draws a new one.
     if (state.sort.isDirectional) {
         val ascends = state.direction == SortDirection.ASCENDING
-        val label = if (ascends) "Ascending" else "Descending"
+        val label = stringResource(state.direction.labelRes)
         Pill(TvLibraryPill.DIRECTION, label, label, if (ascends) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward)
     }
-    val filter = filterLabel(state.filter, state.genre)
-    Pill(TvLibraryPill.FILTER, filter, "Filter: $filter", Icons.Filled.FilterList, opensMenu = true)
-    Pill(TvLibraryPill.VIEW, state.look.mode.label, viewSpoken(state.look), state.look.mode.icon, opensMenu = true)
-    if (hasShuffle) Pill(TvLibraryPill.SHUFFLE, "Shuffle", "Shuffle", Icons.Filled.Shuffle)
+    val filter = filterLabel(state.filter, state.genre).asString()
+    Pill(TvLibraryPill.FILTER, filter, stringResource(R.string.library_filter_spoken, filter), Icons.Filled.FilterList, opensMenu = true)
+    Pill(TvLibraryPill.VIEW, stringResource(state.look.mode.labelRes), viewSpoken(state.look), state.look.mode.icon, opensMenu = true)
+    val shuffle = stringResource(R.string.common_shuffle)
+    if (hasShuffle) Pill(TvLibraryPill.SHUFFLE, shuffle, shuffle, Icons.Filled.Shuffle)
 }
 
 /** "View: Poster", "View: Poster, grouped by decade". */
+@Composable
 private fun viewSpoken(look: LibraryLook): String {
-    val grouping = look.grouping.takeIf { it != LibraryGrouping.NONE }?.let { "grouped by ${it.label.lowercase()}" }
-    return listOfNotNull("View: ${look.mode.label}", grouping).joinToString(", ")
+    val spoken =
+        when (look.grouping) {
+            LibraryGrouping.NONE -> R.string.library_view_spoken
+            LibraryGrouping.DECADE -> R.string.library_view_grouped_decade
+            LibraryGrouping.GENRE -> R.string.library_view_grouped_genre
+            LibraryGrouping.PARENTAL_RATING -> R.string.library_view_grouped_parental_rating
+            LibraryGrouping.STUDIO -> R.string.library_view_grouped_studio
+        }
+    return stringResource(spoken, stringResource(look.mode.labelRes))
 }
-
-/** "All", "Unwatched", "Drama", "Unwatched · Drama". */
-internal fun filterLabel(
-    filter: LibraryFilter,
-    genre: String?,
-): String =
-    when {
-        genre == null -> filter.label
-        filter == LibraryFilter.ALL -> genre
-        else -> "${filter.label} · $genre"
-    }

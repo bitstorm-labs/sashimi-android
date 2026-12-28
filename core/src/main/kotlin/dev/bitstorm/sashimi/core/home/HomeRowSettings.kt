@@ -1,6 +1,5 @@
 package dev.bitstorm.sashimi.core.home
 
-import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,21 +79,6 @@ data class HomeRowConfig(
                 Kind.SEARCH -> SEARCH_ID
                 Kind.DOWNLOADS -> DOWNLOADS_ID
                 Kind.CHANNELS -> CHANNELS_ID
-            }
-
-    val displayName: String
-        get() =
-            when (kind) {
-                Kind.CONTINUE_WATCHING -> "Continue Watching"
-                Kind.LIBRARY -> "Recently Added ${libraryName ?: ""}"
-                Kind.LIST -> listTitle ?: "List"
-                Kind.REQUESTS -> "Requests"
-                Kind.LISTS -> "Lists"
-                Kind.DASHBOARD -> "Dashboard"
-                Kind.WATCHLIST -> "Watchlist"
-                Kind.SEARCH -> "Search"
-                Kind.DOWNLOADS -> "Downloads"
-                Kind.CHANNELS -> CHANNELS_TITLE
             }
 
     companion object {

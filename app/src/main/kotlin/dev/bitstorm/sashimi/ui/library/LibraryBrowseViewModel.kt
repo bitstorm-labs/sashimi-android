@@ -29,6 +29,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.after
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,8 +68,8 @@ data class LibraryBrowseUiState(
      * Paging failed after some pages had loaded. The grid still shows what
      * arrived, so without a notice the library was silently cut short.
      */
-    val incompleteNotice: String?
-        get() = if (error != null && !isLoading && items.isNotEmpty()) "Couldn't load the rest of this library." else null
+    val incompleteNotice: UiText?
+        get() = uiText(R.string.library_load_rest_failed).takeIf { error != null && !isLoading && items.isNotEmpty() }
 
     val groups: List<LibraryGroup> by lazy(LazyThreadSafetyMode.NONE) { LibraryGroups.of(items, look.grouping) }
 

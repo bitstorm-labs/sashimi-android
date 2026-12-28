@@ -31,7 +31,6 @@ class WatchlistNavTest {
     fun `the watchlist entry is a menu-only side-menu destination with a stable id`() {
         val row = HomeRowConfig.watchlist()
         assertEquals("menu:watchlist", row.id)
-        assertEquals("Watchlist", row.displayName)
         assertTrue(row.isSideMenuDestination)
         assertTrue("Home draws no row for it", row.isMenuOnly)
         assertFalse(row.isOnlyReachableFromSearch)

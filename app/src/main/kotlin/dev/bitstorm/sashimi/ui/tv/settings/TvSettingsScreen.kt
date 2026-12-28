@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
+import android.content.res.Resources
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Refresh
@@ -10,9 +11,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenu
@@ -31,6 +35,8 @@ import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
+import dev.bitstorm.sashimi.ui.home.displayName
+import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
 import dev.bitstorm.sashimi.ui.plex.SIGNING_OUT_OF_PLEX
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
@@ -74,6 +80,9 @@ internal fun TvSettingsScreen(
         if (isSignedIn && ServiceLocator.adminGate.needsRefresh) ServiceLocator.refreshAdminGate()
     }
     var section by remember { mutableStateOf(start) }
+    // Read so that a change of language composes this again.
+    LocalConfiguration.current
+    val resources = LocalContext.current.resources
     val plugins = serverPluginsUi(session, isNeeded = section == TvSettingsSection.PLUGINS)
     TvSettings(
         rows = { section ->
@@ -85,7 +94,7 @@ internal fun TvSettingsScreen(
                 TvSettingsSection.REQUESTS -> requests
                 TvSettingsSection.ABOUT ->
                     listOf(
-                        TvSettingRow.Info("Version", AppVersion(BuildConfig.VERSION_NAME).label),
+                        TvSettingRow.Info("Version", AppVersion(BuildConfig.VERSION_NAME).label.resolve(resources)),
                         TvSettingRow.Info("Build", BuildConfig.VERSION_CODE.toString()),
                     )
                 TvSettingsSection.HOME, TvSettingsSection.SIGN_OUT -> emptyList()
@@ -318,10 +327,14 @@ private fun MenuEditor(
     val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val showLists by ServiceLocator.appSettings.showLists.collectAsStateWithLifecycle()
+    // Read so that a change of language composes this again.
+    LocalConfiguration.current
+    val resources = LocalContext.current.resources
     TvMenuEditor(
         rows =
             tvEditorRows(
                 rows,
+                resources,
                 showLists,
                 showsRequests = seerr.showsRequestsEntry,
                 isAdmin = isAdmin,
@@ -342,6 +355,7 @@ private fun MenuEditor(
 /** The phone's rows without what a TV hasn't got. Their places in the saved order stay. */
 internal fun tvEditorRows(
     rows: List<HomeRowConfig>,
+    resources: Resources,
     showLists: Boolean,
     showsRequests: Boolean,
     isAdmin: Boolean,
@@ -360,7 +374,7 @@ internal fun tvEditorRows(
         }.map { row ->
             TvEditorRow(
                 id = row.id,
-                name = if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
+                name = row.libraryName.takeIf { row.isSideMenuDestination } ?: row.displayName.resolve(resources),
                 isOnHome = row.isEnabled.takeUnless { row.isMenuOnly },
                 isInMenu =
                     when {
@@ -368,6 +382,6 @@ internal fun tvEditorRows(
                         row.isSideMenuDestination -> row.showInSideMenu
                         else -> null
                     },
-                note = SideMenu.ONLY_FROM_SEARCH_NOTE.takeIf { row.isOnlyReachableFromSearch },
+                note = resources.getString(R.string.home_menu_only_search).takeIf { row.isOnlyReachableFromSearch },
             )
         }

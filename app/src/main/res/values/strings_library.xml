@@ -3,4 +3,146 @@
     <string name="library_list_load_failed">Couldn\'t load your libraries.</string>
     <string name="library_load_failed">Couldn\'t load this library.</string>
     <string name="library_jump_failed">Couldn\'t jump to that letter.</string>
+    <!-- Sort order. -->
+    <string name="library_sort_name">Name</string>
+    <!-- Sort order. -->
+    <string name="library_sort_date_added">Date Added</string>
+    <!-- Sort order. -->
+    <string name="library_sort_release_date">Release Date</string>
+    <!-- Sort order. -->
+    <string name="library_sort_year">Year</string>
+    <!-- Sort order. -->
+    <string name="library_sort_date_played">Date Played</string>
+    <!-- Sort order. -->
+    <string name="library_sort_community_rating">Community Rating</string>
+    <!-- Sort order. -->
+    <string name="library_sort_critics_rating">Critics Rating</string>
+    <!-- Sort order: length. -->
+    <string name="library_sort_runtime">Runtime</string>
+    <!-- Sort order. -->
+    <string name="library_sort_quality">Quality (Bitrate)</string>
+    <!-- Sort order. -->
+    <string name="library_sort_random">Random</string>
+    <!-- Filter: every title. -->
+    <string name="library_filter_all">All</string>
+    <!-- Filter. -->
+    <string name="library_filter_unwatched">Unwatched</string>
+    <!-- Filter, and read out on a title already seen. -->
+    <string name="library_filter_watched">Watched</string>
+    <!-- Filter. -->
+    <string name="library_filter_favorites">Favorites</string>
+    <!-- Sort direction. -->
+    <string name="library_ascending">Ascending</string>
+    <!-- Sort direction. -->
+    <string name="library_descending">Descending</string>
+    <!-- Group by: nothing. -->
+    <string name="library_group_none">None</string>
+    <!-- Group by. -->
+    <string name="library_group_decade">Decade</string>
+    <!-- Group by, and the heading over the genres. -->
+    <string name="library_genre">Genre</string>
+    <!-- Group by. -->
+    <string name="library_group_parental_rating">Parental Rating</string>
+    <!-- Group by. -->
+    <string name="library_group_studio">Studio</string>
+    <!-- Name of the group of titles without one. -->
+    <string name="library_group_no_year">No year</string>
+    <!-- Name of the group of titles without one. -->
+    <string name="library_group_no_genre">No genre</string>
+    <!-- Name of the group of titles without a parental rating. -->
+    <string name="library_group_not_rated">Not rated</string>
+    <!-- Name of the group of titles without one. -->
+    <string name="library_group_no_studio">No studio</string>
+    <!-- Layout: a grid of covers. -->
+    <string name="library_view_poster">Poster</string>
+    <!-- Layout. -->
+    <string name="library_view_thumbnails">Thumbnails</string>
+    <!-- Layout: rows with details. -->
+    <string name="library_view_info_list">Info List</string>
+    <!-- Layout: dense rows. -->
+    <string name="library_view_list">List</string>
+    <!-- Size of pictures. -->
+    <string name="library_size_small">Small</string>
+    <!-- Size of pictures. -->
+    <string name="library_size_medium">Medium</string>
+    <!-- Size of pictures. -->
+    <string name="library_size_large">Large</string>
+    <!-- Scroll direction. -->
+    <string name="library_scroll_down">Up and Down</string>
+    <!-- Scroll direction. -->
+    <string name="library_scroll_sideways">Sideways</string>
+    <!-- A decade: %1$s is its first year, "1990". -->
+    <string name="library_group_decade_name">%1$ss</string>
+    <!-- Noun: the menu of layouts. -->
+    <string name="library_view">View</string>
+    <!-- Noun: the menu of sort orders. -->
+    <string name="library_sort">Sort</string>
+    <!-- Noun: the menu of filters. -->
+    <string name="library_filter">Filter</string>
+    <!-- Heading over picture sizes. -->
+    <string name="library_size">Size</string>
+    <!-- Heading over scroll directions. -->
+    <string name="library_scroll">Scroll</string>
+    <!-- Heading over the ways to group. -->
+    <string name="library_group_by">Group by</string>
+    <string name="library_all_genres">All Genres</string>
+    <!-- Hint in a search field. -->
+    <string name="library_search">Search this library</string>
+    <!-- Hint in a search field. -->
+    <string name="library_search_titles">Search these titles</string>
+    <string name="library_load_rest_failed">Couldn\'t load the rest of this library.</string>
+    <!-- %1$d titles of %2$d match the search. -->
+    <plurals name="library_items_shown">
+        <item quantity="one">%1$d of %2$d items</item>
+        <item quantity="other">%1$d of %2$d items</item>
+    </plurals>
+    <plurals name="library_items">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <!-- How many titles a group has. -->
+    <plurals name="library_titles">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+    <!-- Read by a screen reader: %1$s is a rating such as 7.9. -->
+    <string name="library_rated">rated %1$s</string>
+    <!-- %1$s is what was typed. -->
+    <string name="library_no_results">No results for \"%1$s\"</string>
+    <string name="library_nothing_unwatched">Nothing matches the Unwatched filter.</string>
+    <!-- %1$s is a genre. -->
+    <string name="library_nothing_unwatched_genre">Nothing matches the Unwatched + %1$s filter.</string>
+    <string name="library_nothing_watched">Nothing matches the Watched filter.</string>
+    <!-- %1$s is a genre. -->
+    <string name="library_nothing_watched_genre">Nothing matches the Watched + %1$s filter.</string>
+    <string name="library_nothing_favorites">Nothing matches the Favorites filter.</string>
+    <!-- %1$s is a genre. -->
+    <string name="library_nothing_favorites_genre">Nothing matches the Favorites + %1$s filter.</string>
+    <!-- %1$s is a genre. -->
+    <string name="library_nothing_genre">Nothing matches the %1$s filter.</string>
+    <!-- Button. -->
+    <string name="library_clear_filter">Clear Filter</string>
+    <string name="library_empty">This library is empty.</string>
+    <!-- Read by a screen reader: the strip of letters. -->
+    <string name="library_alphabet_index">Alphabet index</string>
+    <!-- Read by a screen reader. -->
+    <string name="library_numbers_and_symbols">Numbers and symbols</string>
+    <!-- Read by a screen reader: %1$s is a letter. -->
+    <string name="library_letter">Letter %1$s</string>
+    <!-- %1$s is a sort order. -->
+    <string name="library_sort_spoken">Sort: %1$s</string>
+    <!-- %1$s is a filter, a genre or both. -->
+    <string name="library_filter_spoken">Filter: %1$s</string>
+    <!-- %1$s is a layout. -->
+    <string name="library_view_spoken">View: %1$s</string>
+    <!-- %1$s is a layout. -->
+    <string name="library_view_grouped_decade">View: %1$s, grouped by decade</string>
+    <!-- %1$s is a layout. -->
+    <string name="library_view_grouped_genre">View: %1$s, grouped by genre</string>
+    <!-- %1$s is a layout. -->
+    <string name="library_view_grouped_parental_rating">View: %1$s, grouped by parental rating</string>
+    <!-- %1$s is a layout. -->
+    <string name="library_view_grouped_studio">View: %1$s, grouped by studio</string>
+    <!-- What holding the button does, read by a screen reader. -->
+    <string name="library_more_options">More options</string>
 </resources>

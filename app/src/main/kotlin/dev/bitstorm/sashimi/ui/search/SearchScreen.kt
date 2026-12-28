@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
@@ -104,7 +107,7 @@ fun SearchScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Text(
-            "Search",
+            stringResource(R.string.common_search),
             style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
             color = SashimiTextPrimary,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp),
@@ -112,7 +115,7 @@ fun SearchScreen(
         OutlinedTextField(
             value = state.searchText,
             onValueChange = vm::onSearchTextChange,
-            placeholder = { Text("Movies, shows, and more") },
+            placeholder = { Text(stringResource(R.string.search_placeholder)) },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -121,7 +124,7 @@ fun SearchScreen(
         when {
             state.searchText.isEmpty() ->
                 if (recent.isEmpty()) {
-                    CenteredMessage("Search for movies, shows, and more.")
+                    CenteredMessage(stringResource(R.string.search_prompt))
                 } else {
                     RecentSearches(
                         recent = recent,
@@ -136,16 +139,21 @@ fun SearchScreen(
             state.titles.isEmpty() && seerrRow != null ->
                 Column(Modifier.padding(top = 8.dp)) {
                     Text(
-                        "Nothing in your library${state.stillWaiting}",
+                        withStillWaiting(stringResource(R.string.search_nothing_in_library), state.stillWaiting?.asString()),
                         color = SashimiTextTertiary,
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    state.missing?.let { Text(it, color = SashimiTextTertiary, modifier = Modifier.padding(horizontal = 16.dp)) }
+                    state.missing?.let { Text(it.asString(), color = SashimiTextTertiary, modifier = Modifier.padding(horizontal = 16.dp)) }
                     seerrRow(16.dp)
                 }
             state.titles.isEmpty() -> {
-                val nothing = if (vm.seerr.hasSearched(state.searchText, seerrAnswer)) "No results found" else "Nothing in your library"
-                CenteredMessage(listOfNotNull("$nothing for \"${state.searchText}\"", state.missing).joinToString("\n"))
+                val nothing =
+                    if (vm.seerr.hasSearched(state.searchText, seerrAnswer)) {
+                        R.string.search_no_results_for
+                    } else {
+                        R.string.search_nothing_in_library_for
+                    }
+                CenteredMessage(listOfNotNull(stringResource(nothing, state.searchText), state.missing?.asString()).joinToString("\n"))
             }
             else ->
                 SearchResults(
@@ -178,7 +186,11 @@ internal fun SearchResults(
         key = { it.key },
         isCompact = isCompact,
         modifier = modifier,
-        headerText = listOfNotNull("$count result${if (count == 1) "" else "s"}${state.stillWaiting}", state.missing).joinToString("\n"),
+        headerText =
+            listOfNotNull(
+                withStillWaiting(pluralStringResource(R.plurals.search_results, count, count), state.stillWaiting?.asString()),
+                state.missing?.asString(),
+            ).joinToString("\n"),
         footer = footer,
     ) { title, width ->
         val item = title.primary.item
@@ -217,14 +229,21 @@ internal fun SearchResults(
     }
 }
 
+/** "3 results · 1 server hasn't answered yet". */
+internal fun withStillWaiting(
+    found: String,
+    waiting: String?,
+): String = listOfNotNull(found, waiting).joinToString(" · ")
+
 /** Nothing for a title that is only where the viewer is: that is what they expect. */
+@Composable
 internal fun whereItIs(
     title: ServerMediaGroup,
     state: SearchUiState,
     servers: List<ServerConfig>,
 ): String? =
     when {
-        title.sources.size > 1 -> "${title.sources.size} servers"
+        title.sources.size > 1 -> pluralStringResource(R.plurals.search_servers, title.sources.size, title.sources.size)
         !state.severalServers || state.hasMenu(title) -> null
         else -> serverName(title.primary, servers)
     }
@@ -236,7 +255,7 @@ private fun RecentSearches(
     onClear: () -> Unit,
 ) {
     Column(modifier = Modifier.padding(16.dp)) {
-        Text("Recent Searches", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SashimiTextPrimary)
+        Text(stringResource(R.string.search_recent_searches), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = SashimiTextPrimary)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -244,7 +263,7 @@ private fun RecentSearches(
             recent.forEach { query ->
                 AssistChip(onClick = { onApply(query) }, label = { Text(query) })
             }
-            AssistChip(onClick = onClear, label = { Text("Clear") })
+            AssistChip(onClick = onClear, label = { Text(stringResource(R.string.search_clear)) })
         }
     }
 }
@@ -257,14 +276,15 @@ private fun CenteredMessage(message: String) {
 }
 
 /** "2024 · Movie" secondary line under each result. Port of subtitleText. */
+@Composable
 private fun subtitleText(item: BaseItemDto): String {
     val parts = mutableListOf<String>()
     item.productionYear?.let { parts.add(it.toString()) }
     when (item.type) {
-        ItemType.MOVIE -> parts.add("Movie")
-        ItemType.SERIES -> parts.add("Series")
-        ItemType.EPISODE -> parts.add("Episode")
-        ItemType.BOX_SET -> parts.add("Collection")
+        ItemType.MOVIE -> parts.add(stringResource(R.string.search_kind_movie))
+        ItemType.SERIES -> parts.add(stringResource(R.string.search_kind_series))
+        ItemType.EPISODE -> parts.add(stringResource(R.string.search_kind_episode))
+        ItemType.BOX_SET -> parts.add(stringResource(R.string.search_kind_collection))
         else -> {}
     }
     return parts.joinToString(" · ")

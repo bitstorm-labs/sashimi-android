@@ -65,10 +65,12 @@ import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.showsEntry
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.home.label
 import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -349,7 +351,7 @@ fun SettingsScreen(
                             info.versionName to code
                         }.getOrDefault("?" to 0L)
                     }
-                InfoRow("Version", AppVersion(versionName ?: "?").label)
+                InfoRow("Version", AppVersion(versionName ?: "?").label.asString())
                 InfoRow("Build", versionCode.toString())
                 val uriHandler = LocalUriHandler.current
                 NavRow("Privacy Policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }

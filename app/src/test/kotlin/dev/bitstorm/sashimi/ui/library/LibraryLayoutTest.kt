@@ -183,7 +183,7 @@ class LibraryLayoutTest {
             assertEquals(listOf("2010s", "4 titles"), group.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
             group.performClick()
         }
-        assertEquals(List(4) { "2010s" }, opened)
+        assertEquals(List(4) { "2010" }, opened)
     }
 
     @Test

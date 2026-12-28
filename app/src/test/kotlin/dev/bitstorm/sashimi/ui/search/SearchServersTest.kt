@@ -171,12 +171,17 @@ class SearchServersTest {
             atHouse.release()
             runCurrent()
             assertEquals(listOf("Slow[den]", "Moth[house, den]", "Iron[house]"), vm.found())
-            assertEquals(" · 1 server hasn't answered yet", vm.state.value.stillWaiting)
+            assertEquals(
+                "1 server hasn't answered yet",
+                vm.state.value.stillWaiting
+                    ?.english(),
+            )
+            assertEquals("Found · later", withStillWaiting("Found", "later"))
 
             atCabin.release()
             runCurrent()
             assertEquals(listOf("Slow[den]", "Moth[house, den]", "Iron[house]", "Lake[cabin]"), vm.found())
-            assertEquals("", vm.state.value.stillWaiting)
+            assertNull(vm.state.value.stillWaiting)
             assertNull(vm.state.value.missing)
         }
 
@@ -248,7 +253,11 @@ class SearchServersTest {
             assertEquals(listOf("Moth[house]", "Slow[den]"), vm.found())
             assertFalse(vm.state.value.isSearching)
             assertNull(vm.state.value.error)
-            assertEquals("1 server couldn't be reached, so this list may be incomplete.", vm.state.value.missing)
+            assertEquals(
+                "1 server couldn't be reached, so this list may be incomplete.",
+                vm.state.value.missing
+                    ?.english(),
+            )
         }
 
     @Test
@@ -279,11 +288,19 @@ class SearchServersTest {
             cabin.finds()
             val vm = viewModel()
             search(vm, "mo")
-            assertEquals("1 server couldn't be searched, so this list may be incomplete.", vm.state.value.missing)
+            assertEquals(
+                "1 server couldn't be searched, so this list may be incomplete.",
+                vm.state.value.missing
+                    ?.english(),
+            )
             cabin.refuses(500)
             vm.retry()
             advanceUntilIdle()
-            assertEquals("2 servers couldn't be searched, so this list may be incomplete.", vm.state.value.missing)
+            assertEquals(
+                "2 servers couldn't be searched, so this list may be incomplete.",
+                vm.state.value.missing
+                    ?.english(),
+            )
         }
 
     @Test
@@ -324,7 +341,7 @@ class SearchServersTest {
             vm.retry()
             runCurrent()
             assertEquals(listOf("Moth[house]", "Slow[den]"), vm.found())
-            assertEquals("it has answered this", "", vm.state.value.stillWaiting)
+            assertNull("it has answered this", vm.state.value.stillWaiting)
             den.finds()
             again.release()
             runCurrent()

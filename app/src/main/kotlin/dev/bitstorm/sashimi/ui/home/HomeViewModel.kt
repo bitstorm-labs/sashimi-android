@@ -459,7 +459,7 @@ class HomeViewModel(
                 homeRowSettings.updateListRows(
                     loaded
                         .filter { (sub, list, ok) -> list != null || !ok && sub.id !in service.missing }
-                        .map { (sub, list, _) -> sub.id to (list?.rowTitle ?: titles[sub.id] ?: "List") },
+                        .map { (sub, list, _) -> sub.id to (list?.rowTitle ?: titles[sub.id] ?: "") },
                 )
                 _listRows.value =
                     loaded

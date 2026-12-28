@@ -32,11 +32,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
@@ -50,6 +53,9 @@ import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
 import dev.bitstorm.sashimi.ui.library.LibraryGroupArt
 import dev.bitstorm.sashimi.ui.library.columnsAt
+import dev.bitstorm.sashimi.ui.library.groupName
+import dev.bitstorm.sashimi.ui.library.labelRes
+import dev.bitstorm.sashimi.ui.library.nothingMatches
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -69,6 +75,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -212,7 +219,7 @@ internal fun TvLibrary(
                         grid.requestFocus()
                         actions.onRetry()
                     }
-                    ({ Notice(notice, "Try Again", onRetry, Modifier.fillMaxWidth()) })
+                    ({ Notice(notice.asString(), stringResource(R.string.common_try_again), onRetry, Modifier.fillMaxWidth()) })
                 },
             card = card,
         )
@@ -306,12 +313,13 @@ internal fun TvLibrary(
                 val count = state.group?.items?.size ?: state.totalCount
                 // What the buttons leave: with long choices, not all of it.
                 Column(Modifier.weight(1f).padding(start = 12.dp), horizontalAlignment = Alignment.End) {
-                    val lines = listOfNotNull(state.openGroup, "$count item${if (count == 1) "" else "s"}")
+                    val group = state.openGroup?.let { groupName(it, state.look.grouping).asString() }
+                    val lines = listOfNotNull(group, pluralStringResource(R.plurals.library_items, count, count))
                     for (line in lines) {
                         Text(
                             line,
                             // The focus goes on to a title in the group, which doesn't say which group that is.
-                            if (line == state.openGroup) Modifier.announced() else Modifier,
+                            if (line == group) Modifier.announced() else Modifier,
                             color = SashimiTextSecondary,
                             fontSize = 12.5.sp,
                             lineHeight = 15.sp,
@@ -370,6 +378,7 @@ internal fun TvLibrary(
     }
 }
 
+@Composable
 private fun pillMenu(
     pill: TvLibraryPill,
     state: LibraryBrowseUiState,
@@ -378,7 +387,7 @@ private fun pillMenu(
 ): List<TvMenuRow> {
     if (pill == TvLibraryPill.SORT) {
         return state.sortOptions.map { sort ->
-            TvMenuRow(sort.label, isCurrent = sort == state.sort) {
+            TvMenuRow(stringResource(sort.labelRes), isCurrent = sort == state.sort) {
                 actions.onSort(sort)
                 onSorted(sort)
             }
@@ -389,39 +398,49 @@ private fun pillMenu(
         val modes =
             LibraryViewMode.entries.map {
                 TvMenuRow(
-                    it.label,
+                    stringResource(it.labelRes),
                     isCurrent = it == look.mode,
                 ) { actions.onLook(look.copy(mode = it)) }
             }
+        val groupBy = stringResource(R.string.library_group_by)
         val groupings =
             LibraryGrouping.entries.map {
                 TvMenuRow(
-                    it.label,
+                    stringResource(it.labelRes),
                     isCurrent = it == look.grouping,
                     startsGroup = it == LibraryGrouping.NONE,
-                    groupTitle = "Group by".takeIf { _ -> it == LibraryGrouping.NONE },
+                    groupTitle = groupBy.takeIf { _ -> it == LibraryGrouping.NONE },
                 ) { actions.onLook(look.copy(grouping = it)) }
             }
         if (look.mode.isRows) return modes + groupings
+        val sizeTitle = stringResource(R.string.library_size)
         return modes +
             LibraryPictureSize.entries.map {
                 TvMenuRow(
-                    it.label,
+                    stringResource(it.labelRes),
                     isCurrent = it == look.size,
                     startsGroup = it == LibraryPictureSize.SMALL,
-                    groupTitle = "Size".takeIf { _ -> it == LibraryPictureSize.SMALL },
+                    groupTitle = sizeTitle.takeIf { _ -> it == LibraryPictureSize.SMALL },
                 ) { actions.onLook(look.copy(size = it)) }
             } + groupings
     }
-    val filters = state.filterOptions.map { TvMenuRow(it.label, isCurrent = it == state.filter) { actions.onFilter(it) } }
+    val filters =
+        state.filterOptions.map {
+            TvMenuRow(
+                stringResource(it.labelRes),
+                isCurrent = it == state.filter,
+            ) { actions.onFilter(it) }
+        }
     if (state.genres.isEmpty()) return filters
+    val allGenres = stringResource(R.string.library_all_genres)
+    val genreTitle = stringResource(R.string.library_genre)
     val genres =
         (listOf<String?>(null) + state.genres).map { genre ->
             TvMenuRow(
-                genre ?: "All Genres",
+                genre ?: allGenres,
                 isCurrent = genre == state.genre,
                 startsGroup = genre == null,
-                groupTitle = "Genre".takeIf { genre == null },
+                groupTitle = genreTitle.takeIf { genre == null },
             ) { actions.onGenre(genre) }
         }
     return filters + genres
@@ -434,21 +453,21 @@ private fun Empty(
     reload: (() -> Unit) -> Unit,
     modifier: Modifier,
 ) {
-    val filters = listOfNotNull(state.filter.takeIf { it != LibraryFilter.ALL }?.label, state.genre)
-    when {
-        filters.isNotEmpty() ->
-            Notice(
-                "Nothing matches the ${filters.joinToString(" + ")} filter.",
-                "Clear Filter",
-                {
-                    reload {
-                        actions.onFilter(LibraryFilter.ALL)
-                        actions.onGenre(null)
-                    }
-                },
-                modifier,
-            )
-        else -> Text("This library is empty.", modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
+    val nothing = nothingMatches(state.filter, state.genre)
+    if (nothing != null) {
+        Notice(
+            nothing.asString(),
+            stringResource(R.string.library_clear_filter),
+            {
+                reload {
+                    actions.onFilter(LibraryFilter.ALL)
+                    actions.onGenre(null)
+                }
+            },
+            modifier,
+        )
+    } else {
+        Text(stringResource(R.string.library_empty), modifier.announced(), color = SashimiTextSecondary, fontSize = 16.sp)
     }
 }
 

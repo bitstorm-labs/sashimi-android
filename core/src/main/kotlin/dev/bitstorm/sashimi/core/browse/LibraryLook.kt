@@ -2,21 +2,20 @@ package dev.bitstorm.sashimi.core.browse
 
 /** How a library's titles are laid out: the same four as in Sashimi for Apple. */
 enum class LibraryViewMode(
-    val label: String,
     /** How it is saved: never renamed. */
     val wire: String,
 ) {
     /** A grid of 2:3 covers, round ones for YouTube channels. */
-    POSTER("Poster", "poster"),
+    POSTER("poster"),
 
     /** A grid of 16:9 pictures. */
-    THUMBNAILS("Thumbnails", "thumbnails"),
+    THUMBNAILS("thumbnails"),
 
     /** Rows with a small cover, the title's facts and the start of its plot. */
-    INFO_LIST("Info List", "infoList"),
+    INFO_LIST("infoList"),
 
     /** Dense rows: title and year. */
-    LIST("List", "list"),
+    LIST("list"),
     ;
 
     val isRows: Boolean get() = this == INFO_LIST || this == LIST
@@ -24,21 +23,19 @@ enum class LibraryViewMode(
 
 /** How large the pictures of a grid are. */
 enum class LibraryPictureSize(
-    val label: String,
     val wire: String,
 ) {
-    SMALL("Small", "small"),
-    MEDIUM("Medium", "medium"),
-    LARGE("Large", "large"),
+    SMALL("small"),
+    MEDIUM("medium"),
+    LARGE("large"),
 }
 
 /** Which way a grid runs. Rows of titles always go down, and so does everything on a TV. */
 enum class LibraryScroll(
-    val label: String,
     val wire: String,
 ) {
-    DOWN("Up and Down", "down"),
-    SIDEWAYS("Sideways", "sideways"),
+    DOWN("down"),
+    SIDEWAYS("sideways"),
 }
 
 /** A library's layout. The size and the way it scrolls wait for the next grid while the titles are in rows. */

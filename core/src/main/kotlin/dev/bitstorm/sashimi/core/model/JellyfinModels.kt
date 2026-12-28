@@ -359,14 +359,12 @@ data class PublicSystemInfo(
 
 // MARK: - Media Segments (skip intro/credits via the intro-skipper plugin)
 
-enum class MediaSegmentType(
-    val displayName: String,
-) {
-    INTRO("Intro"),
-    OUTRO("Credits"),
-    PREVIEW("Preview"),
-    RECAP("Recap"),
-    UNKNOWN("Segment"),
+enum class MediaSegmentType {
+    INTRO,
+    OUTRO,
+    PREVIEW,
+    RECAP,
+    UNKNOWN,
     ;
 
     companion object {

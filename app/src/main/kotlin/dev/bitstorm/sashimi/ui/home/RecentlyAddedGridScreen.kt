@@ -22,6 +22,7 @@ import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /**
  * "See All" grid for a Home Recently Added row. Reuses [RecentlyAddedLoader] so
@@ -46,7 +47,7 @@ fun RecentlyAddedGridScreen(
 
     Scaffold(
         topBar = {
-            BackTopBar(title = "Recently Added $libraryName".cleanedYouTubeTitle(), onBack = onBack)
+            BackTopBar(title = uiText(R.string.home_recently_added, libraryName.cleanedYouTubeTitle()).asString(), onBack = onBack)
         },
     ) { padding ->
         val answer = data

@@ -6,7 +6,7 @@ import dev.bitstorm.sashimi.core.server.ServerCapabilities
  * Sort field for library browsing. `wire` is the Jellyfin SortBy value and
  * must be a member of Jellyfin's `ItemSortBy` enum (Jellyfin.Data/Enums/
  * ItemSortBy.cs): an unknown name fails the whole Items request with 400.
- * `label` is the menu title. Started as a port of
+ * Started as a port of
  * MobileLibraryBrowseView.LibrarySort; Year, Date Played, Critics Rating,
  * Quality and Random were added for sashimi-android#258.
  *
@@ -14,26 +14,25 @@ import dev.bitstorm.sashimi.core.server.ServerCapabilities
  */
 enum class LibrarySort(
     val wire: String,
-    val label: String,
 ) {
-    NAME("SortName", "Name"),
-    DATE_ADDED("DateCreated", "Date Added"),
-    RELEASE_DATE("PremiereDate", "Release Date"),
-    YEAR("ProductionYear", "Year"),
-    DATE_PLAYED("DatePlayed", "Date Played"),
-    COMMUNITY_RATING("CommunityRating", "Community Rating"),
-    CRITICS_RATING("CriticRating", "Critics Rating"),
-    RUNTIME("Runtime", "Runtime"),
+    NAME("SortName"),
+    DATE_ADDED("DateCreated"),
+    RELEASE_DATE("PremiereDate"),
+    YEAR("ProductionYear"),
+    DATE_PLAYED("DatePlayed"),
+    COMMUNITY_RATING("CommunityRating"),
+    CRITICS_RATING("CriticRating"),
+    RUNTIME("Runtime"),
 
     /**
      * Jellyfin has no "quality" sort. VideoBitRate orders by the item's total
-     * bitrate, the closest real measure; the label says so. Series carry no
+     * bitrate, the closest real measure; the menu title says so. Series carry no
      * bitrate, so TV libraries leave it out ([optionsFor]).
      */
-    QUALITY("VideoBitRate", "Quality (Bitrate)"),
+    QUALITY("VideoBitRate"),
 
     /** Server-side ORDER BY RANDOM(); [LibraryItemPager] keeps one draw stable across pages. */
-    RANDOM("Random", "Random"),
+    RANDOM("Random"),
     ;
 
     /** Whether Ascending/Descending means anything for this sort. */
@@ -62,13 +61,11 @@ enum class LibrarySort(
  * Watched / favorites filter. [isPlayed] / [isFavorite] map to the getItems
  * query params (null = don't constrain). Port of the Swift LibraryFilter.
  */
-enum class LibraryFilter(
-    val label: String,
-) {
-    ALL("All"),
-    UNWATCHED("Unwatched"),
-    WATCHED("Watched"),
-    FAVORITES("Favorites"),
+enum class LibraryFilter {
+    ALL,
+    UNWATCHED,
+    WATCHED,
+    FAVORITES,
     ;
 
     val isPlayed: Boolean?

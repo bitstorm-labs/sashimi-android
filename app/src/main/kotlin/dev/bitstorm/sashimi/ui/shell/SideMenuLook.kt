@@ -11,9 +11,12 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** The fixed destination a side-menu item opens; null for the ones that are not tabs on a phone. */
 internal val SideMenuItem.destination: Destination?
@@ -28,14 +31,14 @@ internal val SideMenuItem.destination: Destination?
             is SideMenuItem.Library, SideMenuItem.Requests, SideMenuItem.Dashboard, SideMenuItem.Channels -> null
         }
 
-internal val SideMenuItem.label: String
+internal val SideMenuItem.label: UiText
     get() =
         when (this) {
-            is SideMenuItem.Library -> name
-            SideMenuItem.Requests -> "Requests"
-            SideMenuItem.Dashboard -> "Dashboard"
-            SideMenuItem.Channels -> CHANNELS_TITLE
-            else -> destination?.label.orEmpty()
+            is SideMenuItem.Library -> UiText.Raw(name)
+            SideMenuItem.Requests -> uiText(R.string.home_requests)
+            SideMenuItem.Dashboard -> uiText(R.string.home_dashboard)
+            SideMenuItem.Channels -> UiText.Raw(CHANNELS_TITLE)
+            else -> destination?.let { uiText(it.labelRes) } ?: UiText.Raw("")
         }
 
 internal val SideMenuItem.icon: ImageVector

@@ -57,12 +57,14 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
@@ -297,6 +299,7 @@ private fun Rows(
     }
     val showsHero = if (isMovedByHand) isAtTop else rowInUse == 0
 
+    val hideWrapped = stringResource(R.string.home_hide_wrapped)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SashimiBackground, Color.Black)))) {
         val dim by animateFloatAsState(if (showsHero) 0f else 1f, label = "heroDim")
         TvHero(hero)
@@ -345,7 +348,7 @@ private fun Rows(
                             onWrappedMenu = { year, near ->
                                 openMenu =
                                     OpenMenu(row.key, "$year", wrappedHomeTitle(year), near) {
-                                        listOf(TvMenuRow("Hide Wrapped", Icons.Filled.VisibilityOff, onClick = onHideWrapped))
+                                        listOf(TvMenuRow(hideWrapped, Icons.Filled.VisibilityOff, onClick = onHideWrapped))
                                     }
                             },
                             heldId = openMenu?.takeIf { it.rowKey == row.key }?.card,
@@ -383,7 +386,7 @@ private fun HomeRow(
     heldId: String?,
 ) = Column(Modifier.padding(bottom = if (row.isWide) 26.dp else 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
     Text(
-        row.title,
+        row.title.asString(),
         Modifier.padding(PagePadding),
         fontSize = 20.sp,
         lineHeight = 24.sp,
@@ -477,6 +480,6 @@ private fun EmptyHome(isLoading: Boolean) =
         if (isLoading) {
             CircularProgressIndicator(color = SashimiAccent)
         } else {
-            Text("Start watching something to see it here.", color = SashimiTextSecondary, fontSize = 16.sp)
+            Text(stringResource(R.string.home_nothing_started), color = SashimiTextSecondary, fontSize = 16.sp)
         }
     }
