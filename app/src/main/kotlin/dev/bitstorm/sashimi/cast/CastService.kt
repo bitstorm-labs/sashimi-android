@@ -10,6 +10,7 @@ import android.os.PowerManager
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -27,6 +28,7 @@ import dev.bitstorm.sashimi.core.cast.CastPlayback
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,7 +40,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
 
 /**
  * Runs while something plays on a TV: the notification and the lock screen's controls, and what keeps this device up and
@@ -63,6 +64,14 @@ class CastService : MediaSessionService() {
         @Suppress("DEPRECATION")
         wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, name)
         wifi.setReferenceCounted(false)
+        val notification =
+            DefaultMediaNotificationProvider
+                .Builder(this)
+                .setChannelId("cast")
+                .setChannelName(R.string.cast_channel)
+                .build()
+        notification.setSmallIcon(R.drawable.ic_cast)
+        setMediaNotificationProvider(notification)
         ServiceLocator.casting?.playback?.let(::follow)
     }
 

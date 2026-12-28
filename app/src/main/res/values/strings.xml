@@ -23,6 +23,8 @@
     <string name="cast_audio">Audio</string>
     <string name="cast_subtitles">Subtitles</string>
     <string name="cast_no_subtitle">These subtitles can\'t be shown on the TV.</string>
+    <!-- The kind of notification, in the system's settings. -->
+    <string name="cast_channel">Playing on a TV</string>
     <string name="cast_trouble_connection">Couldn\'t connect to %1$s.</string>
     <string name="cast_trouble_network">%1$s is on another network. Connect this device to the same Wi-Fi.</string>
     <string name="cast_trouble_server">Couldn\'t get this from the server to play on %1$s.</string>
