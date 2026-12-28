@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.edit
 
+import android.app.Application
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.admin.CurrentUserDto
@@ -8,6 +9,7 @@ import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
 import dev.bitstorm.sashimi.core.edit.OfferedArtwork
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.english
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -19,8 +21,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class EditArtworkViewModelTest {
     @get:Rule val rule = ViewModelRule()
     private val server get() = rule.server
@@ -93,7 +100,11 @@ class EditArtworkViewModelTest {
             server.routes[use] = 500 to ""
             vm.use(poster)
             advanceUntilIdle()
-            assertEquals("Couldn't use that picture. Your server had a problem. Try again later.", vm.state.value.notice)
+            assertEquals(
+                "Couldn't use that picture. Your server had a problem. Try again later.",
+                vm.state.value.notice
+                    ?.english(),
+            )
             assertEquals(
                 listOf(poster),
                 vm.state.value.offers
@@ -147,6 +158,7 @@ class EditArtworkViewModelTest {
             assertEquals("without knowing where it is", 1, changes.size)
             assertTrue(
                 vm.state.value.notice
+                    ?.english()
                     .orEmpty()
                     .startsWith("Couldn't delete the picture."),
             )

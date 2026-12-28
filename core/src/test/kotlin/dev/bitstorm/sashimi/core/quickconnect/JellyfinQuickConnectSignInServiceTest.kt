@@ -2,8 +2,8 @@ package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.network.SignInMessages
-import dev.bitstorm.sashimi.core.network.signInFailureMessage
+import dev.bitstorm.sashimi.core.network.SignInFailure
+import dev.bitstorm.sashimi.core.network.signInFailure
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.ServerStore
 import dev.bitstorm.sashimi.core.session.SessionManager
@@ -256,9 +256,9 @@ class JellyfinQuickConnectSignInServiceTest {
             assertEquals(QuickConnectError.Disabled, failureOf { service.initiate(CANDIDATE) })
             assertEquals(QuickConnectError.Disabled, failureOf { service.isApproved(CANDIDATE, pending) })
             val refused = failureOf { service.signIn(CANDIDATE, pending) }!!
-            assertEquals(SignInMessages.NOT_ALLOWED, QuickConnectSignIn.message(refused))
+            assertEquals(QuickConnectFailure.SignIn(SignInFailure.NOT_ALLOWED), QuickConnectSignIn.failure(refused))
             val password = failureOf { session.login(CANDIDATE, "bob", "pw") }!!
-            assertEquals(SignInMessages.NOT_ALLOWED, signInFailureMessage(password))
+            assertEquals(SignInFailure.NOT_ALLOWED, signInFailure(password))
             assertTrue(session.isAuthenticated.value)
         }
 
@@ -279,7 +279,7 @@ class JellyfinQuickConnectSignInServiceTest {
 
             val error = failureOf { service.signIn(CANDIDATE, pending) }
 
-            assertEquals(QuickConnectSignIn.REFUSED_MESSAGE, QuickConnectSignIn.message(requireNotNull(error)))
+            assertEquals(QuickConnectFailure.SignInRefused, QuickConnectSignIn.failure(requireNotNull(error)))
             assertTrue(session.isAuthenticated.value)
             assertEquals("a", session.activeServerId.value)
             assertEquals(HOME, client.currentServerUrl)

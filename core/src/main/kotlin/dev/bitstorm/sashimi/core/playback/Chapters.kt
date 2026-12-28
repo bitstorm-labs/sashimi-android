@@ -24,6 +24,12 @@ fun BaseItemDto.playerChapters(videoEndMs: Long? = null): List<PlayerChapter> {
         .orEmpty()
 }
 
+/** What a chapter is called; the app words it. A null [number] is not said (the [title] has it), nor a null [title]. */
+data class ChapterName(
+    val number: Int?,
+    val title: String?,
+)
+
 /** What the players say of a title's chapters, as on Apple. */
 object Chapters {
     /** Where each starts, as a fraction of the bar. The opening one and any past the end have no mark. */
@@ -56,20 +62,20 @@ object Chapters {
     fun name(
         chapters: List<PlayerChapter>,
         index: Int,
-    ): String {
+    ): ChapterName {
         val number = index + 1
         val title = chapters[index].title?.trim().orEmpty()
         return when {
-            title.isEmpty() -> "Chapter $number"
-            Regex("\\p{L}+ 0*$number").matches(title) -> title
-            else -> "Chapter $number · $title"
+            title.isEmpty() -> ChapterName(number, null)
+            Regex("\\p{L}+ 0*$number").matches(title) -> ChapterName(null, title)
+            else -> ChapterName(number, title)
         }
     }
 
     fun nameAt(
         chapters: List<PlayerChapter>,
         positionMs: Long,
-    ): String? = indexAt(chapters, positionMs)?.let { name(chapters, it) }
+    ): ChapterName? = indexAt(chapters, positionMs)?.let { name(chapters, it) }
 
     private const val SEEK_SLACK_MS = 10
 }

@@ -6,11 +6,10 @@ import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 /** When Home has its Shuffle button. */
 enum class HomeShuffleButton(
     val key: String,
-    val label: String,
 ) {
-    ALWAYS("always", "Always"),
-    PORTRAIT("portrait", "In portrait only"),
-    OFF("off", "Never"),
+    ALWAYS("always"),
+    PORTRAIT("portrait"),
+    OFF("off"),
     ;
 
     fun isShown(isPortrait: Boolean) = this == ALWAYS || (this == PORTRAIT && isPortrait)

@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -41,9 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -94,6 +98,7 @@ import dev.bitstorm.sashimi.ui.detail.DetailScreen
 import dev.bitstorm.sashimi.ui.downloads.DownloadsDestinationIcon
 import dev.bitstorm.sashimi.ui.downloads.DownloadsScreen
 import dev.bitstorm.sashimi.ui.downloads.OfflineHomeScreen
+import dev.bitstorm.sashimi.ui.downloads.deletedAfterWatching
 import dev.bitstorm.sashimi.ui.edit.EditArtworkScreen
 import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
 import dev.bitstorm.sashimi.ui.home.HomeScreen
@@ -149,6 +154,7 @@ import dev.bitstorm.sashimi.ui.search.SearchScreen
 import dev.bitstorm.sashimi.ui.settings.SettingsScreen
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.wrapped.WrappedStoryRoute
 
 /**
@@ -262,7 +268,9 @@ private fun AppShell(
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        ServiceLocator.downloadManager.deletedAfterWatching.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        ServiceLocator.downloadManager.deletedAfterWatching.collect {
+            Toast.makeText(context, deletedAfterWatching(it).resolve(context.resources), Toast.LENGTH_SHORT).show()
+        }
     }
     val destinations =
         dev.bitstorm.sashimi.core.home.PrimaryTab
@@ -654,8 +662,11 @@ private fun AppShell(
                                 selected = currentDestination.isOnTab(dest),
                                 onClick = { navigateToTab(dest) },
                                 icon = { DestinationIcon(dest) },
-                                // Six or seven tabs with Lists and the Watchlist: a smaller label keeps "Downloads" whole on a phone.
-                                label = { NavLabel(dest.label, small = destinations.size > 5) },
+                                // Six or seven tabs with Lists and the Watchlist: smaller, shorter labels keep them whole on a phone.
+                                label = {
+                                    val small = destinations.size > 5
+                                    NavLabel(stringResource(if (small) dest.shortLabelRes else dest.labelRes), small)
+                                },
                             )
                         }
                     }
@@ -739,9 +750,9 @@ private fun AppShell(
                                     }
                                 },
                                 icon = {
-                                    if (dest != null) DestinationIcon(dest) else Icon(item.icon, contentDescription = item.label)
+                                    if (dest != null) DestinationIcon(dest) else Icon(item.icon, contentDescription = item.label.asString())
                                 },
-                                label = { NavLabel(item.label) },
+                                label = { NavLabel(item.label.asString()) },
                             )
                         }
                     }
@@ -768,9 +779,9 @@ private fun AppShell(
 @Composable
 private fun DestinationIcon(dest: Destination) {
     if (dest == Destination.DOWNLOADS) {
-        DownloadsDestinationIcon(dest.icon, dest.label)
+        DownloadsDestinationIcon(dest.icon, stringResource(dest.labelRes))
     } else {
-        Icon(dest.icon, contentDescription = dest.label)
+        Icon(dest.icon, contentDescription = stringResource(dest.labelRes))
     }
 }
 
@@ -798,26 +809,35 @@ private fun NavDestination?.isOnTab(dest: Destination): Boolean =
 /**
  * Tab label that stays on one line. A system font scale above 1.2 is capped here
  * (the tab icon carries the meaning), otherwise at 2.0 "Libraries"/"Downloads"
- * broke mid-word; ellipsis is the last resort on a very narrow item.
+ * broke mid-word. A word too wide for its item shrinks, down to [MIN_NAV_LABEL_SIZE]
+ * whatever the font scale; ellipsis is the last resort.
  */
 @Composable
-private fun NavLabel(
+internal fun NavLabel(
     text: String,
     small: Boolean = false,
 ) {
     val density = LocalDensity.current
-    CompositionLocalProvider(
-        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_NAV_LABEL_FONT_SCALE)),
-    ) {
+    val fontScale = density.fontScale.coerceAtMost(MAX_NAV_LABEL_FONT_SCALE)
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
         Text(
             text,
+            // The last tab ends where the screen does: a long word shrinks rather than touch it.
+            modifier = Modifier.padding(horizontal = NAV_LABEL_MARGIN),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            fontSize = if (small) 11.sp else TextUnit.Unspecified,
+            autoSize =
+                TextAutoSize.StepBased(
+                    minFontSize = MIN_NAV_LABEL_SIZE / fontScale.coerceAtLeast(1f),
+                    maxFontSize = if (small) 11.sp else LocalTextStyle.current.fontSize,
+                    stepSize = 0.5.sp,
+                ),
             letterSpacing = if (small) 0.sp else TextUnit.Unspecified,
         )
     }
 }
 
 private const val MAX_NAV_LABEL_FONT_SCALE = 1.2f
+private val NAV_LABEL_MARGIN = 2.dp
+private val MIN_NAV_LABEL_SIZE = 8.sp

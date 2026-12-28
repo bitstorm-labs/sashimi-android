@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dev.bitstorm.sashimi.core.cast.CastPlayback
 import dev.bitstorm.sashimi.core.cast.CastState
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.ui.player.NowPlaying
 import dev.bitstorm.sashimi.ui.player.PlayerViewModel
 import kotlin.math.roundToInt
@@ -26,6 +27,7 @@ internal class CastSessionPlayer(
     private val playback: CastPlayback,
     looper: Looper,
     private val connectingLine: (tvName: String) -> String,
+    private val episodeLetters: () -> EpisodeLetters,
 ) : SimpleBasePlayer(looper) {
     /** The picture, and the title it is of. */
     private var picture: Pair<String, ByteArray?>? = null
@@ -117,7 +119,7 @@ internal class CastSessionPlayer(
 
     private fun title(state: CastState): MediaItemData {
         // The address of the picture is left out on purpose.
-        val now = state.item?.let { item -> NowPlaying.from(item) { null } }
+        val now = state.item?.let { item -> NowPlaying.from(item, episodeLetters()) { null } }
         val line = listOfNotNull(now?.subtitle, state.tvName).joinToString(" · ")
         val words =
             MediaMetadata

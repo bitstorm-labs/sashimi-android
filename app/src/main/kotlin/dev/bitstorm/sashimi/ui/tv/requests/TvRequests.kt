@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrDiscover
 import dev.bitstorm.sashimi.core.seerr.SeerrDiscoverSlider
@@ -62,6 +64,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSearchItem
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.RequestsViewModel
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
@@ -101,7 +104,7 @@ fun TvRequestsScreen(
     LaunchedEffect(list.errorMessage, list.rows.isEmpty()) {
         val error = list.errorMessage
         if (error != null && list.rows.isNotEmpty()) {
-            TvToast.show(context, error, isFailure = true, length = Toast.LENGTH_LONG)
+            TvToast.show(context, error.words().resolve(context.resources), isFailure = true, length = Toast.LENGTH_LONG)
             vm.clearListError()
         }
     }
@@ -164,11 +167,11 @@ internal class TvRequestsActions(
 )
 
 private enum class Tab(
-    val title: String,
+    val title: Int,
     val icon: ImageVector,
 ) {
-    DISCOVER("Discover", Icons.Filled.AutoAwesome),
-    REQUESTS("Requests", Icons.Filled.AllInbox),
+    DISCOVER(R.string.requests_tab_discover, Icons.Filled.AutoAwesome),
+    REQUESTS(R.string.requests_title, Icons.Filled.AllInbox),
 }
 
 @Composable
@@ -229,7 +232,7 @@ internal fun TvRequests(
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Requests", fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.requests_title), fontSize = 27.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.size(22.dp))
             Row(
                 // Up from the page is to the open tab: the other one would be a step away from it.
@@ -238,7 +241,7 @@ internal fun TvRequests(
             ) {
                 Tab.entries.forEach { entry ->
                     TvPill(
-                        entry.title,
+                        stringResource(entry.title),
                         isSelected = entry == tab,
                         onClick = { tab = entry },
                         if (entry == tab) Modifier.focusRequester(tabs) else Modifier,
@@ -247,7 +250,7 @@ internal fun TvRequests(
                 }
             }
             Text(
-                "from ${state.appTitle}",
+                stringResource(R.string.requests_from_app, state.appTitle),
                 Modifier.weight(1f),
                 color = SashimiTextSecondary,
                 fontSize = 13.sp,
@@ -300,11 +303,16 @@ private fun SignedOut(
     val button = remember { FocusRequester() }
     TvFirstFocus(button)
     Text(
-        if (isExpired) "Your $appTitle sign-in has expired." else "Sign in to $appTitle to request movies and shows.",
+        stringResource(if (isExpired) R.string.requests_expired else R.string.requests_sign_in_to_request, appTitle),
         color = SashimiTextSecondary,
         fontSize = 17.sp,
     )
-    TvButton(if (isExpired) "Sign In Again" else "Sign In", onSignIn, Modifier.focusRequester(button), style = TvButtonStyle.Large)
+    TvButton(
+        stringResource(if (isExpired) R.string.requests_sign_in_again else R.string.common_sign_in),
+        onSignIn,
+        Modifier.focusRequester(button),
+        style = TvButtonStyle.Large,
+    )
 }
 
 /** One of a few, the chosen one filled. */

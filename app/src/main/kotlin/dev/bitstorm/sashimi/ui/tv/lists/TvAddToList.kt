@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -44,13 +45,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.SharedList
-import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.lists.AddToListViewModel
 import dev.bitstorm.sashimi.ui.lists.pickerMeta
+import dev.bitstorm.sashimi.ui.lists.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -67,6 +69,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Add to List for a title's page: the phone's view model, in a side panel. [onDone] closes it; the caller moves focus back. */
 @Composable
@@ -82,8 +87,8 @@ internal fun TvAddToListPanel(
     var isOpen by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { isOpen = false } }
     val person = remember { TvToast.person }
-    val done: (String, Boolean) -> Unit = { message, isFailure ->
-        TvToast.show(context, message, isFailure, person = person)
+    val done: (UiText, Boolean) -> Unit = { message, isFailure ->
+        TvToast.show(context, message.resolve(context.resources), isFailure, person = person)
         if (isOpen) onDone()
     }
     TvAddToList(
@@ -111,22 +116,40 @@ internal fun TvAddToList(
     var isNaming by rememberSaveable { mutableStateOf(false) }
     var startsOnNew by remember { mutableStateOf(false) }
     if (isNaming) {
-        TvListNamePanel("New List", "Create and Add", onDismiss = { isNaming = false }, onDone = onCreate, isBusy = state.busy)
+        TvListNamePanel(stringResource(R.string.lists_new_list), stringResource(R.string.lists_create_and_add), onDismiss = {
+            isNaming =
+                false
+        }, onDone = onCreate, isBusy = state.busy)
         return
     }
     val rows =
         buildList {
             state.watchlist?.let { row ->
-                val note = if (row.alreadyOn) ALREADY_ON else listOfNotNull("Private", row.count).joinToString(" · ")
-                add(Choice("watchlist", Watchlist.NAME, note, Icons.Filled.Bookmark, row.alreadyOn, onAddToWatchlist))
+                val note =
+                    when {
+                        row.alreadyOn -> stringResource(R.string.lists_already_on_this)
+                        else ->
+                            row.count?.let { stringResource(R.string.lists_private_count, it) }
+                                ?: stringResource(R.string.lists_private)
+                    }
+                add(
+                    Choice(
+                        "watchlist",
+                        stringResource(R.string.lists_watchlist),
+                        note,
+                        Icons.Filled.Bookmark,
+                        row.alreadyOn,
+                        onAddToWatchlist,
+                    ),
+                )
             }
             state.rows.forEach { row ->
-                val note = if (row.alreadyOn) ALREADY_ON else pickerMeta(row.list)
+                val note = if (row.alreadyOn) stringResource(R.string.lists_already_on_this) else pickerMeta(row.list)
                 add(Choice(row.list.id, row.list.name, note, Icons.AutoMirrored.Filled.PlaylistPlay, row.alreadyOn) { onAdd(row.list) })
             }
             if (!state.isLoading && state.error == null && state.showsLists) {
                 add(
-                    Choice(NEW, "New List…", null, Icons.Filled.Add, isOff = false) {
+                    Choice(NEW, stringResource(R.string.lists_new_ellipsis), null, Icons.Filled.Add, isOff = false) {
                         startsOnNew = true
                         isNaming = true
                     },
@@ -149,7 +172,7 @@ internal fun TvAddToList(
             }
         }
         Text(
-            "Add “$title” to…",
+            stringResource(R.string.lists_add_to_title, title),
             Modifier.announced().padding(top = 27.dp, bottom = 9.dp),
             fontSize = 19.sp,
             lineHeight = 23.sp,
@@ -178,11 +201,16 @@ internal fun TvAddToList(
                     )
                 }
             }
-            val error = state.error
+            val error = state.error?.words?.asString()
             when {
                 failure != null -> {
                     val isUnreachable = failure == ServerFailure.UNREACHABLE
-                    val why = if (isUnreachable) "Can't reach your server." else "Couldn't load your lists. ${failure.hint}"
+                    val why =
+                        if (isUnreachable) {
+                            stringResource(R.string.lists_picker_unreachable)
+                        } else {
+                            failure.after(R.string.lists_picker_load_failed).asString()
+                        }
                     Text(
                         why,
                         Modifier.announced(),
@@ -191,7 +219,7 @@ internal fun TvAddToList(
                     )
                     Row(Modifier.padding(top = 13.dp), Arrangement.spacedBy(14.dp)) {
                         TvTryAgain(state.isLoading, onRetry, Modifier.focusRequester(waiting), TvButtonStyle.Submit)
-                        TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
+                        TvButton(stringResource(R.string.common_cancel), onDismiss, style = TvButtonStyle.Submit)
                     }
                 }
                 error != null -> Text(error, Modifier.announced().padding(top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
@@ -200,15 +228,21 @@ internal fun TvAddToList(
                         CircularProgressIndicator(Modifier.size(26.dp), color = SashimiAccent)
                     }
             }
-            if (state.busy) Text("Saving…", Modifier.padding(start = 13.dp, top = 8.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+            if (state.busy) {
+                Text(
+                    stringResource(R.string.common_saving),
+                    Modifier.padding(start = 13.dp, top = 8.dp),
+                    color = SashimiTextSecondary,
+                    fontSize = 14.sp,
+                )
+            }
             if (rows.isEmpty() && failure == null) {
-                TvButton("Cancel", onDismiss, Modifier.focusRequester(waiting), style = TvButtonStyle.Submit)
+                TvButton(stringResource(R.string.common_cancel), onDismiss, Modifier.focusRequester(waiting), style = TvButtonStyle.Submit)
             }
         }
     }
 }
 
-private const val ALREADY_ON = "Already on this list"
 private const val NEW = "new list"
 
 private class Choice(

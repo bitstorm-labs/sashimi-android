@@ -35,6 +35,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -47,12 +48,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApproval
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalClient
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalState
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectPhase
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -94,8 +98,8 @@ private val ApprovedGreen = Color(0xFF34C759)
 @Composable
 fun SignInTvDialog(
     state: QuickConnectApprovalState,
-    userName: String,
-    serverName: String,
+    userName: String?,
+    serverName: String?,
     onCodeChange: (String) -> Unit,
     onApprove: () -> Unit,
     onDismiss: () -> Unit,
@@ -104,10 +108,10 @@ fun SignInTvDialog(
     val approved = state.phase == QuickConnectPhase.Approved
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Sign In a TV") },
+        title = { Text(stringResource(R.string.settings_sign_in_tv)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Enter the code shown on the TV.")
+                Text(stringResource(R.string.settings_tv_code_intro))
                 CodeEntry(
                     code = state.code,
                     enabled = !approving && !approved,
@@ -115,34 +119,51 @@ fun SignInTvDialog(
                     onDone = { if (state.canApprove) onApprove() },
                 )
                 Text(
-                    "Signs the TV in as $userName on $serverName.",
+                    signsInText(userName, serverName),
                     style = MaterialTheme.typography.bodySmall,
                     color = SashimiTextSecondary,
                 )
                 when (val phase = state.phase) {
-                    QuickConnectPhase.Approved -> ResultLine(Icons.Filled.CheckCircle, "TV signed in", ApprovedGreen)
+                    QuickConnectPhase.Approved ->
+                        ResultLine(
+                            Icons.Filled.CheckCircle,
+                            stringResource(R.string.settings_tv_signed_in),
+                            ApprovedGreen,
+                        )
                     is QuickConnectPhase.Failed ->
-                        ResultLine(Icons.Filled.Error, phase.message, MaterialTheme.colorScheme.error)
+                        ResultLine(Icons.Filled.Error, phase.failure.words.asString(), MaterialTheme.colorScheme.error)
                     QuickConnectPhase.Entering, QuickConnectPhase.Approving -> Unit
                 }
             }
         },
         confirmButton = {
             if (approved) {
-                TextButton(onClick = onDismiss) { Text("Done") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) }
             } else {
                 TextButton(onClick = onApprove, enabled = state.canApprove) {
                     if (approving) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("Approve")
+                        Text(stringResource(R.string.settings_approve))
                     }
                 }
             }
         },
-        dismissButton = if (approved) null else ({ TextButton(onClick = onDismiss) { Text("Cancel") } }),
+        dismissButton = if (approved) null else ({ TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } }),
     )
 }
+
+@Composable
+private fun signsInText(
+    userName: String?,
+    serverName: String?,
+): String =
+    when {
+        userName != null && serverName != null -> stringResource(R.string.settings_tv_signs_in, userName, serverName)
+        serverName != null -> stringResource(R.string.settings_tv_signs_in_you, serverName)
+        userName != null -> stringResource(R.string.settings_tv_signs_in_this_server, userName)
+        else -> stringResource(R.string.settings_tv_signs_in_you_this_server)
+    }
 
 @Composable
 private fun ResultLine(
@@ -171,6 +192,7 @@ private fun CodeEntry(
     val focusRequester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    val fieldName = stringResource(R.string.settings_tv_code)
 
     BasicTextField(
         // The caret is pinned to the end: the boxes can't show one mid-code,
@@ -187,7 +209,7 @@ private fun CodeEntry(
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
                 .onFocusChanged { focused = it.isFocused }
-                .semantics { contentDescription = "TV code" },
+                .semantics { contentDescription = fieldName },
         decorationBox = {
             Row(
                 modifier = Modifier.fillMaxWidth(),

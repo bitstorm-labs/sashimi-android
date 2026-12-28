@@ -9,6 +9,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.LinkPrompt
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvPageFocus
@@ -36,20 +38,20 @@ internal fun TvWatchlistPrompts(
         // The server keeps the sign-in, so this is asked, never assumed.
         LinkPrompt.Offer ->
             TvDialog(
-                title = "Sync your Watchlist?",
-                text = "Also sync your Watchlist with this Plex account? Your Jellyfin server will keep a Plex sign-in to do it.",
-                dismissLabel = "Not Now",
+                title = stringResource(R.string.lists_sync_title),
+                text = stringResource(R.string.lists_sync_explained),
+                dismissLabel = stringResource(R.string.lists_not_now_title),
                 onDismiss = { answer(false) },
-                confirmLabel = "Sync",
+                confirmLabel = stringResource(R.string.lists_sync),
                 onConfirm = { answer(true) },
             )
         is LinkPrompt.Replace ->
             TvDialog(
-                title = "Switch Plex account?",
-                text = "Sync your Watchlist with Plex account ${prompt.username} instead?",
-                dismissLabel = "Keep",
+                title = stringResource(R.string.lists_switch_title),
+                text = stringResource(R.string.lists_sync_instead, prompt.username),
+                dismissLabel = stringResource(R.string.lists_keep),
                 onDismiss = { answer(false) },
-                confirmLabel = "Switch",
+                confirmLabel = stringResource(R.string.lists_switch),
                 onConfirm = { answer(true) },
             )
         null -> Unit

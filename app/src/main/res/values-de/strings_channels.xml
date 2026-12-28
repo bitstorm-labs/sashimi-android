@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="channels_reminder_starts_in_spoken">Beginnt in %1$s auf %2$s</string>
+    <string name="channels_guide_load_failed">Das Programm konnte nicht geladen werden.</string>
+</resources>

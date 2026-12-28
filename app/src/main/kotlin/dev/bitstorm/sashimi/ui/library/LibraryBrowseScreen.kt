@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
@@ -68,6 +71,8 @@ import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -101,7 +106,7 @@ fun LibraryBrowseScreen(
     }
     val isYouTube = YouTubeLibrary.matches(libraryName)
     val context = LocalContext.current.applicationContext
-    val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    val say: (UiText) -> Unit = { Toast.makeText(context, it.resolve(context.resources), Toast.LENGTH_LONG).show() }
 
     // Without the search field: what a grid has.
     var page by remember { mutableStateOf(DpSize.Zero) }
@@ -115,12 +120,20 @@ fun LibraryBrowseScreen(
 
     Scaffold(
         topBar = {
-            BackTopBar(title = state.openGroup ?: libraryName, onBack = { if (state.openGroup != null) vm.openGroup(null) else onBack() }) {
+            BackTopBar(title = state.openGroup?.let { groupName(it, state.look.grouping).asString() } ?: libraryName, onBack = {
+                if (state.openGroup !=
+                    null
+                ) {
+                    vm.openGroup(null)
+                } else {
+                    onBack()
+                }
+            }) {
                 if (!isYouTube) {
                     IconButton(onClick = {
                         scope.launch { vm.shuffleItem(say)?.let { open(it.id, libraryName) } }
                     }) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+                        Icon(Icons.Filled.Shuffle, contentDescription = stringResource(R.string.common_shuffle))
                     }
                 }
                 val lines = rememberLineHeights()
@@ -163,7 +176,9 @@ fun LibraryBrowseScreen(
             OutlinedTextField(
                 value = state.searchText,
                 onValueChange = vm::setSearchText,
-                placeholder = { Text(if (state.openGroup == null) "Search this library" else "Search these titles") },
+                placeholder = {
+                    Text(stringResource(if (state.openGroup == null) R.string.library_search else R.string.library_search_titles))
+                },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -178,8 +193,8 @@ fun LibraryBrowseScreen(
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(notice, color = SashimiTextTertiary)
-                            TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
+                            Text(notice.asString(), color = SashimiTextTertiary)
+                            TextButton(onClick = vm::retry) { Text(stringResource(R.string.common_try_again), color = SashimiAccent) }
                         }
                     }
                 }
@@ -188,7 +203,7 @@ fun LibraryBrowseScreen(
                     state.isLoading && state.items.isEmpty() || state.awaitsGroups ->
                         Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     state.error != null && state.items.isEmpty() ->
-                        CannotLoad(state.error.orEmpty(), vm::retry)
+                        CannotLoad(state.error?.asString().orEmpty(), vm::retry)
                     displayed.isEmpty() ->
                         EmptyState(
                             searchText = state.searchText,
@@ -254,15 +269,16 @@ fun LibraryBrowseScreen(
     }
 }
 
+@Composable
 private fun countText(
     shown: Int,
     total: Int,
     searchText: String,
 ): String =
     if (searchText.isNotBlank()) {
-        "$shown of $total items"
+        pluralStringResource(R.plurals.library_items_shown, total, shown, total)
     } else {
-        "$total item${if (total == 1) "" else "s"}"
+        pluralStringResource(R.plurals.library_items, total, total)
     }
 
 /** The layout, for a grid how large its pictures are, and what the titles are gathered by. */
@@ -274,7 +290,7 @@ internal fun ViewMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
-        Icon(look.mode.icon, contentDescription = "View")
+        Icon(look.mode.icon, contentDescription = stringResource(R.string.library_view))
     }
 
     @Composable
@@ -292,21 +308,21 @@ internal fun ViewMenu(
         },
     )
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        LibraryViewMode.entries.forEach { Choice(it.label, it == look.mode, look.copy(mode = it)) }
+        LibraryViewMode.entries.forEach { Choice(stringResource(it.labelRes), it == look.mode, look.copy(mode = it)) }
         if (!look.mode.isRows && sizes.size > 1) {
             HorizontalDivider()
-            MenuHeading("Size")
+            MenuHeading(stringResource(R.string.library_size))
             val current = look.size.takeIf { it in sizes } ?: LibraryPictureSize.MEDIUM
-            sizes.forEach { Choice(it.label, it == current, look.copy(size = it)) }
+            sizes.forEach { Choice(stringResource(it.labelRes), it == current, look.copy(size = it)) }
         }
         if (!look.mode.isRows) {
             HorizontalDivider()
-            MenuHeading("Scroll")
-            LibraryScroll.entries.forEach { Choice(it.label, it == look.scroll, look.copy(scroll = it)) }
+            MenuHeading(stringResource(R.string.library_scroll))
+            LibraryScroll.entries.forEach { Choice(stringResource(it.labelRes), it == look.scroll, look.copy(scroll = it)) }
         }
         HorizontalDivider()
-        MenuHeading("Group by")
-        LibraryGrouping.entries.forEach { Choice(it.label, it == look.grouping, look.copy(grouping = it)) }
+        MenuHeading(stringResource(R.string.library_group_by))
+        LibraryGrouping.entries.forEach { Choice(stringResource(it.labelRes), it == look.grouping, look.copy(grouping = it)) }
     }
 }
 
@@ -329,12 +345,12 @@ private fun SortMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Filled.SwapVert, contentDescription = "Sort")
+        Icon(Icons.Filled.SwapVert, contentDescription = stringResource(R.string.library_sort))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         options.forEach { option ->
             DropdownMenuItem(
-                text = { Text(option.label) },
+                text = { Text(stringResource(option.labelRes)) },
                 leadingIcon = { if (option == sort) Icon(Icons.Filled.Check, contentDescription = null) },
                 onClick = {
                     open = false
@@ -346,7 +362,7 @@ private fun SortMenu(
         if (sort.isDirectional) {
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(if (direction == SortDirection.ASCENDING) "Ascending" else "Descending") },
+                text = { Text(stringResource(direction.labelRes)) },
                 onClick = {
                     open = false
                     onToggleDirection()
@@ -367,12 +383,12 @@ private fun FilterMenu(
 ) {
     var open by remember { mutableStateOf(false) }
     IconButton(onClick = { open = true }) {
-        Icon(Icons.Filled.FilterList, contentDescription = "Filter")
+        Icon(Icons.Filled.FilterList, contentDescription = stringResource(R.string.library_filter))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         options.forEach { option ->
             DropdownMenuItem(
-                text = { Text(option.label) },
+                text = { Text(stringResource(option.labelRes)) },
                 leadingIcon = { if (option == filter) Icon(Icons.Filled.Check, contentDescription = null) },
                 onClick = {
                     open = false
@@ -382,10 +398,10 @@ private fun FilterMenu(
         }
         if (genres.isNotEmpty()) {
             HorizontalDivider()
-            MenuHeading("Genre")
+            MenuHeading(stringResource(R.string.library_genre))
             (listOf<String?>(null) + genres).forEach { option ->
                 DropdownMenuItem(
-                    text = { Text(option ?: "All Genres") },
+                    text = { Text(option ?: stringResource(R.string.library_all_genres)) },
                     leadingIcon = { if (option == genre) Icon(Icons.Filled.Check, contentDescription = null) },
                     onClick = {
                         open = false
@@ -408,13 +424,12 @@ private fun EmptyState(
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             when {
                 searchText.isNotBlank() ->
-                    Text("No results for \"$searchText\"", color = SashimiTextSecondary)
+                    Text(stringResource(R.string.library_no_results, searchText), color = SashimiTextSecondary)
                 filter != LibraryFilter.ALL || genre != null -> {
-                    val active = listOfNotNull(filter.takeIf { it != LibraryFilter.ALL }?.label, genre).joinToString(" + ")
-                    Text("Nothing matches the $active filter.", color = SashimiTextSecondary)
-                    TextButton(onClick = onClearFilter) { Text("Clear Filter") }
+                    Text(nothingMatches(filter, genre)?.asString().orEmpty(), color = SashimiTextSecondary)
+                    TextButton(onClick = onClearFilter) { Text(stringResource(R.string.library_clear_filter)) }
                 }
-                else -> Text("This library is empty.", color = SashimiTextTertiary)
+                else -> Text(stringResource(R.string.library_empty), color = SashimiTextTertiary)
             }
         }
     }

@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.lists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.AddResult
 import dev.bitstorm.sashimi.core.lists.AddToListPicker
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
@@ -21,6 +22,8 @@ import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.OptimisticToggle
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,35 +41,40 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.CoroutineContext
 
 /** What a failed list call tells the user. */
-internal fun listErrorMessage(e: Throwable): String =
+internal fun listErrorMessage(e: Throwable): UiText =
     when (e) {
-        is NoEpisodesException -> e.message ?: "This show has no episodes to add yet."
-        is ListMadeWithoutTitleException -> "“${e.listName}” was made, but this title couldn't be added to it."
-        is JellyfinError.Forbidden -> "Only the person who made this list can change it."
+        is NoEpisodesException -> uiText(R.string.lists_no_episodes)
+        is ListMadeWithoutTitleException -> uiText(R.string.lists_made_without_title, e.listName)
+        is JellyfinError.Forbidden -> uiText(R.string.lists_only_maker_changes)
         else ->
             when (ServerFailure.of(e)) {
-                ServerFailure.GONE -> "This list is no longer available."
-                ServerFailure.UNREACHABLE -> "$UNREACHABLE Try again."
-                else -> "$SERVER_PROBLEM Try again."
+                ServerFailure.GONE -> uiText(R.string.lists_gone)
+                ServerFailure.UNREACHABLE -> UiText.Sentences(listOf(UNREACHABLE, TRY_AGAIN))
+                else -> UiText.Sentences(listOf(SERVER_PROBLEM, TRY_AGAIN))
             }
     }
 
-internal const val UNREACHABLE = "Couldn't reach your server."
-internal const val SERVER_PROBLEM = "Your server had a problem."
+internal val UNREACHABLE = uiText(R.string.lists_unreachable)
+internal val SERVER_PROBLEM = uiText(R.string.lists_server_problem)
+private val TRY_AGAIN = uiText(R.string.common_try_again_sentence)
 
 /** [listErrorMessage] for all the lists at once, which can't be gone. */
-internal fun listsErrorMessage(e: Throwable): String =
-    if (ServerFailure.ofServer(e) == ServerFailure.UNREACHABLE) "$UNREACHABLE Try again." else listErrorMessage(e)
+internal fun listsErrorMessage(e: Throwable): UiText =
+    if (ServerFailure.ofServer(e) == ServerFailure.UNREACHABLE) {
+        UiText.Sentences(listOf(UNREACHABLE, TRY_AGAIN))
+    } else {
+        listErrorMessage(e)
+    }
 
 /** [listErrorMessage] for the Watchlist, which has nobody else's lists in it. */
-internal fun watchlistErrorMessage(e: Throwable): String =
-    if (e is JellyfinError.Forbidden) "Your server doesn't allow it." else listErrorMessage(e)
+internal fun watchlistErrorMessage(e: Throwable): UiText =
+    if (e is JellyfinError.Forbidden) uiText(R.string.lists_watchlist_forbidden) else listErrorMessage(e)
 
 // MARK: - Lists page
 
 data class ListsUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
     val mine: List<SharedList> = emptyList(),
     val others: List<SharedList> = emptyList(),
     val subscribed: Set<String> = emptySet(),
@@ -94,8 +102,8 @@ class ListsViewModel(
     private val _state = MutableStateFlow(ListsUiState())
     val state: StateFlow<ListsUiState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     private val resumeGate = ResumeRefreshGate()
 
@@ -162,7 +170,12 @@ class ListsViewModel(
                     load()
                     // Not on somebody who has gone on to another page.
                     if (viewModelScope.isActive) onCreated(id)
-                }.onFailure { _messages.say(listErrorMessage(it), lateMessage("Couldn't create “${name.trim()}”.", it)) }
+                }.onFailure {
+                    _messages.say(
+                        listErrorMessage(it),
+                        lateMessage(uiText(R.string.lists_create_failed_named, name.trim()), it),
+                    )
+                }
         }
     }
 }
@@ -174,7 +187,7 @@ data class ListDetailUiState(
     val list: SharedList? = null,
     /** 404: deleted, or made private by its owner. */
     val gone: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     /** Why there is no [list] to show; stays while it is asked for again. */
     val failure: ServerFailure? = null,
     val subscribed: Boolean = false,
@@ -190,13 +203,13 @@ class ListDetailViewModel(
     private val listId: String,
     private val service: SharedListsService = ServiceLocator.sharedLists,
     /** Tells the viewer once they have left this page. */
-    private val notice: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+    private val notice: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     private val _state = MutableStateFlow(ListDetailUiState())
     val state: StateFlow<ListDetailUiState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     private val resumeGate = ResumeRefreshGate()
 
@@ -307,7 +320,13 @@ class ListDetailViewModel(
         launchForGood(service.forThisSession()) {
             runCatchingCancellable { block(list) }
                 .onSuccess { if (reload) load(markSeen = false) }
-                .onFailure { _messages.say(listErrorMessage(it), lateMessage("Couldn't change “${list.name}”.", it), notice) }
+                .onFailure {
+                    _messages.say(
+                        listErrorMessage(it),
+                        lateMessage(uiText(R.string.lists_change_failed_named, list.name), it),
+                        notice,
+                    )
+                }
         }
     }
 
@@ -341,7 +360,8 @@ class ListDetailViewModel(
                 _state.update { s -> s.copy(list = s.list?.copy(isPublic = now)) }
                 // Wherever the viewer is by now: they would believe the list is private.
                 if (now != isPublic) {
-                    _messages.say("The server kept “${list.name}” ${if (now) "public" else "private"}. Try again.", elsewhere = notice)
+                    val kept = if (now) R.string.lists_server_kept_public else R.string.lists_server_kept_private
+                    _messages.say(uiText(kept, list.name), elsewhere = notice)
                 }
             } finally {
                 _state.update { it.copy(publicSaving = false) }
@@ -366,7 +386,11 @@ class ListDetailViewModel(
             val target = items.getOrNull(from + by) ?: return@withLock
             runCatchingCancellable { service.move(list.id, moved, target) }.onFailure {
                 // Now, not after the load: that can take long, and somebody else may have signed in by then.
-                _messages.say(listErrorMessage(it), lateMessage("Couldn't move “${moved.item.name}” in “${list.name}”.", it), notice)
+                _messages.say(
+                    listErrorMessage(it),
+                    lateMessage(uiText(R.string.lists_move_failed_named, moved.item.name, list.name), it),
+                    notice,
+                )
                 // It may have been made all the same, and only the answer lost. The next move waits to know.
                 load(markSeen = false, service.forThisSession())
                 loadJob?.join()
@@ -418,7 +442,7 @@ class AddToListViewModel(
 
     private val libraryItem: BaseItemDto? get() = (target as? AddToListTarget.Library)?.item
 
-    private val picker = AddToListPicker(service, watchlist, ::listsErrorMessage)
+    private val picker = AddToListPicker(service, watchlist)
     private var loading: Job? = null
 
     /**
@@ -443,48 +467,48 @@ class AddToListViewModel(
     }
 
     /** [done] gets the line to show, and whether it says that it failed. */
-    fun addToWatchlist(done: (message: String, isFailure: Boolean) -> Unit) =
+    fun addToWatchlist(done: (message: UiText, isFailure: Boolean) -> Unit) =
         run(done, ::watchlistErrorMessage) {
             val entry =
                 when (target) {
                     is AddToListTarget.Library -> Watchlist.newEntry(target.item) ?: throw IllegalStateException("not eligible")
                     is AddToListTarget.Seerr -> Watchlist.newEntry(target.details)
                 }
-            if (watchlist.add(entry).added) "Added to ${Watchlist.NAME}" else "Already on ${Watchlist.NAME}"
+            uiText(if (watchlist.add(entry).added) R.string.lists_added_to_watchlist else R.string.lists_already_on_watchlist)
         }
 
     /** Adds to [list]; [done] as for [addToWatchlist]. */
     fun add(
         list: SharedList,
-        done: (message: String, isFailure: Boolean) -> Unit,
+        done: (message: UiText, isFailure: Boolean) -> Unit,
     ) = run(done) {
         val item = libraryItem ?: throw IllegalStateException("not a library item")
         when (service.add(list.id, item)) {
-            AddResult.ADDED -> "Added to ${list.name}"
-            AddResult.ALREADY_ON_LIST -> "Already on ${list.name}"
+            AddResult.ADDED -> uiText(R.string.lists_added_to, list.name)
+            AddResult.ALREADY_ON_LIST -> uiText(R.string.lists_already_on, list.name)
         }
     }
 
     fun createAndAdd(
         name: String,
         isPublic: Boolean,
-        done: (message: String, isFailure: Boolean) -> Unit,
+        done: (message: UiText, isFailure: Boolean) -> Unit,
     ) = run(done) {
         service.create(name.trim(), isPublic, firstItem = libraryItem ?: throw IllegalStateException("not a library item"))
-        "Added to ${name.trim()}"
+        uiText(R.string.lists_added_to, name.trim())
     }
 
     private fun run(
-        done: (message: String, isFailure: Boolean) -> Unit,
-        why: (Throwable) -> String = ::listErrorMessage,
-        block: suspend () -> String,
+        done: (message: UiText, isFailure: Boolean) -> Unit,
+        why: (Throwable) -> UiText = ::listErrorMessage,
+        block: suspend () -> UiText,
     ) {
         if (_state.value.busy) return
         _state.update { it.copy(busy = true) }
         val lastLoad = loading
         launchForGood(service.forThisSession()) {
             val result = runCatchingCancellable { block() }
-            val message = result.getOrElse { lateMessage("Couldn't add “${target.title}”.", it, why(it)) }
+            val message = result.getOrElse { lateMessage(uiText(R.string.lists_add_failed_named, target.title), it, why(it)) }
             _state.update { it.copy(busy = false) }
             // Opened again meanwhile: what it read is from before this change.
             if (loading !== lastLoad) load()

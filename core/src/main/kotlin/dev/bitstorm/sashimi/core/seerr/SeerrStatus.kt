@@ -2,32 +2,29 @@ package dev.bitstorm.sashimi.core.seerr
 
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 /**
  * The pill on a "Not in your library" poster, and the request page's state
  * before anyone presses anything. Port of sashimi-apple SeerrBadge.
  */
-enum class SeerrBadge(
-    val label: String,
-) {
+enum class SeerrBadge {
     /** Nobody has asked for it, or only some seasons are on the server. */
-    REQUEST("Request"),
+    REQUEST,
 
     /** Asked for, waiting for approval. */
-    PENDING("Pending"),
+    PENDING,
 
     /** Approved and on its way. */
-    COMING("Coming"),
+    COMING,
 
     /** The person's own request was turned down. */
-    DECLINED("Declined"),
+    DECLINED,
 
     /** On the server. Search never shows these; the library row does. */
-    AVAILABLE("On server"),
+    AVAILABLE,
     ;
 
     companion object {
@@ -50,39 +47,106 @@ enum class SeerrBadge(
     }
 }
 
+/** The words a status can take; the app puts them into the viewer's language. */
+enum class SeerrStatusWord {
+    REQUEST,
+    PENDING,
+    APPROVED,
+    COMING,
+    READY,
+    DECLINED,
+    FAILED,
+    COMPLETED,
+    UNKNOWN,
+    AVAILABLE,
+    PARTIALLY_AVAILABLE,
+    PROCESSING,
+    REQUESTED,
+    DELETED,
+    BLOCKLISTED,
+    ON_SERVER,
+}
+
 /** A status word and the colour family it takes. */
 data class SeerrStatusLabel(
-    val label: String,
+    val word: SeerrStatusWord,
     val tone: SeerrBadge,
-)
+) {
+    companion object {
+        /** A badge as a pill, in its own words. */
+        fun of(badge: SeerrBadge) =
+            SeerrStatusLabel(
+                when (badge) {
+                    SeerrBadge.REQUEST -> SeerrStatusWord.REQUEST
+                    SeerrBadge.PENDING -> SeerrStatusWord.PENDING
+                    SeerrBadge.COMING -> SeerrStatusWord.COMING
+                    SeerrBadge.DECLINED -> SeerrStatusWord.DECLINED
+                    SeerrBadge.AVAILABLE -> SeerrStatusWord.ON_SERVER
+                },
+                badge,
+            )
+    }
+}
+
+/** The day something happened, as the viewer would name it. */
+sealed interface SeerrDay {
+    data object Today : SeerrDay
+
+    data object Yesterday : SeerrDay
+
+    /** Within the week: named by its weekday. */
+    data class Weekday(
+        val date: LocalDate,
+    ) : SeerrDay
+
+    /** Longer ago: month and day. */
+    data class MonthDay(
+        val date: LocalDate,
+    ) : SeerrDay
+}
+
+enum class SeerrRequestEvent { REQUESTED, APPROVED, ARRIVED }
+
+/** The line under a request's poster. */
+sealed interface SeerrRequestSubtitle {
+    /** "Requested today", "Approved Tue · 62% downloaded". [day] is null when Seerr gave no date. */
+    data class Dated(
+        val event: SeerrRequestEvent,
+        val day: SeerrDay?,
+        val downloadedPercent: Int? = null,
+    ) : SeerrRequestSubtitle
+
+    /** Approved, but it couldn't be sent for download. */
+    data object SendFailed : SeerrRequestSubtitle
+}
 
 /** Where one request stands. Port of sashimi-apple SeerrRequestState. */
 sealed interface SeerrRequestState {
-    val label: String
+    val word: SeerrStatusWord
 
     data object Pending : SeerrRequestState {
-        override val label = "Pending"
+        override val word = SeerrStatusWord.PENDING
     }
 
     /** Approved and downloading; [progress] (0..1) when Radarr/Sonarr report a download. */
     data class Coming(
         val progress: Double?,
     ) : SeerrRequestState {
-        override val label = "Coming"
+        override val word = SeerrStatusWord.COMING
     }
 
     /** On the server: opens the library title. */
     data object Ready : SeerrRequestState {
-        override val label = "Ready"
+        override val word = SeerrStatusWord.READY
     }
 
     data object Declined : SeerrRequestState {
-        override val label = "Declined"
+        override val word = SeerrStatusWord.DECLINED
     }
 
     /** Approved but sending it to Radarr/Sonarr failed. */
     data object Failed : SeerrRequestState {
-        override val label = "Failed"
+        override val word = SeerrStatusWord.FAILED
     }
 
     companion object {
@@ -127,15 +191,14 @@ sealed interface SeerrRequestState {
             request: SeerrRequest,
             now: Instant = Instant.now(),
             zone: ZoneId = ZoneId.systemDefault(),
-        ): String =
+        ): SeerrRequestSubtitle =
             when (val state = of(request)) {
-                Pending, Declined -> dated("Requested", SeerrDates.parse(request.createdAt), now, zone)
-                is Coming -> {
-                    val approved = dated("Approved", SeerrDates.parse(request.updatedAt), now, zone)
-                    state.progress?.let { "$approved · ${Math.round(it * 100)}% downloaded" } ?: approved
-                }
-                Ready -> dated("Arrived", arrival(request), now, zone)
-                Failed -> "Approved, but it couldn't be sent for download"
+                Pending, Declined -> dated(SeerrRequestEvent.REQUESTED, SeerrDates.parse(request.createdAt), now, zone)
+                is Coming ->
+                    dated(SeerrRequestEvent.APPROVED, SeerrDates.parse(request.updatedAt), now, zone)
+                        .copy(downloadedPercent = state.progress?.let { Math.round(it * 100).toInt() })
+                Ready -> dated(SeerrRequestEvent.ARRIVED, arrival(request), now, zone)
+                Failed -> SeerrRequestSubtitle.SendFailed
             }
 
         /** The Home row: while something waits, or for a week after it arrives. */
@@ -150,25 +213,25 @@ sealed interface SeerrRequestState {
             }
 
         private fun dated(
-            verb: String,
+            event: SeerrRequestEvent,
             date: Instant?,
             now: Instant,
             zone: ZoneId,
-        ): String = date?.let { "$verb ${dayLabel(it, now, zone)}" } ?: verb
+        ) = SeerrRequestSubtitle.Dated(event, date?.let { day(it, now, zone) })
 
-        /** "today", "yesterday", a weekday within the week, else "Nov 2". */
-        fun dayLabel(
+        /** Today, yesterday, a weekday within the week, else month and day. */
+        fun day(
             date: Instant,
             now: Instant,
             zone: ZoneId,
-        ): String {
+        ): SeerrDay {
             val day = date.atZone(zone).toLocalDate()
             val days = ChronoUnit.DAYS.between(day, now.atZone(zone).toLocalDate())
             return when {
-                days < 1 -> "today"
-                days == 1L -> "yesterday"
-                days < 7 -> DateTimeFormatter.ofPattern("EEE", Locale.US).format(day)
-                else -> DateTimeFormatter.ofPattern("MMM d", Locale.US).format(day)
+                days < 1 -> SeerrDay.Today
+                days == 1L -> SeerrDay.Yesterday
+                days < 7 -> SeerrDay.Weekday(day)
+                else -> SeerrDay.MonthDay(day)
             }
         }
     }

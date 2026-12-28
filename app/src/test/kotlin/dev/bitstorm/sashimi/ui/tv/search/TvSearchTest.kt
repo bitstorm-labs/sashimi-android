@@ -37,6 +37,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -133,7 +134,7 @@ class TvSearchTest {
                     results.map {
                         it on listOf(house)
                     },
-                error = error,
+                error = error?.let(UiText::Raw),
                 answeredQuery = state.searchText,
                 activeServerId = "a",
             )

@@ -43,7 +43,7 @@ class BaseItemDtoDecodingTest {
         assertEquals(ItemType.EPISODE, item.type)
         assertEquals("Friends", item.seriesName)
         // displayTitle formats series + SxEy for episodes.
-        assertEquals("Friends S2E4", item.displayTitle)
+        assertEquals("Friends S2E4", item.displayTitle(EpisodeLetters.ENGLISH))
         // progressPercent = 6e9 / 12e9 = 0.5
         assertEquals(0.5, item.progressPercent, 0.0001)
         // 3840x2160 → 4K badge.

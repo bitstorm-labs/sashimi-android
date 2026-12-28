@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.cast
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
 import dev.bitstorm.sashimi.core.playback.AudioPick
@@ -476,7 +477,8 @@ class CastPlayback(
             ProgressReporter(client, item.id, stream.playSessionId, stream.playMethod.reportedPlayMethod, startMs * Ticks.PER_MS, now),
             startMs * Ticks.PER_MS,
         )
-        val (title, subtitle) = titlesOf(item)
+        // What the TV is sent is not in this phone's language.
+        val (title, subtitle) = titlesOf(item, EpisodeLetters.ENGLISH)
         val video = TvVideo(address, title, subtitle, stream.playerStartPositionMs, _state.value?.durationMs ?: 0, plays)
         val isPlaying = withTimeoutOrNull(LOAD_MS) { tv.load(video) } == true
         if (!isPlaying) return finish(CastTrouble.TV)
@@ -1069,11 +1071,14 @@ class CastPlayback(
 
     companion object {
         /** What the TV shows: a series leads with its name. */
-        fun titlesOf(item: BaseItemDto): Pair<String, String?> {
+        fun titlesOf(
+            item: BaseItemDto,
+            letters: EpisodeLetters,
+        ): Pair<String, String?> {
             if (item.type != ItemType.EPISODE) return item.name to item.productionYear?.toString()
             val season = item.parentIndexNumber
             val number = item.indexNumber
-            val code = if (season != null && number != null) "S$season:E$number" else null
+            val code = if (season != null && number != null) letters.code(season, number, ":") else null
             return (item.seriesName ?: item.name) to listOfNotNull(code, item.name).joinToString(" · ").ifEmpty { null }
         }
 

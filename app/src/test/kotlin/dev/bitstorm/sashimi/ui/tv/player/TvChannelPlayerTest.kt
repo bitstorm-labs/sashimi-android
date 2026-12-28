@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.content.Context
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_CHANNEL_UP
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -28,8 +29,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
 import dev.bitstorm.sashimi.core.channels.OnAir
+import dev.bitstorm.sashimi.core.channels.ProgrammeLine
 import dev.bitstorm.sashimi.core.channels.TunedChannel
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -39,6 +42,7 @@ import dev.bitstorm.sashimi.ui.player.ChannelUi
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -67,7 +71,7 @@ class TvChannelPlayerTest {
             isLoading = false,
             isChannel = true,
             title = "Marrow Bay Radio",
-            subtitle = "S2 E4 · Dead Air After Midnight",
+            subtitle = UiText.Raw("S2 E4 · Dead Air After Midnight"),
             showPlayButton = false,
             subtitleTracks = listOf(SubtitleTrack.OFF, SubtitleTrack(4, "English - SUBRIP", "eng", isExternal = false)),
         ),
@@ -78,7 +82,7 @@ class TvChannelPlayerTest {
             films,
             OnAir(
                 title = "Marrow Bay Radio",
-                detail = "S2 E4 · Dead Air After Midnight",
+                detail = ProgrammeLine(2, 4, "Dead Air After Midnight"),
                 isNew = true,
                 start = now.minusSeconds(1_200),
                 end = now.plusSeconds(1_490),
@@ -88,6 +92,8 @@ class TvChannelPlayerTest {
             showsBar = true,
         ),
     )
+
+    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
 
     private fun show() =
         tv.show {
@@ -114,9 +120,10 @@ class TvChannelPlayerTest {
                 use24Hour = false,
                 options =
                     channelOptions(
-                        subtitles = subtitleRows(state) { done += "subtitle $it" },
-                        audio = audioRows(state) {},
-                        quality = qualityRows(state) { done += "quality" },
+                        resources,
+                        subtitles = subtitleRows(resources, state) { done += "subtitle $it" },
+                        audio = audioRows(resources, state) {},
+                        quality = qualityRows(resources, state) { done += "quality" },
                         viewModes = emptyList(),
                     ),
                 guide = { onClose ->
@@ -221,7 +228,7 @@ class TvChannelPlayerTest {
         val item = BaseItemDto(id = "e", name = "The Paper Regatta", type = ItemType.MOVIE, productionYear = 2019)
         val next = ChannelNowPlaying("e", 0.0, now.plusSeconds(90), now.plusSeconds(6_000), isBreak = true)
         channel = ChannelUi(films, upNext = TunedChannel(films, next, item, 0))
-        state = state.copy(title = "The Paper Regatta", subtitle = "2019")
+        state = state.copy(title = "The Paper Regatta", subtitle = UiText.Raw("2019"))
         show()
         tv.text("Up next on Late Films").assertIsDisplayed()
         tv.text("The Paper Regatta").assertIsDisplayed()
@@ -233,7 +240,7 @@ class TvChannelPlayerTest {
     @Test
     fun `off the air has its own buttons, and the other channels are still there`() {
         channel = channel?.copy(showsBar = false)
-        state = state.copy(error = "This channel is off the air right now.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("This channel is off the air right now."), errorRetryable = true)
         show()
         assertEquals("Retry", tv.focusedText())
         tv.screenshot("channel-off-air")

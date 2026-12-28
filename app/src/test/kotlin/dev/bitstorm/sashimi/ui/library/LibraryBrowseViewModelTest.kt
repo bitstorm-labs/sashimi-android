@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.library
 
+import android.app.Application
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
@@ -13,6 +14,8 @@ import dev.bitstorm.sashimi.core.browse.LibrarySortPersistence
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.browse.LibraryViewMode
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.english
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -26,6 +29,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Browsing a library: failures shown, the sort kept and applied, a superseded
@@ -33,6 +39,8 @@ import org.junit.Test
  * poster and not the library (no spinner, no re-paging, so the scroll stays).
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class LibraryBrowseViewModelTest {
     @get:Rule val rule = ViewModelRule()
 
@@ -131,7 +139,11 @@ class LibraryBrowseViewModelTest {
         rule.test {
             answersPage = { false }
             val vm = loaded()
-            assertEquals("Couldn't load this library. Your server had a problem. Try again later.", vm.state.value.error)
+            assertEquals(
+                "Couldn't load this library. Your server had a problem. Try again later.",
+                vm.state.value.error
+                    ?.english(),
+            )
             assertEquals(emptyList<Any>(), vm.state.value.items)
             assertFalse(vm.state.value.isLoading)
 
@@ -248,7 +260,7 @@ class LibraryBrowseViewModelTest {
             advanceUntilIdle()
             assertTrue(vm.state.value.showsGroups)
             assertEquals(
-                setOf("G" to 249, "Not rated" to 1),
+                setOf("G" to 249, "" to 1),
                 vm.state.value.groups
                     .map { it.name to it.items.size }
                     .toSet(),
@@ -303,11 +315,11 @@ class LibraryBrowseViewModelTest {
     fun `Shuffle and a letter that the server doesn't answer say so`() =
         rule.test {
             val vm = loaded()
-            val said = mutableListOf<String>()
+            val said = mutableListOf<UiText>()
             answersPage = { false }
             assertNull(vm.shuffleItem(said::add))
             assertEquals(1, said.size)
-            assertTrue(said.single(), said.single().startsWith("Couldn't start Shuffle. "))
+            assertTrue(said.single().english(), said.single().english().startsWith("Couldn't start Shuffle. "))
 
             said.clear()
             answersPage = { start -> start == 0 }
@@ -316,7 +328,7 @@ class LibraryBrowseViewModelTest {
             answersPage = { false }
             assertNull("not found", cutShort.indexForLetter('Z', said::add))
             assertEquals(2, said.size)
-            assertTrue("$said", said.all { it.startsWith("Couldn't jump to that letter. ") })
+            assertTrue("$said", said.all { it.english().startsWith("Couldn't jump to that letter. ") })
         }
 
     @Test

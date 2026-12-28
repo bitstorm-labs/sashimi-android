@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,14 +24,14 @@ class SessionTitlesTest {
 
     @Test
     fun `an episode shows its series with the episode line below`() {
-        assertEquals("The 100", SessionTitles.title(episode))
-        assertEquals("S6:E10 · Matryoshka", SessionTitles.episodeLine(episode))
+        assertEquals("The 100", SessionTitles.title(episode).en)
+        assertEquals("S6:E10 · Matryoshka", SessionTitles.episodeLine(episode, EpisodeLetters.ENGLISH))
     }
 
     @Test
     fun `a movie shows its own name and no episode line`() {
-        assertEquals("300", SessionTitles.title(movie))
-        assertNull(SessionTitles.episodeLine(movie))
+        assertEquals("300", SessionTitles.title(movie).en)
+        assertNull(SessionTitles.episodeLine(movie, EpisodeLetters.ENGLISH))
     }
 
     @Test
@@ -60,13 +62,15 @@ class SessionTitlesTest {
                         hardwareAccelerationType = "qsv",
                     ),
             )
-        val text = SessionTitles.details(s).joinToString { "${it.first}=${it.second}" }
+        val text = SessionTitles.details(s).joinToString { "${it.first.en}=${it.second.en}" }
         assertFalse(text.contains("secret-session-id"))
-        assertEquals("Converting audio", SessionTitles.details(s).toMap()["Play mode"])
-        assertNull("audio-only work is not a hardware encode", SessionTitles.details(s).toMap()["Hardware"])
+        assertEquals("Converting audio", details(s)["Play mode"])
+        assertNull("audio-only work is not a hardware encode", details(s)["Hardware"])
         val video = s.copy(transcodingInfo = s.transcodingInfo!!.copy(isVideoDirect = false))
-        assertEquals("Intel Quick Sync", SessionTitles.details(video).toMap()["Hardware"])
+        assertEquals("Intel Quick Sync", details(video)["Hardware"])
         val remux = s.copy(transcodingInfo = s.transcodingInfo!!.copy(isAudioDirect = true))
-        assertNull(SessionTitles.details(remux).toMap()["Hardware"])
+        assertNull(details(remux)["Hardware"])
     }
+
+    private fun details(session: SessionInfoDto) = SessionTitles.details(session).associate { it.first.en to it.second.en }
 }

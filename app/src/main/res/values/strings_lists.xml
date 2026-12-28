@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_no_episodes">This show has no episodes to add yet.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_made_without_title">“%1$s” was made, but this title couldn\'t be added to it.</string>
+    <string name="lists_only_maker_changes">Only the person who made this list can change it.</string>
+    <string name="lists_gone">This list is no longer available.</string>
+    <string name="lists_unreachable">Couldn\'t reach your server.</string>
+    <string name="lists_server_problem">Your server had a problem.</string>
+    <string name="lists_watchlist_forbidden">Your server doesn\'t allow it.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_create_failed_named">Couldn\'t create “%1$s”.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_change_failed_named">Couldn\'t change “%1$s”.</string>
+    <!-- %1$s is the name of a list; public: everyone on the server sees it. -->
+    <string name="lists_server_kept_public">The server kept “%1$s” public. Try again.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_server_kept_private">The server kept “%1$s” private. Try again.</string>
+    <!-- %1$s is a title, %2$s the name of a list. -->
+    <string name="lists_move_failed_named">Couldn\'t move “%1$s” in “%2$s”.</string>
+    <string name="lists_added_to_watchlist">Added to Watchlist</string>
+    <string name="lists_already_on_watchlist">Already on Watchlist</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_added_to">Added to %1$s</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_already_on">Already on %1$s</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_add_failed_named">Couldn\'t add “%1$s”.</string>
+    <string name="lists_plex_disconnect_failed">Couldn\'t disconnect Plex from your Watchlist.</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_watchlist_add_failed_named">Couldn\'t add “%1$s” to your Watchlist.</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_watchlist_remove_failed_named">Couldn\'t remove “%1$s” from your Watchlist.</string>
+    <string name="lists_details_load_failed">Couldn\'t load the details.</string>
+    <string name="lists_watchlist_card_hide_failed">Couldn\'t hide the Watchlist\'s Plex card.</string>
+    <string name="lists_nothing_to_play">Nothing to play yet.</string>
+    <string name="lists_no_watchlist">Your server doesn\'t have a Watchlist.</string>
+    <string name="lists_watchlist_load_failed">Couldn\'t load your Watchlist.</string>
+    <string name="lists_load_failed">Couldn\'t load this list.</string>
+    <string name="lists_picker_unreachable">Can\'t reach your server.</string>
+    <string name="lists_picker_load_failed">Couldn\'t load your lists.</string>
+    <string name="lists_deleted_or_unshared">It was deleted, or is no longer shared with you.</string>
+
+    <string name="lists_watchlist">Watchlist</string>
+    <!-- Button: make a list and put this title on it. -->
+    <string name="lists_create_and_add">Create and Add</string>
+    <!-- %1$s is a title. The list is picked below. -->
+    <string name="lists_add_to_title">Add “%1$s” to…</string>
+    <string name="lists_none_yet">You have no lists yet.</string>
+    <string name="lists_already_on_this">Already on this list</string>
+    <!-- A list only its maker can see. -->
+    <string name="lists_private">Private</string>
+    <!-- A list everyone on the server can see. -->
+    <string name="lists_public">Public</string>
+    <!-- %1$d is how many titles are on the list. -->
+    <string name="lists_private_count">Private · %1$d</string>
+    <!-- %1$d is how many titles are on the list. -->
+    <string name="lists_public_count">Public · %1$d</string>
+    <string name="lists_new_ellipsis">New List…</string>
+    <string name="lists_connect_plex">Connect Plex</string>
+    <string name="lists_waiting_plex">Waiting for Plex…</string>
+    <!-- %1$d is a number of titles (films and shows). -->
+    <plurals name="lists_title_count">
+        <item quantity="one">%1$d title</item>
+        <item quantity="other">%1$d titles</item>
+    </plurals>
+    <!-- Two facts side by side: who made a list, or its name, then how many titles it has. %1$s and %2$s are whole phrases. -->
+    <string name="lists_two_facts">%1$s · %2$s</string>
+    <string name="lists_shared_list">Shared list</string>
+    <string name="lists_could_not_load">Couldn\'t load</string>
+    <string name="lists_your_list">Your list</string>
+    <!-- %1$s is a person's name. -->
+    <string name="lists_by_owner">A list by %1$s</string>
+    <!-- %1$d is how many titles are new on a list. On a small pill. -->
+    <plurals name="lists_new_count">
+        <item quantity="one">%1$d new</item>
+        <item quantity="other">%1$d new</item>
+    </plurals>
+    <string name="lists_subscribed_tick">✓ Subscribed</string>
+    <string name="lists_new_list">New List</string>
+    <!-- Label of the text box for a list's name. -->
+    <string name="lists_name">Name</string>
+    <string name="lists_public_note">Everyone on the server can find and subscribe to it.</string>
+    <string name="lists_private_note">Only you can see it.</string>
+    <string name="lists_rename_list">Rename List</string>
+    <!-- Verb, a button. -->
+    <string name="lists_rename">Rename</string>
+    <!-- Verb, a button: the details of the title. -->
+    <string name="lists_details">Details</string>
+    <!-- State of a button: you follow this list. -->
+    <string name="lists_subscribed">Subscribed</string>
+    <!-- Verb, a button: follow this list. -->
+    <string name="lists_subscribe">Subscribe</string>
+    <!-- %1$d is how many titles were added. -->
+    <plurals name="lists_new_since">
+        <item quantity="one">%1$d new since you last looked</item>
+        <item quantity="other">%1$d new since you last looked</item>
+    </plurals>
+    <string name="lists_public_explained">Public: everyone on the server can see and subscribe</string>
+    <string name="lists_private_explained">Private: only you can see it</string>
+    <string name="lists_edit_list">Edit List</string>
+    <string name="lists_make_private">Make Private</string>
+    <string name="lists_make_public">Make Public</string>
+    <string name="lists_reorder_titles">Reorder Titles</string>
+    <string name="lists_remove_a_title">Remove a Title</string>
+    <string name="lists_delete_list">Delete List</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_delete_question">Delete “%1$s”?</string>
+    <string name="lists_delete_explained">It disappears for everyone subscribed to it. The movies and shows stay in your library.</string>
+    <string name="lists_move_up">Move up</string>
+    <string name="lists_move_down">Move down</string>
+    <!-- Move a title one place towards the start of the list. -->
+    <string name="lists_move_earlier">Move Earlier</string>
+    <!-- Move a title one place towards the end of the list. -->
+    <string name="lists_move_later">Move Later</string>
+    <string name="lists_remove_from_list">Remove from List</string>
+    <string name="lists_empty_own">Nothing here yet. Use Add to List on a movie or show.</string>
+    <string name="lists_empty">This list is empty.</string>
+    <!-- Title of the page with all lists. -->
+    <string name="lists_page_title">Lists</string>
+    <string name="lists_yours">Your lists</string>
+    <string name="lists_from_others">From others</string>
+    <string name="lists_none_shared">No one has shared a list yet.</string>
+    <!-- Verb, a button: make a new list. -->
+    <string name="lists_create">Create</string>
+    <!-- %1$s is a list's line such as "Marge · 18 titles". -->
+    <string name="lists_meta_subscribed">%1$s · Subscribed</string>
+    <!-- A row on Home. %1$s is the name of a list you made. -->
+    <string name="lists_row_yours">Your list: %1$s</string>
+    <!-- A row on Home. %1$s is who made the list, %2$s its name. -->
+    <string name="lists_row_from">From %1$s: %2$s</string>
+    <string name="lists_sync_explained">Also sync your Watchlist with this Plex account? Your Jellyfin server will keep a Plex sign-in to do it.</string>
+    <!-- Verb, a button. -->
+    <string name="lists_sync">Sync</string>
+    <!-- %1$s is a Plex account's name. -->
+    <string name="lists_sync_instead">Sync your Watchlist with Plex account %1$s instead?</string>
+    <!-- Verb, a button: change to the other account. -->
+    <string name="lists_switch">Switch</string>
+    <!-- Verb, a button: keep things as they are. -->
+    <string name="lists_keep">Keep</string>
+    <string name="lists_sync_title">Sync your Watchlist?</string>
+    <string name="lists_switch_title">Switch Plex account?</string>
+    <string name="lists_watchlist_gone">Your server no longer has a Watchlist.</string>
+    <!-- "＋ Add" is the button named Add; "Add to List" is a button too. -->
+    <string name="lists_watchlist_empty_can_add">Nothing here yet. Use ＋ Add, or Add to List on a movie or show.</string>
+    <string name="lists_watchlist_private_yours">Your list · Private: only you can see it</string>
+    <string name="lists_plex_stopped">Plex stopped syncing. Reconnect to pick it up again.</string>
+    <string name="lists_plex_synced">✓ Synced with Plex</string>
+    <string name="lists_private_synced">Private: only you can see it · Synced with Plex</string>
+    <string name="lists_reconnect_plex">Reconnect Plex</string>
+    <string name="lists_disconnect_plex">Disconnect Plex</string>
+    <string name="lists_disconnect_question">Disconnect Plex?</string>
+    <string name="lists_disconnect_explained">Your Watchlist stays as it is. Changes stop syncing with Plex.</string>
+    <!-- Verb, a button. -->
+    <string name="lists_disconnect">Disconnect</string>
+    <string name="lists_use_plex_too">Use Plex too?</string>
+    <string name="lists_use_plex_explained">Connect it and your Plex watchlist and this one stay the same.</string>
+    <!-- Button on TV: put off an offer. -->
+    <string name="lists_not_now_title">Not Now</string>
+    <string name="lists_add_to_watchlist">Add to Watchlist</string>
+    <!-- Placeholder of the search box for adding titles. -->
+    <string name="lists_search_placeholder">Movies and shows</string>
+    <string name="lists_cannot_search">Your server can\'t search for titles to add yet.</string>
+    <!-- Heading over search results the server has. -->
+    <string name="lists_on_your_server">On your server</string>
+    <string name="lists_not_on_server">Not on server</string>
+    <!-- A label on a title somebody has asked for. -->
+    <string name="lists_requested">Requested</string>
+    <string name="lists_no_results">No results</string>
+    <!-- State: this title has been added. -->
+    <string name="lists_added">Added</string>
+    <string name="lists_adding">Adding…</string>
+    <!-- %1$s is a title. Read out by a screen reader. -->
+    <string name="lists_add_named_to_watchlist">Add %1$s to Watchlist</string>
+    <!-- %1$s is a title. Read out by a screen reader. -->
+    <string name="lists_add_named">Add %1$s</string>
+    <!-- %1$s is a title. Read out by a screen reader. -->
+    <string name="lists_named_added">%1$s added</string>
+    <string name="lists_not_on_your_server">Not on your server</string>
+    <string name="lists_details_unavailable">Details aren\'t available.</string>
+    <!-- %1$s is the name of the service the details come from. -->
+    <string name="lists_details_from">Details from %1$s</string>
+    <string name="lists_could_not_check">Couldn\'t check your Watchlist.</string>
+    <string name="lists_on_watchlist">On Watchlist</string>
+    <string name="lists_checking">Checking…</string>
+    <!-- %1$s is a title. A menu entry: take it off the Watchlist. -->
+    <string name="lists_remove_named">Remove %1$s</string>
+    <string name="lists_remove_from_watchlist">Remove from Watchlist</string>
+    <string name="lists_nothing_here">Nothing here yet.</string>
+    <!-- "Add" is the button named Add. -->
+    <string name="lists_nothing_here_add">Nothing here yet. Add finds movies and shows to put here.</string>
+    <string name="lists_find_to_add">Find movies and shows, on your server or not</string>
+    <!-- Read out by a screen reader: what holding the button does. -->
+    <string name="lists_more_options">More options</string>
+    <string name="lists_code_waiting">Waiting… this screen continues on its own.</string>
+    <string name="lists_code_getting">Getting a code…</string>
+    <!-- Read out. %1$s is a code spelled letter by letter, %2$s a sentence saying what happens next. Keep plex.tv/link. -->
+    <string name="lists_code_spoken">On your phone or computer, go to plex.tv/link and enter %1$s. %2$s</string>
+    <!-- Above the address plex.tv/link. -->
+    <string name="lists_code_go_to">On your phone or computer, go to</string>
+    <!-- Below the address plex.tv/link, above the code. -->
+    <string name="lists_code_and_enter">and enter</string>
+    <!-- %1$d is a number of seasons of a show. -->
+    <plurals name="lists_fact_seasons">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <!-- The kind of a title: a TV series. Noun. -->
+    <string name="lists_fact_show">Show</string>
+    <!-- The kind of a title. Noun. -->
+    <string name="lists_fact_movie">Movie</string>
+</resources>

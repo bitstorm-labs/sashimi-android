@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.settings.BitrateLadder
+import java.util.Locale
 
 /**
  * Player Quality menu options: the shared Maximum Bitrate list ([BitrateLadder]),
@@ -41,7 +42,7 @@ enum class QualityOption(
     /** A non-Auto pick forces a transcode. */
     val forcesTranscode: Boolean get() = this != AUTO
 
-    /** Menu wording: "Auto", "720p · 8 Mbps", "360p · 720 kbps". */
+    /** Menu wording: "720p · 8 Mbps", "360p · 720 kbps". The app has its own word for [AUTO]. */
     val menuLabel: String
         get() = maxBitrate?.let { "$label · ${BitrateLabel.of(it)}" } ?: label
 
@@ -70,25 +71,14 @@ enum class QualityOption(
 
 /** Viewer-facing bitrate text: "20 Mbps", "9.5 Mbps", "720 kbps". */
 object BitrateLabel {
-    fun of(bitsPerSecond: Int): String {
+    fun of(
+        bitsPerSecond: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         if (bitsPerSecond < 1_000_000) return "${bitsPerSecond.coerceAtLeast(0) / 1000} kbps"
         val tenths = Math.round(bitsPerSecond / 100_000.0)
-        return if (tenths % 10 == 0L) "${tenths / 10} Mbps" else "${tenths / 10}.${tenths % 10} Mbps"
+        return if (tenths % 10 == 0L) "${tenths / 10} Mbps" else "${String.format(locale, "%.1f", tenths / 10.0)} Mbps"
     }
-
-    /**
-     * The quality in force, for the player: "Auto · 4 Mbps", "720p · 2 Mbps",
-     * or plain "Auto" when the cap is effectively unlimited.
-     */
-    fun active(
-        quality: QualityOption,
-        capBitsPerSecond: Int,
-    ): String =
-        when {
-            quality != QualityOption.AUTO -> quality.menuLabel
-            capBitsPerSecond >= AutoBitrate.MAXIMUM_MEASURED_CAP -> "Auto"
-            else -> "Auto · ${of(capBitsPerSecond)}"
-        }
 }
 
 /**

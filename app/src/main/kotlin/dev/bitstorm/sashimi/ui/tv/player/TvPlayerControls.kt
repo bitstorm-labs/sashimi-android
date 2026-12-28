@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
+import android.content.res.Resources
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +58,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -69,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
@@ -85,6 +89,10 @@ import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.PlayingLine
 import dev.bitstorm.sashimi.ui.player.chapterMarks
+import dev.bitstorm.sashimi.ui.player.labelRes
+import dev.bitstorm.sashimi.ui.player.skipLabelRes
+import dev.bitstorm.sashimi.ui.player.skipSpoken
+import dev.bitstorm.sashimi.ui.player.text
 import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
@@ -101,6 +109,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -111,16 +120,16 @@ private const val POLL_MS = 500L
 private const val SKIP_POLL_MS = 200L
 private val Digits = TextStyle(fontFeatureSettings = "tnum")
 
-internal val PlayerMenu.title: String
+internal val PlayerMenu.titleRes: Int
     get() =
         when (this) {
-            PlayerMenu.INFO -> "Info"
-            PlayerMenu.CHAPTERS -> "Chapters"
-            PlayerMenu.SPEED -> "Speed"
-            PlayerMenu.SUBTITLES -> "Subtitles"
-            PlayerMenu.QUALITY -> "Quality"
-            PlayerMenu.VIEW_MODE -> "View Mode"
-            PlayerMenu.AUDIO -> "Audio"
+            PlayerMenu.INFO -> R.string.player_menu_info
+            PlayerMenu.CHAPTERS -> R.string.player_menu_chapters
+            PlayerMenu.SPEED -> R.string.player_menu_speed
+            PlayerMenu.SUBTITLES -> R.string.player_menu_subtitles
+            PlayerMenu.QUALITY -> R.string.player_menu_quality
+            PlayerMenu.VIEW_MODE -> R.string.player_menu_view_mode
+            PlayerMenu.AUDIO -> R.string.player_menu_audio
         }
 
 private val PlayerMenu.icon: ImageVector
@@ -173,20 +182,25 @@ internal fun TvPlayerControls(
             val menus = PlayerMenu.entries.filter { it != PlayerMenu.CHAPTERS || chapters.isNotEmpty() }
             val open = (level as? PlayerControlsLevel.Buttons)?.open
             // After the menus: going up to the row must not land on what leaves the episode.
+            val menuNames = menus.associateWith { stringResource(it.titleRes) }
+            val previous = stringResource(R.string.player_previous_episode)
+            val next = stringResource(R.string.player_next_episode)
             val buttons =
-                menus.map { RowButton(it.title, it.icon, isOpen = it == open) { onMenu(it) } } +
+                menus.map { RowButton(it.name, menuNames.getValue(it), it.icon, isOpen = it == open) { onMenu(it) } } +
                     if (episodes == null) {
                         emptyList()
                     } else {
                         listOf(
                             RowButton(
-                                "Previous Episode",
+                                "previous",
+                                previous,
                                 Icons.Filled.SkipPrevious,
                                 isEnabled = episodes.canPlayPrevious,
                                 onClick = actions.onPreviousEpisode,
                             ),
                             RowButton(
-                                "Next Episode",
+                                "next",
+                                next,
                                 Icons.Filled.SkipNext,
                                 isEnabled = episodes.canPlayNext,
                                 onClick = actions.onNextEpisode,
@@ -198,7 +212,8 @@ internal fun TvPlayerControls(
         ProgressBar(scrub?.headMs ?: positionMs, durationMs, chapters, hasFocus = level !is PlayerControlsLevel.Buttons)
         if (scrub != null) {
             ScrubPreview(scrub.headMs, durationMs, scrubPicture)
-            Chapters.nameAt(chapters, scrub.headMs)?.let { ChapterName(it) }
+            val resources = LocalContext.current.resources
+            Chapters.nameAt(chapters, scrub.headMs)?.let { ChapterName(it.text(resources)) }
         } else {
             Times(positionMs, durationMs, isPaused = state.showPlayButton)
         }
@@ -228,7 +243,7 @@ private fun BoxScope.TitleBar(
             val logo = item?.let { if (isEpisode) images.seriesLogo(it, width) else images.logo(it, width) }
             LogoImage(logo, fallback = { Title(state.title) }, Modifier.heightIn(max = 48.dp).widthIn(max = 220.dp))
             // A film's year is with the other facts.
-            if (isEpisode) state.subtitle?.let { Title(it) }
+            if (isEpisode) state.subtitle?.let { Title(it.asString()) }
         }
         Text(
             ClockFormat.time(Instant.now().atZone(ZoneId.systemDefault()), use24Hour),
@@ -244,12 +259,12 @@ private fun BoxScope.TitleBar(
             horizontalArrangement = Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val facts = tvPlayerFacts(state, item, positionMs, durationMs, use24Hour)
+            val facts = tvPlayerFacts(LocalContext.current.resources, state, item, positionMs, durationMs, use24Hour)
             Fact(facts.joinToString(" · "))
             state.streamInfo?.let { stream ->
                 if (facts.isNotEmpty()) Fact("·")
                 Box(Modifier.size(6.5.dp).background(stream.method.color, CircleShape))
-                Fact(stream.label)
+                Fact(stringResource(stream.labelRes))
             }
         }
         PlayingLine(state, Modifier.weight(1f))
@@ -258,6 +273,7 @@ private fun BoxScope.TitleBar(
 
 /** "October 14, 2025", "Finishes at 9:28 PM". */
 internal fun tvPlayerFacts(
+    resources: Resources,
     state: PlayerUiState,
     item: BaseItemDto?,
     positionMs: Long,
@@ -270,7 +286,11 @@ internal fun tvPlayerFacts(
     val leftMs = ((durationMs - positionMs) / state.speed).toLong()
     return listOfNotNull(
         if (item?.type == ItemType.EPISODE) Formatting.premiereDateLong(item.premiereDate) else item?.productionYear?.toString(),
-        ClockFormat.endTime(leftMs * Ticks.PER_MS, use24Hour, now, zone)?.takeIf { durationMs > 0 }?.let { "Finishes at $it" },
+        ClockFormat
+            .endTime(leftMs * Ticks.PER_MS, use24Hour, now, zone)
+            ?.takeIf {
+                durationMs > 0
+            }?.let { resources.getString(R.string.player_tv_finishes_at, it) },
     )
 }
 
@@ -291,6 +311,8 @@ private fun Fact(text: String) =
     Text(text, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
 
 private class RowButton(
+    /** Stays put when the language changes, unlike the title. */
+    val id: String,
     val title: String,
     val icon: ImageVector,
     val isOpen: Boolean = false,
@@ -310,7 +332,7 @@ private fun BoxScope.ButtonsRow(
 ) {
     TvRow(
         items = buttons,
-        key = { it.title },
+        key = { it.id },
         focusRequester = focusRequester,
         contentPadding = PaddingValues(6.dp),
         spacing = 9.dp,
@@ -399,7 +421,11 @@ private fun BoxScope.Times(
     ) {
         Time(ClockFormat.elapsed(positionMs / 1_000))
         val icon = if (isPaused) Icons.Outlined.PlayCircle else Icons.Outlined.PauseCircle
-        Icon(icon, contentDescription = if (isPaused) "Paused" else "Playing", Modifier.size(16.dp))
+        Icon(
+            icon,
+            contentDescription = stringResource(if (isPaused) R.string.player_tv_state_paused else R.string.player_tv_state_playing),
+            Modifier.size(16.dp),
+        )
     }
     if (durationMs > 0) {
         Box(Modifier.align(Alignment.CenterEnd)) { Time("−" + ClockFormat.elapsed((durationMs - positionMs) / 1_000)) }
@@ -497,8 +523,8 @@ internal fun TvPlayerInfo(
     item?.overview?.let(Formatting::stripUrls)?.takeIf { it.isNotBlank() }?.let {
         Text(it, color = SashimiTextSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
     }
-    val stream = state.streamInfo?.let { info -> listOfNotNull(info.label, info.detail).joinToString(" · ") }
-    listOfNotNull(stream, state.activeQuality).forEach { Text(it, color = SashimiTextSecondary, fontSize = 12.sp) }
+    val stream = state.streamInfo?.let { info -> listOfNotNull(stringResource(info.labelRes), info.detail).joinToString(" · ") }
+    listOfNotNull(stream, state.activeQuality?.asString()).forEach { Text(it, color = SashimiTextSecondary, fontSize = 12.sp) }
 }
 
 /**
@@ -527,7 +553,7 @@ internal fun BoxScope.TvSkipButton(
     val seconds = nowMs / 1_000.0
     val left = SkipCountdown.secondsLeft(segment, seconds)
     val fraction = SkipCountdown.fraction(segment, seconds)
-    val description = SkipCountdown.contentDescription(segment.type, left)
+    val description = skipSpoken(segment.type, left).asString()
     val click by rememberUpdatedState(onClick)
     val interaction = remember { TvInteractionSource() }
     val highlighted = hasFocus || interaction.isHighlighted()
@@ -554,7 +580,7 @@ internal fun BoxScope.TvSkipButton(
         Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.SkipNext, contentDescription = null, Modifier.size(20.dp))
-        Text(SkipCountdown.label(segment.type), Modifier.notSpoken(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(skipLabelRes(segment.type)), Modifier.notSpoken(), fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Text(SkipCountdown.clock(left), Modifier.notSpoken(), color = Color.White.copy(alpha = 0.8f), fontSize = 16.sp, style = Digits)
     }
 }

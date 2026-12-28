@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_play_no_episode">Aucun épisode à lire n’a été trouvé.</string>
+    <string name="menu_mark_watched_failed">Impossible de marquer %1$s comme vu.</string>
+    <string name="menu_mark_unwatched_failed">Impossible de marquer %1$s comme non vu.</string>
+    <string name="menu_reset_progress_failed">Impossible de réinitialiser la progression de %1$s.</string>
+    <string name="menu_add_favorite_failed">Impossible d’ajouter %1$s aux favoris.</string>
+    <string name="menu_remove_favorite_failed">Impossible de retirer %1$s des favoris.</string>
+    <string name="menu_refresh_failed">Impossible d’actualiser %1$s.</string>
+    <string name="menu_action_failed">Action impossible.</string>
+</resources>

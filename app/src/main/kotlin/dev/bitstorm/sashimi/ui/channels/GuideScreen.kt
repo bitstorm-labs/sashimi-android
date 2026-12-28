@@ -49,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.GuidePage
@@ -74,6 +77,9 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import java.time.Instant
 
@@ -125,16 +131,19 @@ internal fun Guide(
     var showsReminders by remember { mutableStateOf(false) }
     val remindersButton = @Composable {
         if (reminders.all.isNotEmpty()) {
-            TextButton({ showsReminders = true }) { Text("Reminders · ${reminders.all.size}", color = SashimiLink) }
+            TextButton({ showsReminders = true }) {
+                Text(stringResource(R.string.player_reminders_count, reminders.all.size), color = SashimiLink)
+            }
         }
     }
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
+    val guideWord = stringResource(R.string.player_guide)
     Column(modifier.fillMaxSize()) {
         if (onBack != null) {
-            BackTopBar(title = "Guide", onBack = onBack, actions = { remindersButton() })
+            BackTopBar(title = guideWord, onBack = onBack, actions = { remindersButton() })
         } else {
             Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Text("Guide", color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
+                Text(guideWord, color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
                 remindersButton()
             }
         }
@@ -142,17 +151,20 @@ internal fun Guide(
             val failure = state.failure
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                failure != null -> CannotLoad(failure.after("Couldn't load the guide."), onRetry)
+                failure != null -> CannotLoad(failure.after(R.string.channels_guide_load_failed).asString(), onRetry)
                 else ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Your server has no channels.", color = SashimiTextSecondary) }
+                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text(stringResource(R.string.player_guide_no_channels), color = SashimiTextSecondary)
+                    }
             }
             return@Column
         }
         val places = GuideJump.all(time)
         val selected = places.firstOrNull { jump != null && it.isSameAs(jump) } ?: places.first()
+        val resources = LocalContext.current.resources
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
-            items(places, key = { it.label }) { place ->
-                FilterChip(selected = place == selected, onClick = { onJump(place) }, label = { Text(place.label) })
+            items(places, key = { if (it.kind == GuideJump.Kind.NOW) it.kind.name else it.target.toEpochMilli() }) { place ->
+                FilterChip(selected = place == selected, onClick = { onJump(place) }, label = { Text(place.label(resources)) })
             }
         }
         LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -195,7 +207,12 @@ private fun ChannelWeek(
     }
     val page = GuidePage(row.programmes, jump?.target, time, size = 1)
     if (page.ahead.isEmpty()) {
-        Text("Nothing planned", Modifier.padding(horizontal = 16.dp), color = SashimiTextSecondary, fontSize = 14.sp)
+        Text(
+            stringResource(R.string.player_guide_nothing_planned),
+            Modifier.padding(horizontal = 16.dp),
+            color = SashimiTextSecondary,
+            fontSize = 14.sp,
+        )
         return@Column
     }
     // A row that was out of sight during a jump goes there too, and doesn't come back where it was left.
@@ -203,7 +220,9 @@ private fun ChannelWeek(
     LazyRow(state = place, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(page.ahead, key = { it.start.toEpochMilli() }) { programme ->
             val isOn = programme.isOnAt(time)
-            val spoken = programme.spoken(row.channel, time, use24Hour)
+            val resources = LocalContext.current.resources
+            val spoken = programme.spoken(row.channel, time, use24Hour, resources)
+            val action = stringResource(if (isOn) R.string.player_guide_watch else R.string.player_guide_details)
             Column(
                 Modifier
                     .width(230.dp)
@@ -211,7 +230,7 @@ private fun ChannelWeek(
                     .clip(RoundedCornerShape(10.dp))
                     .background(SashimiCard)
                     .background(if (isOn) SashimiAccent.copy(alpha = 0.34f) else Color.Transparent)
-                    .clickable(onClickLabel = if (isOn) "Watch" else "Details") { onOpen(programme) }
+                    .clickable(onClickLabel = action) { onOpen(programme) }
                     .semantics(mergeDescendants = true) { contentDescription = spoken }
                     .padding(horizontal = 12.dp),
                 Arrangement.Center,
@@ -227,10 +246,10 @@ private fun ChannelWeek(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        if (programme.isNew) ChannelTag("NEW", NewRed, 9.sp)
+                        if (programme.isNew) ChannelTag(stringResource(R.string.player_channel_tag_new), NewRed, 9.sp)
                     }
-                    programme.detail?.let { Quiet(it) }
-                    Quiet(programme.airs(time, use24Hour), if (isOn) SashimiLink else SashimiTextSecondary)
+                    programme.detail?.let { Quiet(it.words(episodeLetters())) }
+                    Quiet(programme.airs(time, use24Hour, resources), if (isOn) SashimiLink else SashimiTextSecondary)
                 }
             }
         }
@@ -282,14 +301,17 @@ private fun ProgrammeSheet(
         }
         Text(channel.name.uppercase(), color = SashimiLink, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
         Text(programme.title, color = SashimiTextPrimary, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        programme.detail?.let { Quiet(it) }
-        Quiet(programme.times(use24Hour))
+        programme.detail?.let { Quiet(it.words(episodeLetters())) }
+        Quiet(programme.times(use24Hour, LocalContext.current.resources))
         item?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = SashimiTextSecondary, fontSize = 14.sp) }
-        Text(NOT_YET_NOTE, color = SashimiTextPrimary, fontSize = 14.sp)
+        Text(stringResource(R.string.player_guide_not_yet), color = SashimiTextPrimary, fontSize = 14.sp)
         val isSet = reminders.isSet(channel, programme)
         FilledTonalButton({ reminders.onToggle(channel, programme) }, Modifier.fillMaxWidth()) {
             Icon(if (isSet) Icons.Filled.NotificationsOff else Icons.Filled.Notifications, contentDescription = null, Modifier.size(18.dp))
-            Text(if (isSet) CANCEL_REMINDER else REMIND_ME, Modifier.padding(start = 8.dp))
+            Text(
+                stringResource(if (isSet) R.string.player_reminder_cancel else R.string.player_reminder_set_action),
+                Modifier.padding(start = 8.dp),
+            )
         }
     }
 }

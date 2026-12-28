@@ -29,7 +29,9 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -46,6 +48,7 @@ import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HeroTitles
 import dev.bitstorm.sashimi.core.model.BackdropFade
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.ui.channels.CARD_CLOCK_MS
 import dev.bitstorm.sashimi.ui.channels.ChannelLogo
@@ -58,6 +61,8 @@ import dev.bitstorm.sashimi.ui.components.isYouTubeItem
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -135,7 +140,7 @@ private fun Words(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        heroEpisodeLine(item, isYouTube)?.let {
+        heroEpisodeLine(item, isYouTube, episodeLetters())?.let {
             Text(
                 it,
                 color = Color.White.copy(alpha = 0.92f),
@@ -164,7 +169,7 @@ private fun Words(
 @Composable
 private fun OnAir(card: ChannelCard) =
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        ChannelTag("LIVE", LiveRed, 9.5.sp)
+        ChannelTag(stringResource(R.string.home_live), LiveRed, 9.5.sp)
         ChannelLogo(card.channel, 18.dp, inWhite = true)
         Text(
             card.channel.name.uppercase(),
@@ -180,7 +185,7 @@ private fun OnAir(card: ChannelCard) =
 @Composable
 private fun TimeLeft(end: Instant) =
     Text(
-        timeLeft(end, rememberNow(CARD_CLOCK_MS)),
+        timeLeft(end, rememberNow(CARD_CLOCK_MS), LocalContext.current.resources),
         color = SashimiLink,
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
@@ -190,12 +195,13 @@ private fun TimeLeft(end: Instant) =
 internal fun heroEpisodeLine(
     item: BaseItemDto,
     isYouTube: Boolean,
+    letters: EpisodeLetters,
 ): String? {
     if (item.type != ItemType.EPISODE) return null
     val season = item.parentIndexNumber
     val episode = item.indexNumber
     if (isYouTube || season == null || episode == null) return item.name
-    return "S$season E$episode • ${item.name}"
+    return "${letters.code(season, episode, " ")} • ${item.name}"
 }
 
 @Composable
@@ -214,7 +220,7 @@ private fun Facts(
         Formatting.shortAirDate(item.premiereDate)?.let { Fact(it) }
     } else {
         item.productionYear?.let { Fact("$it") }
-        item.runTimeTicks?.let { Fact(Formatting.runtime(it)) }
+        item.runTimeTicks?.let { Fact(Formatting.runtime(it).asString()) }
     }
 }
 

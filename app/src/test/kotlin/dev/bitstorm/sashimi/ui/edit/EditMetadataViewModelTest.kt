@@ -1,10 +1,12 @@
 package dev.bitstorm.sashimi.ui.edit
 
+import android.app.Application
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.admin.CurrentUserDto
 import dev.bitstorm.sashimi.core.admin.UserPolicyDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.english
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -16,8 +18,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class EditMetadataViewModelTest {
     @get:Rule val rule = ViewModelRule()
     private val server get() = rule.server
@@ -97,7 +104,11 @@ class EditMetadataViewModelTest {
             server.routes[put] = 500 to ""
             vm.save()
             advanceUntilIdle()
-            assertEquals("Couldn't save your changes. Your server had a problem. Try again later.", vm.state.value.notice)
+            assertEquals(
+                "Couldn't save your changes. Your server had a problem. Try again later.",
+                vm.state.value.notice
+                    ?.english(),
+            )
             assertEquals(
                 "High Tide",
                 vm.state.value.edit
@@ -110,7 +121,11 @@ class EditMetadataViewModelTest {
             server.routes[put] = 403 to ""
             vm.save()
             advanceUntilIdle()
-            assertEquals("Couldn't save your changes. Your account isn't allowed to do that.", vm.state.value.notice)
+            assertEquals(
+                "Couldn't save your changes. Your account isn't allowed to do that.",
+                vm.state.value.notice
+                    ?.english(),
+            )
             assertFalse("no administrator any more", gate.isAdmin.value)
         }
 

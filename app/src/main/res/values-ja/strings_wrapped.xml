@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wrapped_hide">Wrappedを非表示</string>
+    <string name="wrapped_open">%1$d年のWrappedを開く</string>
+    <string name="wrapped_options">Wrappedのオプション</string>
+    <string name="wrapped_see_your_year">Sashimiでのあなたの1年を見る</string>
+    <string name="wrapped_home_title">%1$d年のまとめ</string>
+    <string name="wrapped_intro">%1$d年の\nまとめ</string>
+    <string name="wrapped_your_year">あなたの%1$d年</string>
+    <string name="wrapped_you_watched_for">視聴時間</string>
+    <string name="wrapped_you_watched">視聴したのは</string>
+    <string name="wrapped_show_of_year_lead">あなたの今年の番組</string>
+    <string name="wrapped_movie_of_year_lead">あなたの今年の映画</string>
+    <string name="wrapped_top_genre_lead">あなたのトップジャンル</string>
+    <string name="wrapped_biggest_day">最も多かった日</string>
+    <string name="wrapped_longest_streak">最長の連続記録</string>
+    <string name="wrapped_share">共有</string>
+    <string name="wrapped_share_failed">まとめを共有できませんでした</string>
+    <string name="wrapped_paused">一時停止中</string>
+    <string name="wrapped_next">次へ</string>
+    <plurals name="wrapped_hours">
+        <item quantity="other">%1$s時間</item>
+    </plurals>
+    <plurals name="wrapped_days_of_watching">
+        <item quantity="other">視聴時間は%1$s日分</item>
+    </plurals>
+    <string name="wrapped_short_hours">%1$s時間</string>
+    <plurals name="wrapped_episodes">
+        <item quantity="other">%1$s話</item>
+    </plurals>
+    <plurals name="wrapped_movies">
+        <item quantity="other">映画%1$s本</item>
+    </plurals>
+    <plurals name="wrapped_plus_movies">
+        <item quantity="other">ほかに映画%1$s本</item>
+    </plurals>
+    <string name="wrapped_watched_once">1回視聴</string>
+    <plurals name="wrapped_watched_times">
+        <item quantity="other">%1$s回視聴</item>
+    </plurals>
+    <plurals name="wrapped_day_count">
+        <item quantity="other">%1$s日</item>
+    </plurals>
+    <string name="wrapped_hour_am">%2$d時</string>
+    <string name="wrapped_hour_pm">%2$d時</string>
+    <string name="wrapped_early_bird_lead">あなたのタイプは</string>
+    <string name="wrapped_early_bird">早起き</string>
+    <string name="wrapped_daytime_lead">あなたのタイプは</string>
+    <string name="wrapped_daytime">日中の視聴者</string>
+    <string name="wrapped_prime_time_lead">あなたのタイプは</string>
+    <string name="wrapped_prime_time">ゴールデンタイムの視聴者</string>
+    <string name="wrapped_night_owl_lead">あなたのタイプは</string>
+    <string name="wrapped_night_owl">夜型</string>
+    <string name="wrapped_since">%1$s以降</string>
+    <string name="wrapped_two_facts">%1$s · %2$s</string>
+    <plurals name="wrapped_top_shows">
+        <item quantity="other">あなたのトップ番組%1$d本</item>
+    </plurals>
+    <string name="wrapped_peak_hour">よく視聴していた時間帯は %1$sごろ</string>
+    <string name="wrapped_show_of_year">今年の番組</string>
+    <string name="wrapped_movie_of_year">今年の映画</string>
+    <string name="wrapped_stat_watched">視聴時間</string>
+    <string name="wrapped_stat_episodes">エピソード</string>
+    <string name="wrapped_stat_movies">映画</string>
+    <string name="wrapped_stat_top_genre">トップジャンル</string>
+    <string name="wrapped_stat_viewer">視聴タイプ</string>
+</resources>

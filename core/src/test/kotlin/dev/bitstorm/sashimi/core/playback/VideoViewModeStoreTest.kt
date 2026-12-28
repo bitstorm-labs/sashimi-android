@@ -21,7 +21,6 @@ class VideoViewModeStoreTest {
     @Test
     fun `stored keys match the Apple and Roku clients`() {
         assertEquals(listOf("normal", "zoom", "stretch"), VideoViewMode.entries.map { it.key })
-        assertEquals(listOf("Normal", "Zoom", "Stretch"), VideoViewMode.entries.map { it.label })
     }
 
     @Test

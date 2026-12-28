@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.lists
 
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.SpotlightDetails
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -7,6 +8,9 @@ import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.shuffle.JellyfinTvShuffleSource
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -80,10 +84,10 @@ class SpotlightController(
     /** The id Play starts for [item] (a show's next episode). Null when there's none; [say] then gets the reason. */
     suspend fun playTarget(
         item: BaseItemDto,
-        say: (String) -> Unit,
+        say: (UiText) -> Unit,
     ): String? =
         runCatchingCancellable { ListSpotlight.playTarget(item, JellyfinTvShuffleSource(ServiceLocator.client)) }
-            .onSuccess { if (it == null) say("Nothing to play yet.") }
-            .onFailure { say(ServerFailure.of(it).after("Couldn't start playing.")) }
+            .onSuccess { if (it == null) say(uiText(R.string.lists_nothing_to_play)) }
+            .onFailure { say(ServerFailure.of(it).after(R.string.common_start_playing_failed)) }
             .getOrNull()
 }

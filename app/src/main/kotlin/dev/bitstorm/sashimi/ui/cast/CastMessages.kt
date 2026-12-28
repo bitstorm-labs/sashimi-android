@@ -4,13 +4,21 @@ import android.content.res.Resources
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.cast.CastState
 import dev.bitstorm.sashimi.core.cast.CastTrouble
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** Null when it ended the way it should. */
 internal fun castMessage(
     resources: Resources,
     tvName: String,
     trouble: CastTrouble?,
-): String? {
+): String? = castTroubleText(tvName, trouble)?.resolve(resources)
+
+/** [castMessage] for what keeps it past this screen. */
+internal fun castTroubleText(
+    tvName: String,
+    trouble: CastTrouble?,
+): UiText? {
     val text =
         when (trouble) {
             null -> return null
@@ -22,7 +30,7 @@ internal fun castMessage(
             CastTrouble.TV -> R.string.cast_trouble_tv
             CastTrouble.STOPPED -> R.string.cast_trouble_stopped
         }
-    return resources.getString(text, tvName)
+    return uiText(text, tvName)
 }
 
 /** "Playing on Living Room TV". */

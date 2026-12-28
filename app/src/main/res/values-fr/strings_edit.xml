@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edit_use_picture_failed">Impossible d’utiliser cette image.</string>
+    <string name="edit_delete_picture_failed">Impossible de supprimer l’image.</string>
+    <string name="edit_save_failed">Impossible d’enregistrer vos modifications.</string>
+    <string name="edit_pictures_load_failed">Impossible de charger les images.</string>
+    <string name="edit_choices_load_failed">Impossible de charger les choix disponibles.</string>
+    <string name="edit_metadata_load_failed">Impossible de charger les métadonnées.</string>
+</resources>

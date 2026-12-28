@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
@@ -9,20 +10,24 @@ import java.util.Locale
 /** Card and Details text for a playing session. */
 object SessionTitles {
     /** The series for an episode, else the item's own name. */
-    fun title(item: BaseItemDto?): String {
-        if (item == null) return "Nothing playing"
-        return if (item.type == ItemType.EPISODE && !item.seriesName.isNullOrBlank()) item.seriesName else item.name
+    fun title(item: BaseItemDto?): AdminText {
+        if (item == null) return words(AdminWord.NOTHING_PLAYING)
+        val name = if (item.type == ItemType.EPISODE && !item.seriesName.isNullOrBlank()) item.seriesName else item.name
+        return AdminText.Raw(name)
     }
 
     /** "S6:E10 · Matryoshka" for an episode; null otherwise. */
-    fun episodeLine(item: BaseItemDto?): String? {
+    fun episodeLine(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): String? {
         if (item?.type != ItemType.EPISODE || item.seriesName.isNullOrBlank()) return null
         val season = item.parentIndexNumber
         val episode = item.indexNumber
         val code =
             when {
-                season != null && episode != null -> "S$season:E$episode"
-                episode != null -> "E$episode"
+                season != null && episode != null -> letters.code(season, episode, ":")
+                episode != null -> letters.episode(episode)
                 else -> null
             }
         return listOfNotNull(code, item.name.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null }
@@ -50,16 +55,26 @@ object SessionTitles {
     private fun clock(ticks: Long): String = ClockFormat.elapsed(ticks / Ticks.PER_SECOND)
 
     /** The Details sheet, as label/value pairs. Nothing here is secret: no ids, tokens or addresses. */
-    fun details(session: SessionInfoDto): List<Pair<String, String>> =
+    fun details(session: SessionInfoDto): List<Pair<AdminText, AdminText>> =
         buildList {
-            session.userName?.let { add("User" to it) }
+            fun row(
+                label: AdminWord,
+                value: AdminText,
+            ) = add(words(label) to value)
+
+            fun raw(
+                label: AdminWord,
+                value: String,
+            ) = row(label, AdminText.Raw(value))
+
+            session.userName?.let { raw(AdminWord.USER, it) }
             listOfNotNull(
                 session.deviceName,
                 session.client,
-            ).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }?.let { add("Device" to it) }
-            add("Play mode" to PlayModes.of(session.transcodingInfo).label)
-            PlayModes.detail(session).takeIf { it.isNotEmpty() }?.let { add("Detail" to it) }
-            ServerSummary.bitrate(session)?.let { add("Bitrate" to ServerSummary.mbps(it)) }
+            ).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }?.let { raw(AdminWord.DEVICE, it) }
+            row(AdminWord.PLAY_MODE, PlayModes.of(session.transcodingInfo).words)
+            PlayModes.detail(session).takeUnless { it.isEmpty }?.let { row(AdminWord.DETAIL, it) }
+            ServerSummary.bitrate(session)?.let { raw(AdminWord.BITRATE, ServerSummary.mbps(it)) }
             session.transcodingInfo?.let { t ->
                 val stream =
                     listOfNotNull(
@@ -68,15 +83,16 @@ object SessionTitles {
                         t.audioCodec?.uppercase(Locale.US),
                         if (t.width != null && t.height != null) "${t.width}×${t.height}" else null,
                     ).joinToString(" · ")
-                if (stream.isNotEmpty()) add("Sending" to stream)
+                if (stream.isNotEmpty()) raw(AdminWord.SENDING, stream)
                 // Only a video encode uses the GPU; a remux or audio conversion reports the type anyway.
                 val encodesVideo = PlayModes.of(t) == PlayMode.CONVERTING_VIDEO
                 if (encodesVideo && HardwareTranscoding.isOn(t.hardwareAccelerationType)) {
-                    add("Hardware" to HardwareTranscoding.label(t.hardwareAccelerationType))
+                    row(AdminWord.HARDWARE, HardwareTranscoding.label(t.hardwareAccelerationType))
                 }
             }
-            position(session.playState?.positionTicks, session.nowPlayingItem?.runTimeTicks)?.let { add("Position" to it) }
-            if (session.playState?.isPaused == true) add("State" to "Paused")
-            add("Remote control" to if (session.supportsRemoteControl) "Yes" else "Not supported by this app")
+            position(session.playState?.positionTicks, session.nowPlayingItem?.runTimeTicks)?.let { raw(AdminWord.POSITION, it) }
+            if (session.playState?.isPaused == true) row(AdminWord.STATE, words(AdminWord.PAUSED))
+            val control = if (session.supportsRemoteControl) AdminWord.YES else AdminWord.NOT_SUPPORTED_BY_APP
+            row(AdminWord.REMOTE_CONTROL, words(control))
         }
 }

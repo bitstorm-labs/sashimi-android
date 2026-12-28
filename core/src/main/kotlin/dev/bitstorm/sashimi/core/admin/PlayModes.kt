@@ -9,12 +9,22 @@ import java.util.Locale
  * cross-platform contract (plans/sashimi-android/2026-10-18-admin-dashboard-plan.md):
  * Apple and Roku show the same badge for the same session.
  */
-enum class PlayMode(
-    val label: String,
-) {
-    DIRECT_PLAY("Direct play"),
-    CONVERTING_AUDIO("Converting audio"),
-    CONVERTING_VIDEO("Converting video"),
+enum class PlayMode {
+    DIRECT_PLAY,
+    CONVERTING_AUDIO,
+    CONVERTING_VIDEO,
+    ;
+
+    /** The badge's words. */
+    val words: AdminText
+        get() =
+            words(
+                when (this) {
+                    DIRECT_PLAY -> AdminWord.DIRECT_PLAY
+                    CONVERTING_AUDIO -> AdminWord.CONVERTING_AUDIO
+                    CONVERTING_VIDEO -> AdminWord.CONVERTING_VIDEO
+                },
+            )
 }
 
 object PlayModes {
@@ -52,20 +62,20 @@ object PlayModes {
     }
 
     /** The one-line detail: source format, reasons in plain words, then what changed. */
-    fun detail(session: SessionInfoDto): String {
+    fun detail(session: SessionInfoDto): AdminText {
         val item = session.nowPlayingItem
         val info = session.transcodingInfo
-        val parts = mutableListOf<String>()
-        sourceFormat(item)?.let(parts::add)
-        if (info == null) return parts.joinToString(" · ")
+        val parts = mutableListOf<AdminText>()
+        sourceFormat(item)?.let { parts += AdminText.Raw(it) }
+        if (info == null) return AdminText.join(parts)
         if (isRemux(info)) {
-            parts += "Remux"
-            return parts.joinToString(" · ")
+            parts += words(AdminWord.REMUX)
+            return AdminText.join(parts)
         }
         TranscodeReasonWords.line(info.transcodeReasons)?.let(parts::add)
-        if (of(info) == PlayMode.CONVERTING_VIDEO) videoChange(item, info)?.let(parts::add)
-        if (info.isAudioDirect != true) audioChange(session, info)?.let(parts::add)
-        return parts.joinToString(" · ")
+        if (of(info) == PlayMode.CONVERTING_VIDEO) videoChange(item, info)?.let { parts += AdminText.Raw(it) }
+        if (info.isAudioDirect != true) audioChange(session, info)?.let { parts += AdminText.Raw(it) }
+        return AdminText.join(parts)
     }
 
     internal fun videoStream(item: BaseItemDto?): MediaStream? = item?.mediaStreams?.firstOrNull { it.type == "Video" }

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.auth
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
@@ -47,7 +51,6 @@ import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
-import dev.bitstorm.sashimi.ui.auth.UNENCRYPTED_SIGN_IN
 import dev.bitstorm.sashimi.ui.auth.WhileCodeIsShown
 import dev.bitstorm.sashimi.ui.auth.signInTo
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -60,6 +63,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 
 private val FormWidth = 410.dp
 
@@ -177,13 +183,18 @@ private fun ServerStep(
     message: String?,
     localServers: LocalServerSearch,
     savedServers: List<ServerConfig>,
-) = SignInPage("Enter your Jellyfin server address", topPadding = 60.dp, message, Modifier.verticalScroll(rememberScrollState())) {
+) = SignInPage(
+    stringResource(R.string.auth_enter_server_address),
+    topPadding = 60.dp,
+    message,
+    Modifier.verticalScroll(rememberScrollState()),
+) {
     val address = remember { FocusRequester() }
     LaunchedEffect(Unit) { address.requestFocus() }
     val connect = remember { FocusRequester() }
     Column(Modifier.padding(top = 28.dp).width(FormWidth)) {
         TvTextField(
-            label = "Server URL",
+            label = stringResource(R.string.auth_server_url),
             value = state.serverUrl,
             onValueChange = actions.onServerUrlChange,
             modifier = Modifier.focusRequester(address),
@@ -193,8 +204,8 @@ private fun ServerStep(
         )
         Spacer(Modifier.height(20.dp))
         SubmitButton(
-            "Connect",
-            "Connecting…",
+            stringResource(R.string.auth_connect),
+            stringResource(R.string.auth_connecting),
             ready = state.serverUrl.isNotBlank(),
             state,
             actions.onConnect,
@@ -227,7 +238,7 @@ private fun PasswordStep(
     LaunchedEffect(Unit) { (if (state.username.isEmpty()) username else password.focusRequester).requestFocus() }
     Column(Modifier.padding(top = 24.dp).width(FormWidth)) {
         TvTextField(
-            label = "Username",
+            label = stringResource(R.string.auth_username),
             value = state.username,
             onValueChange = actions.onUsernameChange,
             modifier = Modifier.focusRequester(username),
@@ -237,7 +248,7 @@ private fun PasswordStep(
         )
         Spacer(Modifier.height(15.dp))
         TvTextField(
-            label = "Password",
+            label = stringResource(R.string.auth_password),
             value = state.password,
             onValueChange = actions.onPasswordChange,
             state = password,
@@ -247,21 +258,27 @@ private fun PasswordStep(
         )
         if (isUnencryptedServerUrl(state.normalizedUrl)) {
             Text(
-                "This server uses http://, so your password is sent unencrypted.",
+                stringResource(R.string.auth_password_unencrypted),
                 Modifier.padding(top = 6.dp),
                 color = SashimiTextSecondary,
                 fontSize = 12.sp,
             )
         }
         Spacer(Modifier.height(22.dp))
-        SubmitButton("Sign In", "Signing in…", ready = state.username.isNotEmpty(), state, actions.onSignIn)
+        SubmitButton(
+            stringResource(R.string.common_sign_in),
+            stringResource(R.string.auth_signing_in),
+            ready = state.username.isNotEmpty(),
+            state,
+            actions.onSignIn,
+        )
     }
     ErrorLine(state.errorMessage)
     Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (state.quickConnectOffered) {
-            TvButton("Use Quick Connect", onClick = actions.onStartQuickConnect, style = TvButtonStyle.Large)
+            TvButton(stringResource(R.string.auth_use_quick_connect), onClick = actions.onStartQuickConnect, style = TvButtonStyle.Large)
         }
-        TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
+        TvButton(stringResource(R.string.auth_use_different_server), onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
     }
 }
 
@@ -272,11 +289,11 @@ private fun QuickConnectStep(
     actions: TvSignInActions,
     message: String?,
 ) = SignInPage(signInTo(state), topPadding = 60.dp, message) {
-    Text("Quick Connect", Modifier.padding(top = 28.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.auth_quick_connect), Modifier.padding(top = 28.dp), fontSize = 22.sp, fontWeight = FontWeight.Bold)
     val retry =
         when (phase) {
-            QuickConnectSignInPhase.Expired -> "Get New Code"
-            is QuickConnectSignInPhase.Failed -> "Try Again"
+            QuickConnectSignInPhase.Expired -> stringResource(R.string.auth_get_new_code)
+            is QuickConnectSignInPhase.Failed -> stringResource(R.string.common_try_again)
             else -> null
         }
     // A fixed height, so the buttons stay put while the words above them change.
@@ -290,14 +307,16 @@ private fun QuickConnectStep(
                 WhileCodeIsShown(phase.code, actions.onCodeShown)
                 WaitingForApproval(phase.code)
             }
-            QuickConnectSignInPhase.Expired -> Ended("Code expired", SashimiCaution)
-            is QuickConnectSignInPhase.Failed -> Ended(phase.message, MaterialTheme.colorScheme.error)
-            QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress("Signing in…")
-            QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress("Getting a code…")
+            QuickConnectSignInPhase.Expired -> Ended(stringResource(R.string.auth_quick_connect_code_expired), SashimiCaution)
+            is QuickConnectSignInPhase.Failed -> Ended(phase.failure.words.asString(), MaterialTheme.colorScheme.error)
+            QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress(stringResource(R.string.auth_signing_in))
+            QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress(stringResource(R.string.auth_getting_code))
         }
     }
-    val unencrypted = UNENCRYPTED_SIGN_IN.takeIf { isUnencryptedServerUrl(state.normalizedUrl) }
+    val unencrypted =
+        if (isUnencryptedServerUrl(state.normalizedUrl)) stringResource(R.string.auth_sign_in_unencrypted) else null
     if (unencrypted != null) Text(unencrypted, color = SashimiTextSecondary, fontSize = 12.sp)
+    val resources = LocalResources.current
     val first = remember { FocusRequester() }
     // The retry button comes and goes: take focus with it, so there is always one to press.
     LaunchedEffect(retry != null) { first.requestFocus() }
@@ -305,35 +324,39 @@ private fun QuickConnectStep(
     val focused =
         Modifier.focusRequester(first).semantics {
             stateDescription =
-                listOfNotNull(spokenStatus(phase), unencrypted).joinToString(" ")
+                listOfNotNull(spokenStatus(phase, resources), unencrypted).joinToString(" ")
         }
     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (retry != null) {
             TvButton(retry, actions.onStartQuickConnect, focused, style = TvButtonStyle.Large)
         }
         TvButton(
-            "Use Username and Password",
+            stringResource(R.string.auth_use_password),
             onClick = actions.onCancelQuickConnect,
             modifier = if (retry == null) focused else Modifier,
             style = TvButtonStyle.Large,
         )
-        TvButton("Use Different Server", onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
+        TvButton(stringResource(R.string.auth_use_different_server), onClick = actions.onUseDifferentServer, style = TvButtonStyle.Large)
     }
 }
 
 /** All that the step shows, for TalkBack. The code digit by digit, not as a number in the hundreds of thousands. */
-private fun spokenStatus(phase: QuickConnectSignInPhase): String =
+private fun spokenStatus(
+    phase: QuickConnectSignInPhase,
+    resources: Resources,
+): String =
     when (phase) {
-        is QuickConnectSignInPhase.Waiting -> "Your code is ${phase.code.toList().joinToString(" ")}. $CODE_HELP"
-        QuickConnectSignInPhase.Expired -> "Code expired"
-        is QuickConnectSignInPhase.Failed -> phase.message
-        QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
-        QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
+        is QuickConnectSignInPhase.Waiting ->
+            resources.getString(
+                R.string.auth_spoken_your_code,
+                phase.code.toList().joinToString(" "),
+                resources.getString(R.string.auth_tv_quick_connect_help),
+            )
+        QuickConnectSignInPhase.Expired -> resources.getString(R.string.auth_quick_connect_code_expired)
+        is QuickConnectSignInPhase.Failed -> phase.failure.words.resolve(resources)
+        QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> resources.getString(R.string.auth_signing_in)
+        QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> resources.getString(R.string.auth_getting_code)
     }
-
-private const val CODE_HELP =
-    "On your phone or computer, open Jellyfin › Profile › Quick Connect and enter this code.\n" +
-        "In the Sashimi phone app: Settings › Sign In a TV."
 
 @Composable
 private fun WaitingForApproval(code: String) {
@@ -346,14 +369,14 @@ private fun WaitingForApproval(code: String) {
         letterSpacing = 7.sp,
     )
     Text(
-        CODE_HELP,
+        stringResource(R.string.auth_tv_quick_connect_help),
         Modifier.padding(top = 11.dp, bottom = 18.dp),
         color = SashimiTextSecondary,
         fontSize = 16.sp,
         lineHeight = 23.sp,
         textAlign = TextAlign.Center,
     )
-    Progress("Waiting for approval…")
+    Progress(stringResource(R.string.auth_waiting_for_approval))
 }
 
 @Composable
@@ -370,10 +393,10 @@ private fun Ended(
 ) = Text(text, Modifier.width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
 
 @Composable
-private fun ErrorLine(text: String?) {
+private fun ErrorLine(text: UiText?) {
     if (text != null) {
         Text(
-            text,
+            text.asString(),
             Modifier.announced().padding(top = 12.dp).width(FormWidth),
             color = MaterialTheme.colorScheme.error,
             fontSize = 14.sp,
@@ -398,6 +421,7 @@ private fun SubmitButton(
     style = if (ready && !state.isConnecting) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
 )
 
+@Composable
 private fun signInTo(state: AuthUiState): String = signInTo(state.normalizedUrl.orEmpty())
 
 private val SubtitleColor = Color(0xFFB4B4BA)

@@ -27,13 +27,6 @@ class LibraryBrowseOptionsTest {
     }
 
     @Test
-    fun `labels name both ratings and say what Quality sorts by`() {
-        assertEquals("Community Rating", LibrarySort.COMMUNITY_RATING.label)
-        assertEquals("Critics Rating", LibrarySort.CRITICS_RATING.label)
-        assertEquals("Quality (Bitrate)", LibrarySort.QUALITY.label)
-    }
-
-    @Test
     fun `only Random ignores the sort direction`() {
         assertFalse(LibrarySort.RANDOM.isDirectional)
         LibrarySort.entries.filter { it != LibrarySort.RANDOM }.forEach { assertTrue(it.name, it.isDirectional) }

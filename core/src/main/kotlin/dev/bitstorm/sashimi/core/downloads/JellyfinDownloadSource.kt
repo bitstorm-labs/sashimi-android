@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.ChapterInfo
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -20,7 +21,7 @@ internal class JellyfinDownloadSource(
         val quality = row.downloadQuality
         val spec =
             DownloadUrlBuilder.requestFor(client, row.itemId, quality)
-                ?: throw DownloadNotPossible(if (client.isConfigured) "Could not build download URL" else "Not signed in")
+                ?: throw DownloadNotPossible(if (client.isConfigured) DownloadError.Reason.NO_URL else DownloadError.Reason.NOT_SIGNED_IN)
         return DownloadStep.Fetch(
             // Always mp4: the tiers transcode to it, and Original is only admitted
             // for mp4/m4v/mov sources (DeviceMediaCompatibility), never mkv.
@@ -55,8 +56,12 @@ internal class JellyfinDownloadSource(
     }
 
     override suspend fun failure(e: Exception): DownloadFailure {
-        val message = e.message ?: "Download failed"
-        return if (e is IOException) DownloadFailure.Passing(message) else DownloadFailure.Lasting(message)
+        val error =
+            (e as? DownloadNotPossible)?.error
+                ?: (e as? JellyfinError)?.downloadError
+                ?: e.message?.let(DownloadError::Said)
+                ?: DownloadError.Reason.FAILED
+        return if (e is IOException) DownloadFailure.Passing(error) else DownloadFailure.Lasting(error)
     }
 
     override suspend fun savePicture(
@@ -136,3 +141,18 @@ internal class JellyfinDownloadSource(
             }
         }
 }
+
+/** The app has words for these; their messages are English. */
+private val JellyfinError.downloadError: DownloadError
+    get() =
+        when (this) {
+            JellyfinError.NotConfigured -> DownloadError.Reason.JELLYFIN_NOT_CONFIGURED
+            JellyfinError.InvalidResponse -> DownloadError.Reason.JELLYFIN_INVALID_RESPONSE
+            // Signing in isn't part of a download; these two can't reach here, and are named so none is missed.
+            JellyfinError.InvalidCredentials, JellyfinError.SignInRefused, JellyfinError.SessionExpired ->
+                DownloadError.Reason.JELLYFIN_SESSION_EXPIRED
+            JellyfinError.Forbidden -> DownloadError.Reason.JELLYFIN_FORBIDDEN
+            JellyfinError.DecodingError -> DownloadError.Reason.JELLYFIN_DECODING
+            is JellyfinError.HttpError -> DownloadError.JellyfinStatus(statusCode)
+            is JellyfinError.NetworkError -> DownloadError.Reason.JELLYFIN_NETWORK
+        }

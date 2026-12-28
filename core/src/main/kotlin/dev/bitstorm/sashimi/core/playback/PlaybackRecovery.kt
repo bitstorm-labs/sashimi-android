@@ -109,25 +109,6 @@ object PlaybackRecoveryPlan {
                 }
         }
     }
-
-    /** The short notice shown while a recovery step is applied. */
-    fun notice(decision: RecoveryDecision): String? =
-        when (decision) {
-            RecoveryDecision.Retry -> "Reconnecting…"
-            RecoveryDecision.ForceTranscode -> "Converting for this device…"
-            is RecoveryDecision.StepDown -> "Lowering quality for your connection · ${decision.to.menuLabel}"
-            RecoveryDecision.GiveUp -> null
-        }
-
-    /** What the user reads once the ladder is exhausted. */
-    fun exhaustedMessage(failure: PlaybackFailure): String =
-        when (failure) {
-            PlaybackFailure.STALL, PlaybackFailure.NETWORK ->
-                "Your connection can't keep up with this video right now. Check the network and try again."
-            PlaybackFailure.DECODE, PlaybackFailure.SOURCE ->
-                "This video can't be played on this device, even after converting it."
-            PlaybackFailure.OTHER -> "Playback stopped unexpectedly."
-        }
 }
 
 /**

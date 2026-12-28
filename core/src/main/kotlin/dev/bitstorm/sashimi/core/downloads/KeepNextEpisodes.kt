@@ -18,18 +18,12 @@ import kotlinx.serialization.Serializable
 
 /**
  * "Keep next episodes downloaded", ported from sashimi-apple
- * (SashimiMobile/Downloads/Services/KeepNextEpisodes*). Labels and rules are
- * shared with the Apple client word for word.
+ * (SashimiMobile/Downloads/Services/KeepNextEpisodes*). The rules are shared
+ * with the Apple client.
  */
 object KeepNextEpisodesOption {
     /** The choices offered; 0 is Off. */
     val COUNTS = listOf(1, 3, 5)
-
-    fun countTitle(count: Int): String = if (count == 1) "Next episode" else "Next $count episodes"
-
-    fun menuTitle(count: Int): String = if (count > 0) "Keep Next Episodes Downloaded: $count" else "Keep Next Episodes Downloaded"
-
-    fun confirmation(count: Int): String = "Keeping the next ${if (count == 1) "episode" else "$count episodes"} downloaded"
 }
 
 /**

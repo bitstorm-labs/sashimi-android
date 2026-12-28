@@ -81,7 +81,6 @@ class DownloadUrlBuilderTest {
         mapOf(DownloadQuality.HIGH to 20, DownloadQuality.MEDIUM to 8, DownloadQuality.LOW to 4).forEach { (quality, mbps) ->
             val q = query(quality)
             assertEquals(mbps * 1_000_000, q["VideoBitRate"]!!.toInt() + q["AudioBitRate"]!!.toInt())
-            assertTrue("label must state the total", quality.subtitle.contains("$mbps Mbps"))
         }
     }
 

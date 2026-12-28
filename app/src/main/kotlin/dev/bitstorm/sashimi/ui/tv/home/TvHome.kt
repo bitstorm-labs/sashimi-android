@@ -56,13 +56,16 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
@@ -75,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvContinueWatchingCard
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.TvTryAgain
 import dev.bitstorm.sashimi.ui.tv.components.playKey
@@ -86,7 +90,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedCard
-import dev.bitstorm.sashimi.ui.wrapped.wrappedHomeTitle
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The first row starts just under the hero's faded edge. */
 private val FirstRowTop = 242.5.dp
@@ -165,10 +169,11 @@ private fun Rows(
     use24Hour: Boolean,
     onOpenChannel: (ChannelCard) -> Unit,
 ) {
+    val resources = LocalContext.current.resources
     if (allRows.none { it.isUsable }) {
         if (failure != null) {
             // In place of the phone's offline library, which a TV has no downloads for.
-            TvCannotLoad(failure, "your library", isLoading, onRetry, onBack = null)
+            TvCannotLoad(failure, TvPage.HOME, isLoading, onRetry, onBack = null)
         } else {
             EmptyHome(isLoading || allRows.isNotEmpty())
         }
@@ -295,6 +300,7 @@ private fun Rows(
     }
     val showsHero = if (isMovedByHand) isAtTop else rowInUse == 0
 
+    val hideWrapped = stringResource(R.string.home_hide_wrapped)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(SashimiBackground, Color.Black)))) {
         val dim by animateFloatAsState(if (showsHero) 0f else 1f, label = "heroDim")
         TvHero(hero)
@@ -342,8 +348,8 @@ private fun Rows(
                             },
                             onWrappedMenu = { year, near ->
                                 openMenu =
-                                    OpenMenu(row.key, "$year", wrappedHomeTitle(year), near) {
-                                        listOf(TvMenuRow("Hide Wrapped", Icons.Filled.VisibilityOff, onClick = onHideWrapped))
+                                    OpenMenu(row.key, "$year", resources.getString(R.string.wrapped_home_title, year), near) {
+                                        listOf(TvMenuRow(hideWrapped, Icons.Filled.VisibilityOff, onClick = onHideWrapped))
                                     }
                             },
                             heldId = openMenu?.takeIf { it.rowKey == row.key }?.card,
@@ -381,7 +387,7 @@ private fun HomeRow(
     heldId: String?,
 ) = Column(Modifier.padding(bottom = if (row.isWide) 26.dp else 21.dp).onFocusChanged { if (it.hasFocus) onFocus() }) {
     Text(
-        row.title,
+        row.title.asString(),
         Modifier.padding(PagePadding),
         fontSize = 20.sp,
         lineHeight = 24.sp,
@@ -391,7 +397,7 @@ private fun HomeRow(
     )
     Spacer(Modifier.height(if (row.isWide) 20.dp else 17.dp))
     if (row.notice != null) {
-        RowNotice(row.notice, isLoading, onRetry, focusRequester)
+        RowNotice(row.notice.asString(), isLoading, onRetry, focusRequester)
         return@Column
     }
     val focus = focusRequester ?: remember { FocusRequester() }
@@ -475,6 +481,6 @@ private fun EmptyHome(isLoading: Boolean) =
         if (isLoading) {
             CircularProgressIndicator(color = SashimiAccent)
         } else {
-            Text("Start watching something to see it here.", color = SashimiTextSecondary, fontSize = 16.sp)
+            Text(stringResource(R.string.home_nothing_started), color = SashimiTextSecondary, fontSize = 16.sp)
         }
     }

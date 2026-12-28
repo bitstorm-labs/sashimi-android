@@ -72,10 +72,10 @@ class ProgrammeGuideTest {
     fun `the places to go are now, tonight and the evenings after`() {
         val thursday = Instant.parse("2026-12-24T20:26:00Z")
         val places = GuideJump.all(thursday, denver)
-        assertEquals(listOf("Now", "Tonight", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"), places.map { it.label })
+        assertEquals(listOf(GuideJump.Kind.NOW, GuideJump.Kind.TONIGHT) + List(6) { GuideJump.Kind.DAY }, places.map { it.kind })
         assertEquals("six in the evening, there", Instant.parse("2026-12-26T01:00:00Z"), places[2].target)
         val late = GuideJump.all(Instant.parse("2026-12-25T03:00:00Z"), denver)
-        assertEquals("after six it is tonight already", listOf("Now", "Fri"), late.take(2).map { it.label })
+        assertEquals("after six it is tonight already", listOf(GuideJump.Kind.NOW, GuideJump.Kind.DAY), late.take(2).map { it.kind })
     }
 
     private val programmes =

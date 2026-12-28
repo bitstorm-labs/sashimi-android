@@ -28,6 +28,7 @@ import dev.bitstorm.sashimi.core.cast.CastPlayback
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,7 +79,11 @@ class CastService : MediaSessionService() {
     }
 
     private fun follow(playback: CastPlayback) {
-        val player = CastSessionPlayer(playback, mainLooper) { getString(R.string.cast_connecting, it) }.also { this.player = it }
+        val player =
+            CastSessionPlayer(playback, mainLooper, { getString(R.string.cast_connecting, it) }) { resources.episodeLetters() }.also {
+                this.player =
+                    it
+            }
         val stop =
             CommandButton
                 .Builder(CommandButton.ICON_STOP)

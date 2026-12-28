@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,15 +47,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
+import dev.bitstorm.sashimi.ui.home.displayName
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlin.math.roundToInt
 
 internal val RowHeight = 56.dp
@@ -114,9 +118,9 @@ fun HomeRowOrderScreen(
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(RowGap),
     ) {
-        Text("Home & Side Menu", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.settings_home_and_side_menu), style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Drag to reorder both. Tap a circle to show or hide a row on Home or in the side menu.",
+            stringResource(R.string.settings_row_order_intro),
             style = MaterialTheme.typography.bodySmall,
             color = SashimiTextTertiary,
             modifier = Modifier.padding(bottom = 4.dp),
@@ -128,8 +132,8 @@ fun HomeRowOrderScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("", modifier = Modifier.weight(1f))
-            ColumnHeader("Home")
-            ColumnHeader("Side menu")
+            ColumnHeader(stringResource(R.string.settings_column_home))
+            ColumnHeader(stringResource(R.string.settings_column_side_menu))
             Spacer(Modifier.width(DragHandleWidth))
         }
 
@@ -154,14 +158,14 @@ fun HomeRowOrderScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             // A library row is about the library in both places now ("Movies").
-                            if (row.isSideMenuDestination) row.libraryName ?: row.displayName else row.displayName,
+                            (row.libraryName.takeIf { row.isSideMenuDestination } ?: row.displayName.asString()),
                             color = SashimiTextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (row.isOnlyReachableFromSearch) {
                             Text(
-                                SideMenu.ONLY_FROM_SEARCH_NOTE,
+                                stringResource(R.string.home_menu_only_search),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = SashimiTextTertiary,
                                 maxLines = 1,
@@ -173,7 +177,7 @@ fun HomeRowOrderScreen(
                     } else {
                         ToggleCell(
                             on = row.isEnabled,
-                            description = "${row.displayName} on Home",
+                            description = stringResource(R.string.settings_on_home, row.displayName.asString()),
                             onToggle = { settings.toggleRow(row.id) },
                         )
                     }
@@ -181,13 +185,13 @@ fun HomeRowOrderScreen(
                         // Lists keeps its own switch: it also decides the phone tab bar.
                         ToggleCell(
                             on = showLists,
-                            description = "Lists in the side menu",
+                            description = stringResource(R.string.settings_lists_in_side_menu),
                             onToggle = { ServiceLocator.appSettings.setShowLists(!showLists) },
                         )
                     } else if (row.isSideMenuDestination) {
                         ToggleCell(
                             on = row.showInSideMenu,
-                            description = "${row.displayName} in the side menu",
+                            description = stringResource(R.string.settings_in_side_menu, row.displayName.asString()),
                             onToggle = { settings.toggleSideMenu(row.id) },
                         )
                     } else {
@@ -197,7 +201,7 @@ fun HomeRowOrderScreen(
                     }
                     Icon(
                         Icons.Filled.DragHandle,
-                        contentDescription = "Reorder",
+                        contentDescription = stringResource(R.string.settings_reorder),
                         tint = SashimiTextTertiary,
                         modifier =
                             Modifier.size(24.dp).pointerInput(row.id) {
@@ -234,7 +238,7 @@ fun HomeRowOrderScreen(
             }
         }
         Text(
-            SideMenu.ALWAYS_SHOWN_NOTE,
+            stringResource(R.string.home_menu_always_shown),
             style = MaterialTheme.typography.bodySmall,
             color = SashimiTextTertiary,
             modifier = Modifier.padding(top = 4.dp),

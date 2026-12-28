@@ -30,7 +30,7 @@ class LibraryGroupsTest {
     fun `decades go from the newest, and what has no year is last`() {
         val premiere = film("d").copy(premiereDate = "1994-05-01T00:00:00Z")
         assertEquals(
-            listOf("2020s" to listOf("a"), "1990s" to listOf("b", "d"), "1980s" to listOf("e"), "No year" to listOf("c")),
+            listOf("2020" to listOf("a"), "1990" to listOf("b", "d"), "1980" to listOf("e"), "" to listOf("c")),
             groups(LibraryGrouping.DECADE, film("a", 2020), film("b", 1999), film("c"), premiere, film("e", 1989)),
         )
     }
@@ -38,7 +38,7 @@ class LibraryGroupsTest {
     @Test
     fun `a film is in the group of each of its genres, once`() {
         assertEquals(
-            listOf("Comedy" to listOf("b"), "drama" to listOf("a", "b"), "No genre" to listOf("c", "d")),
+            listOf("Comedy" to listOf("b"), "drama" to listOf("a", "b"), "" to listOf("c", "d")),
             groups(
                 LibraryGrouping.GENRE,
                 film("a", genres = listOf("drama", "drama")),
@@ -52,7 +52,7 @@ class LibraryGroupsTest {
     @Test
     fun `the studio with the most films comes first, but never the films without one`() {
         assertEquals(
-            listOf("Tideline" to listOf("a", "b"), "Attic" to listOf("b"), "Zinc" to listOf("a"), "No studio" to listOf("c", "d", "e")),
+            listOf("Tideline" to listOf("a", "b"), "Attic" to listOf("b"), "Zinc" to listOf("a"), "" to listOf("c", "d", "e")),
             groups(
                 LibraryGrouping.STUDIO,
                 film("a", studios = listOf("Zinc", "Tideline")),
@@ -68,7 +68,7 @@ class LibraryGroupsTest {
     fun `ratings are by name, and no grouping has no groups`() {
         val films = arrayOf(film("a", rating = "R"), film("b", rating = "PG"), film("c"))
         assertEquals(
-            listOf("PG" to listOf("b"), "R" to listOf("a"), "Not rated" to listOf("c")),
+            listOf("PG" to listOf("b"), "R" to listOf("a"), "" to listOf("c")),
             groups(LibraryGrouping.PARENTAL_RATING, *films),
         )
         assertEquals(emptyList<Any>(), groups(LibraryGrouping.NONE, *films))

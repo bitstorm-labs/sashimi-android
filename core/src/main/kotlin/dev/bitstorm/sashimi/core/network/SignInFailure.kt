@@ -16,12 +16,12 @@ import javax.net.ssl.SSLException
 const val SIGN_IN_TIMEOUT_SECONDS = 12L
 
 /**
- * The user-facing reason a sign-in step failed, or null when the failure is not
+ * Why a sign-in step failed, or null when the failure is not
  * one of the cases below (the caller then keeps its existing message).
  *
  * Unreachable host, connection refused, TLS rejected, reachable-but-silent, bad
  * credentials and an account that isn't let in are different problems with different fixes, so
- * each gets its own message. The copy matches sashimi-apple and sashimi-roku.
+ * each is its own value. The app's words for them match sashimi-apple and sashimi-roku.
  *
  * Walks the cause chain outermost-first, because OkHttp wraps the interesting
  * exception: a refused connect arrives as `ConnectException("Failed to connect
@@ -31,42 +31,41 @@ const val SIGN_IN_TIMEOUT_SECONDS = 12L
  *
  * Pure: no Android dependencies, so a TV client can reuse it.
  */
-fun signInFailureMessage(error: Throwable): String? {
-    if (error is JellyfinError.InvalidCredentials) return SignInMessages.WRONG_CREDENTIALS
-    if (error is JellyfinError.SignInRefused) return SignInMessages.NOT_ALLOWED
-    if (error is JellyfinError.HttpError && error.statusCode == 401) return SignInMessages.WRONG_CREDENTIALS
+fun signInFailure(error: Throwable): SignInFailure? {
+    if (error is JellyfinError.InvalidCredentials) return SignInFailure.WRONG_CREDENTIALS
+    if (error is JellyfinError.SignInRefused) return SignInFailure.NOT_ALLOWED
+    if (error is JellyfinError.HttpError && error.statusCode == 401) return SignInFailure.WRONG_CREDENTIALS
 
     for (e in causeChain(error)) {
         when {
-            e is SocketTimeoutException -> return SignInMessages.TIMED_OUT
-            e is InterruptedIOException && e.message == "timeout" -> return SignInMessages.TIMED_OUT
-            e is SSLException -> return SignInMessages.CERTIFICATE_REJECTED
-            e is UnknownHostException -> return SignInMessages.UNREACHABLE
-            e is NoRouteToHostException -> return SignInMessages.UNREACHABLE
+            e is SocketTimeoutException -> return SignInFailure.TIMED_OUT
+            e is InterruptedIOException && e.message == "timeout" -> return SignInFailure.TIMED_OUT
+            e is SSLException -> return SignInFailure.CERTIFICATE_REJECTED
+            e is UnknownHostException -> return SignInFailure.UNREACHABLE
+            e is NoRouteToHostException -> return SignInFailure.UNREACHABLE
             e is ConnectException ->
                 return if (causeChain(e).any { it is ConnectException && it.isRefused() }) {
-                    SignInMessages.REFUSED
+                    SignInFailure.REFUSED
                 } else {
-                    SignInMessages.UNREACHABLE
+                    SignInFailure.UNREACHABLE
                 }
         }
     }
     return null
 }
 
-/** The shared sign-in copy. Kept verbatim across all three clients. */
-object SignInMessages {
-    const val UNREACHABLE =
-        "Can't reach a server at that address. Check the address and that you're on the same network."
-    const val REFUSED = "The server refused the connection. Check the port, and that Jellyfin is running."
-    const val CERTIFICATE_REJECTED =
-        "The server's security certificate was rejected. " +
-            "Check whether the address should start with http:// or https://."
-    const val TIMED_OUT =
-        "The server didn't answer within $SIGN_IN_TIMEOUT_SECONDS seconds. It may be down or busy. Try again."
-    const val WRONG_CREDENTIALS = "Wrong username or password."
-    const val NOT_ALLOWED =
-        "The server didn't allow this sign-in. The account may be restricted or disabled. Ask the server's administrator."
+/** The kinds of failed sign-in that have different fixes. */
+enum class SignInFailure {
+    UNREACHABLE,
+    REFUSED,
+    CERTIFICATE_REJECTED,
+
+    /** No answer within [SIGN_IN_TIMEOUT_SECONDS]. */
+    TIMED_OUT,
+    WRONG_CREDENTIALS,
+
+    /** The name and password were taken and nobody is let in: see [JellyfinError.SignInRefused]. */
+    NOT_ALLOWED,
 }
 
 // Android: "... isConnected failed: ECONNREFUSED (Connection refused)"; JVM: "Connection refused".

@@ -248,6 +248,9 @@ class EpisodeButtonsTest {
             val isOn = item.value?.id == id && player.mediaItemCount > 0 && !state.value.isLoading
             if (isOn) {
                 player.pause()
+                // The pause is taken on the playback thread. A test that moves the clock next would otherwise,
+                // on a busy machine, have the title play through all of that time.
+                shadowOf(player.playbackLooper).idle()
                 startedAtMs = player.currentPosition
             }
             isOn
@@ -333,6 +336,9 @@ class EpisodeButtonsTest {
         vm.leaveAt(1_000) { playNextEpisode() }
         vm.isOn("s1e2").knows(previous = true, next = true)
         vm.leaveAt(500) { playPreviousEpisode() }
+        // The player waits only so long for the server to note the stop. On the test's clock, which runs ahead
+        // of a slow machine, that would be over before the server had its real time to.
+        untilStill("it is asked for again") { negotiated.count { it == "s1e1" } == 2 }
         vm.isOn("s1e1")
         assertTrue("$startedAtMs", startedAtMs in 1_000..1_300)
         vm.knows(previous = false, next = true)

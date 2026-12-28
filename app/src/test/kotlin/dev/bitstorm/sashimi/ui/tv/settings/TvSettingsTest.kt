@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.settings.AppSettings
@@ -25,6 +26,7 @@ import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.settings.LanguageOptions
+import dev.bitstorm.sashimi.ui.settings.worded
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
@@ -78,11 +80,14 @@ class TvSettingsTest {
         },
     )
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Application>().resources
+
     private fun rows(section: TvSettingsSection): List<TvSettingRow> =
         when (section) {
             TvSettingsSection.SERVERS ->
                 servers.map { name ->
                     TvSettingRow.Choice(
+                        id = "server:$name",
                         label = name,
                         value = null,
                         subtitle = "Alice",
@@ -90,24 +95,35 @@ class TvSettingsTest {
                         choices = listOf(TvMenuRow("Sign Out and Remove") { servers = servers - name }),
                         confirms = mapOf("Sign Out and Remove" to TvConfirm("Remove $name?", "You'll be signed out.", "Remove")),
                     )
-                } + TvSettingRow.Action("Add Server") { done += "add" }
+                } + TvSettingRow.Action("add_server", "Add Server") { done += "add" }
             TvSettingsSection.PLAYBACK ->
                 listOf(
-                    choice("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, bitrate) { bitrate = it },
-                    TvSettingRow.Switch("Auto-play next episode", autoPlay) { autoPlay = it },
-                    TvSettingRow.Switch("Auto-skip intro", false) {},
-                    TvSettingRow.Switch("Auto-skip credits", false) {},
-                    TvSettingRow.Switch("Always play original", false) {},
-                    choice("Default View Mode", mapOf("Normal" to 0), 0) {},
-                    choice("Resume threshold", mapOf("30 seconds" to 30), 30) {},
-                    choice("TV Shuffle", mapOf("Random Episode" to 0), 0) {},
-                    TvSettingRow.Switch("Subtitles on by default", true) {},
-                    choice("Preferred audio language", LanguageOptions, language) { language = it },
-                    choice("Preferred subtitle language", LanguageOptions, language) { language = it },
+                    choice("max_bitrate", "Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, bitrate) { bitrate = it },
+                    TvSettingRow.Switch("auto_play_next_episode", "Auto-play next episode", autoPlay) { autoPlay = it },
+                    TvSettingRow.Switch("auto_skip_intro", "Auto-skip intro", false) {},
+                    TvSettingRow.Switch("auto_skip_credits", "Auto-skip credits", false) {},
+                    TvSettingRow.Switch("always_play_original", "Always play original", false) {},
+                    choice("view_mode", "Default View Mode", mapOf("Normal" to 0), 0) {},
+                    choice("resume_threshold", "Resume threshold", mapOf("30 seconds" to 30), 30) {},
+                    choice("tv_shuffle", "TV Shuffle", mapOf("Random Episode" to 0), 0) {},
+                    TvSettingRow.Switch("subtitles_on_by_default", "Subtitles on by default", true) {},
+                    choice("audio_language", "Preferred audio language", LanguageOptions.worded(resources), language) { language = it },
+                    choice(
+                        "subtitle_language",
+                        "Preferred subtitle language",
+                        LanguageOptions.worded(resources),
+                        language,
+                    ) { language = it },
                 )
             TvSettingsSection.GENERAL ->
-                listOfNotNull(TvSettingRow.Switch("24-Hour Time", false) {}, wrappedSettingRow(wrapped) { nav.navigate(WrappedRoute()) })
-            TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("Version", "1.0"), TvSettingRow.Info("Build", "64"))
+                listOfNotNull(
+                    TvSettingRow.Switch("24_hour_time", "24-Hour Time", false) {},
+                    wrappedSettingRow(wrapped, resources) { nav.navigate(WrappedRoute()) },
+                )
+            TvSettingsSection.ABOUT -> listOf(TvSettingRow.Info("version", "Version", "1.0"), TvSettingRow.Info("build", "Build", "64"))
+            // Two settings whose names are one word in some language.
+            TvSettingsSection.PLUGINS ->
+                listOf("version", "build").map { id -> TvSettingRow.Action(id, "Versão") { done += id } }
             else -> emptyList()
         }
 
@@ -145,7 +161,20 @@ class TvSettingsTest {
 
     private fun openSection(section: TvSettingsSection) {
         tv.press(KEYCODE_DPAD_DOWN, times = section.ordinal)
-        assertFocused(section.title)
+        assertFocused(resources.getString(section.titleRes))
+    }
+
+    @Test
+    fun `focus comes back to the row it left, though another is called the same`() {
+        show()
+        openSection(TvSettingsSection.PLUGINS)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_LEFT)
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+
+        assertEquals(listOf("build"), done.toList())
     }
 
     @Test
@@ -227,10 +256,10 @@ class TvSettingsTest {
 
     @Test
     fun `Wrapped has a row only while the server offers one to this person`() {
-        assertNull(wrappedSettingRow(null) {})
-        assertNull(wrappedSettingRow(wrapped?.copy(eligible = false)) {})
-        assertNull(wrappedSettingRow(wrapped?.copy(window = WrappedWindow(open = false))) {})
-        assertEquals("Your 2026 Wrapped", wrappedSettingRow(wrapped) {}?.label)
+        assertNull(wrappedSettingRow(null, resources) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(eligible = false), resources) {})
+        assertNull(wrappedSettingRow(wrapped?.copy(window = WrappedWindow(open = false)), resources) {})
+        assertEquals("Your 2026 Wrapped", wrappedSettingRow(wrapped, resources) {}?.label)
     }
 
     @Test
@@ -415,7 +444,7 @@ class TvSettingsTest {
             HomeRowConfig.Kind.entries.map { kind ->
                 if (kind == HomeRowConfig.Kind.LIBRARY) HomeRowConfig.library("m", "Movies") else HomeRowConfig(kind)
             }
-        val offered = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = true)
+        val offered = tvEditorRows(rows, resources, showLists = true, showsRequests = true, isAdmin = true, hasChannels = true)
         assertEquals(
             listOf("Continue Watching", "Movies", "List", "Requests", "Lists", "Dashboard", "Watchlist", "Search", "SashimiTV"),
             offered.map {
@@ -425,17 +454,17 @@ class TvSettingsTest {
         val onHome = offered.filter { it.isOnHome != null }.map { it.name }
         assertEquals("what Home has a row for", listOf("Continue Watching", "Movies", "List", "Requests", "SashimiTV"), onHome)
         assertEquals("the guide", true, offered.last().isInMenu)
-        val without = tvEditorRows(rows, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
+        val without = tvEditorRows(rows, resources, showLists = true, showsRequests = true, isAdmin = true, hasChannels = false)
         assertFalse(without.any { it.name == "SashimiTV" })
         val hidden = listOf(HomeRowConfig.requests().copy(isEnabled = false))
-        assertEquals(false, tvEditorRows(hidden, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
+        assertEquals(false, tvEditorRows(hidden, resources, showLists = true, showsRequests = true, isAdmin = false).single().isOnHome)
     }
 
     @Test
     fun `the editor lists what applies`() {
         val rows =
             listOf(HomeRowConfig.continueWatching(), HomeRowConfig.library("m", "Movies").copy(isEnabled = false, showInSideMenu = false))
-        val shown = tvEditorRows(rows, showLists = true, showsRequests = false, isAdmin = false)
+        val shown = tvEditorRows(rows, resources, showLists = true, showsRequests = false, isAdmin = false)
         assertEquals(listOf("Continue Watching", "Movies"), shown.map { it.name })
         assertEquals(null, shown[0].isInMenu)
         assertEquals("Only reachable from Search", shown[1].note)

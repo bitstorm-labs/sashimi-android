@@ -30,7 +30,11 @@ import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.library.LibraryBrowseUiState
+import dev.bitstorm.sashimi.ui.library.filterLabel
+import dev.bitstorm.sashimi.ui.library.labelRes
+import dev.bitstorm.sashimi.ui.library.title
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
@@ -38,6 +42,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.util.uiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -91,12 +96,12 @@ class TvLibraryTest {
     private fun actions(onOpen: (BaseItemDto) -> Unit) =
         TvLibraryActions(
             onSort = {
-                done += "sort ${it.label}"
+                done += "sort ${uiText(it.labelRes).english()}"
                 state = LibraryBrowseUiState(sort = it)
             },
             onToggleDirection = { done += "toggle" },
             onFilter = {
-                done += "filter ${it.label}"
+                done += "filter ${uiText(it.labelRes).english()}"
                 state = state.copy(filter = it, isLoading = true, items = emptyList())
             },
             onGenre = { done += "genre $it" },
@@ -531,7 +536,12 @@ class TvLibraryTest {
             assertTrue(state.showsGroups)
             assertEquals("Home", tv.focusedText())
             tv.press(KEYCODE_DPAD_RIGHT)
-            assertFocused(state.groups.first().name)
+            assertFocused(
+                state.groups
+                    .first()
+                    .title
+                    .english(),
+            )
         }
     }
 
@@ -610,7 +620,7 @@ class TvLibraryTest {
 
     @Test
     fun `the longest choices leave room for the number of titles`() {
-        val longest = LibrarySort.entries.maxBy { it.label.length }
+        val longest = LibrarySort.entries.maxBy { uiText(it.labelRes).english().length }
         show(
             loaded.copy(
                 totalCount = 12345,
@@ -649,9 +659,9 @@ class TvLibraryTest {
 
     @Test
     fun `the button says what is filtered`() {
-        assertEquals("All", filterLabel(LibraryFilter.ALL, null))
-        assertEquals("Drama", filterLabel(LibraryFilter.ALL, "Drama"))
-        assertEquals("Unwatched · Drama", filterLabel(LibraryFilter.UNWATCHED, "Drama"))
+        assertEquals("All", filterLabel(LibraryFilter.ALL, null).english())
+        assertEquals("Drama", filterLabel(LibraryFilter.ALL, "Drama").english())
+        assertEquals("Unwatched · Drama", filterLabel(LibraryFilter.UNWATCHED, "Drama").english())
     }
 
     @Test

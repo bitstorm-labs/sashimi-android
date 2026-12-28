@@ -10,8 +10,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 data class GuideState(
     /** Every channel, also one with nothing planned. */
@@ -62,7 +60,6 @@ class ProgrammeGuide(
 data class GuideJump(
     val kind: Kind,
     val target: Instant,
-    val label: String,
 ) {
     enum class Kind { NOW, TONIGHT, DAY }
 
@@ -72,7 +69,6 @@ data class GuideJump(
     companion object {
         private const val EVENING_HOUR = 18
         private const val DAYS = 6L
-        private val Weekday = DateTimeFormatter.ofPattern("EEE", Locale.US)
 
         fun all(
             now: Instant,
@@ -82,8 +78,8 @@ data class GuideJump(
             val evenings = (0..DAYS).map { today.plusDays(it).atTime(EVENING_HOUR, 0).atZone(zone) }
             // After six it is tonight already.
             val tonight = evenings.first().toInstant().takeIf { it > now }
-            return listOfNotNull(GuideJump(Kind.NOW, now, "Now"), tonight?.let { GuideJump(Kind.TONIGHT, it, "Tonight") }) +
-                evenings.drop(1).map { GuideJump(Kind.DAY, it.toInstant(), Weekday.format(it)) }
+            return listOfNotNull(GuideJump(Kind.NOW, now), tonight?.let { GuideJump(Kind.TONIGHT, it) }) +
+                evenings.drop(1).map { GuideJump(Kind.DAY, it.toInstant()) }
         }
     }
 }

@@ -464,10 +464,13 @@ class PlaybackEngine(
 
     private fun audioTracks(source: MediaSourceInfo): List<AudioTrack> =
         source.audioStreams.mapIndexed { i, stream ->
+            val name = stream.displayTitle ?: languageName(stream.language)
             AudioTrack(
                 index = stream.index ?: i,
-                displayName = stream.displayTitle ?: languageName(stream.language) ?: "Audio ${i + 1}",
+                // Track memory matches by name, so an unnamed one keeps a stable one.
+                displayName = name ?: "Audio ${i + 1}",
                 languageCode = stream.language,
+                unnamedNumber = if (name == null) i + 1 else null,
             )
         }
 
@@ -478,10 +481,12 @@ class PlaybackEngine(
         buildList {
             add(SubtitleTrack.OFF)
             source.subtitleStreams.forEachIndexed { i, stream ->
+                val name = stream.displayTitle ?: languageName(stream.language)
                 add(
                     SubtitleTrack(
                         index = stream.index ?: i,
-                        displayName = stream.displayTitle ?: languageName(stream.language) ?: "Subtitle ${i + 1}",
+                        displayName = name ?: "Subtitle ${i + 1}",
+                        unnamedNumber = if (name == null) i + 1 else null,
                         languageCode = stream.language,
                         isExternal = stream.isExternal == true,
                         delivery = SubtitleDelivery.of(stream.codec, stream.isExternal == true, areExtracted),
@@ -523,7 +528,7 @@ class PlaybackEngine(
             } else {
                 bitrate
             }
-        return StreamInfo(method = streamMethod, label = StreamInfo.label(streamMethod), detail = detail)
+        return StreamInfo(method = streamMethod, detail = detail)
     }
 
     /** From a server that says what it made of it: a conversion can leave the picture as it is. */
@@ -534,7 +539,7 @@ class PlaybackEngine(
                 details.videoCodec?.uppercase(),
                 bitrateDetail(details.bitrate?.toLong()),
             ).joinToString(" ").ifEmpty { null }
-        return StreamInfo(method, StreamInfo.label(method), detail)
+        return StreamInfo(method, detail)
     }
 
     /** Source total bitrate (or its video stream's) in bps, else null. */

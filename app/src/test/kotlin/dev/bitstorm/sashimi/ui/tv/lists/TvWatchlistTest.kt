@@ -38,6 +38,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -355,7 +356,7 @@ class TvWatchlistTest {
 
     @Test
     fun `a failure can be tried again, and ends on the first title`() {
-        show(WatchlistUiState(isLoading = false, error = "Couldn't reach your server. Try again."))
+        show(WatchlistUiState(isLoading = false, error = UiText.Raw("Couldn't reach your server. Try again.")))
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("retry"), done)

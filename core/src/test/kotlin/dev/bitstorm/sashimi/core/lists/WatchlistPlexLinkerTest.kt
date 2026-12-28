@@ -44,8 +44,8 @@ class WatchlistPlexLinkerTest {
     private fun TestScope.linker(
         scope: CoroutineScope = this,
         service: WatchlistService = this@WatchlistPlexLinkerTest.service,
-    ): WatchlistPlexLinker =
-        WatchlistPlexLinker(service, scope, isAdmin = { admin }).also { l ->
+    ): WatchlistPlexLinker<String> =
+        WatchlistPlexLinker(service, scope, isAdmin = { admin }, linkedNotice = "Your Watchlist now syncs with Plex").also { l ->
             backgroundScope.launch { l.notices().collect { notices += it } }
             runCurrent()
         }
@@ -370,7 +370,7 @@ class WatchlistPlexLinkerTest {
             stub.routes["GET /SashimiLists/Watchlist"] = 200 to unlinked
             stub.routes["POST /SashimiLists/Watchlist/Plex"] = 200 to """{"username":"chad"}"""
             val idle = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.test.StandardTestDispatcher(testScheduler))
-            val linker = WatchlistPlexLinker(service, idle, isAdmin = { true })
+            val linker = WatchlistPlexLinker(service, idle, isAdmin = { true }, linkedNotice = "linked")
             val seerr = SeerrStub()
             seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
             seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")
@@ -393,7 +393,7 @@ class WatchlistPlexLinkerTest {
 
     private val changes = mutableListOf<Unit>()
 
-    private fun TestScope.watchChanges(linker: WatchlistPlexLinker) {
+    private fun TestScope.watchChanges(linker: WatchlistPlexLinker<String>) {
         backgroundScope.launch { linker.changes.collect { changes += it } }
         runCurrent()
     }
@@ -485,7 +485,7 @@ class WatchlistPlexLinkerTest {
         }.start()
         // A real background scope: the link really runs, and really hangs on the held Watchlist.
         val linkScope = CoroutineScope(kotlinx.coroutines.Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
-        val linker = WatchlistPlexLinker(service, linkScope, isAdmin = { true })
+        val linker = WatchlistPlexLinker(service, linkScope, isAdmin = { true }, linkedNotice = "linked")
         val seerr = SeerrStub()
         seerr.on("POST", "/api/v2/pins", status = 201, body = """{"id":42,"code":"K7QF"}""")
         seerr.on("GET", "/api/v2/pins/42", body = """{"id":42,"code":"K7QF","authToken":"plex-token"}""")

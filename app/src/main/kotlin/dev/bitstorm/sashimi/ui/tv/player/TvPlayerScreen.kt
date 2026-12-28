@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.content.res.Resources
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.layout.aspectRatio
@@ -22,6 +23,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.ui.PlayerView
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.playback.AudioTrack
 import dev.bitstorm.sashimi.core.playback.Chapters
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
@@ -44,8 +46,13 @@ import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.ViewModeResize
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
 import dev.bitstorm.sashimi.ui.player.cellOn
+import dev.bitstorm.sashimi.ui.player.labelRes
+import dev.bitstorm.sashimi.ui.player.menuText
 import dev.bitstorm.sashimi.ui.player.rememberStartOver
 import dev.bitstorm.sashimi.ui.player.rememberTrickplaySheet
+import dev.bitstorm.sashimi.ui.player.shownName
+import dev.bitstorm.sashimi.ui.player.speedLabel
+import dev.bitstorm.sashimi.ui.player.text
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.channels.TvGuideScreen
 import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
@@ -142,6 +149,7 @@ fun TvPlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
     }
+    val resources = LocalContext.current.resources
     CompositionLocalProvider(LocalImageUrls provides images) {
         if (state.isChannel) {
             TvChannelPlayer(
@@ -161,10 +169,12 @@ fun TvPlayerScreen(
                 use24Hour = use24Hour,
                 options =
                     channelOptions(
-                        subtitles = subtitleRows(state, vm::selectSubtitle),
-                        audio = audioRows(state, vm::selectAudioTrack),
-                        quality = qualityRows(state, vm::selectQuality),
-                        viewModes = viewModeRows(viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos),
+                        resources,
+                        subtitles = subtitleRows(resources, state, vm::selectSubtitle),
+                        audio = audioRows(resources, state, vm::selectAudioTrack),
+                        quality = qualityRows(resources, state, vm::selectQuality),
+                        viewModes =
+                            viewModeRows(resources, viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos),
                     ),
                 guide = { onClose ->
                     TvGuideScreen(
@@ -191,12 +201,19 @@ fun TvPlayerScreen(
             menuRows = { menu ->
                 when (menu) {
                     PlayerMenu.INFO -> emptyList()
-                    PlayerMenu.CHAPTERS -> chapterRows(chapters, vm.absolutePositionMs, vm::seekToAbsolute)
+                    PlayerMenu.CHAPTERS -> chapterRows(resources, chapters, vm.absolutePositionMs, vm::seekToAbsolute)
                     PlayerMenu.SPEED -> speedRows(state, vm::setSpeed)
-                    PlayerMenu.SUBTITLES -> subtitleRows(state, vm::selectSubtitle)
-                    PlayerMenu.QUALITY -> qualityRows(state, vm::selectQuality)
-                    PlayerMenu.VIEW_MODE -> viewModeRows(viewMode, defaultViewMode, viewModes::selectForSession, viewModes::useForAllVideos)
-                    PlayerMenu.AUDIO -> audioRows(state, vm::selectAudioTrack)
+                    PlayerMenu.SUBTITLES -> subtitleRows(resources, state, vm::selectSubtitle)
+                    PlayerMenu.QUALITY -> qualityRows(resources, state, vm::selectQuality)
+                    PlayerMenu.VIEW_MODE ->
+                        viewModeRows(
+                            resources,
+                            viewMode,
+                            defaultViewMode,
+                            viewModes::selectForSession,
+                            viewModes::useForAllVideos,
+                        )
+                    PlayerMenu.AUDIO -> audioRows(resources, state, vm::selectAudioTrack)
                 }
             },
             episodes = episodes.takeIf { showsEpisodes },
@@ -226,6 +243,7 @@ internal fun keepsScreenOn(
 ): Boolean = state.error == null && (state.isLoading || isInBreak || !state.showPlayButton)
 
 internal fun chapterRows(
+    resources: Resources,
     chapters: List<PlayerChapter>,
     positionMs: Long,
     onSeek: (Long) -> Unit,
@@ -233,7 +251,7 @@ internal fun chapterRows(
     val current = Chapters.indexAt(chapters, positionMs)
     return chapters.mapIndexed { index, chapter ->
         TvMenuRow(
-            Chapters.name(chapters, index),
+            Chapters.name(chapters, index).text(resources),
             isCurrent = index == current,
             detail = ClockFormat.elapsed(chapter.startMs / 1_000),
         ) { onSeek(chapter.startMs) }
@@ -245,29 +263,32 @@ internal fun speedRows(
     onSpeed: (Float) -> Unit,
 ): List<TvMenuRow> =
     SpeedOptions.map { speed ->
-        TvMenuRow(if (speed == 1f) "1×" else "$speed×", isCurrent = speed == state.speed) { onSpeed(speed) }
+        TvMenuRow(speedLabel(speed), isCurrent = speed == state.speed) { onSpeed(speed) }
     }
 
 /** Empty when "Off" is the only choice: a menu of one is no menu. */
 internal fun subtitleRows(
+    resources: Resources,
     state: PlayerUiState,
     onSubtitle: (Int) -> Unit,
 ): List<TvMenuRow> =
     state.subtitleTracks.takeIf { it.size > 1 }.orEmpty().map { track ->
         val index = if (track.isOff) PlayerUiState.OFF_SUBTITLE else track.index
-        TvMenuRow(track.displayName, isCurrent = index == state.selectedSubtitleIndex) { onSubtitle(index) }
+        TvMenuRow(track.shownName(resources), isCurrent = index == state.selectedSubtitleIndex) { onSubtitle(index) }
     }
 
 internal fun audioRows(
+    resources: Resources,
     state: PlayerUiState,
     onAudio: (AudioTrack) -> Unit,
 ): List<TvMenuRow> =
     state.audioTracks.map { track ->
-        TvMenuRow(track.displayName, isCurrent = track.index == state.selectedAudioIndex) { onAudio(track) }
+        TvMenuRow(track.shownName(resources), isCurrent = track.index == state.selectedAudioIndex) { onAudio(track) }
     }
 
 /** A channel's one menu, each part under its name. Focus starts on the subtitles, what it is mostly opened for. */
 internal fun channelOptions(
+    resources: Resources,
     subtitles: List<TvMenuRow>,
     audio: List<TvMenuRow>,
     quality: List<TvMenuRow>,
@@ -281,17 +302,18 @@ internal fun channelOptions(
         PlayerMenu.VIEW_MODE to viewModes,
     ).filter { (_, rows) -> rows.isNotEmpty() }
         .flatMapIndexed { index, (menu, rows) ->
-            listOf(rows.first().copy(startsGroup = index > 0, groupTitle = menu.title)) + rows.drop(1)
+            listOf(rows.first().copy(startsGroup = index > 0, groupTitle = resources.getString(menu.titleRes))) + rows.drop(1)
         }
 
 internal fun qualityRows(
+    resources: Resources,
     state: PlayerUiState,
     onQuality: (QualityOption) -> Unit,
 ): List<TvMenuRow> {
     val (low, usual) = QualityOption.entries.partition { it.lowBandwidth }
     return (usual + low).map { quality ->
         TvMenuRow(
-            quality.menuLabel,
+            quality.menuText().resolve(resources),
             isCurrent = quality == state.selectedQuality,
             startsGroup = quality == low.firstOrNull(),
         ) { onQuality(quality) }
@@ -299,14 +321,25 @@ internal fun qualityRows(
 }
 
 internal fun viewModeRows(
+    resources: Resources,
     current: VideoViewMode,
     default: VideoViewMode,
     onPick: (VideoViewMode) -> Unit,
     onUseForAll: () -> Unit,
 ): List<TvMenuRow> {
-    val modes = VideoViewMode.entries.map { mode -> TvMenuRow(mode.label, isCurrent = mode == current) { onPick(mode) } }
+    val modes =
+        VideoViewMode.entries.map { mode ->
+            TvMenuRow(resources.getString(mode.labelRes), isCurrent = mode == current) { onPick(mode) }
+        }
     // Nothing to do once the current one already is the default.
-    return if (current == default) modes else modes + TvMenuRow("Use for All Videos", startsGroup = true, onClick = onUseForAll)
+    return if (current ==
+        default
+    ) {
+        modes
+    } else {
+        modes +
+            TvMenuRow(resources.getString(R.string.player_view_mode_use_for_all), startsGroup = true, onClick = onUseForAll)
+    }
 }
 
 /**

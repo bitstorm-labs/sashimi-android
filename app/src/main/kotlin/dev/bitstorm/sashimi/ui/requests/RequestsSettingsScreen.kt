@@ -34,19 +34,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
-import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -77,14 +81,14 @@ fun RequestsSettingsScreen(
     var address by rememberSaveable(server) { mutableStateOf(server.orEmpty()) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var addressError by remember { mutableStateOf<String?>(null) }
+    var addressError by remember { mutableStateOf<UiText?>(null) }
     // No default server: sign-in stays off until the field holds a real address.
     val addressValid = serverSet != null || SeerrSession.normalizedServerUrl(address) != null
 
     fun applyAddress(): Boolean {
         if (serverSet != null) return true
         val ok = session.setServerAddress(address)
-        addressError = if (ok) null else "That doesn't look like a server address."
+        addressError = if (ok) null else uiText(R.string.requests_error_address)
         return ok
     }
 
@@ -105,12 +109,10 @@ fun RequestsSettingsScreen(
     confirming?.let { (url, action) ->
         AlertDialog(
             onDismissRequest = { confirming = null },
-            title = { Text("Sign in to this server?") },
+            title = { Text(stringResource(R.string.requests_sign_in_question)) },
             text = {
                 Text(
-                    "Your Jellyfin server set the Requests server to ${SeerrSession.displayHost(url) ?: url}. " +
-                        "Your sign-in will be sent there. " +
-                        "Only continue if you trust it.",
+                    stringResource(R.string.requests_sign_in_question_text, SeerrSession.displayHost(url) ?: url),
                 )
             },
             confirmButton = {
@@ -118,14 +120,14 @@ fun RequestsSettingsScreen(
                     confirming = null
                     // False when the server changed the address while the question was open: nothing is sent.
                     if (session.confirmServerSetAddress(url)) action(url)
-                }) { Text("Continue") }
+                }) { Text(stringResource(R.string.common_continue)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
     Column(modifier.fillMaxSize()) {
-        BackTopBar(title = "Requests", onBack = onBack)
+        BackTopBar(title = stringResource(R.string.requests_title), onBack = onBack)
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
@@ -136,28 +138,31 @@ fun RequestsSettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "Request movies and shows from $appTitle. Sign in with your own account, so approvals and limits work as on the website.",
+                    stringResource(R.string.requests_intro, appTitle),
                     color = SashimiTextSecondary,
                 )
                 when (val s = state) {
                     is SeerrAuthState.SignedIn -> {
-                        Text("Signed in as ${s.account.name}", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            stringResource(R.string.requests_signed_in_as, s.account.nameWords().asString()),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
                         if (serverSet != null) ServerSetRow() else server?.let { Text(it, color = SashimiTextTertiary) }
-                        OutlinedButton(onClick = { scope.launch { session.signOut() } }) { Text("Sign Out") }
+                        OutlinedButton(onClick = { scope.launch { session.signOut() } }) { Text(stringResource(R.string.common_sign_out)) }
                     }
                     is SeerrAuthState.AwaitingPlex -> {
-                        Text("Finish signing in on the Plex page.", style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.requests_finish_on_plex), style = MaterialTheme.typography.titleMedium)
                         CircularProgressIndicator(color = SashimiAccent)
-                        TextButton(onClick = session::cancelPlexSignIn) { Text("Cancel") }
+                        TextButton(onClick = session::cancelPlexSignIn) { Text(stringResource(R.string.common_cancel)) }
                     }
                     SeerrAuthState.SigningIn -> CircularProgressIndicator(color = SashimiAccent)
                     SeerrAuthState.NotConfigured, SeerrAuthState.Expired -> {
                         if (s == SeerrAuthState.Expired) {
-                            Text("Your $appTitle sign-in has expired. Sign in again.", color = SeerrBadge.PENDING.color())
+                            Text(stringResource(R.string.requests_expired_sign_in_again, appTitle), color = SeerrBadge.PENDING.color())
                         }
                         if (serverSetRefused) {
                             Text(
-                                "Your server suggested a Requests address that isn't secure (http), so it wasn't used.",
+                                stringResource(R.string.requests_insecure_suggestion),
                                 color = SashimiTextTertiary,
                             )
                         }
@@ -170,14 +175,14 @@ fun RequestsSettingsScreen(
                                     address = it
                                     addressError = null
                                 },
-                                label = { Text("Server address") },
+                                label = { Text(stringResource(R.string.requests_server_address)) },
                                 placeholder = { Text("https://requests.example.com") },
                                 singleLine = true,
                                 isError = addressError != null,
                                 // Same warning as the Jellyfin sign-in: a typed http:// address works, but in the clear.
                                 supportingText =
-                                    (addressError ?: SeerrSession.UNENCRYPTED_WARNING.takeIf { SeerrSession.isUnencrypted(address) })
-                                        ?.let { { Text(it) } },
+                                    (addressError ?: uiText(R.string.requests_unencrypted).takeIf { SeerrSession.isUnencrypted(address) })
+                                        ?.let { { Text(it.asString()) } },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -203,11 +208,11 @@ fun RequestsSettingsScreen(
                             },
                         )
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                        Text("Or with a $appTitle account", color = SashimiTextTertiary)
+                        Text(stringResource(R.string.requests_or_account, appTitle), color = SashimiTextTertiary)
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
-                            label = { Text("Email or username") },
+                            label = { Text(stringResource(R.string.requests_email_or_username)) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                             modifier = Modifier.fillMaxWidth(),
@@ -215,7 +220,7 @@ fun RequestsSettingsScreen(
                         OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
-                            label = { Text("Password") },
+                            label = { Text(stringResource(R.string.requests_password)) },
                             singleLine = true,
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -232,10 +237,10 @@ fun RequestsSettingsScreen(
                             },
                             enabled = addressValid && email.isNotBlank() && password.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Sign In") }
+                        ) { Text(stringResource(R.string.common_sign_in)) }
                     }
                 }
-                error?.let { Text(it, color = SeerrBadge.DECLINED.color()) }
+                error?.let { Text(it.words().asString(), color = SeerrBadge.DECLINED.color()) }
             }
         }
     }
@@ -253,19 +258,19 @@ internal fun PlexSignInButton(
         onClick = { if (signsOutFirst()) explains = true else onSignIn() },
         enabled = isEnabled,
         modifier = Modifier.fillMaxWidth(),
-    ) { Text("Sign in with Plex") }
+    ) { Text(stringResource(R.string.requests_sign_in_with_plex)) }
     if (explains) {
         AlertDialog(
             onDismissRequest = { explains = false },
-            title = { Text("Use Another Plex Account") },
-            text = { Text(USE_ANOTHER_IN_BROWSER) },
+            title = { Text(stringResource(R.string.requests_use_another_plex)) },
+            text = { Text(stringResource(R.string.plex_use_another_in_browser)) },
             confirmButton = {
                 TextButton(onClick = {
                     explains = false
                     onSignIn()
-                }) { Text("Open Plex's Page") }
+                }) { Text(stringResource(R.string.requests_open_plex_page)) }
             },
-            dismissButton = { TextButton(onClick = { explains = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { explains = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -281,9 +286,9 @@ private fun ServerSetRow() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Requests server", style = MaterialTheme.typography.titleMedium)
-            Text("Set by your server", color = SashimiTextTertiary)
+            Text(stringResource(R.string.requests_server), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.requests_set_by_server), color = SashimiTextTertiary)
         }
-        Icon(Icons.Filled.Lock, contentDescription = "Locked", tint = SashimiTextTertiary)
+        Icon(Icons.Filled.Lock, contentDescription = stringResource(R.string.requests_locked), tint = SashimiTextTertiary)
     }
 }

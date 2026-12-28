@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.AdminDashboardSource
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.admin.AdminLoad
@@ -17,6 +18,9 @@ import dev.bitstorm.sashimi.core.admin.StreamOrder
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
+import dev.bitstorm.sashimi.ui.util.words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,7 +47,7 @@ class AdminViewModel(
     /** Outlives the screen: somebody who asks to stop a stream and leaves still means it. */
     private val commands: CoroutineScope,
     /** Says how it went on whichever page is open by then. */
-    private val elsewhere: (String) -> Unit,
+    private val elsewhere: (UiText) -> Unit,
 ) : ViewModel() {
     /** Whose page this is: asked for them, or not at all, and an answer that comes later than a switch goes nowhere. */
     private val person = client.forThisSession()
@@ -65,25 +69,32 @@ class AdminViewModel(
     val health: StateFlow<AdminLoad<HealthSnapshot>?> =
         source.health().shown().stateIn(viewModelScope + person, SharingStarted.WhileSubscribed(0), null)
 
-    private val _notice = MutableStateFlow<String?>(null)
+    private val _notice = MutableStateFlow<UiText?>(null)
 
     /** A one-line result of Stop / Send message, shown as a snackbar. */
-    val notice: StateFlow<String?> = _notice.asStateFlow()
+    val notice: StateFlow<UiText?> = _notice.asStateFlow()
 
     fun clearNotice() {
         _notice.value = null
     }
 
-    fun stop(session: SessionInfoDto) =
-        act(session.userName.let { if (it == null) "Stopped the stream." else "Stopped $it's stream." }) { client.stopSession(session.id) }
+    fun stop(session: SessionInfoDto) {
+        val name = session.userName
+        val done = if (name == null) uiText(R.string.admin_stream_stopped) else uiText(R.string.admin_stream_stopped_for, name)
+        act(done) { client.stopSession(session.id) }
+    }
 
     fun sendMessage(
         session: SessionInfoDto,
         text: String,
-    ) = act("Message sent to ${session.userName ?: "the viewer"}.") { client.sendSessionMessage(session.id, text.trim()) }
+    ) {
+        val name = session.userName
+        val done = if (name == null) uiText(R.string.admin_message_sent) else uiText(R.string.admin_message_sent_to, name)
+        act(done) { client.sendSessionMessage(session.id, text.trim()) }
+    }
 
     private fun act(
-        success: String,
+        success: UiText,
         call: suspend () -> Unit,
     ) {
         commands.launch(Dispatchers.Main + person) {
@@ -98,7 +109,7 @@ class AdminViewModel(
                     watchForbidden(AdminLoad.Forbidden)
                     null
                 } catch (e: JellyfinError) {
-                    "Couldn't do that: ${e.userMessage}"
+                    uiText(R.string.admin_action_failed, e.words)
                 } ?: return@launch
             client.checkSession()
             if (_notice.subscriptionCount.value > 0) _notice.value = said else elsewhere(said)

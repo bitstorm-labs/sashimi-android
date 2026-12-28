@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,9 +34,11 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * The Lists page (shared lists, 2026-10-27): "Your lists" with a New List
@@ -58,7 +62,8 @@ fun ListsScreen(
         vm.onScreenResumed()
         onPauseOrDispose { vm.onScreenPaused() }
     }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
 
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -68,23 +73,23 @@ fun ListsScreen(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding),
                 verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                Text("Lists", style = MaterialTheme.typography.headlineMedium, color = SashimiTextPrimary)
+                Text(stringResource(R.string.lists_page_title), style = MaterialTheme.typography.headlineMedium, color = SashimiTextPrimary)
                 when {
                     state.isLoading ->
                         Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator() }
                     state.error != null ->
-                        CannotLoad(state.error.orEmpty(), vm::load, Modifier.fillMaxWidth())
+                        CannotLoad(state.error?.asString().orEmpty(), vm::load, Modifier.fillMaxWidth())
                     else -> {
-                        Section("Your lists") {
+                        Section(stringResource(R.string.lists_yours)) {
                             state.watchlist?.let { slot -> WatchlistCard(slot, cardWidth, onOpenWatchlist) }
                             state.mine.forEach { list ->
                                 ListCard(list, cardWidth, subscribed = list.id in state.subscribed) { onOpenList(list.id) }
                             }
                             NewListCard(cardWidth) { creating = true }
                         }
-                        Section("From others") {
+                        Section(stringResource(R.string.lists_from_others)) {
                             if (state.others.isEmpty()) {
-                                Text("No one has shared a list yet.", color = SashimiTextTertiary)
+                                Text(stringResource(R.string.lists_none_shared), color = SashimiTextTertiary)
                             }
                             state.others.forEach { list ->
                                 ListCard(list, cardWidth, subscribed = list.id in state.subscribed) { onOpenList(list.id) }
@@ -99,7 +104,7 @@ fun ListsScreen(
 
     if (creating) {
         NewListDialog(
-            confirmLabel = "Create",
+            confirmLabel = stringResource(R.string.lists_create),
             onDismiss = { creating = false },
             onCreate = { name, isPublic ->
                 creating = false

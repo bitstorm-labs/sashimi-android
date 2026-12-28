@@ -52,7 +52,11 @@ data class SharedList(
     val count: Int get() = items.size
     val displayIds: List<String> get() = items.map { it.display.id }
 
-    /** "From Marge: Christmas Movies"; "Your list: Date Night"; an unattributed list uses the name alone. */
+    /**
+     * "From Marge: Christmas Movies"; "Your list: Date Night"; an unattributed list uses the name alone.
+     * The form Home keeps in its row settings: a fixed code, not the viewer's language. The app reads it
+     * back into words.
+     */
     val rowTitle: String
         get() =
             when {
@@ -561,7 +565,7 @@ class ListMadeWithoutTitleException(
 ) : Exception(cause)
 
 /** Thrown by Add to List for a series without a regular episode to stand for it. */
-class NoEpisodesException : Exception("This show has no episodes to add yet.")
+class NoEpisodesException : Exception()
 
 @Serializable
 private data class PlaylistDto(

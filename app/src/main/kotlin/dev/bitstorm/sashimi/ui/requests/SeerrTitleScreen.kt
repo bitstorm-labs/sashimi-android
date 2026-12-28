@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrImages
@@ -60,12 +62,14 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.lists.AddToListDialog
 import dev.bitstorm.sashimi.ui.lists.sayOn
+import dev.bitstorm.sashimi.ui.lists.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * A Seerr title's request page (Apple mockup C): the backdrop, poster and
@@ -89,6 +93,7 @@ fun SeerrTitleScreen(
     val watchlistAvailable by vm.watchlistAvailable.collectAsStateWithLifecycle()
     var addingToList by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
 
     Box(modifier.fillMaxSize()) {
@@ -121,12 +126,16 @@ fun SeerrTitleScreen(
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(details?.title ?: target.title, style = MaterialTheme.typography.headlineSmall, color = SashimiTextPrimary)
+                        Text(
+                            seerrTitleWords(details?.title ?: target.title).asString(),
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = SashimiTextPrimary,
+                        )
                         val facts =
                             listOfNotNull(
                                 details?.year?.toString(),
                                 details?.contentRating,
-                                details?.seriesStatus,
+                                details?.seriesStatus?.let { stringResource(it.labelRes) },
                             ).joinToString(" · ")
                         if (facts.isNotEmpty()) Text(facts, color = SashimiTextSecondary)
                         if (!details?.genres.isNullOrEmpty()) Text(details.genres.joinToString(", "), color = SashimiTextTertiary)
@@ -134,20 +143,26 @@ fun SeerrTitleScreen(
                         if (details != null &&
                             vm.model.badge != SeerrBadge.REQUEST
                         ) {
-                            StatusPill(SeerrStatusLabel(vm.model.badge.label, vm.model.badge))
+                            StatusPill(SeerrStatusLabel.of(vm.model.badge))
                         }
                     }
                 }
                 SeerrActionArea(state, onRequestMovie = vm::requestMovie, onChooseSeasons = { picking = vm.model.seasonPlan() })
-                state.quotaNote?.let { Text(it, color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall) }
-                state.errorMessage?.let { Text(it, color = SeerrBadge.DECLINED.color()) }
+                state.quotaNote?.let {
+                    Text(
+                        it.words().asString(),
+                        color = SashimiTextTertiary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                state.errorMessage?.let { Text(it.words().asString(), color = SeerrBadge.DECLINED.color()) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.libraryItem?.let { item ->
                         Button(
                             onClick = { onOpenLibraryItem(item.id) },
                             colors = ButtonDefaults.buttonColors(containerColor = SeerrBadge.AVAILABLE.color()),
                         ) {
-                            Text("Open in Library")
+                            Text(stringResource(R.string.requests_open_in_library))
                         }
                     }
                     details?.trailerUrl?.let { url ->
@@ -157,15 +172,15 @@ fun SeerrTitleScreen(
                                     Intent(Intent.ACTION_VIEW, url.toUri()),
                                 )
                             }
-                        }) { Text("Trailer") }
+                        }) { Text(stringResource(R.string.requests_trailer)) }
                     }
                     if (details != null && watchlistAvailable) {
-                        OutlinedButton(onClick = { addingToList = true }) { Text("Add to List") }
+                        OutlinedButton(onClick = { addingToList = true }) { Text(stringResource(R.string.requests_add_to_list)) }
                     }
                 }
                 details?.overview?.takeIf { it.isNotBlank() }?.let { Text(it, color = SashimiTextSecondary) }
                 if (!details?.cast.isNullOrEmpty()) {
-                    Text("Cast", style = MaterialTheme.typography.titleMedium, color = SashimiTextPrimary)
+                    Text(stringResource(R.string.requests_cast), style = MaterialTheme.typography.titleMedium, color = SashimiTextPrimary)
                     Text(details.cast.take(10).joinToString(", ") { it.name }, color = SashimiTextTertiary)
                 }
                 Box(Modifier.height(24.dp))
@@ -179,7 +194,7 @@ fun SeerrTitleScreen(
         AddToListDialog(
             target = AddToListTarget.Seerr(details),
             onDismiss = { addingToList = false },
-            onResult = { scope.sayOn(snackbar, it) },
+            onResult = { scope.sayOn(snackbar, it, resources) },
         )
     }
 
@@ -206,14 +221,19 @@ internal fun SeerrActionArea(
         SeerrTitle.Action.Loading -> CircularProgressIndicator(color = SashimiAccent, modifier = Modifier.size(28.dp))
         SeerrTitle.Action.Request ->
             Button(onClick = onRequestMovie, enabled = !state.isSubmitting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.isSubmitting) "Requesting…" else "Request")
+                Text(stringResource(if (state.isSubmitting) R.string.requests_requesting else R.string.requests_request))
             }
         SeerrTitle.Action.ChooseSeasons ->
             Button(onClick = onChooseSeasons, enabled = !state.isSubmitting, modifier = Modifier.fillMaxWidth()) {
-                Text(if (state.isSubmitting) "Requesting…" else "Request Seasons")
+                Text(stringResource(if (state.isSubmitting) R.string.requests_requesting else R.string.requests_request_seasons))
             }
-        is SeerrTitle.Action.Status -> Text(action.text, color = SashimiTextSecondary, style = MaterialTheme.typography.titleMedium)
-        is SeerrTitle.Action.Failed -> Text(action.text, color = SashimiTextTertiary)
+        is SeerrTitle.Action.Status ->
+            Text(
+                stringResource(action.status.labelRes),
+                color = SashimiTextSecondary,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        is SeerrTitle.Action.Failed -> Text(action.message.words().asString(), color = SashimiTextTertiary)
     }
 }
 
@@ -228,12 +248,12 @@ internal fun SeasonPickerDialog(
     var plan by remember(initial) { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Request $title") },
+        title = { Text(stringResource(R.string.requests_request_named, title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (plan.missing.size > 1 && plan.partialRequestsEnabled) {
                     SeasonLine(
-                        title = "All missing seasons",
+                        title = stringResource(R.string.requests_all_missing_seasons),
                         detail = "",
                         checked = plan.allMissingSelected,
                         enabled = true,
@@ -242,8 +262,8 @@ internal fun SeasonPickerDialog(
                 }
                 plan.rows.forEach { row ->
                     SeasonLine(
-                        title = row.title,
-                        detail = row.detail,
+                        title = row.titleWords().asString(),
+                        detail = row.detailWords()?.asString().orEmpty(),
                         // Seasons on the server read as had, not as unticked.
                         checked = row.id.startsWith("server-") || row.seasons.all { it in plan.selected },
                         enabled = row.isPickable,
@@ -253,9 +273,9 @@ internal fun SeasonPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onRequest(plan) }, enabled = plan.requestSeasons.isNotEmpty()) { Text(plan.buttonTitle) }
+            TextButton(onClick = { onRequest(plan) }, enabled = plan.requestSeasons.isNotEmpty()) { Text(plan.buttonWords().asString()) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

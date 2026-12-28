@@ -20,12 +20,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
@@ -98,13 +101,19 @@ fun PosterCard(
             if (item.userData?.played == true) {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "Watched",
+                    contentDescription = stringResource(R.string.detail_watched),
                     tint = WatchedGreen,
                     modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp),
                 )
             } else if (isNew || (badgeCount != null && badgeCount >= 1)) {
                 Text(
-                    text = if (isNew) "NEW" else "$badgeCount new",
+                    text =
+                        if (isNew) {
+                            stringResource(R.string.detail_badge_new)
+                        } else {
+                            val count = badgeCount ?: 0
+                            pluralStringResource(R.plurals.detail_badge_new_count, count, count)
+                        },
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

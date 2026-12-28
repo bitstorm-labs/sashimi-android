@@ -47,11 +47,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
 import dev.bitstorm.sashimi.core.edit.OfferedArtwork
@@ -64,6 +67,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 @Composable
@@ -100,10 +105,11 @@ internal fun EditArtworkPage(
     state: EditArtworkState,
     actions: ArtworkActions,
 ) {
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.resolve(context.resources))
             actions.onNoticeShown()
         }
     }
@@ -121,7 +127,7 @@ internal fun EditArtworkPage(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             BackTopBar(
-                offers?.let { "Choose a ${it.kind.label}" } ?: "Edit Artwork",
+                stringResource(offers?.kind?.words?.choose ?: R.string.detail_edit_artwork),
                 onBack = leave,
             )
         },
@@ -130,7 +136,7 @@ internal fun EditArtworkPage(
             when {
                 offers != null -> Offers(offers, state.isBusy, actions)
                 state.images != null -> Current(itemId, kinds, state.images, state.isBusy, actions)
-                state.failure != null -> CannotLoad(state.failure.after("Couldn't load the pictures."), actions.onRetry)
+                state.failure != null -> CannotLoad(state.failure.after(R.string.edit_pictures_load_failed).asString(), actions.onRetry)
                 else -> CircularProgressIndicator()
             }
             if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = SashimiAccent)
@@ -158,16 +164,16 @@ private fun Current(
                     Alignment.CenterVertically,
                 ) {
                     Text(
-                        if (kind.isAdded) "${kind.label}s" else kind.label,
+                        stringResource(kind.words.heading),
                         color = SashimiTextPrimary,
                         style = MaterialTheme.typography.titleMedium,
                     )
                     TextButton({ actions.onChoose(kind, false) }, enabled = !isBusy) {
-                        Text(if (kind.isAdded) "Add a ${kind.label}" else "Choose a ${kind.label}")
+                        Text(stringResource(kind.words.ask))
                     }
                 }
                 if (own.isEmpty()) {
-                    Text("None", Modifier.padding(horizontal = 16.dp), SashimiTextTertiary)
+                    Text(stringResource(R.string.detail_art_none), Modifier.padding(horizontal = 16.dp), SashimiTextTertiary)
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(own) { image ->
@@ -192,7 +198,12 @@ private fun Current(
                                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
                                 enabled = !isBusy,
                             ) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete ${kind.label}", Modifier.size(20.dp), Color.White)
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = stringResource(kind.words.delete),
+                                    Modifier.size(20.dp),
+                                    Color.White,
+                                )
                             }
                         }
                     }
@@ -203,15 +214,15 @@ private fun Current(
     deleting?.let { (kind, image) ->
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete this ${kind.label.lowercase()}?") },
-            text = { Text("It is deleted on your server, for everyone.") },
+            title = { Text(stringResource(kind.words.deleteQuestion)) },
+            text = { Text(stringResource(R.string.detail_art_deleted_for_everyone)) },
             confirmButton = {
                 TextButton({
                     deleting = null
                     actions.onDelete(image)
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.common_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ deleting = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -237,7 +248,7 @@ private fun Offers(
                 FilterChip(
                     offers.allLanguages,
                     { actions.onChoose(kind, !offers.allLanguages) },
-                    { Text("All languages") },
+                    { Text(stringResource(R.string.detail_art_all_languages)) },
                     enabled = !isBusy,
                 )
             }
@@ -248,19 +259,19 @@ private fun Offers(
                     when {
                         offers.failure != null ->
                             CannotLoad(
-                                offers.failure.after("Couldn't load what there is to choose from."),
+                                offers.failure.after(R.string.edit_choices_load_failed).asString(),
                                 { actions.onChoose(kind, offers.allLanguages) },
                                 Modifier,
                             )
                         offers.found == null -> CircularProgressIndicator()
-                        else -> Text("Nothing found.", color = SashimiTextTertiary)
+                        else -> Text(stringResource(R.string.detail_art_nothing_found), color = SashimiTextTertiary)
                     }
                 }
             }
         }
         items(offers.found.orEmpty()) { offer ->
             Column(Modifier.clickable(!isBusy, role = Role.Button) { open = offer }) {
-                Picture(offer.thumbnailUrl ?: offer.url, kind, kind.label)
+                Picture(offer.thumbnailUrl ?: offer.url, kind, stringResource(kind.words.name))
                 Text(
                     offer.details,
                     Modifier.padding(top = 4.dp),
@@ -273,21 +284,21 @@ private fun Offers(
     open?.let { offer ->
         AlertDialog(
             onDismissRequest = { open = null },
-            title = { Text(if (kind.isAdded) "Add this ${kind.label.lowercase()}?" else "Use this ${kind.label.lowercase()}?") },
+            title = { Text(stringResource(kind.words.take)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Picture(offer.url, kind, kind.label, Modifier.weight(1f, fill = false))
+                    Picture(offer.url, kind, stringResource(kind.words.name), Modifier.weight(1f, fill = false))
                     Text(offer.details, color = SashimiTextTertiary)
-                    if (!kind.isAdded) Text("It takes the place of the one your server has now.")
+                    if (!kind.isAdded) Text(stringResource(R.string.detail_art_replaces))
                 }
             },
             confirmButton = {
                 TextButton({
                     open = null
                     actions.onUse(offer)
-                }) { Text(if (kind.isAdded) "Add" else "Use") }
+                }) { Text(stringResource(if (kind.isAdded) R.string.common_add else R.string.detail_art_use)) }
             },
-            dismissButton = { TextButton({ open = null }) { Text("Cancel") } },
+            dismissButton = { TextButton({ open = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

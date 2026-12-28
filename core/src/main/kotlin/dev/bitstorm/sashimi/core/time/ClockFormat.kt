@@ -14,14 +14,26 @@ import java.util.Locale
  * (zero-padded hour, "HH:mm", like sashimi-apple and sashimi-roku's TimeFormat).
  */
 object ClockFormat {
-    private val TWELVE_HOUR = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
-    private val TWENTY_FOUR_HOUR = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+    private const val TWELVE_HOUR = "h:mm a"
+    private const val TWENTY_FOUR_HOUR = "HH:mm"
 
-    /** Time of day for [time] (anything carrying hour + minute). */
+    /** Japanese puts "午後" before the hour. */
+    private const val TWELVE_HOUR_JAPANESE = "ah:mm"
+
+    /** Time of day for [time] (anything carrying hour + minute), written as [locale] writes it. */
     fun time(
         time: TemporalAccessor,
         use24Hour: Boolean,
-    ): String = (if (use24Hour) TWENTY_FOUR_HOUR else TWELVE_HOUR).format(time)
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val pattern =
+            when {
+                use24Hour -> TWENTY_FOUR_HOUR
+                locale.language == Locale.JAPANESE.language -> TWELVE_HOUR_JAPANESE
+                else -> TWELVE_HOUR
+            }
+        return DateTimeFormatter.ofPattern(pattern, locale).format(time)
+    }
 
     /** A position or a length: "0:09", "12:04", "1:02:03"; "0:00" for anything below a second. */
     fun elapsed(

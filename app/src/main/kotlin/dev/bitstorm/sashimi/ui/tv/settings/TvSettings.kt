@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.settings
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -62,9 +64,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.plugins.ServerPluginRow
 import dev.bitstorm.sashimi.ui.plugins.PluginMarkIcon
 import dev.bitstorm.sashimi.ui.plugins.badgeColor
+import dev.bitstorm.sashimi.ui.plugins.badgeWords
+import dev.bitstorm.sashimi.ui.plugins.detailWords
+import dev.bitstorm.sashimi.ui.plugins.titleWords
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiSelected
@@ -79,21 +85,23 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.launch
 
 /** Settings' list on the left. */
 internal enum class TvSettingsSection(
-    val title: String,
+    @StringRes val titleRes: Int,
     val icon: ImageVector,
 ) {
-    SERVERS("Servers", Icons.Filled.Dns),
-    PLUGINS("Server Plugins", Icons.Filled.Extension),
-    HOME("Home & Side Menu", Icons.Filled.Home),
-    PLAYBACK("Playback", Icons.Filled.PlayArrow),
-    GENERAL("General", Icons.Filled.Settings),
-    REQUESTS("Requests", Icons.Filled.MoveToInbox),
-    ABOUT("About", Icons.Outlined.Info),
-    SIGN_OUT("Sign Out", Icons.AutoMirrored.Filled.Logout),
+    SERVERS(R.string.settings_section_servers, Icons.Filled.Dns),
+    PLUGINS(R.string.settings_server_plugins, Icons.Filled.Extension),
+    HOME(R.string.settings_home_and_side_menu, Icons.Filled.Home),
+    PLAYBACK(R.string.settings_section_playback, Icons.Filled.PlayArrow),
+    GENERAL(R.string.settings_section_general, Icons.Filled.Settings),
+    REQUESTS(R.string.settings_requests, Icons.Filled.MoveToInbox),
+    ABOUT(R.string.settings_section_about, Icons.Outlined.Info),
+    SIGN_OUT(R.string.common_sign_out, Icons.AutoMirrored.Filled.Logout),
 }
 
 private val SignOutColor = Color(0xFFFF6961)
@@ -111,7 +119,7 @@ internal fun TvSettings(
     /** Where it opens, and then in its rows; null for the list of sections. */
     start: TvSettingsSection? = null,
     /** What there is to know about a section, above its rows. */
-    intro: (TvSettingsSection) -> String? = { null },
+    intro: (TvSettingsSection) -> UiText? = { null },
     onShow: (TvSettingsSection) -> Unit = {},
     sections: List<TvSettingsSection> = TvSettingsSection.entries,
     editor: @Composable (Modifier) -> Unit,
@@ -150,7 +158,7 @@ internal fun TvSettings(
                 .focusProperties { onEnter = { sectionLine.requestFocus() } }
                 .focusGroup(),
         ) {
-            Title("Settings", Modifier.padding(bottom = 13.dp))
+            Title(stringResource(R.string.common_settings), Modifier.padding(bottom = 13.dp))
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 sections.forEach { entry ->
                     SectionLine(
@@ -173,18 +181,18 @@ internal fun TvSettings(
                     .focusRequester(pane)
             when (section) {
                 TvSettingsSection.HOME -> editor(modifier)
-                TvSettingsSection.SIGN_OUT -> Column(modifier.padding(top = 27.dp)) { Title(section.title) }
+                TvSettingsSection.SIGN_OUT -> Column(modifier.padding(top = 27.dp)) { Title(stringResource(section.titleRes)) }
                 else ->
                     Rows(
-                        section.title,
-                        intro(section),
+                        stringResource(section.titleRes),
+                        intro(section)?.asString(),
                         shown,
                         // A row can go while it has focus, as a server that is removed does.
-                        (shown.firstOrNull { it.label == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.label,
+                        (shown.firstOrNull { it.id == lastRow } ?: shown.getOrNull(lastRowIndex.coerceAtMost(shown.lastIndex)))?.id,
                         rowInUse,
                         onFocus = {
                             lastRow = it
-                            lastRowIndex = shown.indexOfFirst { row -> row.label == it }
+                            lastRowIndex = shown.indexOfFirst { row -> row.id == it }
                         },
                         onChoose = { choosing = it },
                         modifier,
@@ -195,7 +203,7 @@ internal fun TvSettings(
             choosing = null
             rowInUse.requestFocus()
         }
-        val open = shown.firstOrNull { it.label == choosing }
+        val open = shown.firstOrNull { it.id == choosing }
         val hasPanel = open is TvSettingRow.Panel || open is TvSettingRow.Choice
         // Signed in, say: the row that opened the panel is gone or now only says something, and the panel with it.
         LaunchedEffect(hasPanel) {
@@ -204,7 +212,7 @@ internal fun TvSettings(
                 pane.requestFocusWhenPlaced()
             }
         }
-        if (open is TvSettingRow.Panel) key(open.label) { open.panel(close) }
+        if (open is TvSettingRow.Panel) key(open.id) { open.panel(close) }
         if (open is TvSettingRow.Choice) {
             TvChoicePanel(
                 open.label,
@@ -235,7 +243,7 @@ internal fun TvSettings(
             TvDialog(
                 confirm.title,
                 confirm.text,
-                dismissLabel = "Cancel",
+                dismissLabel = stringResource(R.string.common_cancel),
                 onDismiss = ::finish,
                 confirmLabel = confirm.confirmLabel,
                 onConfirm = {
@@ -246,14 +254,14 @@ internal fun TvSettings(
         }
         if (signsOut) {
             TvDialog(
-                "Sign Out",
-                "Sign out of this server?",
-                dismissLabel = "Cancel",
+                stringResource(R.string.common_sign_out),
+                stringResource(R.string.settings_sign_out_server),
+                dismissLabel = stringResource(R.string.common_cancel),
                 onDismiss = {
                     signsOut = false
                     sectionLine.requestFocus()
                 },
-                confirmLabel = "Sign Out",
+                confirmLabel = stringResource(R.string.common_sign_out),
                 onConfirm = onSignOut,
             )
         }
@@ -297,7 +305,7 @@ private fun SectionLine(
         Alignment.CenterVertically,
     ) {
         Icon(section.icon, contentDescription = null, Modifier.size(15.dp), tint)
-        Text(section.title, color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(stringResource(section.titleRes), color = tint, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -313,8 +321,8 @@ private fun Rows(
     modifier: Modifier,
 ) {
     var hasFocus by remember { mutableStateOf(false) }
-    val lostItsRow = remember(rows.map { it.label }) { hasFocus }
-    LaunchedEffect(rows.map { it.label }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
+    val lostItsRow = remember(rows.map { it.id }) { hasFocus }
+    LaunchedEffect(rows.map { it.id }) { if (lostItsRow) inUse.requestFocusWhenPlaced() }
     Column(
         modifier
             .onFocusChanged { hasFocus = it.hasFocus }
@@ -331,12 +339,12 @@ private fun Rows(
             Text(intro, spoken.padding(bottom = 8.dp), color = SashimiTextSecondary, fontSize = 13.5.sp, lineHeight = 18.sp)
         }
         rows.forEach { row ->
-            key(row.label) {
+            key(row.id) {
                 SettingRow(
                     row,
-                    onChoose = { onChoose(row.label) },
-                    (if (row.label == target) Modifier.focusRequester(inUse) else Modifier)
-                        .onFocusChanged { if (it.isFocused) onFocus(row.label) },
+                    onChoose = { onChoose(row.id) },
+                    (if (row.id == target) Modifier.focusRequester(inUse) else Modifier)
+                        .onFocusChanged { if (it.isFocused) onFocus(row.id) },
                 )
             }
         }
@@ -385,7 +393,9 @@ internal fun SettingRow(
                     is TvSettingRow.Switch -> row.subtitle
                     is TvSettingRow.Choice -> row.subtitle
                     is TvSettingRow.Panel -> row.subtitle
-                    is TvSettingRow.Plugin -> row.row.detail
+                    is TvSettingRow.Plugin ->
+                        row.row.detailWords
+                            .asString()
                     else -> null
                 }
             if (subtitle != null) Text(subtitle, color = SashimiTextSecondary, fontSize = 12.sp, lineHeight = 15.sp)
@@ -396,7 +406,14 @@ internal fun SettingRow(
         when (row) {
             is TvSettingRow.Switch -> SwitchMark(row.isOn)
             is TvSettingRow.Choice -> {
-                if (row.isCurrent) Icon(Icons.Filled.CheckCircle, "Signed in here", Modifier.size(17.dp), tint = SashimiAccent)
+                if (row.isCurrent) {
+                    Icon(
+                        Icons.Filled.CheckCircle,
+                        stringResource(R.string.settings_signed_in_here),
+                        Modifier.size(17.dp),
+                        tint = SashimiAccent,
+                    )
+                }
                 OpensMore(row.value)
             }
             is TvSettingRow.Panel -> OpensMore(row.value)
@@ -421,11 +438,11 @@ private fun Label(text: String) =
 @Composable
 private fun PluginLine(row: ServerPluginRow) =
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
-        Label(row.plugin.title)
+        Label(row.plugin.titleWords.asString())
         row.version?.let { Text(it, color = SashimiTextTertiary, fontSize = 12.sp, maxLines = 1) }
         Spacer(Modifier.weight(1f))
         PluginMarkIcon(row.mark, size = 13.dp)
-        Text(row.badge, color = badgeColor(row.mark), fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1)
+        Text(row.badgeWords.asString(), color = badgeColor(row.mark), fontSize = 12.5.sp, lineHeight = 17.sp, maxLines = 1)
     }
 
 @Composable

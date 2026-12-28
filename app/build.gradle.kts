@@ -14,7 +14,15 @@ android {
             }
     }
 
+    // The languages Android offers for this app in its settings, from the values folders
+    // (res/resources.properties names the one in values/).
+    androidResources {
+        generateLocaleConfig = true
+    }
+
     lint {
+        // A text without all its languages stops the build.
+        error += setOf("MissingTranslation", "ImpliedQuantity", "MissingQuantity")
         // Version bumps are owned by Dependabot (.github/dependabot.yml), so lint's
         // "newer version available" notices only duplicate its PRs.
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion")
@@ -88,6 +96,8 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        // Every Robolectric test shares one JVM, and the default 512 MB ran out late in a full run.
+        unitTests.all { it.maxHeapSize = "2g" }
     }
 
     buildFeatures {

@@ -25,6 +25,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
@@ -57,6 +60,8 @@ import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 internal val PosterSize = DpSize(110.dp, 165.dp)
@@ -101,7 +106,7 @@ fun TvPosterCard(
         modifier = modifier,
         shape = if (card.isCircular) CircleShape else RoundedCornerShape(6.dp),
         onLongClick = onLongClick,
-        onLongClickLabel = "More options",
+        onLongClickLabel = stringResource(R.string.detail_more_options),
         isHeld = isHeld,
         art = {
             val pixels = rememberImageWidth(width)
@@ -151,10 +156,19 @@ private fun PosterBadges(card: TvCardItem) =
         val item = card.item
         val newCount = card.newCount ?: 0
         if (item.userData?.played == true) {
-            Icon(Icons.Filled.CheckCircle, "Watched", Modifier.align(Alignment.TopEnd).size(17.dp), tint = WatchedGreen)
+            Icon(
+                Icons.Filled.CheckCircle,
+                stringResource(R.string.detail_watched),
+                Modifier.align(Alignment.TopEnd).size(17.dp),
+                tint = WatchedGreen,
+            )
         } else if (card.isNew || newCount > 0) {
             Text(
-                if (card.isNew) "NEW" else "$newCount new",
+                if (card.isNew) {
+                    stringResource(R.string.detail_badge_new)
+                } else {
+                    pluralStringResource(R.plurals.detail_badge_new_count, newCount, newCount)
+                },
                 Modifier
                     .align(Alignment.TopEnd)
                     .background(NewBadgeBlue, RoundedCornerShape(50))
@@ -191,7 +205,7 @@ fun TvContinueWatchingCard(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
         onLongClick = onLongClick,
-        onLongClickLabel = "More options",
+        onLongClickLabel = stringResource(R.string.detail_more_options),
         isHeld = isHeld,
         art = {
             AsyncImage(
@@ -214,7 +228,7 @@ fun TvContinueWatchingCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                episodeInfo(item, isYouTubeItem(item, card.libraryName)) ?: yearText(item).orEmpty(),
+                episodeInfo(item, isYouTubeItem(item, card.libraryName), episodeLetters()) ?: yearText(item).orEmpty(),
                 Modifier.fillMaxWidth().padding(top = 2.dp),
                 color = SashimiTextSecondary,
                 fontSize = 12.sp,
@@ -239,9 +253,10 @@ private fun Progress(
         Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(14.dp), tint = SashimiLink)
         item.runTimeTicks?.let {
             val played = item.userData?.playbackPositionTicks ?: 0L
+            val spoken = Formatting.remainingSpoken(it, played).asString()
             Text(
-                Formatting.remaining(it, played),
-                Modifier.semantics { text = AnnotatedString(Formatting.remainingSpoken(it, played)) },
+                Formatting.remaining(it, played).asString(),
+                Modifier.semantics { text = AnnotatedString(spoken) },
                 color = RemainingColor,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,

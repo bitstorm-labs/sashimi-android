@@ -20,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
@@ -62,7 +64,7 @@ internal fun TvListNamePanel(
         fontWeight = FontWeight.Bold,
     )
     TvTextField(
-        label = "Name",
+        label = stringResource(R.string.lists_name),
         value = name,
         onValueChange = { name = it },
         modifier = Modifier.focusRequester(field),
@@ -71,19 +73,19 @@ internal fun TvListNamePanel(
         keyboardActions = KeyboardActions(onGo = { confirm.requestFocus() }),
     )
     if (asksWhoSees) {
-        val note = if (isPublic) "Everyone on the server can find and subscribe to it." else "Only you can see it."
+        val note = stringResource(if (isPublic) R.string.lists_public_note else R.string.lists_private_note)
         Spacer(Modifier.height(14.dp))
-        SettingRow(TvSettingRow.Switch("Public", isPublic, note) { isPublic = it })
+        SettingRow(TvSettingRow.Switch("public", stringResource(R.string.lists_public), isPublic, note) { isPublic = it })
     }
     // Down from the wide rows above goes to the nearest button otherwise, which is Cancel.
     val buttons = Modifier.focusProperties { onEnter = { confirm.requestFocus() } }.focusGroup()
     Row(buttons.padding(top = 20.dp), Arrangement.spacedBy(14.dp)) {
         TvButton(
-            if (isBusy) "Saving…" else confirmLabel,
+            if (isBusy) stringResource(R.string.common_saving) else confirmLabel,
             onClick = { if (isReady) onDone(name.trim(), isPublic) },
             Modifier.focusRequester(confirm),
             style = if (isReady) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
         )
-        TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
+        TvButton(stringResource(R.string.common_cancel), onDismiss, style = TvButtonStyle.Submit)
     }
 }

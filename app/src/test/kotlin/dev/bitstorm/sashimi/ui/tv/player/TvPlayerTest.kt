@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
 import android.app.Application
+import android.content.Context
 import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
@@ -50,6 +51,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
@@ -67,16 +69,19 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
 import dev.bitstorm.sashimi.ui.player.UpNextUi
 import dev.bitstorm.sashimi.ui.player.WhileOutOfSight
+import dev.bitstorm.sashimi.ui.player.labelRes
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -118,8 +123,8 @@ class TvPlayerTest {
         PlayerUiState(
             isLoading = false,
             title = "Marrow Bay Radio",
-            subtitle = "S2:E4 · Dead Air After Midnight",
-            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "HEVC 1080p"),
+            subtitle = UiText.Raw("S2:E4 · Dead Air After Midnight"),
+            streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "HEVC 1080p"),
             audioTracks = audio,
             selectedAudioIndex = 1,
             subtitleTracks = listOf(SubtitleTrack.OFF, SubtitleTrack(4, "English - SUBRIP", "eng", isExternal = false)),
@@ -145,18 +150,21 @@ class TvPlayerTest {
 
     private val intro = MediaSegmentDto(id = "i", type = MediaSegmentType.INTRO, startSeconds = 1_200.0, endSeconds = 1_300.0)
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Context>().resources
+
     private fun rows(menu: PlayerMenu): List<TvMenuRow> =
         when (menu) {
             PlayerMenu.INFO -> emptyList()
-            PlayerMenu.CHAPTERS -> chapterRows(chapters, positionMs) { done += "seek $it" }
+            PlayerMenu.CHAPTERS -> chapterRows(resources, chapters, positionMs) { done += "seek $it" }
             PlayerMenu.SPEED -> speedRows(state) { done += "speed $it" }
-            PlayerMenu.SUBTITLES -> subtitleRows(state) { done += "subtitle $it" }
-            PlayerMenu.QUALITY -> qualityRows(state) { done += "quality ${it.label}" }
+            PlayerMenu.SUBTITLES -> subtitleRows(resources, state) { done += "subtitle $it" }
+            PlayerMenu.QUALITY -> qualityRows(resources, state) { done += "quality ${it.label}" }
             PlayerMenu.VIEW_MODE ->
                 viewModeRows(
+                    resources,
                     VideoViewMode.ZOOM,
                     VideoViewMode.NORMAL,
-                    { done += "view ${it.label}" },
+                    { done += "view ${resources.getString(it.labelRes)}" },
                     { done += "all" },
                 )
             PlayerMenu.AUDIO ->
@@ -334,7 +342,7 @@ class TvPlayerTest {
         shadowOf(ShadowDisplay.getDefaultDisplay()).setDisplayHdrCapabilities(Display.DEFAULT_DISPLAY, 1000f, 500f, 0.1f, 1, 2, 3)
         state =
             state.copy(
-                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "Original", "24 Mbps"),
+                streamInfo = StreamInfo(StreamMethod.DIRECT_PLAY, "24 Mbps"),
                 playing =
                     PlayingFacts(
                         PlayerReading(
@@ -354,7 +362,7 @@ class TvPlayerTest {
         tv.screenshot("player-playing-line")
         state =
             state.copy(
-                streamInfo = StreamInfo(StreamMethod.TRANSCODE, "Converted", "H264 4 Mbps"),
+                streamInfo = StreamInfo(StreamMethod.TRANSCODE, "H264 4 Mbps"),
                 playing = PlayingFacts(PlayerReading(width = 1280, height = 720, audioPath = AudioPath.DECODED, channels = 2)),
                 speed = 1.5f,
             )
@@ -597,7 +605,7 @@ class TvPlayerTest {
         show()
         assertActs(listOf("play next"), listOf("play next"), emptyList()) { state = state.copy(upNext = upNext) }
         assertActs(listOf("retry"), listOf("retry"), emptyList()) {
-            state = state.copy(upNext = null, error = "The connection dropped.", errorRetryable = true)
+            state = state.copy(upNext = null, error = UiText.Raw("The connection dropped."), errorRetryable = true)
         }
     }
 
@@ -801,7 +809,7 @@ class TvPlayerTest {
 
     @Test
     fun `an error offers Retry, and Back leaves`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         assertFocused("Retry")
         tv.press(KEYCODE_DPAD_CENTER)
@@ -811,7 +819,7 @@ class TvPlayerTest {
 
     @Test
     fun `after an error is over the remote works the player again`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         state = state.copy(error = null)
         tv.compose.waitForIdle()
@@ -911,11 +919,11 @@ class TvPlayerTest {
 
     @Test
     fun `on an error, Play retries`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
         assertEquals(listOf("retry"), done)
-        state = state.copy(error = "The connection dropped.", errorRetryable = false)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = false)
         tv.compose.waitForIdle()
         assertTrue("nothing to retry, and still not for the player underneath", takes(KEYCODE_MEDIA_PLAY))
         assertEquals(listOf("retry"), done)
@@ -1087,7 +1095,7 @@ class TvPlayerTest {
         assertEquals(listOf("Marrow Bay Radio. S2:E4 · Dead Air After Midnight"), tv.focusedSpeech())
         assertEquals("Playing, 20 minutes 52 seconds", tv.focusedState())
         positionMs += 5_000
-        state = state.copy(notice = "Lowering quality for your connection")
+        state = state.copy(notice = UiText.Raw("Lowering quality for your connection"))
         pass(1_000)
         assertEquals("no counting over the film", "Playing, 20 minutes 52 seconds", tv.focusedState())
         tv.press(KEYCODE_DPAD_CENTER)
@@ -1103,7 +1111,7 @@ class TvPlayerTest {
         val scrubbed = tv.focusedState()
         tv.press(KEYCODE_DPAD_CENTER)
         val target = done.single().removePrefix("seek ").toLong()
-        assertEquals(Formatting.spoken(target / 1_000), scrubbed)
+        assertEquals(Formatting.spoken(target / 1_000).english(), scrubbed)
 
         tv.press(KEYCODE_BACK)
         state = state.copy(skipSegment = intro)
@@ -1145,7 +1153,7 @@ class TvPlayerTest {
         tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).performSemanticsAction(SemanticsActions.OnClick)
         tv.compose.waitForIdle()
         assertTrue("it moved", positionMs > 21 * MINUTE_MS)
-        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000)}", tv.focusedState())
+        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000).english()}", tv.focusedState())
     }
 
     @Test
@@ -1166,10 +1174,10 @@ class TvPlayerTest {
     @Test
     fun `TalkBack reads out why it can't play, and what the player says in passing`() {
         show()
-        state = state.copy(notice = "Lowering quality for your connection")
+        state = state.copy(notice = UiText.Raw("Lowering quality for your connection"))
         tv.compose.waitForIdle()
         assertEquals(listOf("Lowering quality for your connection"), tv.announced())
-        state = state.copy(notice = null, error = "This video can't be played.")
+        state = state.copy(notice = null, error = UiText.Raw("This video can't be played."))
         tv.compose.waitForIdle()
         assertEquals(listOf("This video can't be played."), tv.announced())
     }

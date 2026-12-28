@@ -25,6 +25,7 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.HomeRoute
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -139,7 +140,7 @@ class TvWatchlistAddTest {
 
     @Test
     fun `a failure can be tried again`() {
-        state = WatchlistAddUiState(text = "la", error = "Couldn't reach your server. Try again.")
+        state = WatchlistAddUiState(text = "la", error = UiText.Raw("Couldn't reach your server. Try again."))
         show()
         tv.press(KEYCODE_DPAD_RIGHT, times = 6)
         assertEquals("Try Again", tv.focusedText())
@@ -157,7 +158,7 @@ class TvWatchlistAddTest {
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(emptyList<String>(), done)
 
-        page = page.copy(details = TitleDetailsState.Failed("Couldn't reach your server. Try again."), watchlistKnown = true)
+        page = page.copy(details = TitleDetailsState.Failed(UiText.Raw("Couldn't reach your server. Try again.")), watchlistKnown = true)
         tv.compose.waitForIdle()
         tv.press(KEYCODE_DPAD_RIGHT)
         assertEquals("Try Again", tv.focusedText())

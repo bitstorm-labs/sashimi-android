@@ -34,6 +34,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -51,6 +52,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.home.SideMenuItem
@@ -83,6 +85,7 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.remote.HomeOnServerChange
+import dev.bitstorm.sashimi.ui.settings.originAmong
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
@@ -119,6 +122,7 @@ import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsSection
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedRoute
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -154,7 +158,7 @@ fun TvShell(
                     items = SideMenu.onTelevision(items),
                     account =
                         TvAccount(
-                            userName = user?.name ?: "Account",
+                            userName = user?.name ?: stringResource(R.string.home_account),
                             servers = servers,
                             activeServerId = activeServerId,
                             onSwitch = session::switchServer,
@@ -301,7 +305,7 @@ internal fun TvSections(
         }
         if (showsMenu) {
             TvSideMenu(
-                entries = sections.map { TvMenuEntry(it.key, it.label, it.icon) },
+                entries = sections.map { TvMenuEntry(it.key, it.label.asString(), it.icon) },
                 selectedKey = selectedKey,
                 userName = account.userName,
                 version = BuildConfig.VERSION_NAME,
@@ -384,17 +388,18 @@ private fun ServerMenu(
                 label = server.label,
                 isCurrent = server.id == account.activeServerId,
                 address = addresses[server.id],
-                detail = server.originAmong(account.servers),
+                detail = server.originAmong(account.servers)?.asString(),
                 onClick = {
                     onClose()
                     account.onSwitch(server.id)
                 },
             )
         }
+    val addServer = stringResource(R.string.home_add_server)
     TvMenu(
-        "Switch Server",
+        stringResource(R.string.home_switch_server_title),
         saved +
-            TvMenuRow("Add Server", Icons.Filled.Add, startsGroup = true) {
+            TvMenuRow(addServer, Icons.Filled.Add, startsGroup = true) {
                 onClose()
                 account.onAdd()
             },

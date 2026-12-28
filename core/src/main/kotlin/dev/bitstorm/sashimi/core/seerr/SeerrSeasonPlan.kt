@@ -41,12 +41,28 @@ data class SeerrSeasonPlan(
         val isOnServerIn4k: Boolean = false,
     )
 
+    /** What a line says under its season. */
+    sealed interface Detail {
+        data class Episodes(
+            val count: Int,
+        ) : Detail
+
+        data object NotAired : Detail
+
+        data object Requested : Detail
+
+        data object PartlyOnServer : Detail
+
+        data object OnServer : Detail
+    }
+
     /** One line of the sheet: a season, or a run of seasons on the server ("Seasons 1–9 · On server"). */
     data class Row(
         val id: String,
-        val title: String,
-        val detail: String,
         val seasons: List<Int>,
+        val detail: Detail?,
+        /** Left unticked because the server has it in 4K. */
+        val isIn4k: Boolean,
         val isPickable: Boolean,
     )
 
@@ -63,9 +79,6 @@ data class SeerrSeasonPlan(
     /** What `POST /request` gets: sorted, never 0. */
     val requestSeasons: List<Int> get() = selected.filter { it > 0 }.sorted()
 
-    val buttonTitle: String
-        get() = requestSeasons.size.let { if (it == 1) "Request 1 season" else "Request $it seasons" }
-
     val rows: List<Row>
         get() {
             val rows = mutableListOf<Row>()
@@ -73,9 +86,7 @@ data class SeerrSeasonPlan(
 
             fun flushRun() {
                 val first = run.firstOrNull() ?: return
-                val last = run.last()
-                val title = if (run.size == 1) "Season ${first.number}" else "Seasons ${first.number}–${last.number}"
-                rows += Row("server-${first.number}", title, "On server", run.map { it.number }, isPickable = false)
+                rows += Row("server-${first.number}", run.map { it.number }, Detail.OnServer, isIn4k = false, isPickable = false)
                 run.clear()
             }
             for (season in seasons) {
@@ -87,13 +98,9 @@ data class SeerrSeasonPlan(
                 rows +=
                     Row(
                         id = "season-${season.number}",
-                        title = "Season ${season.number}",
-                        detail =
-                            listOfNotNull(
-                                detail(season).ifEmpty { null },
-                                "In 4K".takeIf { season.number in leftOutIn4k },
-                            ).joinToString(" · "),
                         seasons = listOf(season.number),
+                        detail = detail(season),
+                        isIn4k = season.number in leftOutIn4k,
                         isPickable = partialRequestsEnabled && season.state.isPickable,
                     )
             }
@@ -170,13 +177,13 @@ data class SeerrSeasonPlan(
             return SeerrSeasonPlan(seasons, missing, partialRequestsEnabled)
         }
 
-        private fun detail(season: Season): String =
+        private fun detail(season: Season): Detail? =
             when (season.state) {
-                State.REQUESTABLE -> season.episodeCount?.takeIf { it > 0 }?.let { if (it == 1) "1 episode" else "$it episodes" } ?: ""
-                State.NOT_AIRED -> "Not aired"
-                State.REQUESTED -> "Requested"
-                State.PARTIALLY_AVAILABLE -> "Partly on server"
-                State.ON_SERVER -> "On server"
+                State.REQUESTABLE -> season.episodeCount?.takeIf { it > 0 }?.let { Detail.Episodes(it) }
+                State.NOT_AIRED -> Detail.NotAired
+                State.REQUESTED -> Detail.Requested
+                State.PARTIALLY_AVAILABLE -> Detail.PartlyOnServer
+                State.ON_SERVER -> Detail.OnServer
             }
     }
 }

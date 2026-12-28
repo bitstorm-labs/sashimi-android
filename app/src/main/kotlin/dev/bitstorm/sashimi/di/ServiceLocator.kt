@@ -8,6 +8,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.cast.CastService
 import dev.bitstorm.sashimi.cast.Casting
 import dev.bitstorm.sashimi.cast.GoogleCastDevices
@@ -104,6 +105,9 @@ import dev.bitstorm.sashimi.herotrailer.HeroTrailerController
 import dev.bitstorm.sashimi.reminders.AndroidReminderAlarm
 import dev.bitstorm.sashimi.themesong.ThemeSongService
 import dev.bitstorm.sashimi.ui.theme.ServerAccent
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.episodeLetters
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -284,9 +288,14 @@ object ServiceLocator {
     lateinit var plexSignIn: PlexPinSignIn
         private set
 
-    val watchlistLinker: dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker by lazy {
+    val watchlistLinker: dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker<UiText> by lazy {
         dev.bitstorm.sashimi.core.lists
-            .WatchlistPlexLinker(watchlist, appScope, isAdmin = { adminGate.isAdmin.value })
+            .WatchlistPlexLinker(
+                watchlist,
+                appScope,
+                isAdmin = { adminGate.isAdmin.value },
+                linkedNotice = uiText(R.string.plex_watchlist_linked),
+            )
     }
 
     val watchlistConnectPlex: dev.bitstorm.sashimi.core.lists.WatchlistConnectPlex by lazy {
@@ -579,6 +588,7 @@ object ServiceLocator {
                 plexEntries = PlexDownloadEntries(PrefsPlexDownloadRecordStore(app)),
                 allowsMobileData = appSettings.downloadOverMobileData,
                 deletesWatched = appSettings.deleteDownloadsAfterWatching,
+                episodeLetters = { app.resources.episodeLetters() },
             )
         startKeepNextEpisodes(app)
         startCasting(app)

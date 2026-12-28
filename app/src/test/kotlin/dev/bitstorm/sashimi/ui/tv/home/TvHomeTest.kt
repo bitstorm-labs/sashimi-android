@@ -24,6 +24,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
@@ -35,7 +36,10 @@ import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.seerr.SeerrDay
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestEvent
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestSubtitle
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.channels.aFilm
@@ -53,6 +57,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedStory
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -117,12 +122,12 @@ class TvHomeTest {
     private fun row(
         title: String,
         vararg names: String,
-    ) = TvHomeRow(key = title, title = title, cards = names.map { movie(it) })
+    ) = TvHomeRow(key = title, title = UiText.Raw(title), cards = names.map { movie(it) })
 
     private val watching =
         TvHomeRow(
             key = "cw",
-            title = "Continue Watching",
+            title = UiText.Raw("Continue Watching"),
             cards =
                 listOf(
                     episode("Marrow Bay Radio", "Dead Air After Midnight", 0.4),
@@ -159,6 +164,7 @@ class TvHomeTest {
                     onRetry = { retries++ },
                     menuRows = { row, card ->
                         tvItemMenuRows(
+                            ApplicationProvider.getApplicationContext<android.content.Context>().resources,
                             card.item,
                             isAdmin = true,
                             onRemove = if (row.isContinueWatching) ({ remove(card) }) else null,
@@ -208,7 +214,7 @@ class TvHomeTest {
             )
         return TvHomeRow(
             key = "channels",
-            title = "SashimiTV",
+            title = UiText.Raw("SashimiTV"),
             cards = emptyList(),
             channels =
                 listOf(
@@ -248,12 +254,14 @@ class TvHomeTest {
     /** What the story shows, for a test that needs the real one. */
     private var story: Wrapped? = null
 
+    private fun arrived(day: SeerrDay) = SeerrRequestSubtitle.Dated(SeerrRequestEvent.ARRIVED, day)
+
     private fun requests(vararg requests: TvHomeRequest) =
-        TvHomeRow(key = "requests", title = "Recent Requests", cards = emptyList(), requests = requests.toList())
+        TvHomeRow(key = "requests", title = UiText.Raw("Recent Requests"), cards = emptyList(), requests = requests.toList())
 
     private val winter = homeRequest(1, "Winter Atlas", SeerrRequestState.Pending, "Nell")
-    private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", "Approved Tue · 46% downloaded")
-    private val regatta = homeRequest(3, "The Paper Regatta", SeerrRequestState.Ready, "Wick", "Arrived yesterday")
+    private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", approvedTuesday(46))
+    private val regatta = homeRequest(3, "The Paper Regatta", SeerrRequestState.Ready, "Wick", arrived(SeerrDay.Yesterday))
 
     private fun remove(card: TvCardItem) {
         rows =
@@ -362,7 +370,14 @@ class TvHomeTest {
 
     @Test
     fun `Continue Watching that fails to load says so, and Try Again hands focus to its cards`() {
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        val failed =
+            TvHomeRow(
+                "cw",
+                UiText.Raw("Continue Watching"),
+                emptyList(),
+                isContinueWatching = true,
+                notice = UiText.Raw("Couldn't load it."),
+            )
         rows = listOf(failed, row("Movies", "A"))
         show()
         tv.text("Couldn't load it.").assertExists()
@@ -383,7 +398,14 @@ class TvHomeTest {
     @Test
     fun `moving on from Try Again leaves the next row on the card it was left on`() {
         val films = (1..12).map { "Film $it" }.toTypedArray()
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        val failed =
+            TvHomeRow(
+                "cw",
+                UiText.Raw("Continue Watching"),
+                emptyList(),
+                isContinueWatching = true,
+                notice = UiText.Raw("Couldn't load it."),
+            )
         rows = listOf(failed, row("Movies", *films))
         show()
         tv.press(KEYCODE_DPAD_DOWN)
@@ -848,7 +870,7 @@ class TvHomeTest {
         }
     }
 
-    private val wrapped = TvHomeRow("wrapped", "Sashimi Wrapped", cards = emptyList(), wrappedYears = listOf(2026, 2025))
+    private val wrapped = TvHomeRow("wrapped", UiText.Raw("Sashimi Wrapped"), cards = emptyList(), wrappedYears = listOf(2026, 2025))
 
     @Test
     fun `Wrapped has the first focus, opens a year, and Back returns to it`() {
@@ -949,7 +971,7 @@ class TvHomeTest {
 
     @Test
     fun `requests don't hide that the server can't be reached`() {
-        rows = homeRows(HomeUiState(error = "down"))
+        rows = homeRows(HomeUiState(error = UiText.Raw("down")))
         failure = ServerFailure.UNREACHABLE
         show()
         tv.text("Can't reach your server").assertExists()
@@ -1015,7 +1037,7 @@ class TvHomeTest {
         assertEquals(listOf("Kettle & Crow"), opened)
         assertEquals("Request page: coming soon", focused())
         // It has arrived meanwhile, and something newer was requested.
-        val arrived = homeRequest(2, "Kettle & Crow", SeerrRequestState.Ready, "Augie", "Arrived today")
+        val arrived = homeRequest(2, "Kettle & Crow", SeerrRequestState.Ready, "Augie", arrived(SeerrDay.Today))
         rows = listOf(watching, requests(homeRequest(4, "Newer", SeerrRequestState.Pending), winter, arrived, regatta), row("Movies", "A"))
         tv.press(KEYCODE_BACK)
         assertFocused("Kettle & Crow")

@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import org.junit.Assert.assertEquals
@@ -99,8 +100,6 @@ class EpisodeDownloadPlannerTest {
     @Test
     fun `labels match the approved mockup`() {
         val tapped = ep("x", season = 2, number = 3).copy(name = "Shooter Ready")
-        assertEquals("S2 E3 · Shooter Ready", EpisodeDownloadPlanner.menuTitle(tapped))
-        assertEquals("Season 2", EpisodeDownloadPlanner.seasonLabel(tapped))
-        assertEquals("Specials", EpisodeDownloadPlanner.seasonLabel(ep("y", season = 0)))
+        assertEquals("S2 E3 · Shooter Ready", EpisodeDownloadPlanner.menuTitle(tapped, EpisodeLetters.ENGLISH))
     }
 }

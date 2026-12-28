@@ -47,6 +47,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -59,7 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.bitstorm.sashimi.core.home.SideMenu
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -153,18 +154,17 @@ internal fun TvMenuEditor(
             .padding(top = 27.dp, bottom = TvMargins.Vertical),
         Arrangement.spacedBy(4.5.dp),
     ) {
-        Title(TvSettingsSection.HOME.title)
+        Title(stringResource(TvSettingsSection.HOME.titleRes))
         Text(
-            "Press OK on a name to pick it up, Up or Down to move it, and OK to drop it.\n" +
-                "The circles show or hide it on Home or in the side menu.",
+            stringResource(R.string.settings_tv_menu_help),
             color = SashimiTextSecondary,
             fontSize = 12.5.sp,
             lineHeight = 17.sp,
         )
         Row(Modifier.fillMaxWidth().padding(end = RowEnd)) {
             Spacer(Modifier.weight(1f))
-            Heading("Home")
-            Heading("Side menu")
+            Heading(stringResource(R.string.settings_column_home))
+            Heading(stringResource(R.string.settings_column_side_menu))
         }
         shown.forEach { row ->
             key(row.id) {
@@ -196,7 +196,7 @@ internal fun TvMenuEditor(
                 )
             }
         }
-        Text(SideMenu.ALWAYS_SHOWN_NOTE, Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
+        Text(stringResource(R.string.home_menu_always_shown), Modifier.padding(top = 4.dp), color = SashimiTextSecondary, fontSize = 12.sp)
     }
 }
 
@@ -229,6 +229,7 @@ private fun EditorRow(
 ) {
     val view = remember { BringIntoViewRequester() }
     LaunchedEffect(place) { if (isPicked) view.bringIntoView() }
+    val pickedUp = stringResource(R.string.settings_picked_up, place + 1)
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     Row(
@@ -250,7 +251,7 @@ private fun EditorRow(
                 .tvClickable(interaction, onClick = onPress)
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
-                    if (isPicked) stateDescription = "Picked up, position ${place + 1}"
+                    if (isPicked) stateDescription = pickedUp
                 }.padding(start = 13.dp),
             Arrangement.spacedBy(12.dp),
             Alignment.CenterVertically,
@@ -264,8 +265,8 @@ private fun EditorRow(
             Text(row.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (row.note != null) Text(row.note, color = SashimiTextSecondary, fontSize = 11.5.sp, maxLines = 1)
         }
-        Toggle(row.isOnHome, "${row.name} on Home", onToggleHome, part(PART_HOME))
-        Toggle(row.isInMenu, "${row.name} in the side menu", onToggleMenu, part(PART_MENU))
+        Toggle(row.isOnHome, stringResource(R.string.settings_on_home, row.name), onToggleHome, part(PART_HOME))
+        Toggle(row.isInMenu, stringResource(R.string.settings_in_side_menu, row.name), onToggleMenu, part(PART_MENU))
     }
 }
 

@@ -27,19 +27,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.EpisodeDownloadPlanner
-import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.launch
 
 private enum class MenuPage { MAIN, NEXT_COUNT, KEEP_NEXT }
@@ -82,6 +85,8 @@ fun EpisodeDownloadMenu(
     var showQualityDialog by remember { mutableStateOf(false) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
 
+    val loadFailed = stringResource(R.string.detail_episodes_load_retry)
+
     fun close() {
         open = false
         page = MenuPage.MAIN
@@ -96,7 +101,7 @@ fun EpisodeDownloadMenu(
             val all = runCatchingCancellable { client.getEpisodes(id) }.getOrNull()
             loading = false
             if (all == null) {
-                flow.failed("Couldn't load the episodes. Check your connection and try again.")
+                flow.failed(loadFailed)
             } else {
                 flow.stage(select(all, manager.downloads.value), chosen = select(all, emptyList()))
             }
@@ -116,14 +121,14 @@ fun EpisodeDownloadMenu(
             when (page) {
                 MenuPage.MAIN -> {
                     DropdownMenuItem(
-                        text = { Text(EpisodeDownloadPlanner.menuTitle(episode), fontWeight = FontWeight.SemiBold) },
+                        text = { Text(EpisodeDownloadPlanner.menuTitle(episode, episodeLetters()), fontWeight = FontWeight.SemiBold) },
                         onClick = {},
                         enabled = false,
                     )
                     when (row?.downloadStatus) {
                         null ->
                             DropdownMenuItem(
-                                text = { Text("This episode") },
+                                text = { Text(stringResource(R.string.downloads_this_episode)) },
                                 leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                                 onClick = {
                                     close()
@@ -132,7 +137,7 @@ fun EpisodeDownloadMenu(
                             )
                         DownloadStatus.COMPLETED ->
                             DropdownMenuItem(
-                                text = { Text("Remove Download") },
+                                text = { Text(stringResource(R.string.downloads_remove_download)) },
                                 leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null) },
                                 onClick = {
                                     close()
@@ -141,7 +146,7 @@ fun EpisodeDownloadMenu(
                             )
                         DownloadStatus.FAILED ->
                             DropdownMenuItem(
-                                text = { Text("Retry Download") },
+                                text = { Text(stringResource(R.string.downloads_retry_download_menu)) },
                                 leadingIcon = { Icon(Icons.Filled.Refresh, contentDescription = null) },
                                 onClick = {
                                     close()
@@ -150,7 +155,7 @@ fun EpisodeDownloadMenu(
                             )
                         else ->
                             DropdownMenuItem(
-                                text = { Text("Cancel Download") },
+                                text = { Text(stringResource(R.string.downloads_cancel_download)) },
                                 leadingIcon = { Icon(Icons.Filled.Close, contentDescription = null) },
                                 onClick = {
                                     close()
@@ -160,14 +165,22 @@ fun EpisodeDownloadMenu(
                     }
                     if (seriesId != null) {
                         DropdownMenuItem(
-                            text = { Text("This and the next…") },
+                            text = { Text(stringResource(R.string.downloads_this_and_next)) },
                             leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                             onClick = { page = MenuPage.NEXT_COUNT },
                         )
                         HorizontalDivider()
-                        EpisodeDownloadPlanner.seasonLabel(episode)?.let { season ->
+                        episode.parentIndexNumber?.let { season ->
                             DropdownMenuItem(
-                                text = { Text("Unwatched in $season") },
+                                text = {
+                                    Text(
+                                        if (season == 0) {
+                                            stringResource(R.string.downloads_unwatched_in_specials)
+                                        } else {
+                                            stringResource(R.string.downloads_unwatched_in_season, season)
+                                        },
+                                    )
+                                },
                                 leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                                 onClick = {
                                     fromSeries { all, here -> EpisodeDownloadPlanner.unwatchedInSeason(episode, all, here, serverId) }
@@ -175,7 +188,7 @@ fun EpisodeDownloadMenu(
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Unwatched in series") },
+                            text = { Text(stringResource(R.string.downloads_unwatched_in_series)) },
                             leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                             onClick = {
                                 fromSeries { all, here -> EpisodeDownloadPlanner.unwatchedInSeries(all, here, serverId) }
@@ -186,7 +199,7 @@ fun EpisodeDownloadMenu(
                                 dev.bitstorm.sashimi.ui.downloads
                                     .keepNextCount(flow, seriesId)
                             DropdownMenuItem(
-                                text = { Text(KeepNextEpisodesOption.menuTitle(keeping)) },
+                                text = { Text(keepNextTitle(keeping).asString()) },
                                 leadingIcon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
                                 onClick = { page = MenuPage.KEEP_NEXT },
                             )
@@ -194,10 +207,10 @@ fun EpisodeDownloadMenu(
                     }
                 }
                 MenuPage.NEXT_COUNT -> {
-                    BackItem("This and the next…") { page = MenuPage.MAIN }
+                    BackItem(stringResource(R.string.downloads_this_and_next)) { page = MenuPage.MAIN }
                     EpisodeDownloadPlanner.NEXT_COUNTS.forEach { n ->
                         DropdownMenuItem(
-                            text = { Text(KeepNextEpisodesOption.countTitle(n)) },
+                            text = { Text(nextEpisodesTitle(n).asString()) },
                             onClick = {
                                 fromSeries { all, here -> EpisodeDownloadPlanner.thisAndNext(episode, all, n, here, serverId) }
                             },
@@ -205,7 +218,7 @@ fun EpisodeDownloadMenu(
                     }
                 }
                 MenuPage.KEEP_NEXT -> {
-                    BackItem("Keep Next Episodes Downloaded") { page = MenuPage.MAIN }
+                    BackItem(stringResource(R.string.downloads_keep_next)) { page = MenuPage.MAIN }
                     if (seriesId != null) {
                         KeepNextEpisodesMenuItems(flow, seriesId, proxyItem = episode, onChosen = ::close)
                     }
@@ -231,15 +244,15 @@ fun EpisodeDownloadMenu(
     if (showRemoveConfirm) {
         AlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
-            title = { Text("Remove Download?") },
-            text = { Text("This will remove the downloaded file from your device.") },
+            title = { Text(stringResource(R.string.downloads_remove_title)) },
+            text = { Text(stringResource(R.string.downloads_remove_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showRemoveConfirm = false
                     manager.delete(key)
-                }) { Text("Remove", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_remove), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -251,7 +264,7 @@ private fun BackItem(
 ) {
     DropdownMenuItem(
         text = { Text(title, fontWeight = FontWeight.SemiBold) },
-        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") },
+        leadingIcon = { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) },
         onClick = onBack,
     )
     HorizontalDivider()

@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.channels
 
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.lists.inlineClient
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -21,20 +22,20 @@ class ChannelModelsTest {
     fun `an episode is its show, with its number and name`() {
         val programme = episode("The Quiet Floor", 2, 5)
         assertEquals("Night Desk", programme.title)
-        assertEquals("S2 E5 · The Quiet Floor", programme.detail)
+        assertEquals("S2 E5 · The Quiet Floor", programme.detail?.words(EpisodeLetters.ENGLISH))
     }
 
     @Test
     fun `numbers made of a date, and a name that is the show's, say nothing`() {
-        assertEquals("How to Sharpen", episode("How to Sharpen", 2025, 102_999).detail)
-        assertEquals("S1 E1", episode("Night Desk", 1, 1, series = "Night Desk (2019)").detail)
-        assertNull(episode("Night Desk", null, null).detail)
+        assertEquals("How to Sharpen", episode("How to Sharpen", 2025, 102_999).detail?.words(EpisodeLetters.ENGLISH))
+        assertEquals("S1 E1", episode("Night Desk", 1, 1, series = "Night Desk (2019)").detail?.words(EpisodeLetters.ENGLISH))
+        assertNull(episode("Night Desk", null, null).detail?.words(EpisodeLetters.ENGLISH))
     }
 
     @Test
     fun `a film has its year`() {
         val film = Programme("f", Noon, Noon, name = "Low Tide", type = "Movie", year = 1999)
-        assertEquals("Low Tide" to "1999", film.title to film.detail)
+        assertEquals("Low Tide" to "1999", film.title to film.detail?.words(EpisodeLetters.ENGLISH))
     }
 
     @Test

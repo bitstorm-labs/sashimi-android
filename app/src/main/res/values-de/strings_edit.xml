@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edit_use_picture_failed">Dieses Bild konnte nicht verwendet werden.</string>
+    <string name="edit_delete_picture_failed">Das Bild konnte nicht gelöscht werden.</string>
+    <string name="edit_save_failed">Deine Änderungen konnten nicht gespeichert werden.</string>
+    <string name="edit_pictures_load_failed">Die Bilder konnten nicht geladen werden.</string>
+    <string name="edit_choices_load_failed">Die Auswahl konnte nicht geladen werden.</string>
+    <string name="edit_metadata_load_failed">Die Metadaten konnten nicht geladen werden.</string>
+</resources>

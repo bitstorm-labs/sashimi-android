@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi
 
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.home.HomeRowSettings
@@ -18,6 +19,7 @@ import dev.bitstorm.sashimi.ui.home.RemovalNotice
 import dev.bitstorm.sashimi.ui.lists.ListDetailViewModel
 import dev.bitstorm.sashimi.ui.lists.ListsViewModel
 import dev.bitstorm.sashimi.ui.lists.WatchlistViewModel
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -515,7 +517,12 @@ class LateAnswersTest {
             titles("a", "b")
             json("DELETE /SashimiLists/Watchlist/Items/a", "")
             val service = WatchlistService(client)
-            val vm = WatchlistViewModel(service, noSeerr(), WatchlistPlexLinker(service, backgroundScope) { false })
+            val vm =
+                WatchlistViewModel(
+                    service,
+                    noSeerr(),
+                    WatchlistPlexLinker(service, backgroundScope, { false }, uiText(R.string.plex_watchlist_linked)),
+                )
             advanceUntilIdle()
             vm.onScreenResumed()
 

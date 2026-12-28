@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.core.playback.VideoDecodeSupport
 import dev.bitstorm.sashimi.core.playback.VideoRanges
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.untilOnMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -221,7 +222,11 @@ class PlexPlayerTest {
     fun `when Plex won't play it, its own words say why, and it isn't asked again`() {
         plex.fixture(PlexHouse.DECISION, "decision-remote-refused")
         val vm = playing()
-        assertEquals("Remote playback requires a Plex Pass or Remote Watch Pass.", vm.state.value.error)
+        assertEquals(
+            "Remote playback requires a Plex Pass or Remote Watch Pass.",
+            vm.state.value.error
+                ?.english(),
+        )
         assertFalse("and there is no Retry", vm.state.value.errorRetryable)
         repeat(50) { untilOnMain("time passes") { true } }
         assertEquals(1, decisions().size)
@@ -233,6 +238,7 @@ class PlexPlayerTest {
         val vm = playing()
         assertTrue(
             vm.state.value.error
+                ?.english()
                 .orEmpty()
                 .isNotBlank(),
         )
@@ -333,6 +339,7 @@ class PlexPlayerTest {
         assertNull(
             "nothing went wrong",
             vm.state.value.notice
+                ?.english()
                 ?.takeIf { "subtitles" in it },
         )
     }
@@ -533,9 +540,9 @@ class PlexPlayerTest {
         goOn.countDown()
         untilOnMain("it is on") { !vm.state.value.isLoading }
         assertNotEquals(
-            "Downloaded",
+            true,
             vm.state.value.streamInfo
-                ?.label,
+                ?.isDownloaded,
         )
         assertTrue(decisions().isNotEmpty())
     }

@@ -2,13 +2,16 @@ package dev.bitstorm.sashimi.ui.plex
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.PlexSetting
 import dev.bitstorm.sashimi.core.plex.PlexAccount
 import dev.bitstorm.sashimi.core.plex.PlexSignOut
 import dev.bitstorm.sashimi.core.plex.PlexSignOutImpact
 import dev.bitstorm.sashimi.core.plex.PlexSignOutResult
 import dev.bitstorm.sashimi.di.ServiceLocator
-import dev.bitstorm.sashimi.ui.settings.UNFINISHED_DOWNLOADS_GO
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiPlural
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,16 +29,16 @@ class PlexAccountViewModel(
     /** Reads the account from the device. Where Plex isn't offered there is none to read. */
     private val load: suspend () -> Unit = { if (ServiceLocator.offersPlex) ServiceLocator.plexAccount.saved() },
     /** Says it on whichever page is open, once Settings has been left. */
-    private val sayElsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+    private val sayElsewhere: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     init {
         viewModelScope.launch { load() }
     }
 
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<UiText?>(null)
 
     /** Why it is still signed in. */
-    val message: StateFlow<String?> = _message.asStateFlow()
+    val message: StateFlow<UiText?> = _message.asStateFlow()
 
     /** It can take a while: a Watchlist's server may be slow to answer. */
     val isSigningOut: StateFlow<Boolean> = plex.isUnderWay
@@ -56,29 +59,21 @@ class PlexAccountViewModel(
             val problem =
                 when (plex.run(linkedAs)) {
                     PlexSignOutResult.SIGNED_OUT -> null
-                    PlexSignOutResult.WATCHLIST_STILL_LINKED ->
-                        "Couldn't disconnect your Watchlist from Plex, so nothing has changed: your servers and Requests " +
-                            "are still signed in too. Try again."
+                    PlexSignOutResult.WATCHLIST_STILL_LINKED -> uiText(R.string.plex_sign_out_watchlist_still_linked)
                     // Whoever reads this may not be the one who began it.
                     PlexSignOutResult.STOPPED -> PLEX_SIGN_OUT_STOPPED
-                    PlexSignOutResult.STILL_SIGNED_IN -> "Couldn't sign out of Plex on this device. Try again."
+                    PlexSignOutResult.STILL_SIGNED_IN -> uiText(R.string.plex_sign_out_failed)
                 }
             if (viewModelScope.isActive) _message.value = problem else problem?.let(sayElsewhere)
         }
     }
 }
 
-internal const val SIGNING_OUT_OF_PLEX = "Signing out of Plex…"
-internal const val PLEX_SIGN_OUT_STOPPED =
-    "Signing out of Plex stopped because the server or user was changed. You're still signed in to Plex."
+internal val PLEX_SIGN_OUT_STOPPED = uiText(R.string.plex_sign_out_stopped)
 
 /** What the account is for. */
-internal fun plexAccountText(hasWatchlist: Boolean): String =
-    if (hasWatchlist) {
-        "Signs you in to your Plex servers and Requests, and keeps your Watchlist in sync with your Plex watchlist."
-    } else {
-        "Signs you in to your Plex servers and Requests."
-    }
+internal fun plexAccountText(hasWatchlist: Boolean): UiText =
+    uiText(if (hasWatchlist) R.string.plex_account_text_watchlist else R.string.plex_account_text)
 
 /**
  * What goes with the account and what doesn't, a line each. [hasUnfinished]: whether downloads from its
@@ -87,35 +82,30 @@ internal fun plexAccountText(hasWatchlist: Boolean): String =
 internal fun plexSignOutText(
     impact: PlexSignOutImpact,
     hasUnfinished: Boolean? = null,
-): String =
-    listOfNotNull(
-        when (impact.servers) {
-            0 -> null
-            1 -> "Removes 1 Plex server."
-            else -> "Removes ${impact.servers} Plex servers."
-        },
-        when {
-            hasUnfinished == null || impact.servers == 0 -> null
-            hasUnfinished -> UNFINISHED_DOWNLOADS_GO
-            impact.servers == 1 -> "Downloads from it stay on your device."
-            else -> "Downloads from them stay on your device."
-        },
-        "Disconnects your Watchlist from Plex.".takeIf { impact.disconnectsWatchlist },
-        "Signs you out of Requests.".takeIf { impact.signsOutOfRequests },
-    ).ifEmpty { listOf("Signs you out of Plex on this device.") }.joinToString("\n") + stays(impact)
-
-private fun stays(impact: PlexSignOutImpact): String {
-    val lines =
+): UiText {
+    val goes =
         listOfNotNull(
-            when (impact.otherServers) {
-                0 -> null
-                1 -> "1 Plex server of another account."
-                else -> "${impact.otherServers} Plex servers of another account."
+            impact.servers.takeIf { it > 0 }?.let { uiPlural(R.plurals.plex_removes_servers, it) },
+            when {
+                hasUnfinished == null || impact.servers == 0 -> null
+                hasUnfinished -> uiText(R.string.settings_unfinished_downloads_go)
+                impact.servers == 1 -> uiText(R.string.plex_downloads_stay_one)
+                else -> uiText(R.string.plex_downloads_stay_many)
             },
-            impact.watchlistStaysAs?.let { "Your Watchlist's link to Plex, as $it." },
-            "Your Watchlist's link to Plex, if it has one: its server didn't answer.".takeIf { impact.isWatchlistUnknown },
-            "Any Watchlist linked to Plex on a Jellyfin server you aren't using now.".takeIf { impact.hasOtherWatchlists },
-            "Your sign-in to Requests.".takeIf { impact.staysInRequests },
-        )
-    return if (lines.isEmpty()) "" else lines.joinToString("\n", prefix = "\n\nThese stay as they are:\n")
+            uiText(R.string.plex_disconnects_watchlist).takeIf { impact.disconnectsWatchlist },
+            uiText(R.string.plex_signs_out_of_requests).takeIf { impact.signsOutOfRequests },
+        ).ifEmpty { listOf(uiText(R.string.plex_signs_out_only)) }.asLines()
+    val stays = stays(impact)
+    return if (stays.isEmpty()) goes else uiText(R.string.plex_goes_and_stays, goes, stays.asLines())
 }
+
+private fun List<UiText>.asLines(): UiText = reduce { above, below -> uiText(R.string.settings_two_lines, above, below) }
+
+private fun stays(impact: PlexSignOutImpact): List<UiText> =
+    listOfNotNull(
+        impact.otherServers.takeIf { it > 0 }?.let { uiPlural(R.plurals.plex_stays_servers, it) },
+        impact.watchlistStaysAs?.let { uiText(R.string.plex_stays_watchlist, it) },
+        uiText(R.string.plex_stays_watchlist_unknown).takeIf { impact.isWatchlistUnknown },
+        uiText(R.string.plex_stays_other_watchlists).takeIf { impact.hasOtherWatchlists },
+        uiText(R.string.plex_stays_requests).takeIf { impact.staysInRequests },
+    )

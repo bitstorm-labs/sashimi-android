@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -35,12 +36,14 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.PlayModes
 import dev.bitstorm.sashimi.core.admin.SessionInfoDto
 import dev.bitstorm.sashimi.core.admin.SessionTitles
 import dev.bitstorm.sashimi.core.admin.StreamCards
 import dev.bitstorm.sashimi.core.admin.StreamState
 import dev.bitstorm.sashimi.ui.admin.StreamPill
+import dev.bitstorm.sashimi.ui.admin.asString
 import dev.bitstorm.sashimi.ui.admin.stateColor
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -51,6 +54,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val CardWidth = 260.dp
@@ -89,21 +93,21 @@ internal fun TvStreamCard(
         )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 7.dp), Arrangement.SpaceBetween) {
             SmallText(SessionTitles.position(session.playState?.positionTicks, item?.runTimeTicks).orEmpty())
-            SmallText(StreamCards.percentText(session))
+            SmallText(StreamCards.percentText(session).asString())
         }
         StreamPills(session)
         Spacer(Modifier.weight(1f))
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(Color.White.copy(alpha = 0.18f)))
         Row(Modifier.fillMaxWidth().padding(top = 5.dp), Arrangement.spacedBy(8.dp)) {
-            SmallText(StreamCards.footerReason(session), Modifier.weight(1f), SashimiTextTertiary)
-            SmallText(StreamCards.whereLabel(session), color = SashimiTextTertiary)
+            SmallText(StreamCards.footerReason(session).asString(), Modifier.weight(1f), SashimiTextTertiary)
+            SmallText(StreamCards.whereLabel(session).asString(), color = SashimiTextTertiary)
         }
     }
 }
 
 @Composable
 private fun About(session: SessionInfoDto) {
-    val title = StreamCards.title(session.nowPlayingItem)
+    val title = StreamCards.title(session.nowPlayingItem, episodeLetters())
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             title.title,
@@ -114,7 +118,7 @@ private fun About(session: SessionInfoDto) {
             overflow = TextOverflow.Ellipsis,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            SmallText(title.sub, Modifier.weight(1f, fill = false))
+            SmallText(title.sub.asString(), Modifier.weight(1f, fill = false))
             if (title.ep.isNotEmpty()) {
                 Text(
                     title.ep,
@@ -139,7 +143,7 @@ private fun About(session: SessionInfoDto) {
                 )
             }
             Text(
-                session.userName ?: "Unknown viewer",
+                session.userName ?: stringResource(R.string.admin_unknown_viewer),
                 fontSize = 12.5.sp,
                 lineHeight = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -162,19 +166,21 @@ private fun SmallText(
 private fun StateDot(
     state: StreamState,
     modifier: Modifier,
-) = Box(
-    modifier
-        .size(9.dp)
-        .background(stateColor(state), CircleShape)
-        .border(1.dp, Color.Black.copy(alpha = 0.6f), CircleShape)
-        .semantics {
-            when (state) {
-                StreamState.PLAYING -> contentDescription = "Playing"
-                StreamState.PAUSED -> contentDescription = "Paused"
-                StreamState.OTHER -> Unit
-            }
-        },
-)
+) {
+    val spoken =
+        when (state) {
+            StreamState.PLAYING -> stringResource(R.string.admin_playing)
+            StreamState.PAUSED -> stringResource(R.string.admin_paused)
+            StreamState.OTHER -> null
+        }
+    Box(
+        modifier
+            .size(9.dp)
+            .background(stateColor(state), CircleShape)
+            .border(1.dp, Color.Black.copy(alpha = 0.6f), CircleShape)
+            .semantics { if (spoken != null) contentDescription = spoken },
+    )
+}
 
 @Composable
 internal fun StreamPoster(

@@ -1,10 +1,13 @@
 package dev.bitstorm.sashimi.ui.detail
 
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.ServerMediaGrouping
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 
 internal fun personRoute(
     person: PersonInfo,
@@ -29,22 +32,18 @@ internal fun personRoute(
 internal fun playButtonLabel(
     state: DetailUiState,
     item: BaseItemDto,
-): String =
-    when {
-        state.isSeries -> {
-            val next = state.nextEpisode
-            if (next != null) {
-                val progress = (next.userData?.playbackPositionTicks ?: 0) > 0
-                val verb = if (progress) "Resume" else "Play"
-                val s = next.parentIndexNumber
-                val e = next.indexNumber
-                if (s != null && e != null) "$verb S$s:E$e" else verb
-            } else {
-                "Play"
-            }
-        }
-        else -> if (state.hasProgress) "Resume" else "Play"
+): UiText {
+    if (!state.isSeries) return uiText(if (state.hasProgress) R.string.common_resume else R.string.common_play)
+    val next = state.nextEpisode ?: return uiText(R.string.common_play)
+    val progress = (next.userData?.playbackPositionTicks ?: 0) > 0
+    val season = next.parentIndexNumber
+    val number = next.indexNumber
+    return if (season != null && number != null) {
+        uiText(if (progress) R.string.detail_resume_episode else R.string.detail_play_episode, UiText.Episode(season, number, ":"))
+    } else {
+        uiText(if (progress) R.string.common_resume else R.string.common_play)
     }
+}
 
 /** Whether a page that reads from [serverId] shows the server in use. An actor's page always names the server, also that one. */
 internal fun isOnActiveServer(

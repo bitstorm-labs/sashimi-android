@@ -10,7 +10,7 @@ object ServerPluginRows {
             val found = plugin.providers.mapNotNull { provider -> find(provider, installed)?.let { provider to it } }
             val best = found.map { it.second }.minByOrNull { it.status }
             if (best == null) {
-                missing(plugin, "Not installed")
+                missing(plugin, PluginBadge.NotInstalled)
             } else if (plugin.providers.size == 1) {
                 installed(plugin, best).copy(version = shownVersion(best.version))
             } else {
@@ -20,8 +20,7 @@ object ServerPluginRows {
                     badge =
                         when (active) {
                             0 -> row.badge
-                            1 -> "1 provider"
-                            else -> "$active providers"
+                            else -> PluginBadge.Providers(active)
                         },
                     providers =
                         found.joinToString(" · ") { (provider, info) ->
@@ -35,22 +34,22 @@ object ServerPluginRows {
     fun forUser(isThere: Map<SashimiPlugin, Boolean>): List<ServerPluginRow> =
         SashimiPlugin.entries.map { plugin ->
             when (isThere[plugin]) {
-                true -> ServerPluginRow(plugin, badge = "Detected", mark = PluginMark.WORKS, detail = plugin.purpose)
-                false -> missing(plugin, "Not detected")
+                true -> ServerPluginRow(plugin, badge = PluginBadge.Detected, mark = PluginMark.WORKS, detail = PluginDetail.Purpose)
+                false -> missing(plugin, PluginBadge.NotDetected)
                 null ->
                     ServerPluginRow(
                         plugin,
-                        badge = "Only an admin can check this",
+                        badge = PluginBadge.OnlyAdminCanCheck,
                         mark = PluginMark.UNCHECKED,
-                        detail = plugin.purpose,
+                        detail = PluginDetail.Purpose,
                     )
             }
         }
 
     private fun missing(
         plugin: SashimiPlugin,
-        badge: String,
-    ) = ServerPluginRow(plugin, badge = badge, mark = PluginMark.MISSING, detail = "${plugin.loss} until this is installed")
+        badge: PluginBadge,
+    ) = ServerPluginRow(plugin, badge = badge, mark = PluginMark.MISSING, detail = PluginDetail.LostUntilInstalled)
 
     private fun installed(
         plugin: SashimiPlugin,
@@ -60,9 +59,12 @@ object ServerPluginRows {
         return ServerPluginRow(
             plugin,
             // A status that is new to the app is still worth showing.
-            badge = if (status == PluginStatus.UNKNOWN) info.statusText.ifEmpty { status.label } else status.label,
+            badge =
+                info.statusText
+                    .takeIf { status == PluginStatus.UNKNOWN && it.isNotEmpty() }
+                    ?.let { PluginBadge.ServerStatus(it) } ?: PluginBadge.Status(status),
             mark = status.mark,
-            detail = status.because?.let { plugin.loss + it } ?: plugin.purpose,
+            detail = if (status.losesPlugin) PluginDetail.LostWhile(status) else PluginDetail.Purpose,
         )
     }
 

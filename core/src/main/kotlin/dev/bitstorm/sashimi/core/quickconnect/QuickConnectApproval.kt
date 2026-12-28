@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.network.signInFailureMessage
+import dev.bitstorm.sashimi.core.network.signInFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +28,7 @@ sealed interface QuickConnectPhase {
     data object Approved : QuickConnectPhase
 
     data class Failed(
-        val message: String,
+        val failure: QuickConnectFailure,
     ) : QuickConnectPhase
 }
 
@@ -126,36 +126,34 @@ class QuickConnectApproval(
                 if (client.authorizeQuickConnect(current.code)) {
                     QuickConnectPhase.Approved
                 } else {
-                    QuickConnectPhase.Failed(NOT_FOUND_MESSAGE)
+                    QuickConnectPhase.Failed(QuickConnectFailure.CodeNotFound)
                 }
             } catch (e: CancellationException) {
                 if (mine == attempt) _state.update { it.copy(phase = QuickConnectPhase.Entering) }
                 throw e
             } catch (e: Exception) {
-                QuickConnectPhase.Failed(message(e))
+                QuickConnectPhase.Failed(failure(e))
             }
         if (mine == attempt) _state.update { it.copy(phase = result) }
     }
 
     companion object {
         const val CODE_LENGTH = 6
-        const val NOT_FOUND_MESSAGE = "Code not found or expired"
-        const val REFUSED_MESSAGE = "The server refused the approval. Quick Connect may be turned off."
 
-        /** The user-facing reason an approval failed. Copy matches sashimi-apple. */
-        fun message(error: Throwable): String =
+        /** Why an approval failed. */
+        fun failure(error: Throwable): QuickConnectFailure =
             when {
                 // 404: no request with that code (never issued, or expired
                 // after 10 minutes). 400: malformed code. 500: Jellyfin's
                 // answer for a code that was already approved.
-                error is JellyfinError.HttpError && error.statusCode in setOf(400, 404, 500) -> NOT_FOUND_MESSAGE
+                error is JellyfinError.HttpError && error.statusCode in setOf(400, 404, 500) -> QuickConnectFailure.CodeNotFound
                 // Authorize is an auth request, so a 401 lands here and the
                 // phone's own session is left alone. A 403 is about the account: it isn't let in.
-                error is JellyfinError.InvalidCredentials -> REFUSED_MESSAGE
+                error is JellyfinError.InvalidCredentials -> QuickConnectFailure.ApprovalRefused
                 else ->
-                    signInFailureMessage(error)
-                        ?: (error as? JellyfinError)?.userMessage
-                        ?: "Something went wrong. Please try again."
+                    signInFailure(error)?.let(QuickConnectFailure::SignIn)
+                        ?: (error as? JellyfinError)?.let(QuickConnectFailure::Server)
+                        ?: QuickConnectFailure.Unknown
             }
     }
 }

@@ -42,6 +42,16 @@ data class WatchlistRow(
     val count: Int?,
 )
 
+/** Why there is nothing to pick from, for the app to put into words. */
+sealed interface AddToListError {
+    data class Failed(
+        val cause: Throwable,
+    ) : AddToListError
+
+    /** A Seerr title, and the server has no Watchlist. */
+    data object NoWatchlist : AddToListError
+}
+
 data class AddToListUiState(
     val isLoading: Boolean = true,
     val watchlist: WatchlistRow? = null,
@@ -49,7 +59,7 @@ data class AddToListUiState(
     /** False for a Seerr title: only the Watchlist can take it. */
     val showsLists: Boolean = true,
     /** A failure that leaves nothing to pick from. */
-    val error: String? = null,
+    val error: AddToListError? = null,
     /** What it was, when trying again may help. */
     val failure: ServerFailure? = null,
     val busy: Boolean = false,
@@ -57,13 +67,11 @@ data class AddToListUiState(
 
 /**
  * Builds what the Add to List picker shows for one title: the Watchlist row,
- * then your lists, marked where the title already is. [errorMessage] turns a
- * failure into the line the picker shows.
+ * then your lists, marked where the title already is.
  */
 class AddToListPicker(
     private val lists: SharedListsService,
     private val watchlist: WatchlistService,
-    private val errorMessage: (Throwable) -> String,
 ) {
     /**
      * The Watchlist row never waits on the Watchlist read: your lists show as
@@ -90,7 +98,7 @@ class AddToListPicker(
                 val mine =
                     runCatchingCancellable { lists.allLists().filter { it.isMine } }.getOrElse { e ->
                         read.cancel()
-                        emit(AddToListUiState(isLoading = false, error = errorMessage(e), failure = ServerFailure.ofServer(e)))
+                        emit(AddToListUiState(isLoading = false, error = AddToListError.Failed(e), failure = ServerFailure.ofServer(e)))
                         return@coroutineScope
                     }
                 val storedId = stored.await()
@@ -109,7 +117,7 @@ class AddToListPicker(
         read: WatchlistRead,
     ): AddToListUiState =
         if (read is WatchlistRead.Absent) {
-            AddToListUiState(isLoading = false, showsLists = false, error = NO_WATCHLIST)
+            AddToListUiState(isLoading = false, showsLists = false, error = AddToListError.NoWatchlist)
         } else {
             AddToListUiState(isLoading = false, showsLists = false, watchlist = row(target, null, read))
         }
@@ -131,9 +139,5 @@ class AddToListPicker(
                 }
             }
         return WatchlistRow(alreadyOn = already, count = view.entries.size)
-    }
-
-    companion object {
-        const val NO_WATCHLIST = "Your server doesn't have a Watchlist."
     }
 }

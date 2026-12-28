@@ -37,7 +37,6 @@ class RequestsRowSideMenuTest {
     fun `requests is a built-in Home row with a stable id and its own menu entry`() {
         val row = HomeRowConfig.requests()
         assertEquals("requests", row.id)
-        assertEquals("Requests", row.displayName)
         assertTrue("movable and hideable like any row, with a side-menu toggle", row.isSideMenuDestination)
         assertFalse(row.isMenuOnly)
         assertTrue(HomeRowConfig.lists().isMenuOnly)

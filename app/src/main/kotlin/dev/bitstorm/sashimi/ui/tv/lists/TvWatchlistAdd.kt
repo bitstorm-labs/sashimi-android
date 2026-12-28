@@ -43,6 +43,8 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +56,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchResult
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
@@ -61,6 +64,7 @@ import dev.bitstorm.sashimi.core.lists.WatchlistV2
 import dev.bitstorm.sashimi.core.model.ImageRef
 import dev.bitstorm.sashimi.ui.lists.WatchlistAddUiState
 import dev.bitstorm.sashimi.ui.lists.WatchlistAddViewModel
+import dev.bitstorm.sashimi.ui.lists.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -80,6 +84,7 @@ import dev.bitstorm.sashimi.ui.tv.search.TvKeyboard
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchField
 import dev.bitstorm.sashimi.ui.tv.search.typeInto
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** Finds titles to add to the Watchlist: the phone's view model behind Search's keyboard. */
@@ -144,7 +149,7 @@ internal fun TvWatchlistAdd(
                 .width(260.dp)
                 .onFocusChanged { if (it.hasFocus) wasInResults = false },
         ) {
-            Text("Add to Watchlist", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.lists_add_to_watchlist), fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             TvSearchField(state.text)
             Spacer(Modifier.height(13.dp))
@@ -160,10 +165,10 @@ internal fun TvWatchlistAdd(
                 },
         ) {
             when {
-                state.unavailable -> Note("Your server can't search for titles to add yet.")
+                state.unavailable -> Note(stringResource(R.string.lists_cannot_search))
                 state.error != null ->
                     CouldNotLoad(
-                        state.error,
+                        state.error.asString(),
                         // The button goes at once, and Compose would pick a key of its own.
                         onRetry = {
                             keyboard.requestFocus()
@@ -175,7 +180,7 @@ internal fun TvWatchlistAdd(
                 // Another search starts at the top.
                 result != null -> key(result.query) { Hits(result, state, onAdd, onOpen, results) }
                 state.isSearching -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
-                else -> Note("Find movies and shows, on your server or not")
+                else -> Note(stringResource(R.string.lists_find_to_add))
             }
         }
     }
@@ -205,7 +210,7 @@ private fun Hits(
     ) {
         item(key = title) {
             Text(
-                title.uppercase(),
+                title.uppercase(LocalConfiguration.current.locales[0]),
                 Modifier.padding(top = 14.dp, bottom = 3.dp),
                 color = SashimiTextTertiary,
                 fontSize = 12.sp,
@@ -213,7 +218,11 @@ private fun Hits(
                 letterSpacing = 1.sp,
             )
         }
-        if (found.isEmpty()) item(key = "no $title") { Text("No results", color = SashimiTextSecondary, fontSize = 14.sp) }
+        if (found.isEmpty()) {
+            item(key = "no $title") {
+                Text(stringResource(R.string.lists_no_results), color = SashimiTextSecondary, fontSize = 14.sp)
+            }
+        }
         items(found, key = { "$title ${WatchlistV2.key(it)}" }) { hit ->
             val key = WatchlistV2.key(hit)
             val isTarget = key == targetKey
@@ -233,9 +242,9 @@ private fun Hits(
                 TvButton(
                     text =
                         when {
-                            isAdded -> "Added"
-                            key in state.adding -> "Adding…"
-                            else -> "Add"
+                            isAdded -> stringResource(R.string.lists_added)
+                            key in state.adding -> stringResource(R.string.lists_adding)
+                            else -> stringResource(R.string.common_add)
                         },
                     // Stays where it is once pressed, or the remote would be left with nothing.
                     onClick = { if (!isAdded) onAdd(hit) },
@@ -245,11 +254,13 @@ private fun Hits(
                             .remembered(isAdd = true),
                     icon = if (isAdded) Icons.Filled.Check else Icons.Filled.Add,
                     iconTint = if (isAdded) AddedGreen else TvButtonStyle.Normal.content,
-                    description = if (isAdded) "${hit.title} added" else "Add ${hit.title}",
+                    description = stringResource(if (isAdded) R.string.lists_named_added else R.string.lists_add_named, hit.title),
                 )
             }
         }
     }
+    val onServerTitle = stringResource(R.string.lists_on_your_server)
+    val notOnServerTitle = stringResource(R.string.lists_not_on_server)
     CompositionLocalProvider(LocalBringIntoViewSpec provides TvBringIntoViewSpec) {
         LazyColumn(
             Modifier
@@ -260,8 +271,8 @@ private fun Hits(
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 13.dp, bottom = TvMargins.Vertical),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            group("On your server", result.onServer)
-            group("Not on server", result.notOnServer)
+            group(onServerTitle, result.onServer)
+            group(notOnServerTitle, result.notOnServer)
         }
     }
 }
@@ -302,7 +313,11 @@ private fun Hit(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(WatchlistV2.hitLine(hit), color = SashimiTextSecondary, fontSize = 13.sp)
+            Text(
+                WatchlistV2.hitFacts(hit).map { it.words().asString() }.joinToString(" · "),
+                color = SashimiTextSecondary,
+                fontSize = 13.sp,
+            )
         }
     }
 }

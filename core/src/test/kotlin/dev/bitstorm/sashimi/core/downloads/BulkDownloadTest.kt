@@ -55,14 +55,6 @@ class BulkDownloadPlannerTest {
     }
 
     @Test
-    fun `labels match the Apple client`() {
-        assertEquals(
-            listOf("Download Season", "Download Unwatched in Season", "Download Unwatched", "Download Series"),
-            BulkDownloadAction.entries.map { it.label },
-        )
-    }
-
-    @Test
     fun `download unwatched takes every unwatched regular episode across seasons`() {
         assertEquals(listOf("s1e2", "s2e1"), ids(BulkDownloadAction.SERIES_UNWATCHED))
     }
@@ -112,7 +104,6 @@ class BulkDownloadPlannerTest {
     fun `more than ten episodes asks first`() {
         assertFalse(BulkDownloadPlanner.needsConfirmation(10))
         assertTrue(BulkDownloadPlanner.needsConfirmation(11))
-        assertEquals("Download 24 episodes?", BulkDownloadPlanner.confirmationTitle(24))
     }
 }
 

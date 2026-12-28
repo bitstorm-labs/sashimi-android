@@ -12,6 +12,7 @@ import androidx.work.WorkRequest
 import androidx.work.workDataOf
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ChapterInfo
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.playback.AndroidCodecCapabilities
 import dev.bitstorm.sashimi.core.playback.DeviceProfile
@@ -95,6 +96,8 @@ class DownloadManager(
     private val allowsMobileData: StateFlow<Boolean> = MutableStateFlow(true),
     /** "Delete Downloads After Watching"; see [deleteWatched]. */
     private val deletesWatched: StateFlow<Boolean> = MutableStateFlow(false),
+    /** For the titles a viewer reads: the notification, and what was deleted. */
+    private val episodeLetters: () -> EpisodeLetters = { EpisodeLetters.ENGLISH },
 ) {
     private val appContext = context.applicationContext
     private val workManager = WorkManager.getInstance(appContext)
@@ -162,10 +165,11 @@ class DownloadManager(
         _leftOut.update { if (isLeftOut) it + key else it - key }
     }
 
-    private val _deletedAfterWatching = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _deletedAfterWatching =
+        MutableSharedFlow<List<String>>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
-    /** What to tell the person about downloads that are gone because they were watched. */
-    val deletedAfterWatching: SharedFlow<String> = _deletedAfterWatching.asSharedFlow()
+    /** The titles of downloads that are gone because they were watched, for the person to be told. */
+    val deletedAfterWatching: SharedFlow<List<String>> = _deletedAfterWatching.asSharedFlow()
 
     /** What each open player plays. */
     private val playing = ConcurrentHashMap<Any, DownloadKey>()
@@ -377,7 +381,7 @@ class DownloadManager(
         if (DownloadLayout.isPlainItemId(itemId)) {
             this
         } else {
-            copy(status = DownloadStatus.FAILED.wireName, errorMessage = UNUSABLE_ID_MESSAGE)
+            copy(status = DownloadStatus.FAILED.wireName, errorMessage = DownloadError.Reason.UNUSABLE_ID.stored)
         }
 
     /** False when [key]'s item id isn't a plain one and another download's maps to the same directory. */
@@ -603,7 +607,7 @@ class DownloadManager(
             rows
                 .filter { it.isComplete }
                 .filter { row -> row.videoFileName?.let { fileManager.localFile(row.key, it) } == null }
-                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, MISSING_FILE_MESSAGE) }
+                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, DownloadError.Reason.MISSING_FILE.stored) }
         }
     }
 
@@ -658,7 +662,7 @@ class DownloadManager(
             repository
                 .all()
                 .filter { it.downloadStatus == DownloadStatus.QUEUED && !DownloadLayout.isPlainItemId(it.itemId) }
-                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, UNUSABLE_ID_MESSAGE) }
+                .forEach { repository.updateStatus(it.key, DownloadStatus.FAILED, DownloadError.Reason.UNUSABLE_ID.stored) }
             // One the server is still preparing takes no place: there is nothing to do for it.
             val items = repository.all().filterNot { it.downloadStatus == DownloadStatus.QUEUED && it.key in preparing }
             val running =
@@ -670,7 +674,7 @@ class DownloadManager(
             val toStart = DownloadPolicy.nextToStart(items, running)
             for (key in toStart) {
                 if (!StorageAccounting.hasRoomToDownload(fileManager.availableDiskSpace())) {
-                    repository.updateStatus(key, DownloadStatus.FAILED, "Not enough disk space.")
+                    repository.updateStatus(key, DownloadStatus.FAILED, DownloadError.Reason.NOT_ENOUGH_SPACE.stored)
                     continue
                 }
                 repository.updateStatus(key, DownloadStatus.PREPARING)
@@ -749,20 +753,20 @@ class DownloadManager(
                 repository.get(key) ?: return@withContext androidx.work.ListenableWorker.Result
                     .success()
             if (isHeld()) return@withContext hold(key, row)
-            val notifyTitle = row.displayTitle
+            val notifyTitle = row.displayTitle(episodeLetters())
 
             // Cancelled and queued again while this run was still going: the row
             // under this key is the new run's, so this one must not mark it. A
             // queued row marked downloading or failed here was never started.
-            suspend fun failThisRun(message: String) {
-                if (stillWanted(key, row)) return fail(key, message)
+            suspend fun failThisRun(error: DownloadError) {
+                if (stillWanted(key, row)) return fail(key, error)
                 setLive(key, null)
                 onWorkFinished()
             }
 
             val client = clientFor(row.serverId)
             if (client == null) {
-                failThisRun(SIGNED_OUT_MESSAGE)
+                failThisRun(DownloadError.Reason.SIGNED_OUT)
                 return@withContext androidx.work.ListenableWorker.Result
                     .failure()
             }
@@ -825,11 +829,11 @@ class DownloadManager(
                                 // The partial no longer matches the server's file:
                                 // a retry must start from byte 0.
                                 partial.delete()
-                                failThisRun("Server error ${response.code}")
+                                failThisRun(DownloadError.ServerError(response.code))
                             }
-                            DownloadResponses.Failure.SIGNED_OUT -> failThisRun(SIGNED_OUT_MESSAGE)
-                            DownloadResponses.Failure.FORBIDDEN -> failThisRun(FORBIDDEN_MESSAGE)
-                            DownloadResponses.Failure.OTHER -> failThisRun("Server error ${response.code}")
+                            DownloadResponses.Failure.SIGNED_OUT -> failThisRun(DownloadError.Reason.SIGNED_OUT)
+                            DownloadResponses.Failure.FORBIDDEN -> failThisRun(DownloadError.Reason.FORBIDDEN)
+                            DownloadResponses.Failure.OTHER -> failThisRun(DownloadError.ServerError(response.code))
                         }
                         return@withContext androidx.work.ListenableWorker.Result
                             .failure()
@@ -837,7 +841,7 @@ class DownloadManager(
                     val resumed = response.code == 206
                     val body =
                         response.body ?: run {
-                            failThisRun("Empty response")
+                            failThisRun(DownloadError.Reason.EMPTY_RESPONSE)
                             return@withContext androidx.work.ListenableWorker.Result
                                 .failure()
                         }
@@ -906,7 +910,7 @@ class DownloadManager(
                     // An empty 200 (a conversion that died before its first byte, say)
                     // used to be saved as a finished, unplayable download.
                     if (written == 0L) {
-                        failThisRun(EMPTY_FILE_MESSAGE)
+                        failThisRun(DownloadError.Reason.EMPTY_FILE)
                         return@withContext androidx.work.ListenableWorker.Result
                             .failure()
                     }
@@ -960,9 +964,9 @@ class DownloadManager(
                     else -> {
                         failThisRun(
                             when (failure) {
-                                is DownloadFailure.Passing -> failure.message
-                                is DownloadFailure.Lasting -> failure.message
-                                DownloadFailure.AskAgain -> ""
+                                is DownloadFailure.Passing -> failure.error
+                                is DownloadFailure.Lasting -> failure.error
+                                DownloadFailure.AskAgain -> DownloadError.Reason.FAILED
                             },
                         )
                         androidx.work.ListenableWorker.Result
@@ -1019,7 +1023,7 @@ class DownloadManager(
 
     private suspend fun check(key: DownloadKey) {
         val row = repository.get(key)?.takeIf { it.downloadStatus == DownloadStatus.QUEUED } ?: return preparing.forget(key)
-        val client = clientFor(row.serverId) ?: return fail(key, SIGNED_OUT_MESSAGE)
+        val client = clientFor(row.serverId) ?: return fail(key, DownloadError.Reason.SIGNED_OUT)
         val source = sourceFor(client)
         try {
             when (val step = source.next(row, isCheck = true)) {
@@ -1034,11 +1038,11 @@ class DownloadManager(
             throw e
         } catch (e: Exception) {
             when (val failure = source.failure(e)) {
-                is DownloadFailure.Lasting -> if (stillWanted(key, row)) fail(key, failure.message) else setLive(key, null)
+                is DownloadFailure.Lasting -> if (stillWanted(key, row)) fail(key, failure.error) else setLive(key, null)
                 // The server goes on without us, but nobody waits for ever. This device's own time offline is no answer.
                 else -> {
-                    val message = source.outOfPatience(key).takeIf { networkMonitor.isOnline.value && !isHeld() }
-                    if (message != null && stillWanted(key, row)) fail(key, message) else preparing.wait(key, UNREACHABLE_WAIT_MS)
+                    val error = source.outOfPatience(key).takeIf { networkMonitor.isOnline.value && !isHeld() }
+                    if (error != null && stillWanted(key, row)) fail(key, error) else preparing.wait(key, UNREACHABLE_WAIT_MS)
                 }
             }
         }
@@ -1147,7 +1151,7 @@ class DownloadManager(
         if (!DownloadFileManager.promote(partial, target)) {
             // Not fail(): the caller still runs onWorkFinished once for this attempt.
             if (stillWanted(key, started)) {
-                repository.updateStatus(key, DownloadStatus.FAILED, NOT_SAVED_MESSAGE)
+                repository.updateStatus(key, DownloadStatus.FAILED, DownloadError.Reason.NOT_SAVED.stored)
             }
             return
         }
@@ -1214,12 +1218,12 @@ class DownloadManager(
 
     private suspend fun fail(
         key: DownloadKey,
-        message: String,
+        error: DownloadError,
     ) {
         setLive(key, null)
         preparing.forget(key)
         endPreparing(key)
-        repository.updateStatus(key, DownloadStatus.FAILED, message)
+        repository.updateStatus(key, DownloadStatus.FAILED, error.stored)
         onWorkFinished()
     }
 
@@ -1427,9 +1431,9 @@ class DownloadManager(
                         repository.get(row.key)?.takeIf { it.dateAdded == row.dateAdded && isToDelete(it) }?.let { it to removeRow(it.key) }
                     } ?: continue
                 removeFiles(row.key, removed.second)
-                names += row.displayTitle
+                names += row.displayTitle(episodeLetters())
             }
-            if (names.isNotEmpty()) _deletedAfterWatching.emit(WatchedDownload.notice(names))
+            if (names.isNotEmpty()) _deletedAfterWatching.emit(names)
         }
 
     // MARK: - Pending progress sync
@@ -1490,18 +1494,6 @@ class DownloadManager(
 
         /** A "Retrying" / "Restarting" note stays up until this much has arrived on the new attempt. */
         private const val PHASE_CLEAR_BYTES = 4L * 1024 * 1024
-
-        /** Shown when a download's server has no session, or refuses the one it has. */
-        const val SIGNED_OUT_MESSAGE = "This download's server is signed out. Reconnect it in Settings, then retry."
-        const val FORBIDDEN_MESSAGE = "This account isn't allowed to download from this server. Ask the server's admin to allow downloads."
-
-        const val NOT_SAVED_MESSAGE = "Couldn't save the download. Check free space and try again."
-
-        const val EMPTY_FILE_MESSAGE = "The server sent an empty file. Try again, or pick another quality."
-
-        const val UNUSABLE_ID_MESSAGE = "This title can't be downloaded: the server gave it an unexpected id."
-
-        const val MISSING_FILE_MESSAGE = "The downloaded file is missing from this device. Retry to download it again."
 
         /** Sentinel written to [DownloadedItemEntity.progress] for unknown-size streams. */
         const val PROGRESS_UNKNOWN = -1.0

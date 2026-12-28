@@ -252,7 +252,7 @@ internal class PlexPlayback(
         if (reply.code in REFUSALS && text != null) throw PlexError.PlaybackRefused(text)
         server.succeeded(reply)
         val code = (decision ?: throw PlexError.Decoding).generalCode
-        if (code != null && code !in PLAYS) throw PlexError.PlaybackRefused(text ?: "Plex won't play this title (decision $code).")
+        if (code != null && code !in PLAYS) throw PlexError.PlaybackRefused(text, code)
         return decision
     }
 

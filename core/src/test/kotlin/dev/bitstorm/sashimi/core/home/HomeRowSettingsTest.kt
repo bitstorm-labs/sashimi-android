@@ -250,7 +250,7 @@ class HomeRowSideMenuToggleTest {
             ),
             settings.rows.value.map { it.id },
         )
-        assertEquals("From Marge: Xmas", settings.rows.value[4].displayName)
+        assertEquals("From Marge: Xmas", settings.rows.value[4].listTitle)
         assertEquals(settings.rows.value, store.saved)
     }
 
@@ -270,7 +270,7 @@ class HomeRowSideMenuToggleTest {
                 .take(7),
         )
         assertFalse(row.isEnabled)
-        assertEquals("From Marge: Renamed", row.displayName)
+        assertEquals("From Marge: Renamed", row.listTitle)
         assertFalse("a list row is not a side-menu destination", row.isSideMenuDestination)
     }
 

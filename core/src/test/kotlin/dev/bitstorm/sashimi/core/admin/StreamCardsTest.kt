@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaStream
 import org.junit.Assert.assertEquals
@@ -112,7 +114,7 @@ class StreamCardsTest {
     fun `episode title is the episode, sub the series, tag S04E03`() {
         val ep =
             BaseItemDto(id = "e", name = "Mercy", type = ItemType.EPISODE, seriesName = "Vikings", parentIndexNumber = 4, indexNumber = 3)
-        assertEquals(CardTitle("Mercy", "Vikings", "S04E03"), StreamCards.title(ep))
+        assertEquals(CardTitle("Mercy", AdminText.Raw("Vikings"), "S04E03"), StreamCards.title(ep, EpisodeLetters.ENGLISH))
     }
 
     @Test
@@ -121,7 +123,10 @@ class StreamCardsTest {
             season: Int?,
             episode: Int?,
             type: ItemType = ItemType.EPISODE,
-        ) = StreamCards.episodeTag(BaseItemDto(id = "e", type = type, parentIndexNumber = season, indexNumber = episode))
+        ) = StreamCards.episodeTag(
+            BaseItemDto(id = "e", type = type, parentIndexNumber = season, indexNumber = episode),
+            EpisodeLetters.ENGLISH,
+        )
         assertEquals("S12E112", tag(12, 112))
         assertEquals("S00E02", tag(0, 2))
         assertEquals("E07", tag(null, 7))
@@ -131,10 +136,18 @@ class StreamCardsTest {
 
     @Test
     fun `movie sub is Movie and the year`() {
-        assertEquals(CardTitle("300", "Movie · 2006", ""), StreamCards.title(movie))
-        assertEquals("Movie", StreamCards.title(BaseItemDto(id = "x", name = "X", type = ItemType.MOVIE)).sub)
-        assertEquals("1999", StreamCards.title(BaseItemDto(id = "y", name = "Y", type = ItemType.VIDEO, productionYear = 1999)).sub)
-        assertEquals(CardTitle("", "", ""), StreamCards.title(null))
+        val title = StreamCards.title(movie, EpisodeLetters.ENGLISH)
+        assertEquals(Triple("300", "Movie · 2006", ""), Triple(title.title, title.sub.en, title.ep))
+        assertEquals("Movie", StreamCards.title(BaseItemDto(id = "x", name = "X", type = ItemType.MOVIE), EpisodeLetters.ENGLISH).sub.en)
+        assertEquals(
+            "1999",
+            StreamCards
+                .title(
+                    BaseItemDto(id = "y", name = "Y", type = ItemType.VIDEO, productionYear = 1999),
+                    EpisodeLetters.ENGLISH,
+                ).sub.en,
+        )
+        assertEquals(CardTitle("", AdminText.EMPTY, ""), StreamCards.title(null, EpisodeLetters.ENGLISH))
     }
 
     // People
@@ -155,8 +168,8 @@ class StreamCardsTest {
 
     @Test
     fun `percent is rounded, and empty without a runtime`() {
-        assertEquals("18%", StreamCards.percentText(direct))
-        assertEquals("", StreamCards.percentText(session(item = BaseItemDto(id = "x"))))
+        assertEquals("18%", StreamCards.percentText(direct).en)
+        assertEquals("", StreamCards.percentText(session(item = BaseItemDto(id = "x"))).en)
     }
 
     // Resolution pill
@@ -288,16 +301,16 @@ class StreamCardsTest {
 
     @Test
     fun `mode pill reads Direct Play, Audio only, or TC with speed and HW`() {
-        assertEquals("Direct Play", StreamCards.modeLabel(direct))
+        assertEquals("Direct Play", StreamCards.modeLabel(direct).en)
         val remux = ti(true, true, hw = "qsv", framerate = 50f, reasons = listOf("ContainerNotSupported"))
-        assertEquals("Direct Play", StreamCards.modeLabel(session(remux)))
-        assertEquals("Audio only · 1.0x", StreamCards.modeLabel(audio))
-        assertEquals("Audio only", StreamCards.modeLabel(session(audioInfo.copy(framerate = null))))
-        assertEquals("TC 1.8x HW", StreamCards.modeLabel(tc))
-        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = "none"))))
-        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = "None"))))
-        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = null))))
-        assertEquals("TC HW", StreamCards.modeLabel(session(tcInfo.copy(framerate = null))))
+        assertEquals("Direct Play", StreamCards.modeLabel(session(remux)).en)
+        assertEquals("Audio only · 1.0x", StreamCards.modeLabel(audio).en)
+        assertEquals("Audio only", StreamCards.modeLabel(session(audioInfo.copy(framerate = null))).en)
+        assertEquals("TC 1.8x HW", StreamCards.modeLabel(tc).en)
+        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = "none"))).en)
+        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = "None"))).en)
+        assertEquals("TC 1.8x", StreamCards.modeLabel(session(tcInfo.copy(hardwareAccelerationType = null))).en)
+        assertEquals("TC HW", StreamCards.modeLabel(session(tcInfo.copy(framerate = null))).en)
     }
 
     @Test
@@ -313,34 +326,41 @@ class StreamCardsTest {
     fun `pills come in a fixed order with the mode last`() {
         assertEquals(
             listOf(
-                Pill(PillKind.RESOLUTION, "4K → 1080p"),
-                Pill(PillKind.VIDEO, "HEVC DV → H264"),
-                Pill(PillKind.AUDIO, "DTS 5.1"),
-                Pill(PillKind.BITRATE, "60 → 8 Mbps"),
-                Pill(PillKind.MODE, "TC 1.8x HW"),
+                PillKind.RESOLUTION to "4K → 1080p",
+                PillKind.VIDEO to "HEVC DV → H264",
+                PillKind.AUDIO to "DTS 5.1",
+                PillKind.BITRATE to "60 → 8 Mbps",
+                PillKind.MODE to "TC 1.8x HW",
             ),
-            StreamCards.pills(tc),
+            StreamCards.pills(tc).map { it.kind to it.text.en },
         )
         assertEquals(
             listOf("4K", "HEVC DV", "DTS → AC3 5.1", "59 Mbps", "Audio only · 1.0x"),
-            StreamCards.pills(audio).map { it.text },
+            StreamCards.pills(audio).map { it.text.en },
         )
-        assertEquals("Direct Play", StreamCards.pills(direct).last().text)
+        assertEquals(
+            "Direct Play",
+            StreamCards
+                .pills(direct)
+                .last()
+                .text.en,
+        )
         // Nothing known about the file: only the play mode.
-        assertEquals(listOf(Pill(PillKind.MODE, "Direct Play")), StreamCards.pills(session(item = BaseItemDto(id = "x"))))
+        val unknown = StreamCards.pills(session(item = BaseItemDto(id = "x")))
+        assertEquals(listOf(PillKind.MODE to "Direct Play"), unknown.map { it.kind to it.text.en })
     }
 
     // Footer
 
     @Test
     fun `footer gives the reason in words`() {
-        assertEquals("Plays as-is", StreamCards.footerReason(direct))
-        assertEquals("Remux", StreamCards.footerReason(session(ti(true, true, reasons = listOf("ContainerNotSupported")))))
-        assertEquals("Audio format not supported", StreamCards.footerReason(audio))
-        assertEquals("Bitrate cap", StreamCards.footerReason(tc))
+        assertEquals("Plays as-is", StreamCards.footerReason(direct).en)
+        assertEquals("Remux", StreamCards.footerReason(session(ti(true, true, reasons = listOf("ContainerNotSupported")))).en)
+        assertEquals("Audio format not supported", StreamCards.footerReason(audio).en)
+        assertEquals("Bitrate cap", StreamCards.footerReason(tc).en)
         val many = listOf("VideoResolutionNotSupported", "SubtitleCodecNotSupported", "VideoResolutionNotSupported")
-        assertEquals("Resolution too high · Subtitles burned in", StreamCards.footerReason(session(ti(false, true, reasons = many))))
-        assertEquals("Converting", StreamCards.footerReason(session(ti(false, true))))
+        assertEquals("Resolution too high · Subtitles burned in", StreamCards.footerReason(session(ti(false, true, reasons = many))).en)
+        assertEquals("Converting", StreamCards.footerReason(session(ti(false, true))).en)
     }
 
     @Test
@@ -388,10 +408,10 @@ class StreamCardsTest {
 
     @Test
     fun `where is Local or Remote, and empty without an address`() {
-        assertEquals("Local", StreamCards.whereLabel(session(remote = "192.168.86.30")))
-        assertEquals("Remote", StreamCards.whereLabel(session(remote = "100.70.1.2")))
-        assertEquals("Remote", StreamCards.whereLabel(session(remote = "72.14.3.99")))
-        assertEquals("", StreamCards.whereLabel(session(remote = "")))
-        assertEquals("", StreamCards.whereLabel(session(remote = null)))
+        assertEquals("Local", StreamCards.whereLabel(session(remote = "192.168.86.30")).en)
+        assertEquals("Remote", StreamCards.whereLabel(session(remote = "100.70.1.2")).en)
+        assertEquals("Remote", StreamCards.whereLabel(session(remote = "72.14.3.99")).en)
+        assertEquals("", StreamCards.whereLabel(session(remote = "")).en)
+        assertEquals("", StreamCards.whereLabel(session(remote = null)).en)
     }
 }

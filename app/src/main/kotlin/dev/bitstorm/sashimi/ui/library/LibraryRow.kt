@@ -26,12 +26,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.LibraryGroup
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.ui.components.LocalShowReviewRatings
@@ -41,6 +45,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val CoverWidth = 60.dp
@@ -56,14 +61,21 @@ internal fun LibraryRow(
         Name(cardTitle(item), isBold = isDetailed)
         if (isDetailed) {
             val showsRating = LocalShowReviewRatings.current
-            val facts = remember(item, showsRating) { LibraryFacts(item, showsRating) }
+            val context = LocalContext.current
+            val language = LocalConfiguration.current
+            val facts = remember(item, showsRating, language) { LibraryFacts(item, showsRating, context.resources) }
             if (facts.shown.isNotEmpty()) Detail(facts.shown, lines = 1, facts.spoken)
             item.overview?.takeIf { it.isNotBlank() }?.let { Detail(it, lines = 2) }
         }
     }
     if (!isDetailed) item.displayYear?.let { Detail(it.toString(), lines = 1) }
     if (item.userData?.played == true) {
-        Icon(Icons.Filled.CheckCircle, contentDescription = "Watched", Modifier.size(20.dp), tint = WatchedGreen)
+        Icon(
+            Icons.Filled.CheckCircle,
+            contentDescription = stringResource(R.string.library_filter_watched),
+            Modifier.size(20.dp),
+            tint = WatchedGreen,
+        )
     }
 }
 
@@ -73,7 +85,7 @@ internal fun LibraryGroupRow(
     group: LibraryGroup,
     isDetailed: Boolean,
 ) = RowFrame(group.cover.takeIf { isDetailed }, isCircular = false, Alignment.CenterVertically) {
-    Box(Modifier.weight(1f)) { Name(group.name, isBold = isDetailed) }
+    Box(Modifier.weight(1f)) { Name(group.title.asString(), isBold = isDetailed) }
     Detail(titles(group.items.size), lines = 1)
 }
 

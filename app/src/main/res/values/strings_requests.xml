@@ -1,0 +1,292 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A pill on a title: ask for it. -->
+    <string name="requests_status_request">Request</string>
+    <!-- Status of a request: waiting for approval. -->
+    <string name="requests_status_pending">Pending</string>
+    <string name="requests_status_approved">Approved</string>
+    <!-- Status: approved and on its way. -->
+    <string name="requests_status_coming">Coming</string>
+    <!-- Status: it has arrived on the server. -->
+    <string name="requests_status_ready">Ready</string>
+    <string name="requests_status_declined">Declined</string>
+    <string name="requests_status_failed">Failed</string>
+    <string name="requests_status_completed">Completed</string>
+    <string name="requests_status_unknown">Unknown</string>
+    <string name="requests_status_available">Available</string>
+    <string name="requests_status_partially_available">Partially Available</string>
+    <string name="requests_status_processing">Processing</string>
+    <string name="requests_status_requested">Requested</string>
+    <string name="requests_status_deleted">Deleted</string>
+    <string name="requests_status_blocklisted">Blocklisted</string>
+    <string name="requests_status_on_server">On server</string>
+
+    <string name="requests_requested_today">Requested today</string>
+    <string name="requests_requested_yesterday">Requested yesterday</string>
+    <!-- %1$s is a weekday ("Tue") or a date ("Nov 2"). -->
+    <string name="requests_requested_on">Requested %1$s</string>
+    <string name="requests_requested">Requested</string>
+    <string name="requests_approved_today">Approved today</string>
+    <string name="requests_approved_yesterday">Approved yesterday</string>
+    <!-- %1$s is a weekday ("Tue") or a date ("Nov 2"). -->
+    <string name="requests_approved_on">Approved %1$s</string>
+    <string name="requests_approved">Approved</string>
+    <string name="requests_arrived_today">Arrived today</string>
+    <string name="requests_arrived_yesterday">Arrived yesterday</string>
+    <!-- %1$s is a weekday ("Tue") or a date ("Nov 2"): when the title reached the server. -->
+    <string name="requests_arrived_on">Arrived %1$s</string>
+    <string name="requests_arrived">Arrived</string>
+    <!-- %1$s is a phrase such as "Approved Tue", %2$d how much is downloaded. -->
+    <string name="requests_downloading">%1$s · %2$d%% downloaded</string>
+    <string name="requests_send_failed">Approved, but it couldn\'t be sent for download</string>
+    <!-- %1$s is who asked. -->
+    <string name="requests_requested_today_by">Requested today by %1$s</string>
+    <!-- %1$s is who asked. -->
+    <string name="requests_requested_yesterday_by">Requested yesterday by %1$s</string>
+    <!-- %1$s is a weekday or a date, %2$s who asked. -->
+    <string name="requests_requested_on_by">Requested %1$s by %2$s</string>
+    <!-- %1$s is who asked. -->
+    <string name="requests_requested_by">Requested by %1$s</string>
+
+    <!-- Kind of a request. Noun. -->
+    <string name="requests_kind_movie">Movie</string>
+    <!-- Kind of a request: a TV series. Noun. -->
+    <string name="requests_kind_series">Series</string>
+    <!-- %1$s is the seasons asked for, "S1" or "S1–3". -->
+    <string name="requests_kind_series_seasons">Series · %1$s</string>
+    <!-- Season %1$d, short. -->
+    <string name="requests_span_one">S%1$d</string>
+    <!-- Seasons %1$d to %2$d, short. -->
+    <string name="requests_span_range">S%1$d–%2$d</string>
+    <!-- %1$d is a number of seasons. -->
+    <plurals name="requests_span_count">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
+    </plurals>
+    <!-- %1$s is a title, %2$s its seasons ("S1"). -->
+    <string name="requests_title_seasons">%1$s · %2$s</string>
+    <string name="requests_unknown_title">Unknown title</string>
+    <!-- In place of the name of who asked. -->
+    <string name="requests_unknown_requester">Unknown</string>
+    <!-- A person without a name. %1$d is their number. -->
+    <string name="requests_user_numbered">User %1$d</string>
+    <!-- A person without a name. -->
+    <string name="requests_user_unnamed">Seerr user</string>
+
+    <string name="requests_action_approve">Approve</string>
+    <string name="requests_action_decline">Decline</string>
+    <string name="requests_action_cancel">Cancel Request</string>
+    <string name="requests_action_delete">Delete Request</string>
+    <string name="requests_confirm_approve">Approve?</string>
+    <string name="requests_confirm_decline">Decline?</string>
+    <string name="requests_confirm_cancel">Cancel Request?</string>
+    <string name="requests_confirm_delete">Delete Request?</string>
+    <!-- %1$s is a title, %2$s who asked for it. -->
+    <string name="requests_confirm_text">%1$s, requested by %2$s.</string>
+    <!-- Button: leave the request as it is. -->
+    <string name="requests_keep">Keep</string>
+    <!-- Verb, a button: open the title's page. -->
+    <string name="requests_open">Open</string>
+
+    <!-- Filter: every request. -->
+    <string name="requests_filter_all">All</string>
+    <string name="requests_filter_pending">Pending</string>
+    <string name="requests_filter_approved">Approved</string>
+    <string name="requests_filter_processing">Processing</string>
+    <string name="requests_filter_available">Available</string>
+    <string name="requests_filter_failed">Failed</string>
+    <!-- Whose requests are listed. -->
+    <string name="requests_scope_everyone">Everyone</string>
+    <!-- Whose requests are listed: only yours. -->
+    <string name="requests_scope_mine">Mine</string>
+    <string name="requests_scope_described_everyone">Requests from: Everyone</string>
+    <string name="requests_scope_described_mine">Requests from: Mine</string>
+
+    <string name="requests_row_recent">Recent Requests</string>
+    <string name="requests_row_yours">Your Requests</string>
+    <string name="requests_row_trending">Trending</string>
+    <string name="requests_row_popular_movies">Popular Movies</string>
+    <string name="requests_row_upcoming_movies">Upcoming Movies</string>
+    <string name="requests_row_popular_series">Popular Series</string>
+    <string name="requests_row_upcoming_series">Upcoming Series</string>
+    <string name="requests_row_watchlist">Your Watchlist</string>
+
+    <!-- %1$d is a number of requests. -->
+    <plurals name="requests_count_total">
+        <item quantity="one">%1$d request</item>
+        <item quantity="other">%1$d requests</item>
+    </plurals>
+    <!-- %1$d requests are waiting for approval. -->
+    <plurals name="requests_count_pending">
+        <item quantity="one">%1$d pending</item>
+        <item quantity="other">%1$d pending</item>
+    </plurals>
+    <!-- %1$d requests are being processed. -->
+    <plurals name="requests_count_processing">
+        <item quantity="one">%1$d processing</item>
+        <item quantity="other">%1$d processing</item>
+    </plurals>
+    <!-- %1$d requests are available. -->
+    <plurals name="requests_count_available">
+        <item quantity="one">%1$d available</item>
+        <item quantity="other">%1$d available</item>
+    </plurals>
+
+    <!-- %1$d requests left out of %2$d allowed. -->
+    <plurals name="requests_quota_movies_left">
+        <item quantity="one">%1$d of %2$d movie requests left</item>
+        <item quantity="other">%1$d of %2$d movie requests left</item>
+    </plurals>
+    <!-- %1$d season requests left out of %2$d allowed. -->
+    <plurals name="requests_quota_seasons_left">
+        <item quantity="one">%1$d of %2$d season requests left</item>
+        <item quantity="other">%1$d of %2$d season requests left</item>
+    </plurals>
+    <!-- %1$d is the limit. -->
+    <plurals name="requests_quota_movies_used">
+        <item quantity="one">You\'ve used all %1$d of your movie requests</item>
+        <item quantity="other">You\'ve used all %1$d of your movie requests</item>
+    </plurals>
+    <!-- %1$d is the limit. -->
+    <plurals name="requests_quota_seasons_used">
+        <item quantity="one">You\'ve used all %1$d of your season requests</item>
+        <item quantity="other">You\'ve used all %1$d of your season requests</item>
+    </plurals>
+    <!-- The limit starts again every %1$d days. -->
+    <plurals name="requests_quota_resets">
+        <item quantity="one">resets over %1$d day</item>
+        <item quantity="other">resets over %1$d days</item>
+    </plurals>
+    <!-- %1$s says how many requests are left, %2$s when that starts again. -->
+    <string name="requests_quota_with_window">%1$s · %2$s</string>
+
+    <!-- %1$d is how many seasons the button asks for. -->
+    <plurals name="requests_request_count">
+        <item quantity="one">Request %1$d season</item>
+        <item quantity="other">Request %1$d seasons</item>
+    </plurals>
+    <!-- %1$d is a season number. -->
+    <string name="requests_season">Season %1$d</string>
+    <!-- Seasons %1$d to %2$d. -->
+    <string name="requests_season_range">Seasons %1$d–%2$d</string>
+    <!-- %1$d is a number of episodes. -->
+    <plurals name="requests_episodes">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <!-- A season that has not been broadcast yet. -->
+    <string name="requests_not_aired">Not aired</string>
+    <string name="requests_partly_on_server">Partly on server</string>
+    <string name="requests_in_4k">In 4K</string>
+    <!-- Two notes about a season. -->
+    <string name="requests_season_two_notes">%1$s · %2$s</string>
+    <string name="requests_all_missing_seasons">All missing seasons</string>
+
+    <!-- A series that is still being made. -->
+    <string name="requests_series_continuing">Continuing</string>
+    <!-- A series that is over. -->
+    <string name="requests_series_ended">Ended</string>
+    <!-- A series that has not started. -->
+    <string name="requests_series_upcoming">Upcoming</string>
+
+    <string name="requests_title_on_server">On your server</string>
+    <string name="requests_title_coming_soon">Coming soon</string>
+    <string name="requests_title_waiting">Requested · waiting for approval</string>
+    <string name="requests_title_covered">Every season is on the server or requested</string>
+
+    <string name="requests_error_address">That doesn\'t look like a server address.</string>
+    <string name="requests_error_unauthorized">Seerr didn\'t allow that.</string>
+    <string name="requests_error_credentials">That email and password didn\'t work.</string>
+    <string name="requests_error_no_session">The server signed in but didn\'t start a session. Check the server address.</string>
+    <string name="requests_error_nothing_picked">Pick at least one season.</string>
+    <!-- %1$d is an HTTP status code. -->
+    <string name="requests_error_status">The request server answered with an error (%1$d).</string>
+    <string name="requests_error_decoding">The request server sent something unexpected.</string>
+    <string name="requests_error_unreachable">Couldn\'t reach the request server.</string>
+    <string name="requests_error_redirected">The request server sent this app to a different address. Check the server address.</string>
+    <string name="requests_error_plex_unreachable">Couldn\'t reach plex.tv.</string>
+    <string name="requests_title_load_failed">Couldn\'t load this title.</string>
+    <!-- %1$s is the request server's name. "Settings › Requests" is where to go in the app. -->
+    <string name="requests_sign_in_first">Sign in to %1$s in Settings › Requests.</string>
+    <!-- %1$s is a server address. -->
+    <string name="requests_bad_saved_address">Your saved Requests server address (%1$s) doesn\'t look right. Check it and sign in again.</string>
+    <string name="requests_confirm_first">Confirm the Requests server before signing in.</string>
+    <string name="requests_server_changed">The Requests server changed. Check it and sign in again.</string>
+    <string name="requests_could_not_save">Couldn\'t save the sign-in on this device. Try again.</string>
+    <!-- A sentence; why follows it. -->
+    <string name="requests_plex_start_failed">Couldn\'t start Plex sign-in.</string>
+    <string name="requests_plex_code_expired">The Plex code expired. Try again.</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_plex_no_access">That Plex account doesn\'t have access to %1$s.</string>
+    <string name="requests_address_needed">Enter your server address first.</string>
+    <!-- Keep "http://" as it is. -->
+    <string name="requests_unencrypted">This server uses http://, so your password, Plex sign-in and requests are sent unencrypted.</string>
+
+    <!-- The Requests page's title. -->
+    <string name="requests_title">Requests</string>
+    <!-- Tab: titles to browse. -->
+    <string name="requests_tab_discover">Discover</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_search_app">Search %1$s</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_search_app_for">Search %1$s for a movie or show</string>
+    <string name="requests_find_to_request">Find movies and shows to request</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_expired">Your %1$s sign-in has expired.</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_expired_sign_in_again">Your %1$s sign-in has expired. Sign in again.</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_sign_in_to_request">Sign in to %1$s to request movies and shows.</string>
+    <string name="requests_sign_in_again">Sign In Again</string>
+    <string name="requests_open_settings">Open Settings</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_unreachable_app">Couldn\'t reach %1$s.</string>
+    <!-- %1$s is what was searched for. -->
+    <string name="requests_no_results_for">No results for \"%1$s\".</string>
+    <!-- %1$s is what was searched for, in capitals. -->
+    <string name="requests_no_results_quoted">No results for “%1$s”</string>
+    <string name="requests_nothing_to_discover">Nothing to discover right now.</string>
+    <string name="requests_none_here">No requests here.</string>
+    <!-- %1$s is the request server's name. Below the "Requests" title. -->
+    <string name="requests_from_app">from %1$s</string>
+    <!-- %1$s is the request server's name. A heading over search results. -->
+    <string name="requests_not_in_library_from">Not in your library · from %1$s</string>
+    <string name="requests_sign_in_to_requests">Sign in to Requests</string>
+    <!-- Verb, a button: ask for this title. -->
+    <string name="requests_request">Request</string>
+    <string name="requests_requesting">Requesting…</string>
+    <string name="requests_request_seasons">Request Seasons</string>
+    <!-- %1$s is a title. -->
+    <string name="requests_request_named">Request %1$s</string>
+    <string name="requests_checking">Checking…</string>
+    <string name="requests_open_in_library">Open in Library</string>
+    <!-- Noun: a button that plays the trailer. -->
+    <string name="requests_trailer">Trailer</string>
+    <string name="requests_add_to_list">Add to List</string>
+    <!-- Heading: the actors. -->
+    <string name="requests_cast">Cast</string>
+    <!-- %1$s is a list of actors' names. -->
+    <string name="requests_with_cast">With %1$s</string>
+
+    <string name="requests_sign_in_question">Sign in to this server?</string>
+    <!-- %1$s is a server address. -->
+    <string name="requests_sign_in_question_text">Your Jellyfin server set the Requests server to %1$s. Your sign-in will be sent there. Only continue if you trust it.</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_intro">Request movies and shows from %1$s. Sign in with your own account, so approvals and limits work as on the website.</string>
+    <!-- %1$s is a person's name. -->
+    <string name="requests_signed_in_as">Signed in as %1$s</string>
+    <string name="requests_finish_on_plex">Finish signing in on the Plex page.</string>
+    <string name="requests_insecure_suggestion">Your server suggested a Requests address that isn\'t secure (http), so it wasn\'t used.</string>
+    <string name="requests_server_address">Server address</string>
+    <!-- %1$s is the request server's name. -->
+    <string name="requests_or_account">Or with a %1$s account</string>
+    <string name="requests_email_or_username">Email or username</string>
+    <string name="requests_password">Password</string>
+    <string name="requests_sign_in_with_plex">Sign in with Plex</string>
+    <string name="requests_use_another_plex">Use Another Plex Account</string>
+    <string name="requests_open_plex_page">Open Plex\'s Page</string>
+    <string name="requests_server">Requests server</string>
+    <string name="requests_set_by_server">Set by your server</string>
+    <!-- Read out: a lock icon, the setting cannot be changed. -->
+    <string name="requests_locked">Locked</string>
+</resources>

@@ -7,10 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
@@ -20,15 +22,13 @@ import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.AuthViewModel
 import dev.bitstorm.sashimi.ui.auth.AuthViewModelFactory
 import dev.bitstorm.sashimi.ui.plex.PLEX_EXPIRED
-import dev.bitstorm.sashimi.ui.plex.PLEX_LEFT_OUT_TITLE
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
 import dev.bitstorm.sashimi.ui.plex.noLongerSharedText
 import dev.bitstorm.sashimi.ui.plex.plexLeftOutText
 import dev.bitstorm.sashimi.ui.plex.unsharedText
 import dev.bitstorm.sashimi.ui.plex.unsharedTitle
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
-
-private const val EXPIRED = "Your session has expired. Please sign in again."
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Add Server: the sign-in steps over a live session, which stays as it was unless one succeeds. */
 @Composable
@@ -76,7 +76,7 @@ internal fun TvSignedOut(
     when {
         logoutReason == LogoutReason.SESSION_EXPIRED ->
             if (server?.kind == ServerKind.PLEX) {
-                TvPlexConnect(server, onCancel = toChoice, onDone = toChoice, message = PLEX_EXPIRED, make = plexConnect)
+                TvPlexConnect(server, onCancel = toChoice, onDone = toChoice, message = PLEX_EXPIRED.asString(), make = plexConnect)
             } else {
                 JellyfinAgain(server, signInFactory, onLeave = leave, onComplete = session::consumeLogoutReason)
             }
@@ -84,7 +84,7 @@ internal fun TvSignedOut(
         picked == ServerKind.PLEX -> TvPlexConnect(target = null, onCancel = toChoice, onDone = toChoice, make = plexConnect)
         else -> {
             val gone = server.takeIf { logoutReason == LogoutReason.NO_LONGER_SHARED }
-            TvConnectChoice(noLongerSharedText(gone)) { picked = it }
+            TvConnectChoice(noLongerSharedText(gone)?.asString()) { picked = it }
         }
     }
 }
@@ -98,7 +98,7 @@ internal fun TvSignInAgain(
     onDone: () -> Unit,
 ) {
     if (server.kind == ServerKind.PLEX) {
-        TvPlexConnect(server, onCancel = onDone, onDone = onDone, message = PLEX_EXPIRED, make = plexConnect)
+        TvPlexConnect(server, onCancel = onDone, onDone = onDone, message = PLEX_EXPIRED.asString(), make = plexConnect)
     } else {
         JellyfinAgain(server, signInFactory, onLeave = onDone, onComplete = onDone)
     }
@@ -117,7 +117,7 @@ private fun JellyfinAgain(
         // Only a form nobody has used yet: a recreated activity finds this one as it was left.
         if (server != null && auth.state.value == AuthUiState()) auth.signInAgain(server.url, server.username)
     }
-    TvSignInScreen(auth, message = EXPIRED, onLeave = onLeave, onComplete = onComplete)
+    TvSignInScreen(auth, message = stringResource(R.string.auth_session_expired), onLeave = onLeave, onComplete = onComplete)
 }
 
 /** Lives only while a sign-in screen shows, so the next one never finds this one's password or finished code. */
@@ -130,11 +130,11 @@ internal fun TvUnsharedServer(
     server: ServerConfig,
     onAnswer: (removes: Boolean) -> Unit,
 ) = TvDialog(
-    unsharedTitle(server),
-    unsharedText(server),
-    dismissLabel = "Not now",
+    unsharedTitle(server).asString(),
+    unsharedText(server).asString(),
+    dismissLabel = stringResource(R.string.common_not_now),
     onDismiss = { onAnswer(false) },
-    confirmLabel = "Remove",
+    confirmLabel = stringResource(R.string.common_remove),
     onConfirm = { onAnswer(true) },
 )
 
@@ -143,4 +143,9 @@ internal fun TvUnsharedServer(
 internal fun TvPlexLeftOut(
     names: List<String>,
     onDismiss: () -> Unit,
-) = TvDialog(PLEX_LEFT_OUT_TITLE, plexLeftOutText(names), dismissLabel = "OK", onDismiss = onDismiss)
+) = TvDialog(
+    stringResource(R.string.plex_left_out_title),
+    plexLeftOutText(names).asString(),
+    dismissLabel = stringResource(R.string.common_ok),
+    onDismiss = onDismiss,
+)

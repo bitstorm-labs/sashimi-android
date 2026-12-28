@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -42,6 +43,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.Chapters
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
@@ -61,9 +65,10 @@ import dev.bitstorm.sashimi.core.playback.PlayerRemoteInput
 import dev.bitstorm.sashimi.core.playback.PlayerRemoteState
 import dev.bitstorm.sashimi.core.playback.RemoteKey
 import dev.bitstorm.sashimi.core.playback.RemoteKeyReader
-import dev.bitstorm.sashimi.core.playback.SkipCountdown
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.player.skipLabelRes
+import dev.bitstorm.sashimi.ui.player.text
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -73,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.delay
 
 /** Absolute item positions, asked for when needed: they move all the time. */
@@ -245,27 +251,34 @@ internal fun TvPlayer(
         video(showsControls)
         val onClicked by rememberUpdatedState { if (isInCharge && !state.isLoading) onPictureClicked() }
         val scrubbedTo = (shown.level as? PlayerControlsLevel.Scrubbing)?.headMs
-        val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { SkipCountdown.label(it.type) }
         // Only after something has happened: a time that kept changing would be read out over the film.
+        val resources = LocalContext.current.resources
+        val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { resources.getString(skipLabelRes(it.type)) }
         val positionMs = remember(inputsHandled, state.showPlayButton, skips, item?.id, state.isLoading) { clock.positionMs() }
         Box(
             Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { onClicked() } }
                 .semantics {
-                    contentDescription = listOfNotNull(state.title, state.subtitle).joinToString(". ")
+                    contentDescription = listOfNotNull(state.title, state.subtitle?.resolve(resources)).joinToString(". ")
                     stateDescription =
                         if (state.isLoading) {
-                            state.switchingTo ?: "Loading"
+                            state.switchingTo?.resolve(resources) ?: resources.getString(R.string.player_tv_loading)
                         } else {
-                            skips ?: scrubbedTo?.let { listOfNotNull(spoken(it), Chapters.nameAt(chapters, it)).joinToString(". ") }
-                                ?: whereItIs(state.showPlayButton, positionMs)
+                            skips
+                                ?: scrubbedTo?.let {
+                                    listOfNotNull(
+                                        spoken(it, resources),
+                                        Chapters.nameAt(chapters, it)?.text(resources),
+                                    ).joinToString(". ")
+                                }
+                                ?: whereItIs(state.showPlayButton, positionMs, resources)
                         }
                     onClick { true.also { onClicked() } }
                 }.focusRequester(base)
                 .focusable(),
         )
-        if (state.isLoading) Loading(state.switchingTo)
+        if (state.isLoading) Loading(state.switchingTo?.resolve(resources))
         AnimatedVisibility(showsControls, Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
             TvPlayerControls(
                 state = state,
@@ -304,23 +317,31 @@ internal fun TvPlayer(
                 onClick = actions.onSkipSegment,
             )
         }
-        state.notice?.takeIf { isInCharge }?.let { Notice(it) }
+        state.notice?.takeIf { isInCharge }?.let { Notice(it.asString()) }
         // OK can still be held from skipping the credits that ended the episode.
         state.error?.let {
             Box(
                 Modifier.fillMaxSize().ignoreHeldOk(),
-            ) { PlayerError(it, state.errorRetryable, actions.onRetry, actions.onExit) }
+            ) { PlayerError(it.asString(), state.errorRetryable, actions.onRetry, actions.onExit) }
         }
         if (state.upNext != null) Box(Modifier.fillMaxSize().ignoreHeldOk()) { upNext() }
     }
 }
 
-private fun spoken(positionMs: Long): String = Formatting.spoken(positionMs / 1_000)
+private fun spoken(
+    positionMs: Long,
+    resources: Resources,
+): String = Formatting.spoken(positionMs / 1_000).resolve(resources)
 
 private fun whereItIs(
     isPaused: Boolean,
     positionMs: Long,
-): String = (if (isPaused) "Paused, " else "Playing, ") + spoken(positionMs)
+    resources: Resources,
+): String =
+    resources.getString(
+        if (isPaused) R.string.player_tv_paused_at else R.string.player_tv_playing_at,
+        spoken(positionMs, resources),
+    )
 
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
 private val MovingKeys = setOf(Key.MediaRewind, Key.MediaFastForward, Key.MediaSkipForward, Key.MediaSkipBackward)
@@ -404,7 +425,7 @@ private fun BoxScope.OpenMenu(
         TvPlayerInfo(state, item, place)
     } else {
         TvMenu(
-            title = menu.title,
+            title = stringResource(menu.titleRes),
             rows =
                 rows.map { row ->
                     row.copy(onClick = {
@@ -454,7 +475,12 @@ internal fun BoxScope.PlayerError(
     LaunchedEffect(canRetry) { first.requestFocusWhenPlaced() }
     Text(message, Modifier.announced().widthIn(max = 560.dp), fontSize = 18.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (canRetry) TvButton("Retry", onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
-        TvButton("Close", onExit, if (canRetry) Modifier else Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        if (canRetry) TvButton(stringResource(R.string.common_retry), onRetry, Modifier.focusRequester(first), style = TvButtonStyle.Large)
+        TvButton(
+            stringResource(R.string.common_close),
+            onExit,
+            if (canRetry) Modifier else Modifier.focusRequester(first),
+            style = TvButtonStyle.Large,
+        )
     }
 }

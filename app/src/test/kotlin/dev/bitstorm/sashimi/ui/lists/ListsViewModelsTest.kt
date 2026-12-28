@@ -1,9 +1,13 @@
 package dev.bitstorm.sashimi.ui.lists
 
+import android.app.Application
+import android.content.Context
 import androidx.compose.material3.SnackbarHostState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.HeldServer
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
@@ -17,7 +21,10 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.signedOutSeerr
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,10 +47,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
 /** The Lists page, one list, the Watchlist and its ＋ Add: what a failure, a 404 and an overtaken load leave on screen. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class ListsViewModelsTest {
     @get:Rule val rule = ViewModelRule()
 
@@ -164,7 +176,7 @@ class ListsViewModelsTest {
 
     @Test
     fun `a server that answers with an error is not said to be out of reach`() {
-        val said = listOf(500, 503).associateWith { listErrorMessage(JellyfinError.HttpError(it)) }
+        val said = listOf(500, 503).associateWith { listErrorMessage(JellyfinError.HttpError(it)).english() }
         assertEquals(mapOf(500 to "Your server had a problem. Try again.", 503 to "Couldn't reach your server. Try again."), said)
     }
 
@@ -178,7 +190,10 @@ class ListsViewModelsTest {
             val lists = ListsViewModel(service, watchlist)
             advanceUntilIdle()
             assertEquals(ServerFailure.UNREACHABLE, picker.state.value.failure)
-            val said = listOf(picker.state.value.error, lists.state.value.error)
+            val pickerError =
+                picker.state.value.error
+                    ?.words
+            val said = listOf(pickerError, lists.state.value.error).map { it?.english() }
             assertEquals(List(2) { "Couldn't reach your server. Try again." }, said)
         }
 
@@ -273,7 +288,7 @@ class ListsViewModelsTest {
             list("a", "u2", "m1")
             val vm = detail()
             advanceUntilIdle()
-            val messages = mutableListOf<String>()
+            val messages = mutableListOf<UiText>()
             backgroundScope.launch { vm.messages.collect(messages::add) }
             runCurrent()
 
@@ -322,7 +337,7 @@ class ListsViewModelsTest {
             val page = detail("l")
             val titles = watchlistViewModel()
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
             val held = server.hold()
@@ -342,7 +357,7 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertEquals(0, server.asked("POST $prefs"))
-            assertEquals(emptyList<String>(), notices)
+            assertEquals(emptyList<String>(), notices.map { it.english() })
         }
 
     @Test
@@ -452,7 +467,7 @@ class ListsViewModelsTest {
             server.fail("POST /Playlists/a/Items/m1/Move/1", 500)
             val vm = detail()
             advanceUntilIdle()
-            val messages = mutableListOf<String>()
+            val messages = mutableListOf<UiText>()
             backgroundScope.launch { vm.messages.collect(messages::add) }
             lateinit var reload: HeldServer.Held
             // From the answer to the move on.
@@ -485,14 +500,14 @@ class ListsViewModelsTest {
             list("a", me, "m1")
             server.json("/Playlists/a", """{"OpenAccess":true,"Shares":[{"UserId":"$me","CanEdit":true}]}""")
             server.json("POST /Playlists/a", "")
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             val vm = ListDetailViewModel("a", service, notices::add)
             advanceUntilIdle()
             vm.setPublic(false)
             runCurrent()
             leaving(vm)
             advanceUntilIdle()
-            assertEquals(listOf("The server kept “List a” public. Try again."), notices)
+            assertEquals(listOf("The server kept “List a” public. Try again."), notices.map { it.english() })
         }
 
     @Test
@@ -533,10 +548,10 @@ class ListsViewModelsTest {
             server.json("POST /Playlists/new/Users/$me", "")
             server.fail("POST /Playlists/new/Items", 500)
             val vm = picker()
-            val said = mutableListOf<String>()
+            val said = mutableListOf<UiText>()
             vm.createAndAdd("Sundays", isPublic = false) { message, isFailure -> if (isFailure) said += message }
             advanceUntilIdle()
-            assertEquals(listOf("“Sundays” was made, but this title couldn't be added to it."), said)
+            assertEquals(listOf("“Sundays” was made, but this title couldn't be added to it."), said.map { it.english() })
         }
 
     @Test
@@ -552,7 +567,7 @@ class ListsViewModelsTest {
             val row =
                 vm.state.value.rows
                     .single()
-            val said = mutableListOf<String>()
+            val said = mutableListOf<UiText>()
             val held = server.hold()
             vm.add(row.list) { message, isFailure -> if (!isFailure) said += message }
             runCurrent()
@@ -569,7 +584,7 @@ class ListsViewModelsTest {
             held.release()
             list("a", me, "m1", "m9")
             advanceUntilIdle()
-            assertEquals(listOf("Added to List a"), said)
+            assertEquals(listOf("Added to List a"), said.map { it.english() })
             assertFalse(vm.state.value.busy)
             assertTrue(
                 vm.state.value.rows
@@ -581,10 +596,11 @@ class ListsViewModelsTest {
     @Test
     fun `what became of an add is shown on its page, or elsewhere once that was left`() =
         rule.test {
-            val elsewhere = mutableListOf<String>()
+            val elsewhere = mutableListOf<UiText>()
             val snackbar = SnackbarHostState()
             val page = CoroutineScope(rule.main + Job())
-            page.sayOn(snackbar, "first", elsewhere::add)
+            val resources = ApplicationProvider.getApplicationContext<Context>().resources
+            page.sayOn(snackbar, UiText.Raw("first"), resources, elsewhere::add)
             runCurrent()
             assertEquals(
                 "first",
@@ -593,8 +609,8 @@ class ListsViewModelsTest {
                     ?.message,
             )
             page.cancel()
-            page.sayOn(snackbar, "second", elsewhere::add)
-            assertEquals(listOf("second"), elsewhere)
+            page.sayOn(snackbar, UiText.Raw("second"), resources, elsewhere::add)
+            assertEquals(listOf("second"), elsewhere.map { it.english() })
         }
 
     // MARK: - Watchlist
@@ -607,7 +623,7 @@ class ListsViewModelsTest {
             },
         )
 
-    private val linker by lazy { WatchlistPlexLinker(watchlist, rule.appScope) { false } }
+    private val linker by lazy { WatchlistPlexLinker(watchlist, rule.appScope, { false }, uiText(R.string.plex_watchlist_linked)) }
 
     private fun watchlistViewModel() = WatchlistViewModel(watchlist, signedOutSeerr(), linker)
 
@@ -682,7 +698,7 @@ class ListsViewModelsTest {
             entries("a", "b")
             val vm = watchlistViewModel()
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
             // Tried again after a while, by which time nobody is on the page.
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 503)
@@ -696,7 +712,7 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertTrue("tried again", server.asked("DELETE /SashimiLists/Watchlist/Items/b") > 1)
-            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Try again."), notices)
+            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Try again."), notices.map { it.english() })
         }
 
     @Test
@@ -705,9 +721,9 @@ class ListsViewModelsTest {
             entries("a", "b")
             val vm = watchlistViewModel()
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
-            val messages = mutableListOf<String>()
+            val messages = mutableListOf<UiText>()
             val page = backgroundScope.launch { vm.messages.collect(messages::add) }
             runCurrent()
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 403)
@@ -721,14 +737,14 @@ class ListsViewModelsTest {
             remove()
             advanceUntilIdle()
             runCurrent()
-            assertEquals(listOf("Your server doesn't allow it."), messages)
+            assertEquals(listOf("Your server doesn't allow it."), messages.map { it.english() })
 
             page.cancel()
             runCurrent()
             remove()
             advanceUntilIdle()
             runCurrent()
-            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Your server doesn't allow it."), notices)
+            assertEquals(listOf("Couldn't remove “b” from your Watchlist. Your server doesn't allow it."), notices.map { it.english() })
         }
 
     @Test
@@ -741,7 +757,7 @@ class ListsViewModelsTest {
                 entries("a", "b")
                 val vm = watchlistViewModel()
                 advanceUntilIdle()
-                val notices = mutableListOf<String>()
+                val notices = mutableListOf<UiText>()
                 val listening = backgroundScope.launch { linker.notices().collect(notices::add) }
                 server.fail(removal, 503)
                 server.answer = { if (isLost && it.method == "DELETE") throw IOException("no connection") else null }
@@ -761,7 +777,7 @@ class ListsViewModelsTest {
                 advanceUntilIdle()
                 runCurrent()
                 assertEquals(1, server.asked(removal))
-                assertEquals("lost: $isLost", emptyList<String>(), notices)
+                assertEquals("lost: $isLost", emptyList<String>(), notices.map { it.english() })
                 listening.cancel()
             }
         }
@@ -772,7 +788,7 @@ class ListsViewModelsTest {
             entries("a", "b")
             val vm = watchlistViewModel()
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
             server.fail("DELETE /SashimiLists/Watchlist/Items/b", 400)
             // As the title goes back on the page they left, before anything is said.
@@ -790,7 +806,7 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertEquals(1, server.asked("DELETE /SashimiLists/Watchlist/Items/b"))
-            assertEquals(emptyList<String>(), notices)
+            assertEquals(emptyList<String>(), notices.map { it.english() })
         }
 
     @Test
@@ -802,7 +818,7 @@ class ListsViewModelsTest {
             val page = WatchlistTitleViewModel(ref, watchlist, signedOutSeerr(), linker)
             val search = WatchlistAddViewModel(watchlist, linker)
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
             server.fail(add, 500)
             val held = server.hold()
@@ -819,7 +835,7 @@ class ListsViewModelsTest {
             runCurrent()
 
             assertEquals(2, server.asked(add))
-            assertEquals(List(2) { "Couldn't add “Alien” to your Watchlist. Try again." }, notices)
+            assertEquals(List(2) { "Couldn't add “Alien” to your Watchlist. Try again." }, notices.map { it.english() })
         }
 
     @Test
@@ -1067,7 +1083,7 @@ class ListsViewModelsTest {
             entries("a")
             val vm = watchlistViewModel()
             advanceUntilIdle()
-            val notices = mutableListOf<String>()
+            val notices = mutableListOf<UiText>()
             backgroundScope.launch { linker.notices().collect(notices::add) }
             server.json("POST /SashimiLists/Watchlist/DismissCard", "")
             server.fail("DELETE /SashimiLists/Watchlist/Plex", 503)
@@ -1079,7 +1095,7 @@ class ListsViewModelsTest {
 
             assertEquals(1, server.asked("POST /SashimiLists/Watchlist/DismissCard"))
             assertTrue(server.asked("DELETE /SashimiLists/Watchlist/Plex") > 1)
-            assertEquals(listOf("Couldn't disconnect Plex from your Watchlist. Try again."), notices)
+            assertEquals(listOf("Couldn't disconnect Plex from your Watchlist. Try again."), notices.map { it.english() })
         }
 
     @Test
@@ -1093,7 +1109,8 @@ class ListsViewModelsTest {
             assertEquals(TitleDetailsState.Loading, vm.state.value.details)
             advanceTimeBy(1_000)
             assertTrue(vm.state.value.watchlistFailed)
-            assertEquals(TitleDetailsState.Failed("Couldn't load the details."), vm.state.value.details)
+            assertEquals(TitleDetailsState.Failed(uiText(R.string.lists_details_load_failed)), vm.state.value.details)
+            assertEquals("Couldn't load the details.", uiText(R.string.lists_details_load_failed).english())
             server.resume()
             held.release()
             advanceUntilIdle()

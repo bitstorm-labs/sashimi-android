@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_button">テレビで再生</string>
+    <string name="cast_connecting">%1$sに接続中</string>
+    <string name="cast_picker_title">再生先</string>
+    <string name="cast_picker_empty">テレビを検索中…</string>
+    <string name="cast_picker_cancel">キャンセル</string>
+    <string name="cast_playing_on">%1$sで再生中</string>
+    <string name="cast_loading_on">%1$sで開始しています…</string>
+    <string name="cast_paused_on">%1$sで一時停止中</string>
+    <string name="cast_lost">%1$sとの接続が切れました。再接続しています…</string>
+    <string name="cast_stop">キャストを停止</string>
+    <string name="cast_play">再生</string>
+    <string name="cast_pause">一時停止</string>
+    <string name="cast_close">コントロールを閉じる</string>
+    <string name="cast_open">コントロールを開く</string>
+    <string name="cast_settings">画質、オーディオ、字幕</string>
+    <string name="cast_quality">画質</string>
+    <string name="cast_quality_low">低帯域</string>
+    <string name="cast_audio">オーディオ</string>
+    <string name="cast_subtitles">字幕</string>
+    <string name="cast_no_subtitle">この字幕はテレビに表示できません。</string>
+    <string name="cast_channel">テレビで再生中</string>
+    <string name="cast_trouble_connection">%1$sに接続できませんでした。</string>
+    <string name="cast_trouble_network">%1$sは別のネットワークにあります。このデバイスを同じWi-Fiに接続してください。</string>
+    <string name="cast_trouble_server">%1$sで再生するためのデータをサーバから取得できませんでした。</string>
+    <string name="cast_trouble_not_converted">サーバがこのビデオを変換しなかったため、%1$sで再生できません。</string>
+    <string name="cast_trouble_mobile_data">%1$sで再生できません: VPNがモバイルデータを使用しています。Wi-Fi経由で接続するか、設定で「モバイルデータでダウンロード」をオンにしてください。</string>
+    <string name="cast_trouble_tv">%1$sで再生できませんでした。</string>
+    <string name="cast_trouble_stopped">%1$sで停止しました。</string>
+    <string name="player_sound_mono">モノラル</string>
+    <string name="player_sound_stereo">ステレオ</string>
+    <string name="player_sound_surround">%1$sサラウンドサウンド</string>
+    <string name="player_speed_spoken">速度%1$s</string>
+</resources>

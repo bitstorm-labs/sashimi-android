@@ -32,10 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 
@@ -89,14 +91,16 @@ private fun WrappedHomeCard(
     var menuOpen by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val colors = WrappedPurple
+    val openLabel = stringResource(R.string.wrapped_open, year)
+    val optionsLabel = stringResource(R.string.wrapped_options)
     Box {
         Column(
             Modifier
                 .width(WrappedHomeCardWidth)
                 .onFocusChanged { focused = it.isFocused }
                 .combinedClickable(
-                    onClickLabel = "Open your $year Wrapped",
-                    onLongClickLabel = "Wrapped options",
+                    onClickLabel = openLabel,
+                    onLongClickLabel = optionsLabel,
                     onClick = onOpen,
                     onLongClick = { menuOpen = true },
                 ),
@@ -128,7 +132,7 @@ private fun WrappedHomeCard(
                 modifier = Modifier.padding(top = 6.dp),
             )
             Text(
-                "See your year on Sashimi",
+                stringResource(R.string.wrapped_see_your_year),
                 color = SashimiTextTertiary,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -137,7 +141,7 @@ private fun WrappedHomeCard(
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             DropdownMenuItem(
-                text = { Text("Hide Wrapped") },
+                text = { Text(stringResource(R.string.wrapped_hide)) },
                 leadingIcon = { Icon(Icons.Filled.VisibilityOff, contentDescription = null) },
                 onClick = {
                     menuOpen = false
@@ -149,4 +153,5 @@ private fun WrappedHomeCard(
 }
 
 /** The card's title, as on Roku and the Apple apps. */
-fun wrappedHomeTitle(year: Int): String = "Your $year, wrapped"
+@Composable
+fun wrappedHomeTitle(year: Int): String = stringResource(R.string.wrapped_home_title, year)

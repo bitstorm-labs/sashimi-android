@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.network.signInFailureMessage
+import dev.bitstorm.sashimi.core.network.signInFailure
 import dev.bitstorm.sashimi.core.session.SessionError
 import dev.bitstorm.sashimi.core.session.SessionManager
 import kotlinx.coroutines.CancellationException
@@ -155,7 +155,7 @@ sealed interface QuickConnectSignInPhase {
     data object Expired : QuickConnectSignInPhase
 
     data class Failed(
-        val message: String,
+        val failure: QuickConnectFailure,
     ) : QuickConnectSignInPhase
 }
 
@@ -221,7 +221,7 @@ class QuickConnectSignIn(
             } catch (e: QuickConnectError.Expired) {
                 QuickConnectSignInPhase.Expired
             } catch (e: Exception) {
-                QuickConnectSignInPhase.Failed(message(e))
+                QuickConnectSignInPhase.Failed(failure(e))
             }
         // A cancelled attempt must not write over the form, or over a newer attempt.
         coroutineContext.ensureActive()
@@ -253,26 +253,22 @@ class QuickConnectSignIn(
     companion object {
         const val POLL_INTERVAL_MILLIS = 3_000L
         const val MAX_CONSECUTIVE_FAILURES = 5
-        const val REFUSED_MESSAGE = "The server refused the Quick Connect sign-in. Get a new code and try again."
 
         /** "482917" as "482 917", so it reads across a room. */
         fun spaced(code: String): String = code.chunked(3).joinToString(" ")
 
-        /**
-         * The user-facing reason a sign-in failed. Built only from fixed copy,
-         * never from an unknown exception's own text, which could name the
-         * request URL and the secret in it.
-         */
-        fun message(error: Throwable): String =
+        /** Why a sign-in failed. */
+        fun failure(error: Throwable): QuickConnectFailure =
             when (error) {
-                is QuickConnectError -> error.message.orEmpty()
+                is QuickConnectError.Expired -> QuickConnectFailure.CodeExpired
+                is QuickConnectError.Disabled -> QuickConnectFailure.TurnedOff
                 // Not "wrong username or password": no password was involved.
-                is JellyfinError.InvalidCredentials -> REFUSED_MESSAGE
-                is SessionError -> error.message.orEmpty()
+                is JellyfinError.InvalidCredentials -> QuickConnectFailure.SignInRefused
+                is SessionError -> QuickConnectFailure.Session(error)
                 else ->
-                    signInFailureMessage(error)
-                        ?: (error as? JellyfinError)?.userMessage
-                        ?: "Something went wrong. Please try again."
+                    signInFailure(error)?.let(QuickConnectFailure::SignIn)
+                        ?: (error as? JellyfinError)?.let(QuickConnectFailure::Server)
+                        ?: QuickConnectFailure.Unknown
             }
     }
 }

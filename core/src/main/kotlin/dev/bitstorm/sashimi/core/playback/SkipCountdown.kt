@@ -1,13 +1,12 @@
 package dev.bitstorm.sashimi.core.playback
 
 import dev.bitstorm.sashimi.core.model.MediaSegmentDto
-import dev.bitstorm.sashimi.core.model.MediaSegmentType
 import kotlin.math.ceil
 
 /**
  * What the Skip Intro / Skip Credits countdown pill shows for a segment at a
- * position: how much of the segment has played (the fill), the time left, and
- * the words. Same design on Apple and Roku. Positions are absolute item seconds,
+ * position: how much of the segment has played (the fill) and the time left. The
+ * app has the words. Same design on Apple and Roku. Positions are absolute item seconds,
  * like the segments themselves.
  */
 object SkipCountdown {
@@ -31,23 +30,5 @@ object SkipCountdown {
     fun clock(seconds: Int): String {
         val s = seconds.coerceAtLeast(0)
         return "%d:%02d".format(s / 60, s % 60)
-    }
-
-    fun label(type: MediaSegmentType): String =
-        when (type) {
-            MediaSegmentType.INTRO -> "Skip Intro"
-            MediaSegmentType.OUTRO -> "Skip Credits"
-            MediaSegmentType.RECAP -> "Skip Recap"
-            MediaSegmentType.PREVIEW -> "Skip Preview"
-            else -> "Skip"
-        }
-
-    /** Spoken description: "Skip Intro, 24 seconds left". */
-    fun contentDescription(
-        type: MediaSegmentType,
-        secondsLeft: Int,
-    ): String {
-        val s = secondsLeft.coerceAtLeast(0)
-        return "${label(type)}, $s ${if (s == 1) "second" else "seconds"} left"
     }
 }

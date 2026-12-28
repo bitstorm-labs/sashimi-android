@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,13 +52,13 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ImageSizing
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
-import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
@@ -73,6 +75,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /**
@@ -107,7 +111,7 @@ fun PersonScreen(
             item(key = "header") { PersonHeader(route) }
             item(key = "heading") {
                 Text(
-                    if (multiServer) "Filmography Across Servers" else "Filmography",
+                    stringResource(if (multiServer) R.string.detail_person_filmography_all else R.string.detail_person_filmography),
                     color = SashimiTextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
@@ -124,21 +128,24 @@ fun PersonScreen(
                 FilmographyState.Offline ->
                     item(key = "offline") {
                         Message(
-                            title = "Filmography Unavailable",
-                            body = "Connect to your Jellyfin server to see this person's other titles.",
+                            title = stringResource(R.string.detail_person_offline_title),
+                            body = stringResource(R.string.detail_person_offline_text),
                             onRetry = vm::load,
                         )
                     }
                 is FilmographyState.Failed ->
                     item(key = "failed") {
-                        Message(title = "Couldn't Load Filmography", body = s.message, onRetry = vm::load)
+                        Message(
+                            title = stringResource(R.string.detail_person_failed_title),
+                            body = s.message.asString(),
+                            onRetry = vm::load,
+                        )
                     }
                 is FilmographyState.Loaded -> {
                     if (s.failedServerCount > 0) {
                         item(key = "partial") {
-                            val noun = if (s.failedServerCount == 1) "server" else "servers"
                             Text(
-                                "${s.failedServerCount} $noun couldn't be reached, so this list may be incomplete.",
+                                pluralStringResource(R.plurals.detail_person_servers_unreached, s.failedServerCount, s.failedServerCount),
                                 color = SashimiTextTertiary,
                                 fontSize = 13.sp,
                             )
@@ -147,8 +154,8 @@ fun PersonScreen(
                     if (s.groups.isEmpty()) {
                         item(key = "empty") {
                             Message(
-                                title = "No Other Movies or Shows",
-                                body = "Nothing else on your servers credits this person.",
+                                title = stringResource(R.string.detail_person_empty_title),
+                                body = stringResource(R.string.detail_person_empty_text),
                                 onRetry = null,
                             )
                         }
@@ -195,8 +202,8 @@ private fun PersonHeader(route: PersonRoute) {
         }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(route.name, color = SashimiTextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            val role = PersonInfo(route.personId, route.name, route.role, route.type).displayRole
-            Text(role ?: "Cast & Crew", color = SashimiTextSecondary, fontSize = 15.sp)
+            val role = PersonInfo(route.personId, route.name, route.role, route.type).roleLine?.asString()
+            Text(role ?: stringResource(R.string.detail_cast_and_crew), color = SashimiTextSecondary, fontSize = 15.sp)
         }
     }
 }
@@ -214,7 +221,7 @@ private fun Message(
     ) {
         Text(title, color = SashimiTextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(body, color = SashimiTextSecondary, fontSize = 14.sp)
-        onRetry?.let { OutlinedButton(onClick = it) { Text("Try Again") } }
+        onRetry?.let { OutlinedButton(onClick = it) { Text(stringResource(R.string.common_try_again)) } }
     }
 }
 
@@ -262,7 +269,7 @@ private fun FilmographyRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                item.displayTitle,
+                item.displayTitle(episodeLetters()),
                 color = SashimiTextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -285,8 +292,8 @@ private fun MetadataLine(item: BaseItemDto) {
             listOfNotNull(
                 item.displayYear?.toString(),
                 when (item.type) {
-                    ItemType.SERIES -> "Show"
-                    ItemType.MOVIE -> "Movie"
+                    ItemType.SERIES -> stringResource(R.string.detail_person_show)
+                    ItemType.MOVIE -> stringResource(R.string.detail_person_movie)
                     else -> null
                 },
                 item.officialRating,
@@ -339,7 +346,7 @@ private fun ServerPills(
     }
 }
 
-/** "Choose a Server" for a title that exists on more than one. */
+/** stringResource(R.string.detail_person_choose_server) for a title that exists on more than one. */
 @Composable
 internal fun SourcePicker(
     group: ServerMediaGroup,
@@ -350,13 +357,14 @@ internal fun SourcePicker(
     val showQuality = LocalShowQualityBadges.current
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Choose a Server") },
+        title = { Text(stringResource(R.string.detail_person_choose_server)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(group.primary.item.displayTitle, color = SashimiTextPrimary, fontWeight = FontWeight.SemiBold)
-                Text("Select where you want to open this title.", color = SashimiTextSecondary, fontSize = 13.sp)
+                Text(group.primary.item.displayTitle(episodeLetters()), color = SashimiTextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.detail_person_choose_server_text), color = SashimiTextSecondary, fontSize = 13.sp)
                 group.sources.forEach { source ->
                     val name = serverName(source, servers)
+                    val openOn = stringResource(R.string.detail_person_open_on, name)
                     Row(
                         modifier =
                             Modifier
@@ -364,7 +372,7 @@ internal fun SourcePicker(
                                 .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(SashimiCard)
-                                .clickable(role = Role.Button, onClickLabel = "Open on $name") { onPick(source) }
+                                .clickable(role = Role.Button, onClickLabel = openOn) { onPick(source) }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -377,6 +385,6 @@ internal fun SourcePicker(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

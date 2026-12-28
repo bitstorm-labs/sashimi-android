@@ -29,7 +29,7 @@ class AddToListPickerTest {
             it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
         }
 
-    private val picker = AddToListPicker(SharedListsService(client), WatchlistService(client)) { "error: ${it::class.simpleName}" }
+    private val picker = AddToListPicker(SharedListsService(client), WatchlistService(client))
 
     private val heat =
         AddToListTarget.Library(
@@ -134,6 +134,6 @@ class AddToListPickerTest {
         runTest {
             val last = states(seerrTitle).last().state
             assertNull(last.watchlist)
-            assertEquals(AddToListPicker.NO_WATCHLIST, last.error)
+            assertEquals(AddToListError.NoWatchlist, last.error)
         }
 }

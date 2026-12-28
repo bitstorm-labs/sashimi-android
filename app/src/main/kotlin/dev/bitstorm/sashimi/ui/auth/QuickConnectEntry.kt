@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -23,15 +24,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 
-internal const val UNENCRYPTED_SIGN_IN = "This server uses http://, so your sign-in is sent unencrypted."
-
-internal fun signInTo(serverUrl: String): String = "Sign in to " + serverUrl.substringAfter("://")
+@Composable
+internal fun signInTo(serverUrl: String): String = stringResource(R.string.auth_sign_in_to, serverUrl.substringAfter("://"))
 
 /** The Quick Connect code in place of the password fields (port of the iPhone app's). */
 @Composable
@@ -62,8 +65,7 @@ internal fun QuickConnectEntry(
             )
         }
         Text(
-            "On a device that's already signed in, open Jellyfin › Profile › Quick Connect " +
-                "(in Sashimi: Settings › Sign In a TV) and enter this code.",
+            stringResource(R.string.auth_quick_connect_help),
             color = SashimiTextSecondary,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
@@ -71,7 +73,7 @@ internal fun QuickConnectEntry(
     }
     if (isUnencryptedServerUrl(serverUrl)) {
         Text(
-            UNENCRYPTED_SIGN_IN,
+            stringResource(R.string.auth_sign_in_unencrypted),
             color = SashimiTextSecondary,
             style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
@@ -79,11 +81,11 @@ internal fun QuickConnectEntry(
     }
     Status(phase)
     when (phase) {
-        QuickConnectSignInPhase.Expired -> Button(onClick = onNewCode) { Text("Get New Code") }
-        is QuickConnectSignInPhase.Failed -> Button(onClick = onNewCode) { Text("Try Again") }
+        QuickConnectSignInPhase.Expired -> Button(onClick = onNewCode) { Text(stringResource(R.string.auth_get_new_code)) }
+        is QuickConnectSignInPhase.Failed -> Button(onClick = onNewCode) { Text(stringResource(R.string.common_try_again)) }
         else -> Unit
     }
-    TextButton(onClick = onCancel) { Text("Cancel") }
+    TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
 }
 
 /** One text throughout, so that a screen reader hears each change of it. */
@@ -94,11 +96,11 @@ private fun Status(phase: QuickConnectSignInPhase) {
         if (!ended) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
         Text(
             when (phase) {
-                is QuickConnectSignInPhase.Waiting -> "Waiting for approval…"
-                QuickConnectSignInPhase.Expired -> "Code expired"
-                is QuickConnectSignInPhase.Failed -> phase.message
-                QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
-                QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
+                is QuickConnectSignInPhase.Waiting -> stringResource(R.string.auth_waiting_for_approval)
+                QuickConnectSignInPhase.Expired -> stringResource(R.string.auth_quick_connect_code_expired)
+                is QuickConnectSignInPhase.Failed -> phase.failure.words.asString()
+                QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> stringResource(R.string.auth_signing_in)
+                QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> stringResource(R.string.auth_getting_code)
             },
             Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             color =

@@ -19,13 +19,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ConnectPlexOutcome
 import dev.bitstorm.sashimi.core.seerr.PlexPin
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.openPlexSignIn
 import dev.bitstorm.sashimi.ui.requests.returnToApp
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +56,7 @@ fun ConnectPlexDialog(
     onLinked: () -> Unit,
 ) {
     val context = LocalContext.current
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<UiText?>(null) }
     var pin by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlexPin?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val open = remember { AtomicBoolean(true) }
@@ -89,15 +94,15 @@ fun ConnectPlexDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect Plex") },
+        title = { Text(stringResource(R.string.lists_connect_plex)) },
         text = {
             val message = error
             if (message != null) {
-                Text(message)
+                Text(message.asString())
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = SashimiAccent)
-                    Text("Waiting for Plex…")
+                    Text(stringResource(R.string.lists_waiting_plex))
                 }
             }
         },
@@ -107,20 +112,20 @@ fun ConnectPlexDialog(
                     error = null
                     pin = null
                     attempt++
-                }) { Text("Try Again") }
+                }) { Text(stringResource(R.string.common_try_again)) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
 /** What a failed Connect Plex tells the person. */
-internal fun connectPlexMessage(outcome: ConnectPlexOutcome): String =
+internal fun connectPlexMessage(outcome: ConnectPlexOutcome): UiText =
     when (outcome) {
-        ConnectPlexOutcome.CouldNotStart -> "Couldn't start Plex sign-in. Try again."
-        ConnectPlexOutcome.Expired -> "The Plex code expired. Try again."
-        ConnectPlexOutcome.Rejected -> "Plex didn't accept that sign-in. Try again."
-        ConnectPlexOutcome.PlexUnreachable -> "Couldn't reach Plex. Try again."
+        ConnectPlexOutcome.CouldNotStart -> uiText(R.string.plex_sign_in_start_failed)
+        ConnectPlexOutcome.Expired -> uiText(R.string.plex_code_expired)
+        ConnectPlexOutcome.Rejected -> uiText(R.string.plex_sign_in_rejected)
+        ConnectPlexOutcome.PlexUnreachable -> uiText(R.string.plex_unreachable)
         is ConnectPlexOutcome.Failed -> watchlistErrorMessage(outcome.error)
-        ConnectPlexOutcome.Linked, ConnectPlexOutcome.Conflict, ConnectPlexOutcome.Abandoned -> ""
+        ConnectPlexOutcome.Linked, ConnectPlexOutcome.Conflict, ConnectPlexOutcome.Abandoned -> UiText.Raw("")
     }

@@ -19,6 +19,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import dev.bitstorm.sashimi.core.home.SideMenuItem
+import dev.bitstorm.sashimi.core.lists.AddToListError
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.DisplayEntry
 import dev.bitstorm.sashimi.core.lists.ListItem
@@ -43,6 +44,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,6 +54,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 
 /** Your lists, a list, and Add to List, with a remote. */
 @RunWith(RobolectricTestRunner::class)
@@ -225,11 +228,11 @@ class TvListsTest {
         assertTrue("${tv.focusedWords()}", tv.hasFocus() && "Home" !in tv.focusedWords())
         tv.text("No one has shared a list yet.").assertExists()
         // A refresh that fails keeps the lists.
-        lists = lists.copy(error = "Couldn't reach your server. Try again.")
+        lists = lists.copy(error = UiText.Raw("Couldn't reach your server. Try again."))
         tv.compose.waitForIdle()
         tv.compose.onAllNodesWithText("Rainy Days").assertCountEquals(1)
 
-        lists = ListsUiState(isLoading = false, error = "Couldn't reach your server. Try again.")
+        lists = ListsUiState(isLoading = false, error = UiText.Raw("Couldn't reach your server. Try again."))
         tv.compose.waitForIdle()
         tv.compose.onAllNodesWithText("Rainy Days").assertCountEquals(0)
         assertEquals("Try Again", tv.focusedText())
@@ -513,7 +516,8 @@ class TvListsTest {
     fun `Add to List that can't reach the server offers Try Again, which keeps the focus while it tries`() {
         showPicker(AddToListUiState())
         assertFocused("Cancel")
-        picker = AddToListUiState(isLoading = false, error = "down", failure = ServerFailure.UNREACHABLE)
+        picker =
+            AddToListUiState(isLoading = false, error = AddToListError.Failed(IOException("down")), failure = ServerFailure.UNREACHABLE)
         tv.compose.waitForIdle()
         tv.text("Can't reach your server.").assertExists()
         assertFocused("Try Again")
@@ -529,7 +533,7 @@ class TvListsTest {
         tv.compose.waitForIdle()
         assertFocused("Watchlist")
 
-        picker = AddToListUiState(isLoading = false, error = "down", failure = ServerFailure.ERROR)
+        picker = AddToListUiState(isLoading = false, error = AddToListError.Failed(IOException("down")), failure = ServerFailure.ERROR)
         tv.compose.waitForIdle()
         tv.text("Can't reach your server.").assertDoesNotExist()
         assertFocused("Try Again")

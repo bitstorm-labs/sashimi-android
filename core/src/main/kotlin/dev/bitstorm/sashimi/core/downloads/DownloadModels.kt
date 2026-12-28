@@ -44,15 +44,13 @@ class DownloadSubtitleChoices(
  */
 enum class DownloadQuality(
     val wireName: String,
-    val displayName: String,
-    val subtitle: String,
     /** What the server is asked to encode; null for [ORIGINAL] (raw file download). */
     val encode: TranscodeTarget?,
 ) {
-    ORIGINAL("original", "Original", "Largest file size", null),
-    HIGH("high", "High (1080p)", "Up to 20 Mbps", TranscodeTarget(20_000_000, 384_000, 6, 1920, 1080)),
-    MEDIUM("medium", "Medium (720p)", "Up to 8 Mbps", TranscodeTarget(8_000_000, 192_000, 2, 1280, 720)),
-    LOW("low", "Low (480p)", "Up to 4 Mbps", TranscodeTarget(4_000_000, 128_000, 2, 854, 480)),
+    ORIGINAL("original", null),
+    HIGH("high", TranscodeTarget(20_000_000, 384_000, 6, 1920, 1080)),
+    MEDIUM("medium", TranscodeTarget(8_000_000, 192_000, 2, 1280, 720)),
+    LOW("low", TranscodeTarget(4_000_000, 128_000, 2, 854, 480)),
     ;
 
     /**

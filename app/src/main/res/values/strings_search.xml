@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_no_server_reached">Couldn\'t reach any of your servers. Check that they\'re running, then try again.</string>
+    <string name="search_failed">Couldn\'t search your library.</string>
+    <!-- Hint in the search field. -->
+    <string name="search_placeholder">Movies, shows, and more</string>
+    <string name="search_prompt">Search for movies, shows, and more.</string>
+    <string name="search_nothing_in_library">Nothing in your library</string>
+    <!-- %1$s is what was typed. -->
+    <string name="search_nothing_in_library_for">Nothing in your library for \"%1$s\"</string>
+    <!-- %1$s is what was typed. -->
+    <string name="search_no_results_for">No results found for \"%1$s\"</string>
+    <!-- %1$s is what was typed. -->
+    <string name="search_tv_nothing_in_library_for">Nothing in your library for “%1$s”</string>
+    <!-- %1$s is what was typed. -->
+    <string name="search_tv_no_results_for">No results found for “%1$s”</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <!-- %2$s is what was typed. -->
+    <plurals name="search_results_for">
+        <item quantity="one">%1$d result for “%2$s”</item>
+        <item quantity="other">%1$d results for “%2$s”</item>
+    </plurals>
+    <!-- How many servers have a title. -->
+    <plurals name="search_servers">
+        <item quantity="one">%1$d server</item>
+        <item quantity="other">%1$d servers</item>
+    </plurals>
+    <plurals name="search_servers_waiting">
+        <item quantity="one">%1$d server hasn\'t answered yet</item>
+        <item quantity="other">%1$d servers haven\'t answered yet</item>
+    </plurals>
+    <plurals name="search_servers_unreached">
+        <item quantity="one">%1$d server couldn\'t be reached, so this list may be incomplete.</item>
+        <item quantity="other">%1$d servers couldn\'t be reached, so this list may be incomplete.</item>
+    </plurals>
+    <plurals name="search_servers_unsearched">
+        <item quantity="one">%1$d server couldn\'t be searched, so this list may be incomplete.</item>
+        <item quantity="other">%1$d servers couldn\'t be searched, so this list may be incomplete.</item>
+    </plurals>
+    <!-- Heading. -->
+    <string name="search_recent_searches">Recent Searches</string>
+    <!-- Heading in capitals over recent searches. -->
+    <string name="search_recent_caps">RECENT</string>
+    <!-- Verb, a button: forget the searches or empty the field. -->
+    <string name="search_clear">Clear</string>
+    <string name="search_kind_movie">Movie</string>
+    <!-- Noun, one show. -->
+    <string name="search_kind_series">Series</string>
+    <string name="search_kind_episode">Episode</string>
+    <string name="search_kind_collection">Collection</string>
+    <string name="search_row_movies">Movies</string>
+    <string name="search_row_shows">TV Shows</string>
+    <string name="search_row_episodes">Episodes</string>
+    <string name="search_row_collections">Collections</string>
+    <!-- Heading over results of other kinds. -->
+    <string name="search_row_more">More</string>
+    <!-- Read by a screen reader: %1$s is what was typed. -->
+    <string name="search_field_for">Search for %1$s</string>
+    <!-- The space key. -->
+    <string name="search_space">Space</string>
+    <string name="search_tv_title">Search your library</string>
+    <string name="search_tv_hint">Find movies and TV shows</string>
+</resources>

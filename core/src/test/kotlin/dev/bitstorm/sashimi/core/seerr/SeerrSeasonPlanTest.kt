@@ -43,17 +43,17 @@ class SeerrSeasonPlanTest {
         assertEquals(listOf(10, 11), plan.missing)
         assertFalse(plan.seasons.any { it.number == 0 })
         assertEquals(listOf(10, 11), plan.requestSeasons)
-        assertEquals("Request 2 seasons", plan.buttonTitle)
+        assertEquals(2, plan.requestSeasons.size)
         assertTrue(plan.allMissingSelected)
     }
 
     @Test
     fun `seasons on the server collapse into one row that can't be picked`() {
         val plan = SeerrSeasonPlan.of(loveIsBlind(), now)
-        assertEquals(listOf("Seasons 1–9", "Season 10", "Season 11"), plan.rows.map { it.title })
+        assertEquals(listOf((1..9).toList(), listOf(10), listOf(11)), plan.rows.map { it.seasons })
         assertFalse(plan.rows.first().isPickable)
-        assertEquals("On server", plan.rows.first().detail)
-        assertEquals("12 episodes", plan.rows[1].detail)
+        assertEquals(SeerrSeasonPlan.Detail.OnServer, plan.rows.first().detail)
+        assertEquals(SeerrSeasonPlan.Detail.Episodes(12), plan.rows[1].detail)
     }
 
     @Test
@@ -62,7 +62,7 @@ class SeerrSeasonPlanTest {
         plan = plan.toggle(11)
         assertEquals(setOf(10), plan.selected)
         assertFalse(plan.allMissingSelected)
-        assertEquals("Request 1 season", plan.buttonTitle)
+        assertEquals(1, plan.requestSeasons.size)
         plan = plan.toggle(5)
         assertEquals("a season on the server can't be ticked", setOf(10), plan.selected)
         plan = plan.setAllMissing(true)
@@ -77,9 +77,18 @@ class SeerrSeasonPlanTest {
         val plan =
             SeerrSeasonPlan.of(details(listOf(Triple(1, 6, "2024-11-17"), Triple(2, 0, null), Triple(3, 8, "2027-05-01"))), now)
         assertEquals(setOf(1), plan.selected)
-        assertEquals(listOf("6 episodes", "Not aired", "Not aired"), plan.rows.map { it.detail })
+        assertEquals(
+            listOf(
+                SeerrSeasonPlan.Detail.Episodes(6),
+                SeerrSeasonPlan.Detail.NotAired,
+                SeerrSeasonPlan.Detail.NotAired,
+            ),
+            plan.rows.map {
+                it.detail
+            },
+        )
         assertTrue(plan.rows[1].isPickable)
-        assertEquals("Request 1 season", plan.buttonTitle)
+        assertEquals(1, plan.requestSeasons.size)
     }
 
     @Test
@@ -96,7 +105,17 @@ class SeerrSeasonPlanTest {
                 now,
             )
         assertEquals(setOf(1, 3), plan.selected)
-        assertEquals(listOf("6 episodes", "Requested", "6 episodes", "Requested"), plan.rows.map { it.detail })
+        assertEquals(
+            listOf(
+                SeerrSeasonPlan.Detail.Episodes(6),
+                SeerrSeasonPlan.Detail.Requested,
+                SeerrSeasonPlan.Detail.Episodes(6),
+                SeerrSeasonPlan.Detail.Requested,
+            ),
+            plan.rows.map {
+                it.detail
+            },
+        )
         assertFalse(plan.rows[1].isPickable)
     }
 
@@ -111,7 +130,17 @@ class SeerrSeasonPlanTest {
         val requests = listOf(request(1, status = 2, is4k = true), request(2, status = 5), request(3, status = 5), request(4, status = 2))
         val plan = SeerrSeasonPlan.of(details(aired, statuses = mapOf(1 to 1, 2 to 7, 3 to 5, 4 to 7), requests), now)
         assertEquals("the one on the server and the one asked for again aren't", listOf(1, 2), plan.missing)
-        assertEquals(listOf("6 episodes", "6 episodes", "On server", "Requested"), plan.rows.map { it.detail })
+        assertEquals(
+            listOf(
+                SeerrSeasonPlan.Detail.Episodes(6),
+                SeerrSeasonPlan.Detail.Episodes(6),
+                SeerrSeasonPlan.Detail.OnServer,
+                SeerrSeasonPlan.Detail.Requested,
+            ),
+            plan.rows.map {
+                it.detail
+            },
+        )
     }
 
     @Test
@@ -120,7 +149,7 @@ class SeerrSeasonPlanTest {
         val aired = listOf(Triple(1, 6, "2020-01-01"), Triple(2, 6, "2021-01-01"))
         val plan = SeerrSeasonPlan.of(details(aired, requests = listOf(failed)), now)
         assertEquals(listOf(2), plan.missing)
-        assertEquals(listOf("Requested", "6 episodes"), plan.rows.map { it.detail })
+        assertEquals(listOf(SeerrSeasonPlan.Detail.Requested, SeerrSeasonPlan.Detail.Episodes(6)), plan.rows.map { it.detail })
         assertFalse(plan.rows[0].isPickable)
     }
 

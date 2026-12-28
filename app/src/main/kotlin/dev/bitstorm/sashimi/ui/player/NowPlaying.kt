@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.player
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 
 /**
@@ -23,6 +24,7 @@ data class NowPlaying(
     companion object {
         fun from(
             item: BaseItemDto,
+            letters: EpisodeLetters,
             artworkUrl: (BaseItemDto) -> String?,
         ): NowPlaying {
             val subtitle =
@@ -30,7 +32,7 @@ data class NowPlaying(
                     ItemType.EPISODE -> {
                         val s = item.parentIndexNumber
                         val e = item.indexNumber
-                        val code = if (s != null && e != null) "S$s:E$e" else null
+                        val code = if (s != null && e != null) letters.code(s, e, ":") else null
                         listOfNotNull(item.seriesName?.takeIf { it.isNotBlank() }, code)
                             .joinToString(" · ")
                             .ifEmpty { null }

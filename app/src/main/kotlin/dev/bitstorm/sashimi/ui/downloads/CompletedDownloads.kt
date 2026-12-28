@@ -22,6 +22,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -29,18 +31,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadedGroup
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.DownloadedLine
+import dev.bitstorm.sashimi.core.downloads.DownloadedSeason
+import dev.bitstorm.sashimi.core.downloads.DownloadedShow
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.ui.detail.seasonName
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 
 /** The finished downloads: films as they are, episodes under their show and season ([DownloadedLine]). */
 internal fun LazyListScope.completedDownloads(
@@ -69,10 +77,17 @@ internal fun LazyListScope.completedDownloads(
                     onClick = { onPlay(line.item) },
                 )
             is DownloadedLine.Show ->
-                FoldRow(line.show, line.isFolded, onFold, server = serverLine(line.show.serverId, servers).takeIf { line.isAmbiguous }) {
+                FoldRow(
+                    line.show,
+                    showTitle(line.show),
+                    line.isFolded,
+                    onFold,
+                    server = if (line.isAmbiguous) serverLine(line.show.serverId, servers) else null,
+                ) {
                     DownloadPoster(showPosterOf(line.show.episodes), contentDescription = null)
                 }
-            is DownloadedLine.Season -> FoldRow(line.season, line.isFolded, onFold, Modifier.padding(start = 12.dp))
+            is DownloadedLine.Season ->
+                FoldRow(line.season, seasonTitle(line.season), line.isFolded, onFold, Modifier.padding(start = 12.dp))
             is DownloadedLine.Episode ->
                 EpisodeRow(
                     line,
@@ -87,11 +102,12 @@ internal fun LazyListScope.completedDownloads(
 }
 
 /** Finished downloads outlive the entry they came from: signing out removes it, and signing in again makes a new one. */
+@Composable
 private fun serverLine(
     serverId: String,
     servers: List<ServerConfig>,
 ): String {
-    val server = servers.firstOrNull { it.id == serverId } ?: return "Server no longer saved"
+    val server = servers.firstOrNull { it.id == serverId } ?: return stringResource(R.string.downloads_server_gone)
     return listOfNotNull(server.labelAmong(servers), server.addressAmong(servers)).joinToString(" · ")
 }
 
@@ -108,19 +124,22 @@ private val DownloadedLine.listKey: String
 @Composable
 private fun FoldRow(
     group: DownloadedGroup,
+    title: String,
     isFolded: Boolean,
     onFold: (DownloadedGroup) -> Unit,
     modifier: Modifier = Modifier,
     server: String? = null,
     picture: (@Composable () -> Unit)? = null,
 ) {
+    val tapLabel = stringResource(if (isFolded) R.string.downloads_unfold else R.string.downloads_fold)
+    val state = stringResource(if (isFolded) R.string.downloads_folded else R.string.downloads_unfolded)
     Row(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(SashimiCard)
-            .clickable(onClickLabel = if (isFolded) "Unfold" else "Fold", role = Role.Button) { onFold(group) }
-            .semantics { stateDescription = if (isFolded) "Folded" else "Unfolded" }
+            .clickable(onClickLabel = tapLabel, role = Role.Button) { onFold(group) }
+            .semantics { stateDescription = state }
             .heightIn(min = 48.dp)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,7 +148,7 @@ private fun FoldRow(
         picture?.invoke()
         Column(Modifier.weight(1f)) {
             Text(
-                group.title,
+                title,
                 color = SashimiTextPrimary,
                 fontSize = if (picture == null) 14.sp else 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -137,7 +156,16 @@ private fun FoldRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (server != null) Text(server, color = SashimiTextSecondary, fontSize = 12.sp)
-            Text(group.summary, color = SashimiTextTertiary, fontSize = 12.sp)
+            Text(
+                pluralStringResource(
+                    R.plurals.downloads_group_summary,
+                    group.episodes.size,
+                    group.episodes.size,
+                    DownloadProgress.formatBytes(group.totalBytes),
+                ),
+                color = SashimiTextTertiary,
+                fontSize = 12.sp,
+            )
         }
         Icon(
             if (isFolded) Icons.Filled.ExpandMore else Icons.Filled.ExpandLess,
@@ -171,7 +199,7 @@ private fun EpisodeRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                line.title,
+                line.title(episodeLetters()),
                 color = SashimiTextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -192,10 +220,10 @@ private fun FileFacts(
     isWaitingForWifi: Boolean,
 ) {
     Text(DownloadProgress.formatBytes(row.totalBytes), color = SashimiTextTertiary, fontSize = 12.sp)
-    if (isWaitingForWifi) Text("Pictures and subtitles wait for Wi-Fi", color = SashimiTextSecondary, fontSize = 12.sp)
+    if (isWaitingForWifi) Text(stringResource(R.string.downloads_waits_for_wifi), color = SashimiTextSecondary, fontSize = 12.sp)
     if (isLowQuality) {
         Text(
-            if (onRedownload != null) "Low quality file · Re-download" else "Low quality file",
+            stringResource(if (onRedownload != null) R.string.downloads_low_quality_redownload else R.string.downloads_low_quality),
             color = SashimiAccent,
             fontSize = 12.sp,
             modifier = if (onRedownload != null) Modifier.clickable { onRedownload(row) } else Modifier,
@@ -205,4 +233,14 @@ private fun FileFacts(
 
 @Composable
 private fun DeleteButton(onClick: () -> Unit) =
-    IconButton(onClick = onClick) { Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = SashimiTextSecondary) }
+    IconButton(onClick = onClick) {
+        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete), tint = SashimiTextSecondary)
+    }
+
+@Composable
+private fun showTitle(show: DownloadedShow): String =
+    if (show.episodes.all { it.seriesName == null }) stringResource(R.string.downloads_unknown_show) else show.title
+
+@Composable
+private fun seasonTitle(season: DownloadedSeason): String =
+    season.number?.let { seasonName(it).asString() } ?: stringResource(R.string.downloads_other_episodes)

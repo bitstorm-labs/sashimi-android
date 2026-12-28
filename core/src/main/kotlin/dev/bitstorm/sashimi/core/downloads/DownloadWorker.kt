@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 class DownloadWorker(
     private val context: Context,
     params: WorkerParameters,
+    private val words: DownloadNotificationWords,
     /** Null while the app is still starting; the work is then tried again. */
     private val manager: () -> DownloadManager?,
 ) : CoroutineWorker(context, params) {
@@ -50,7 +51,7 @@ class DownloadWorker(
         // service from the background). The foreground-service TYPE failure is thrown in
         // WorkManager's own service, which this cannot see: that is the manifest's job.
         // Not for one that only finds out that it has to wait: the notification would come and go.
-        if (!manager.isHeld()) runCatchingCancellable { setForeground(foregroundInfo(notificationId, "Preparing download…", -1)) }
+        if (!manager.isHeld()) runCatchingCancellable { setForeground(foregroundInfo(notificationId, words.preparing(), -1)) }
 
         return manager.performDownload(
             key = key,
@@ -64,11 +65,10 @@ class DownloadWorker(
     private fun ensureChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Downloads", NotificationManager.IMPORTANCE_LOW),
-            )
-        }
+        // Also when it exists: that renames it after a change of language, and changes nothing else.
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, words.channelName(), NotificationManager.IMPORTANCE_LOW),
+        )
     }
 
     /** Builds the progress notification; [percent] < 0 renders an indeterminate bar. */
@@ -87,7 +87,7 @@ class DownloadWorker(
         if (percent < 0) {
             builder.setProgress(0, 0, true)
         } else {
-            builder.setContentText("$percent%").setProgress(100, percent.coerceIn(0, 100), false)
+            builder.setContentText(words.percent(percent)).setProgress(100, percent.coerceIn(0, 100), false)
         }
         val notification: Notification = builder.build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -122,6 +122,18 @@ class DownloadWorker(
 }
 
 /**
+ * The words of the download notification, which the app has in its resources. Each is asked for as
+ * the notification is posted, so it is in the language of that moment.
+ */
+interface DownloadNotificationWords {
+    fun channelName(): String
+
+    fun preparing(): String
+
+    fun percent(percent: Int): String
+}
+
+/**
  * Builds the download workers with the app's [DownloadManager]. The app hands it to
  * WorkManager in its `Configuration`, with WorkManager's own startup initializer
  * removed from the manifest: initialized that way it would not know this factory
@@ -131,6 +143,7 @@ class DownloadWorker(
  * while the manager is still being constructed.
  */
 class DownloadWorkerFactory(
+    private val words: DownloadNotificationWords,
     private val manager: () -> DownloadManager?,
 ) : WorkerFactory() {
     /** Null for any other worker, which WorkManager then builds itself. */
@@ -140,7 +153,7 @@ class DownloadWorkerFactory(
         workerParameters: WorkerParameters,
     ): ListenableWorker? =
         when (workerClassName) {
-            DownloadWorker::class.java.name -> DownloadWorker(appContext, workerParameters, manager)
+            DownloadWorker::class.java.name -> DownloadWorker(appContext, workerParameters, words, manager)
             DownloadWakeWorker::class.java.name -> DownloadWakeWorker(appContext, workerParameters, manager)
             else -> null
         }

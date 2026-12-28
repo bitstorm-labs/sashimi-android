@@ -40,6 +40,7 @@ import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSync
 import dev.bitstorm.sashimi.core.downloads.NetworkMonitor
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.InMemoryHiddenSeriesStore
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.playback.AudioOutput
 import dev.bitstorm.sashimi.core.playback.CodecCapabilities
@@ -53,6 +54,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.LocalNetwork
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.english
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -369,7 +371,12 @@ class PlayerViewModelTest {
         airs["a"] = airing("e1")
         val vm = watching("a")
         assertTrue("with everyone else: ${startedAtSeconds(negotiations.single())}", startedAtSeconds(negotiations.single()) in 600..640)
-        assertEquals("Show" to "S1 E1 · Episode 1", vm.state.value.title to vm.state.value.subtitle)
+        assertEquals(
+            "Show" to "S1 E1 · Episode 1",
+            vm.state.value.title to
+                vm.state.value.subtitle
+                    ?.english(),
+        )
         assertEquals("Channel a", vm.channelName)
         assertTrue(
             vm.channel.value!!
@@ -408,7 +415,11 @@ class PlayerViewModelTest {
         val vm = watching("a")
         airs["a"] = airing("e2", offsetSeconds = 0)
         vm.onPlaybackEnded()
-        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        until("the next programme is on") {
+            vm.state.value.subtitle
+                ?.english() == "S1 E2 · Episode 2" &&
+                !vm.state.value.isLoading
+        }
         assertNull(vm.state.value.upNext)
         assertFalse(vm.state.value.playbackEnded)
         assertTrue(startedAtSeconds(negotiations.last()) < 30)
@@ -426,7 +437,11 @@ class PlayerViewModelTest {
         until("it gave up, and asked again") { paths.count { it.endsWith("/NowPlaying") } >= asked + 5 }
         assertNull(vm.state.value.error)
         airs["a"] = airing("e2", offsetSeconds = 0)
-        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        until("the next programme is on") {
+            vm.state.value.subtitle
+                ?.english() == "S1 E2 · Episode 2" &&
+                !vm.state.value.isLoading
+        }
     }
 
     @Test
@@ -437,7 +452,11 @@ class PlayerViewModelTest {
         airs["a"] = airing("e2", offsetSeconds = 0)
         vm.onPlaybackEnded()
         vm.changeChannel(up = true)
-        until("the next programme is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        until("the next programme is on") {
+            vm.state.value.subtitle
+                ?.english() == "S1 E2 · Episode 2" &&
+                !vm.state.value.isLoading
+        }
         assertEquals("Channel a", vm.channelName)
     }
 
@@ -481,7 +500,13 @@ class PlayerViewModelTest {
         airs["c"] = airing("e2")
         val vm = watching("a")
         vm.changeChannel(up = true)
-        until("the next one with something on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        until(
+            "the next one with something on",
+        ) {
+            vm.channelName == "Channel c" &&
+                vm.state.value.subtitle
+                    ?.english() == "S1 E2 · Episode 2"
+        }
         vm.changeChannel(up = true)
         until("and round") { vm.channelName == "Channel a" && negotiations.size == 3 }
     }
@@ -499,9 +524,16 @@ class PlayerViewModelTest {
         airs["e"] = airing("e1")
         val vm = watching("a")
         vm.changeChannel(up = true)
-        until("past the bad one") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        until("past the bad one") {
+            vm.channelName == "Channel c" &&
+                vm.state.value.subtitle
+                    ?.english() == "S1 E2 · Episode 2"
+        }
         vm.changeChannel(up = true)
-        until("it says so") { vm.state.value.notice == "Couldn't change the channel. Try again." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "Couldn't change the channel. Try again."
+        }
         assertFalse(askedFor("e"))
         assertEquals("Channel c", vm.channelName)
         assertEquals("what was on goes on", 2, negotiations.size)
@@ -566,7 +598,11 @@ class PlayerViewModelTest {
         until("on the way") { vm.channelName == "Channel b" }
         vm.onPlaybackEnded()
         tuning.countDown()
-        until("there") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        until("there") {
+            vm.state.value.subtitle
+                ?.english() == "S1 E2 · Episode 2" &&
+                !vm.state.value.isLoading
+        }
         assertEquals("Channel b", vm.channelName)
     }
 
@@ -583,11 +619,18 @@ class PlayerViewModelTest {
         assertNotNull("no change of channel to wait for", vm.state.value.switchingTo)
         until("the pick is there") { negotiations.size == 2 && !vm.state.value.isLoading }
         vm.tuneTo(VirtualChannel("b", "Channel b"))
-        until("it says so") { vm.state.value.notice == "Channel b is off the air right now." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "Channel b is off the air right now."
+        }
         assertEquals("Channel a", vm.channelName)
         assertEquals(2, negotiations.size)
         vm.tuneTo(VirtualChannel("c", "Channel c"))
-        until("it is on") { vm.channelName == "Channel c" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        until("it is on") {
+            vm.channelName == "Channel c" &&
+                vm.state.value.subtitle
+                    ?.english() == "S1 E2 · Episode 2"
+        }
     }
 
     @Test
@@ -602,7 +645,11 @@ class PlayerViewModelTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
         }
         listing.countDown()
-        until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        until("three up") {
+            vm.channelName == "Channel d" &&
+                vm.state.value.subtitle
+                    ?.english() == "S1 E2 · Episode 2"
+        }
     }
 
     @Test
@@ -615,7 +662,11 @@ class PlayerViewModelTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
         }
         tuning.countDown()
-        until("three up") { vm.channelName == "Channel d" && vm.state.value.subtitle == "S1 E2 · Episode 2" }
+        until("three up") {
+            vm.channelName == "Channel d" &&
+                vm.state.value.subtitle
+                    ?.english() == "S1 E2 · Episode 2"
+        }
         assertEquals("the first and the last", 2, negotiations.size)
     }
 
@@ -625,7 +676,10 @@ class PlayerViewModelTest {
         airs["b"] = null
         val vm = watching("a")
         vm.changeChannel(up = false)
-        until("it says so") { vm.state.value.notice == "No other channel is on right now." }
+        until("it says so") {
+            vm.state.value.notice
+                ?.english() == "No other channel is on right now."
+        }
         assertEquals("Channel a", vm.channelName)
         assertEquals(1, negotiations.size)
         assertNull(vm.state.value.error)
@@ -814,7 +868,11 @@ class PlayerViewModelTest {
         val still = viewModel(cast = cast)
         until("it is on") { still.player.mediaItemCount > 0 && !still.state.value.isLoading }
         assertFalse(still.player.playWhenReady)
-        assertEquals("Stopped on Living Room TV.", still.state.value.notice)
+        assertEquals(
+            "Stopped on Living Room TV.",
+            still.state.value.notice
+                ?.english(),
+        )
     }
 
     @Test
@@ -933,7 +991,7 @@ class PlayerViewModelTest {
             castTo("tv")
         }
         until("on the TV") { cast.state.value?.isPlaying == true && cast.state.value?.item != null }
-        val outside = CastSessionPlayer(cast, Looper.getMainLooper()) { it }
+        val outside = CastSessionPlayer(cast, Looper.getMainLooper(), { it }) { EpisodeLetters.ENGLISH }
         outside.show("e1", byteArrayOf(1))
         val item = checkNotNull(outside.currentMediaItem)
         assertNull(item.localConfiguration)
@@ -1244,7 +1302,11 @@ class PlayerViewModelTest {
         val before = asked.size
         shared.configure("http://away.test", "other-token", "u2")
         vm.changeChannel(up = true)
-        until("the other channel is on") { vm.state.value.subtitle == "S1 E2 · Episode 2" && !vm.state.value.isLoading }
+        until("the other channel is on") {
+            vm.state.value.subtitle
+                ?.english() == "S1 E2 · Episode 2" &&
+                !vm.state.value.isLoading
+        }
         assertEquals(setOf(server.hostName), asked.drop(before).toSet())
         assertEquals(
             server.hostName,
@@ -1299,6 +1361,7 @@ class PlayerViewModelTest {
                 val vm = viewModel()
                 until("it says so") { vm.state.value.error != null }
                 vm.state.value.error
+                    ?.english()
             }
         assertEquals(
             mapOf(
@@ -1712,7 +1775,11 @@ class PlayerViewModelTest {
         val vm = viewModel(client = JellyfinClient("test"))
         until("it is on") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
         vm.selectQuality(QualityOption.P720)
-        assertEquals(PlayerViewModel.NO_SERVER_MESSAGE, vm.state.value.notice)
+        assertEquals(
+            "To change the quality, sign in to the server this download is from.",
+            vm.state.value.notice
+                ?.english(),
+        )
         assertFalse(vm.state.value.isLoading)
     }
 
@@ -1728,7 +1795,11 @@ class PlayerViewModelTest {
         vm.playerListener.onIsPlayingChanged(false)
         until("its position is kept for its own server") { saved("e1") == 7_000_000L to true }
         vm.selectQuality(QualityOption.P720)
-        assertEquals(PlayerViewModel.OTHER_SERVER_MESSAGE, vm.state.value.notice)
+        assertEquals(
+            "This download is from another server.",
+            vm.state.value.notice
+                ?.english(),
+        )
         assertFalse(vm.state.value.isLoading)
         vm.onPlaybackEnded()
         until("it is over") { vm.state.value.playbackEnded }
@@ -1806,7 +1877,12 @@ class PlayerViewModelTest {
 
         val state = vm.state.value
         assertFalse(state.isLoading)
-        assertTrue(state.error.orEmpty().isNotEmpty())
+        assertTrue(
+            state.error
+                ?.english()
+                .orEmpty()
+                .isNotEmpty(),
+        )
         assertEquals(Player.STATE_IDLE, vm.player.playbackState)
         val spent = negotiations.size
         assertTrue("recovered at least once first: $spent", spent > 1)

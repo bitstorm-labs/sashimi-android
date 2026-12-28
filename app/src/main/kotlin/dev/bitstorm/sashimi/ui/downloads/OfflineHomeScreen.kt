@@ -26,12 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.OfflineReconstruction
@@ -45,6 +47,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import java.io.File
 
 /**
@@ -80,7 +83,7 @@ fun OfflineHomeScreen(
 
         if (continueWatching.isNotEmpty()) {
             item {
-                Section("Continue Watching") {
+                Section(stringResource(R.string.downloads_continue_watching)) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding =
@@ -97,7 +100,7 @@ fun OfflineHomeScreen(
 
         if (movies.isNotEmpty()) {
             item {
-                Section("Movies") {
+                Section(stringResource(R.string.downloads_movies)) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding =
@@ -114,7 +117,7 @@ fun OfflineHomeScreen(
 
         if (series.isNotEmpty()) {
             item {
-                Section("TV Shows") {
+                Section(stringResource(R.string.downloads_tv_shows)) {
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         contentPadding =
@@ -125,7 +128,12 @@ fun OfflineHomeScreen(
                         items(series, key = { "${it.serverId}/${it.seriesId}" }) { group ->
                             PosterCard(
                                 poster = OfflineImages.localShowPoster(group.episodes.map { it.key }),
-                                title = group.seriesName,
+                                title =
+                                    if (group.episodes.all { it.seriesName == null }) {
+                                        stringResource(R.string.downloads_unknown_show)
+                                    } else {
+                                        group.seriesName
+                                    },
                                 badge = "${group.episodes.size}",
                                 onClick = { onOpenSeries(group.seriesId, group.serverId) },
                             )
@@ -150,7 +158,7 @@ private fun OfflineBanner() {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Icon(Icons.Filled.WifiOff, contentDescription = null, tint = SashimiWarning, modifier = Modifier.size(18.dp))
-        Text("You're offline. Showing downloaded content.", color = SashimiWarning, fontSize = 13.sp)
+        Text(stringResource(R.string.downloads_you_are_offline), color = SashimiWarning, fontSize = 13.sp)
     }
 }
 
@@ -161,9 +169,9 @@ private fun EmptyOffline() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text("No Downloads", color = SashimiTextSecondary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.downloads_empty_title), color = SashimiTextSecondary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Download movies and episodes while online to watch them offline.",
+            stringResource(R.string.downloads_empty_text),
             color = SashimiTextTertiary,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp),
@@ -206,7 +214,7 @@ private fun ContinueCard(
         ) {
             AsyncImage(
                 model = OfflineImages.localBackdrop(row.key),
-                contentDescription = row.displayTitle,
+                contentDescription = row.displayTitle(episodeLetters()),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -218,8 +226,14 @@ private fun ContinueCard(
                     .background(SashimiAccent),
             )
         }
-        Text(row.displayTitle, color = SashimiTextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text("${remaining}m left", color = SashimiTextTertiary, fontSize = 11.sp)
+        Text(
+            row.displayTitle(episodeLetters()),
+            color = SashimiTextPrimary,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(stringResource(R.string.downloads_minutes_watch_left, remaining.toInt()), color = SashimiTextTertiary, fontSize = 11.sp)
     }
 }
 

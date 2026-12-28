@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.network
 
+import dev.bitstorm.sashimi.core.network.SignInFailure
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApproval
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectFailure
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -121,7 +123,7 @@ class QuickConnectNetworkTest {
         runTest {
             stub.routes["/QuickConnect/Authorize"] = 403 to ""
             val error = runCatching { signedInClient().authorizeQuickConnect("482917") }.exceptionOrNull()!!
-            assertEquals(SignInMessages.NOT_ALLOWED, QuickConnectApproval.message(error))
+            assertEquals(QuickConnectFailure.SignIn(SignInFailure.NOT_ALLOWED), QuickConnectApproval.failure(error))
             assertEquals(null, expiredFor)
         }
 

@@ -119,7 +119,6 @@ class WatchlistTest {
     fun `pending or coming request reads Requested`() {
         assertEquals(WatchlistTag.REQUESTED, Watchlist.tag(entry(), SeerrBadge.PENDING))
         assertEquals(WatchlistTag.REQUESTED, Watchlist.tag(entry(), SeerrBadge.COMING))
-        assertEquals("Requested", WatchlistTag.REQUESTED.label)
     }
 
     @Test
@@ -127,7 +126,6 @@ class WatchlistTest {
         assertEquals(WatchlistTag.NOT_ON_SERVER, Watchlist.tag(entry(), SeerrBadge.DECLINED))
         assertEquals(WatchlistTag.NOT_ON_SERVER, Watchlist.tag(entry(), SeerrBadge.REQUEST))
         assertEquals(WatchlistTag.NOT_ON_SERVER, Watchlist.tag(entry(), null))
-        assertEquals("Not on server", WatchlistTag.NOT_ON_SERVER.label)
     }
 
     @Test

@@ -1,5 +1,7 @@
 package dev.bitstorm.sashimi.ui.channels
 
+import android.content.res.Resources
+import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.channels.ProgrammeGuide
@@ -26,6 +29,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -76,71 +80,120 @@ internal data class PickedProgramme(
     val programme: Programme,
 )
 
-internal const val NOT_YET_NOTE = "Airs later. Tune in when it starts."
-
 private const val MINUTES_PER_HOUR = 60
-private val Weekday = DateTimeFormatter.ofPattern("EEE", Locale.US)
-private val WholeWeekday = DateTimeFormatter.ofPattern("EEEE", Locale.US)
-private val WholeDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)
-private val Date = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+
+// Made as they are used: the language of the app can change while it runs.
+private fun weekday(time: ZonedDateTime) = DateTimeFormatter.ofPattern("EEE", Locale.getDefault()).format(time)
+
+private fun wholeWeekday(time: ZonedDateTime) = DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()).format(time)
+
+/** A date with the parts of [skeleton], in the order and punctuation the language writes them. */
+internal fun localDate(
+    skeleton: String,
+    time: ZonedDateTime,
+): String {
+    val locale = Locale.getDefault()
+    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(time)
+}
+
+/** "Sat, Dec 27". */
+internal fun shortDay(time: Instant): String = localDate("EEEMMMd", time.atZone(ZoneId.systemDefault()))
+
+/** "Saturday, December 27". */
+internal fun wholeDay(time: Instant): String = localDate("EEEEMMMMd", time.atZone(ZoneId.systemDefault()))
 
 /** "1h 37m left", "12 min left". */
 internal fun timeLeft(
     until: Instant,
     now: Instant,
+    resources: Resources,
 ): String {
     val minutes = minutesLeft(until, now)
-    return if (minutes < MINUTES_PER_HOUR) "$minutes min left" else "${minutes / MINUTES_PER_HOUR}h ${minutes % MINUTES_PER_HOUR}m left"
+    return if (minutes < MINUTES_PER_HOUR) {
+        resources.getString(R.string.player_card_minutes_left, minutes)
+    } else {
+        resources.getString(R.string.common_remaining_hours_minutes, minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+    }
 }
 
 /** "Now · 12 min left", "6:30 PM", or "Sat 6:00 PM" for another day. */
 internal fun Programme.airs(
     now: Instant,
     use24Hour: Boolean,
+    resources: Resources,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (isOnAt(now)) return "Now · ${timeLeft(end, now)}"
+    if (isOnAt(now)) return resources.getString(R.string.player_guide_now_time_left, timeLeft(end, now, resources))
     val time = clockTime(start, use24Hour)
     val day = start.atZone(zone)
-    return if (day.toLocalDate() == now.atZone(zone).toLocalDate()) time else "${Weekday.format(day)} $time"
+    if (day.toLocalDate() == now.atZone(zone).toLocalDate()) return time
+    return resources.getString(R.string.player_guide_day_time, weekday(day), time)
 }
 
 /** [airs] for a screen reader, to which "Sat" is a word and "53m" a length: "now, 1 hour 53 minutes left", "Saturday 6:00 PM". */
 internal fun Programme.airsSpoken(
     now: Instant,
     use24Hour: Boolean,
+    resources: Resources,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (isOnAt(now)) return "now, ${timeLeftSpoken(end, now)}"
+    if (isOnAt(now)) return resources.getString(R.string.player_guide_now_spoken, timeLeftSpoken(end, now, resources))
     val time = clockTime(start, use24Hour)
     val day = start.atZone(zone)
-    return if (day.toLocalDate() == now.atZone(zone).toLocalDate()) time else "${WholeWeekday.format(day)} $time"
+    if (day.toLocalDate() == now.atZone(zone).toLocalDate()) return time
+    return resources.getString(R.string.player_guide_day_time, wholeWeekday(day), time)
 }
 
+/** "Now", "Tonight", "Sat". */
+internal fun GuideJump.label(
+    resources: Resources,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String =
+    when (kind) {
+        GuideJump.Kind.NOW -> resources.getString(R.string.player_guide_now)
+        GuideJump.Kind.TONIGHT -> resources.getString(R.string.player_guide_tonight)
+        GuideJump.Kind.DAY -> weekday(target.atZone(zone))
+    }
+
 /** "Tonight", or "Saturday" in full. */
-internal fun GuideJump.spoken(zone: ZoneId = ZoneId.systemDefault()): String =
-    if (kind == GuideJump.Kind.DAY) WholeWeekday.format(target.atZone(zone)) else label
+internal fun GuideJump.spoken(
+    resources: Resources,
+    zone: ZoneId = ZoneId.systemDefault(),
+): String = if (kind == GuideJump.Kind.DAY) wholeWeekday(target.atZone(zone)) else label(resources, zone)
 
 /** "Sat, Dec 27 · 6:00 PM – 7:37 PM". */
-internal fun Programme.times(use24Hour: Boolean): String =
-    "${Date.format(start.atZone(ZoneId.systemDefault()))} · ${clockTime(start, use24Hour)} – ${clockTime(end, use24Hour)}"
+internal fun Programme.times(
+    use24Hour: Boolean,
+    resources: Resources,
+): String = resources.getString(R.string.player_guide_times, shortDay(start), clockTime(start, use24Hour), clockTime(end, use24Hour))
 
 /** [times] for a screen reader: "Saturday, December 27, 6:00 PM to 7:37 PM". */
-internal fun Programme.timesSpoken(use24Hour: Boolean): String =
-    "${WholeDate.format(start.atZone(ZoneId.systemDefault()))}, ${clockTime(start, use24Hour)} to ${clockTime(end, use24Hour)}"
+internal fun Programme.timesSpoken(
+    use24Hour: Boolean,
+    resources: Resources,
+): String = resources.getString(R.string.player_guide_times_spoken, wholeDay(start), clockTime(start, use24Hour), clockTime(end, use24Hour))
 
 /** "Thu, Dec 25 · 2:55 AM". */
 internal fun dateAndTime(
     now: Instant,
     use24Hour: Boolean,
-): String = "${Date.format(now.atZone(ZoneId.systemDefault()))} · ${clockTime(now, use24Hour)}"
+    resources: Resources,
+): String = resources.getString(R.string.player_guide_date_time, shortDay(now), clockTime(now, use24Hour))
 
 /** All of a programme's card in words. */
 internal fun Programme.spoken(
     channel: VirtualChannel,
     now: Instant,
     use24Hour: Boolean,
-): String = listOfNotNull(channel.name, title, detail, "new".takeIf { isNew }, airsSpoken(now, use24Hour)).joinToString(", ")
+    resources: Resources,
+): String =
+    listOfNotNull(
+        channel.name,
+        title,
+        detail,
+        resources.getString(R.string.player_guide_new_spoken).takeIf { isNew },
+        airsSpoken(now, use24Hour, resources = resources),
+    ).joinToString(", ")
 
 private val RailColors =
     listOf(

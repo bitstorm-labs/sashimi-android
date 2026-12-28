@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.channels
 
 import dev.bitstorm.sashimi.core.lists.StubServer
 import dev.bitstorm.sashimi.core.lists.inlineClient
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -145,7 +146,7 @@ class ChannelTunerTest {
             val tuner = tuner()
             val onAir = tuner.onAir(tuner.tune("one")!!)
             assertEquals("Film a", onAir.title)
-            assertEquals("1999", onAir.detail)
+            assertEquals("1999", onAir.detail?.words(EpisodeLetters.ENGLISH))
             assertEquals(Noon.plusMinutes(30), onAir.end)
             assertNull(onAir.nextTitle)
         }

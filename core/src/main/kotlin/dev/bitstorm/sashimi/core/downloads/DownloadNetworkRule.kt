@@ -45,7 +45,4 @@ object WatchedDownload {
         row: DownloadedItemEntity,
         ticks: Long,
     ): Long = if (isWatched(row.copy(localPositionTicks = ticks))) 0 else ticks
-
-    fun notice(names: List<String>): String =
-        names.singleOrNull()?.let { "Deleted $it after watching" } ?: "Deleted ${names.size} downloads after watching"
 }

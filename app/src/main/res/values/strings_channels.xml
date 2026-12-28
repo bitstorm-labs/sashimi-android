@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read out by TalkBack. %1$s is a length of time ("5 minutes"), %2$s the name of a channel. -->
+    <string name="channels_reminder_starts_in_spoken">Starts in %1$s on %2$s</string>
+    <!-- A sentence: the guide couldn\'t be read. -->
+    <string name="channels_guide_load_failed">Couldn\'t load the guide.</string>
+</resources>

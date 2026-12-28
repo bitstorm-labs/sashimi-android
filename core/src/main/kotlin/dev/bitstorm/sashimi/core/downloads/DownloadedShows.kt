@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.downloads
 
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -9,26 +10,22 @@ import kotlinx.coroutines.flow.asStateFlow
 sealed interface DownloadedGroup {
     /** Tells it from every other group, on every server. What is folded is saved under it: never changed. */
     val key: String
-    val title: String
     val episodes: List<DownloadedItemEntity>
 
-    /** "8 episodes · 5.2 GB". */
-    val summary: String
-        get() {
-            val noun = if (episodes.size == 1) "episode" else "episodes"
-            return "${episodes.size} $noun · ${DownloadProgress.formatBytes(episodes.sumOf { it.totalBytes })}"
-        }
+    /** What its episodes take together. */
+    val totalBytes: Long get() = episodes.sumOf { it.totalBytes }
 }
 
 data class DownloadedSeason(
     override val key: String,
-    override val title: String,
+    /** 0 for specials; null for episodes without a season number. */
+    val number: Int?,
     override val episodes: List<DownloadedItemEntity>,
 ) : DownloadedGroup
 
 data class DownloadedShow(
     override val key: String,
-    override val title: String,
+    val title: String,
     val serverId: String,
     /** In the order they are watched: by season, then episode. */
     override val episodes: List<DownloadedItemEntity>,
@@ -60,7 +57,7 @@ sealed interface DownloadedLine {
         val isInSeason: Boolean,
     ) : DownloadedLine {
         /** "S2 E3 · Shooter Ready": the show's name is on the row above. */
-        val title: String get() = EpisodeDownloadPlanner.menuTitle(OfflineReconstruction.asBaseItemDto(item))
+        fun title(letters: EpisodeLetters): String = EpisodeDownloadPlanner.menuTitle(OfflineReconstruction.asBaseItemDto(item), letters)
     }
 }
 
@@ -115,8 +112,7 @@ object DownloadedShows {
                 .groupBy { it.seasonNumber }
                 .toSortedMap(compareBy({ it == null }, { it == 0 }, { it }))
                 .map { (number, episodes) ->
-                    val label = EpisodeDownloadPlanner.seasonLabel(OfflineReconstruction.asBaseItemDto(episodes.first()))
-                    DownloadedSeason("$key/season-${number ?: "none"}", label ?: "Other Episodes", episodes)
+                    DownloadedSeason("$key/season-${number ?: "none"}", number, episodes)
                 }
         return DownloadedShow(
             key = key,

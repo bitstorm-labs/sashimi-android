@@ -16,9 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.SeasonPage
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * The season page's Mark Season Watched / Unwatched button (sashimi-roku#137,
@@ -37,22 +40,21 @@ internal fun SeasonWatchedButton(
     FilledTonalButton(onClick = { confirming = true }) {
         val icon = if (action.markPlayed) Icons.Outlined.CheckCircle else Icons.Filled.RemoveDone
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Text(action.label, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+        Text(stringResource(action.labelRes), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
     }
 
     if (confirming) {
-        val verb = if (action.markPlayed) "watched" else "unwatched"
         AlertDialog(
             onDismissRequest = { confirming = false },
-            title = { Text("${action.label}?") },
-            text = { Text("Every episode in ${season.name} will be marked $verb.") },
+            title = { Text(stringResource(action.questionRes)) },
+            text = { Text(action.explanation(season).asString()) },
             confirmButton = {
                 TextButton(onClick = {
                     confirming = false
                     onConfirm(season.id, action.markPlayed)
-                }) { Text(if (action.markPlayed) "Mark Watched" else "Mark Unwatched") }
+                }) { Text(stringResource(action.confirmRes)) }
             },
-            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

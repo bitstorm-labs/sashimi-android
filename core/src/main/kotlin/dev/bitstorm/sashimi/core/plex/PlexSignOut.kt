@@ -48,7 +48,7 @@ class PlexSignOut(
     private val accounts: PlexAccountStore,
     private val session: SessionManager,
     private val seerr: SeerrSession,
-    private val watchlist: WatchlistPlexLinker,
+    private val watchlist: WatchlistPlexLinker<*>,
 ) {
     /** [linkedAs]: whom the Watchlist is linked to, as far as is known. */
     fun impact(

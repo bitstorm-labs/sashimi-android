@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.ui.library
 
 import android.app.Application
+import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.browse.LibraryGrouping
 import dev.bitstorm.sashimi.core.browse.LibraryGroups
@@ -110,11 +112,12 @@ class LibraryLayoutTest {
 
     @Test
     fun `the facts leave out what a title doesn't have, and are read out in words`() {
-        val facts = LibraryFacts(lowWater, showsRating = true)
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+        val facts = LibraryFacts(lowWater, showsRating = true, resources)
         assertEquals("2016 · 1h 56m · 7.9", facts.shown)
         assertEquals("2016, 1 hour 56 minutes, rated 7.9", facts.spoken)
-        assertEquals("2016 · 1h 56m", LibraryFacts(lowWater, showsRating = false).shown)
-        assertEquals("", LibraryFacts(bare, showsRating = true).shown)
+        assertEquals("2016 · 1h 56m", LibraryFacts(lowWater, showsRating = false, resources).shown)
+        assertEquals("", LibraryFacts(bare, showsRating = true, resources).shown)
     }
 
     @Test
@@ -180,7 +183,7 @@ class LibraryLayoutTest {
             assertEquals(listOf("2010s", "4 titles"), group.fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text })
             group.performClick()
         }
-        assertEquals(List(4) { "2010s" }, opened)
+        assertEquals(List(4) { "2010" }, opened)
     }
 
     @Test

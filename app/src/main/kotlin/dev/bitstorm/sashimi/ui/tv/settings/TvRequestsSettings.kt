@@ -24,17 +24,21 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.nameWords
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -43,6 +47,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.lists.TvPlexCodePanel
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -63,31 +70,40 @@ internal fun requestsRows(
     val server by session.serverUrl.collectAsStateWithLifecycle()
     val serverSet by session.serverSetUrl.collectAsStateWithLifecycle()
     val appTitle by session.applicationTitle.collectAsStateWithLifecycle()
+    val serverLabel = stringResource(R.string.settings_requests_server)
+    val setByServer = stringResource(R.string.settings_set_by_server)
     // Its address is shown only in the question before a sign-in goes there.
-    val address = if (serverSet != null) TvSettingRow.Info(SERVER_LABEL, "Set by your server") else null
+    val address = if (serverSet != null) TvSettingRow.Info("requests_server", serverLabel, setByServer) else null
     val account = state.user
     if (account != null) {
         return listOfNotNull(
-            TvSettingRow.Info("Signed in as", account.name),
-            address ?: server?.let { TvSettingRow.Info(SERVER_LABEL, it) },
-            TvSettingRow.Action("Sign Out", Icons.AutoMirrored.Filled.Logout) { scope.launch { session.signOut() } },
+            TvSettingRow.Info("signed_in_as", stringResource(R.string.settings_signed_in_as), account.nameWords().asString()),
+            address ?: server?.let { TvSettingRow.Info("requests_server", serverLabel, it) },
+            TvSettingRow.Action(
+                "sign_out",
+                stringResource(R.string.common_sign_out),
+                Icons.AutoMirrored.Filled.Logout,
+            ) { scope.launch { session.signOut() } },
         )
     }
+    val notSet = stringResource(R.string.settings_not_set)
+    val withPlex = stringResource(R.string.auth_sign_in_with_plex)
+    val plexHint = plexSignInHint(plexAccount.takeUnless { session.needsAnotherPlexAccount }).asString()
+    val withAccount = stringResource(R.string.settings_sign_in_account, appTitle)
+    val accountHint = stringResource(R.string.settings_sign_in_account_detail)
     return listOfNotNull(
-        address ?: TvSettingRow.Panel(SERVER_LABEL, server ?: "Not set") { ServerAddress(session, server.orEmpty(), it) },
+        address ?: TvSettingRow.Panel("requests_server", serverLabel, server ?: notSet) { ServerAddress(session, server.orEmpty(), it) },
         // There is no default server: signing in waits for a real address.
         TvSettingRow
-            .Panel("Sign in with Plex", subtitle = plexSignInHint(plexAccount.takeUnless { session.needsAnotherPlexAccount })) { done ->
+            .Panel("plex_sign_in", withPlex, subtitle = plexHint) { done ->
                 Agreed(session, done) { PlexSignIn(session, it, scope, done) }
             }.takeIf { server != null },
         TvSettingRow
-            .Panel("Sign in with a $appTitle account", subtitle = "With an email or username and a password.") { done ->
+            .Panel("account_sign_in", withAccount, subtitle = accountHint) { done ->
                 Agreed(session, done) { AccountSignIn(session, it, appTitle, scope, done) }
             }.takeIf { server != null },
     )
 }
-
-private const val SERVER_LABEL = "Requests server"
 
 /** The app's Plex account, which signs in without a code; null for nobody. */
 @Composable
@@ -101,20 +117,20 @@ private fun rememberSharedPlexAccount(): String? {
         ?.username
 }
 
-internal fun plexSignInHint(account: String?): String =
-    if (account == null) "With a code, on your phone or computer." else "As $account, whom Sashimi is signed in to Plex as."
+internal fun plexSignInHint(account: String?): UiText =
+    account?.let { uiText(R.string.settings_plex_hint_account, it) } ?: uiText(R.string.settings_plex_hint_code)
 
 /** What there is to know above the rows. */
 internal fun requestsIntro(
     state: SeerrAuthState,
     appTitle: String,
     serverSetRefused: Boolean,
-): String? =
+): UiText? =
     when {
         state.user != null -> null
-        state == SeerrAuthState.Expired -> "Your $appTitle sign-in has expired. Sign in again."
-        serverSetRefused -> "Your server suggested a Requests address that isn't secure (http), so it wasn't used."
-        else -> "Request movies and shows from $appTitle. Sign in with your own account, so approvals and limits work as on the website."
+        state == SeerrAuthState.Expired -> uiText(R.string.settings_requests_intro_expired, appTitle)
+        serverSetRefused -> uiText(R.string.settings_requests_intro_refused)
+        else -> uiText(R.string.settings_requests_intro, appTitle)
     }
 
 /**
@@ -134,12 +150,11 @@ private fun Agreed(
         expected != null -> content(expected)
         asked != null ->
             TvDialog(
-                "Sign in to this server?",
-                "Your Jellyfin server set the Requests server to ${SeerrSession.displayHost(asked) ?: asked}. " +
-                    "Your sign-in will be sent there. Only continue if you trust it.",
-                dismissLabel = "Cancel",
+                stringResource(R.string.settings_confirm_server_title),
+                stringResource(R.string.settings_confirm_server_text, SeerrSession.displayHost(asked) ?: asked),
+                dismissLabel = stringResource(R.string.common_cancel),
                 onDismiss = onDone,
-                confirmLabel = "Continue",
+                confirmLabel = stringResource(R.string.common_continue),
                 // False when the server changed the address while the question was open: nothing is sent.
                 onConfirm = { if (session.confirmServerSetAddress(asked)) agreed = asked else onDone() },
             )
@@ -178,7 +193,7 @@ private fun PlexSignIn(
     TvPlexCodePanel(
         code,
         // Not one left from before.
-        error.takeIf { hasStarted && waiting == null },
+        error?.takeIf { hasStarted && waiting == null }?.words()?.asString(),
         onRetry = {
             hasStarted = false
             attempt++
@@ -221,8 +236,8 @@ private fun AccountSignIn(
             }
     }
     FormPanel(
-        "Sign in to $appTitle",
-        confirmLabel = if (isBusy) "Signing In…" else "Sign In",
+        stringResource(R.string.auth_sign_in_to, appTitle),
+        confirmLabel = stringResource(if (isBusy) R.string.settings_signing_in else R.string.common_sign_in),
         isReady = isReady,
         onConfirm = ::submit,
         onDismiss = {
@@ -230,10 +245,10 @@ private fun AccountSignIn(
             session.clearError()
             onDone()
         },
-        error = error.takeIf { hasTried && !isBusy },
+        error = error?.takeIf { hasTried && !isBusy }?.words()?.asString(),
     ) { first ->
         TvTextField(
-            label = "Email or username",
+            label = stringResource(R.string.settings_email_or_username),
             value = email,
             onValueChange = { email = it },
             modifier = Modifier.focusRequester(first),
@@ -241,7 +256,7 @@ private fun AccountSignIn(
             keyboardActions = KeyboardActions(onNext = { passwordField.requestFocus() }),
         )
         TvTextField(
-            label = "Password",
+            label = stringResource(R.string.auth_password),
             value = password,
             onValueChange = { password = it },
             modifier = Modifier.focusRequester(passwordField),
@@ -261,22 +276,24 @@ private fun ServerAddress(
     var address by rememberSaveable { mutableStateOf(current) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    val notAnAddress = stringResource(R.string.settings_not_an_address)
+
     fun save() {
         if (address.isBlank()) return
-        if (session.setServerAddress(address)) onDone() else error = "That doesn't look like a server address."
+        if (session.setServerAddress(address)) onDone() else error = notAnAddress
     }
     FormPanel(
-        SERVER_LABEL,
-        confirmLabel = "Save",
+        stringResource(R.string.settings_requests_server),
+        confirmLabel = stringResource(R.string.common_save),
         isReady = address.isNotBlank(),
         onConfirm = ::save,
         onDismiss = onDone,
         error = error,
         // A typed http:// address works, but in the clear.
-        note = SeerrSession.UNENCRYPTED_WARNING.takeIf { SeerrSession.isUnencrypted(address) },
+        note = stringResource(R.string.requests_unencrypted).takeIf { SeerrSession.isUnencrypted(address) },
     ) { first ->
         TvTextField(
-            label = "Server address",
+            label = stringResource(R.string.settings_server_address),
             value = address,
             onValueChange = {
                 address = it
@@ -324,7 +341,7 @@ private fun FormPanel(
             Modifier.focusRequester(confirm),
             style = if (isReady) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
         )
-        TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
+        TvButton(stringResource(R.string.common_cancel), onDismiss, style = TvButtonStyle.Submit)
     }
 }
 

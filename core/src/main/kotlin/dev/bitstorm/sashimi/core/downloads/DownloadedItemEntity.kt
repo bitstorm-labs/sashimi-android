@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.core.downloads
 
 import androidx.room.Entity
 import dev.bitstorm.sashimi.core.model.ChapterInfo
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -84,12 +85,11 @@ data class DownloadedItemEntity(
         get() = downloadStatus in ACTIVE_STATUSES
 
     /** "{series} S{n}:E{n}" for episodes, else the plain name (Swift displayTitle). */
-    val displayTitle: String
-        get() {
-            val s = seasonNumber
-            val e = episodeNumber
-            return if (seriesName != null && s != null && e != null) "$seriesName S$s:E$e" else name
-        }
+    fun displayTitle(letters: EpisodeLetters): String {
+        val s = seasonNumber
+        val e = episodeNumber
+        return if (seriesName != null && s != null && e != null) "$seriesName ${letters.code(s, e, ":")}" else name
+    }
 
     companion object {
         val ACTIVE_STATUSES =

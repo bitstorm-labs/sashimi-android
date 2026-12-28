@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.lists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListMadeWithoutTitleException
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
@@ -16,6 +17,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrTitle
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.findInLibrary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,33 +46,34 @@ internal fun launchForGood(
  * To the page that listens, or, when the viewer has left it, [late] to [elsewhere]:
  * to whichever page is open now.
  */
-internal fun MutableSharedFlow<String>.say(
-    message: String,
-    late: String = message,
-    elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+internal fun MutableSharedFlow<UiText>.say(
+    message: UiText,
+    late: UiText = message,
+    elsewhere: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) {
     if (subscriptionCount.value > 0) tryEmit(message) else elsewhere(late)
 }
 
 /** What couldn't be done, naming what it is about, for a page that has nothing to do with it. */
 internal fun lateMessage(
-    what: String,
+    what: UiText,
     e: Throwable,
-    why: String = listErrorMessage(e),
-): String =
-    if (e is ListMadeWithoutTitleException) {
-        why
-    } else {
-        "$what ${why.removePrefix("$UNREACHABLE ").removePrefix("$SERVER_PROBLEM ")}"
-    }
+    why: UiText = listErrorMessage(e),
+): UiText {
+    if (e is ListMadeWithoutTitleException) return why
+    val reasons = (why as? UiText.Sentences)?.parts ?: listOf(why)
+    // The server's part is left out where what to do about it follows: [what] has the room.
+    val isLeftOut = reasons.size > 1 && (reasons.first() == UNREACHABLE || reasons.first() == SERVER_PROBLEM)
+    return UiText.Sentences(listOf(what) + if (isLeftOut) reasons.drop(1) else reasons)
+}
 
 /** [lateMessage] about the Watchlist. */
 internal fun lateWatchlistMessage(
-    what: String,
+    what: UiText,
     e: Throwable,
-): String = lateMessage(what, e, watchlistErrorMessage(e))
+): UiText = lateMessage(what, e, watchlistErrorMessage(e))
 
-internal const val PLEX_STILL_LINKED = "Couldn't disconnect Plex from your Watchlist."
+internal val PLEX_STILL_LINKED = uiText(R.string.lists_plex_disconnect_failed)
 
 // MARK: - ＋ Add
 
@@ -78,7 +82,7 @@ data class WatchlistAddUiState(
     val isSearching: Boolean = false,
     /** The last answer for the text in the box; null before the first search. */
     val result: WatchlistSearchResult? = null,
-    val error: String? = null,
+    val error: UiText? = null,
     /** The page's own adds since the search ([WatchlistV2.key] → entry id), on top of the server's onWatchlist. */
     val added: Map<String, String> = emptyMap(),
     /** Adds on their way to the server. */
@@ -92,13 +96,13 @@ data class WatchlistAddUiState(
 /** ＋ Add's search (watchlist v2 §2): debounced, the stale reply dropped, ＋ adds straight from the list. */
 class WatchlistAddViewModel(
     private val service: WatchlistService = ServiceLocator.watchlist,
-    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    private val linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WatchlistAddUiState())
     val state: StateFlow<WatchlistAddUiState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     private var searchJob: Job? = null
 
@@ -155,7 +159,7 @@ class WatchlistAddViewModel(
                 .onFailure {
                     _messages.say(
                         watchlistErrorMessage(it),
-                        lateWatchlistMessage("Couldn't add “${hit.title}” to your Watchlist.", it),
+                        lateWatchlistMessage(uiText(R.string.lists_watchlist_add_failed_named, hit.title), it),
                         linker::notice,
                     )
                 }
@@ -181,7 +185,7 @@ sealed interface TitleDetailsState {
     data object Unavailable : TitleDetailsState
 
     data class Failed(
-        val message: String,
+        val message: UiText,
     ) : TitleDetailsState
 }
 
@@ -210,13 +214,13 @@ class WatchlistTitleViewModel(
     val ref: WatchlistTitleRef,
     private val service: WatchlistService = ServiceLocator.watchlist,
     private val seerr: SeerrSession = ServiceLocator.seerr,
-    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    private val linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WatchlistTitleUiState())
     val state: StateFlow<WatchlistTitleUiState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     /** Request / Requested, from the person's own Seerr session; null when not signed in or no TMDB id. */
     private val _request = MutableStateFlow<SeerrTitle?>(null)
@@ -267,7 +271,7 @@ class WatchlistTitleViewModel(
         loadPatience =
             offerTryAgainAfterAWhile {
                 val isWaiting = it.details == TitleDetailsState.Loading
-                val details = if (isWaiting) TitleDetailsState.Failed("Couldn't load the details.") else it.details
+                val details = if (isWaiting) TitleDetailsState.Failed(uiText(R.string.lists_details_load_failed)) else it.details
                 it.copy(details = details, watchlistFailed = !it.watchlistKnown)
             }
         loadJob?.cancel()
@@ -332,8 +336,9 @@ class WatchlistTitleViewModel(
                 }
             }.onSuccess { id -> if (save == saves) _state.update { it.copy(entryId = id) } }
                 .onFailure {
-                    val what = if (entryId != null) "remove “${ref.title}” from" else "add “${ref.title}” to"
-                    _messages.say(watchlistErrorMessage(it), lateWatchlistMessage("Couldn't $what your Watchlist.", it), linker::notice)
+                    val failed =
+                        if (entryId != null) R.string.lists_watchlist_remove_failed_named else R.string.lists_watchlist_add_failed_named
+                    _messages.say(watchlistErrorMessage(it), lateWatchlistMessage(uiText(failed, ref.title), it), linker::notice)
                 }
             // Not a newer one's, made after this one was given up on.
             if (save == saves) {

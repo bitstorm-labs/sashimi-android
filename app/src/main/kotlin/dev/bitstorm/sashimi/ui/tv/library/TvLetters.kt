@@ -24,6 +24,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -31,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
@@ -75,6 +77,12 @@ internal fun TvLetters(
             }.focusGroup(),
     ) {
         for (letter in letters) {
+            val spoken =
+                if (letter == '#') {
+                    stringResource(R.string.library_numbers_and_symbols)
+                } else {
+                    stringResource(R.string.library_letter, letter.toString())
+                }
             val interaction = remember { TvInteractionSource() }
             val highlighted = interaction.isHighlighted()
             Box(
@@ -85,7 +93,7 @@ internal fun TvLetters(
                     .tvClickable(interaction) { onLetter(letter) }
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (letter == '#') "Numbers and symbols" else "Letter $letter"
+                        contentDescription = spoken
                     }.then(
                         if (highlighted) {
                             Modifier.scale(1.2f).background(SashimiAccent, RoundedCornerShape(3.dp))

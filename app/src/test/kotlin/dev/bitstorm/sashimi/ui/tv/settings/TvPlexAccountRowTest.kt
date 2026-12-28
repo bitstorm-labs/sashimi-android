@@ -9,13 +9,17 @@ import androidx.lifecycle.viewModelScope
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.NoSeerrSettings
 import dev.bitstorm.sashimi.PlexStandIn
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.PlexSetting
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.plex.PlexSignOut
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
 import dev.bitstorm.sashimi.ui.settings.PlexAccountState
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -39,7 +43,13 @@ class TvPlexAccountRowTest {
     private val plex = PlexStandIn()
     private val scope = CoroutineScope(Dispatchers.Unconfined)
     private val jellyfin = HeldServer()
-    private val linker = WatchlistPlexLinker(WatchlistService(jellyfin.client), scope, isAdmin = { false })
+    private val linker =
+        WatchlistPlexLinker(
+            WatchlistService(jellyfin.client),
+            scope,
+            isAdmin = { false },
+            linkedNotice = uiText(R.string.plex_watchlist_linked),
+        )
     private val signOut = PlexSignOut(plex.account, plex.session, SeerrSession(NoSeerrSettings, plex.tokens), linker)
 
     @Test
@@ -68,7 +78,7 @@ class TvPlexAccountRowTest {
     fun `while signing out waits for the Watchlist's server it says so, and can't be asked for twice`() {
         runBlocking { plex.account.adopt("account-token") }
         jellyfin.fail(UNLINK)
-        val said = mutableListOf<String>()
+        val said = mutableListOf<UiText>()
         val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
         var row: TvSettingRow? = null
         compose.setContent {
@@ -94,6 +104,7 @@ class TvPlexAccountRowTest {
         assertEquals("asked once", 1, unlinks)
         assertTrue(
             vm.message.value
+                ?.english()
                 .orEmpty()
                 .startsWith("Couldn't disconnect your Watchlist"),
         )
@@ -104,7 +115,7 @@ class TvPlexAccountRowTest {
     fun `that it failed is said elsewhere once Settings has been left`() {
         runBlocking { plex.account.adopt("account-token") }
         jellyfin.fail(UNLINK)
-        val said = mutableListOf<String>()
+        val said = mutableListOf<UiText>()
         val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
         val held = jellyfin.hold()
         compose.runOnUiThread {
@@ -114,7 +125,7 @@ class TvPlexAccountRowTest {
         jellyfin.resume()
         held.release()
         compose.waitUntil(5_000) { said.size == 1 }
-        assertTrue(said.single().startsWith("Couldn't disconnect your Watchlist"))
+        assertTrue(said.single().english().startsWith("Couldn't disconnect your Watchlist"))
     }
 
     /** Signs out, and has somebody else sign in to Jellyfin while its server is slow to answer. */
@@ -132,7 +143,7 @@ class TvPlexAccountRowTest {
     @Test
     fun `somebody else who has signed in meanwhile is told that it stopped, not about a Watchlist of theirs`() {
         runBlocking { plex.account.adopt("account-token") }
-        val said = mutableListOf<String>()
+        val said = mutableListOf<UiText>()
         val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
         var row: TvSettingRow? = null
         compose.setContent {
@@ -145,7 +156,7 @@ class TvPlexAccountRowTest {
         vm.signOutInterrupted()
         compose.waitUntil(5_000) { vm.message.value != null }
         compose.waitForIdle()
-        assertEquals(STOPPED, vm.message.value)
+        assertEquals(STOPPED, vm.message.value?.english())
         compose.onNodeWithText(STOPPED).assertExists()
         assertEquals("on a TV", STOPPED, (row as TvSettingRow.Choice).subtitle)
         assertTrue(said.isEmpty())
@@ -154,11 +165,11 @@ class TvPlexAccountRowTest {
     @Test
     fun `nor are they on another page`() {
         runBlocking { plex.account.adopt("account-token") }
-        val said = mutableListOf<String>()
+        val said = mutableListOf<UiText>()
         val vm = PlexAccountViewModel(plex.account.account, signOut, scope, load = {}, sayElsewhere = { said += it })
         vm.signOutInterrupted { vm.viewModelScope.cancel() }
         compose.waitUntil(5_000) { said.isNotEmpty() }
-        assertEquals(listOf(STOPPED), said)
+        assertEquals(listOf(STOPPED), said.map { it.english() })
     }
 
     private companion object {

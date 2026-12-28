@@ -8,8 +8,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import dev.bitstorm.sashimi.HeldServer
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistService
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
@@ -25,7 +28,10 @@ class WatchlistLinkPromptsTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val linker = WatchlistPlexLinker(WatchlistService(HeldServer().client), CoroutineScope(Dispatchers.Main), isAdmin = { false })
+    private val linker =
+        WatchlistPlexLinker(WatchlistService(HeldServer().client), CoroutineScope(Dispatchers.Main), isAdmin = {
+            false
+        }, linkedNotice = uiText(R.string.plex_watchlist_linked))
     private var isBusy by mutableStateOf(true)
     private var account by mutableStateOf("a")
 
@@ -38,7 +44,7 @@ class WatchlistLinkPromptsTest {
     fun `it waits for the player to close, and goes when somebody else signs in`() {
         compose.setContent { WatchlistLinkPrompts(isBusy, account, linker = linker) }
         compose.waitForIdle()
-        compose.runOnIdle { linker.notice("Couldn't remove it.") }
+        compose.runOnIdle { linker.notice(UiText.Raw("Couldn't remove it.")) }
         assertSaid(0)
         isBusy = false
         assertSaid(1)
@@ -51,7 +57,7 @@ class WatchlistLinkPromptsTest {
         isBusy = false
         compose.setContent { WatchlistLinkPrompts(isBusy, account, linker = linker) }
         compose.waitForIdle()
-        compose.runOnIdle { repeat(2) { linker.notice("Couldn't remove it.") } }
+        compose.runOnIdle { repeat(2) { linker.notice(UiText.Raw("Couldn't remove it.")) } }
         assertSaid(1)
         isBusy = true
         assertSaid(0)

@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.library
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.browse.AlphabetIndex
 import dev.bitstorm.sashimi.core.browse.LibraryFilter
 import dev.bitstorm.sashimi.core.browse.LibraryGroup
@@ -25,7 +26,10 @@ import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,15 +61,15 @@ data class LibraryBrowseUiState(
      */
     val failure: ServerFailure? = null,
 ) {
-    val error: String?
-        get() = failure?.let { failed(it, "Couldn't load this library.") }
+    val error: UiText?
+        get() = failure?.let { failed(it, R.string.library_load_failed) }
 
     /**
      * Paging failed after some pages had loaded. The grid still shows what
      * arrived, so without a notice the library was silently cut short.
      */
-    val incompleteNotice: String?
-        get() = if (error != null && !isLoading && items.isNotEmpty()) "Couldn't load the rest of this library." else null
+    val incompleteNotice: UiText?
+        get() = uiText(R.string.library_load_rest_failed).takeIf { error != null && !isLoading && items.isNotEmpty() }
 
     val groups: List<LibraryGroup> by lazy(LazyThreadSafetyMode.NONE) { LibraryGroups.of(items, look.grouping) }
 
@@ -194,7 +198,7 @@ class LibraryBrowseViewModel(
      * TV library whatever the TV Shuffle setting picks. Null when there is none;
      * [say] then gets the reason. In a group, one of its titles.
      */
-    suspend fun shuffleItem(say: (String) -> Unit): BaseItemDto? {
+    suspend fun shuffleItem(say: (UiText) -> Unit): BaseItemDto? {
         _state.value.group?.let { return it.items.random() }
         return client.shuffled(libraryId, collectionType, tvShuffleMode(), say)
     }
@@ -267,7 +271,7 @@ class LibraryBrowseViewModel(
      */
     suspend fun indexForLetter(
         letter: Char,
-        say: (String) -> Unit,
+        say: (UiText) -> Unit,
     ): Int? {
         val s = _state.value
         val generation = loadGeneration
@@ -280,7 +284,7 @@ class LibraryBrowseViewModel(
             )?.let { return it }
         val index =
             runCatchingCancellable { AlphabetIndex.resolve(client, letter, queryFor(s), s.totalCount) }
-                .onFailure { if (generation == loadGeneration) say(ServerFailure.of(it).after(CANT_JUMP)) }
+                .onFailure { if (generation == loadGeneration) say(ServerFailure.of(it).after(R.string.library_jump_failed)) }
                 .getOrNull() ?: return null
         if (generation != loadGeneration) return null
         reach = maxOf(reach, index)
@@ -288,7 +292,7 @@ class LibraryBrowseViewModel(
             _state.first { generation != loadGeneration || it.items.size > index || !it.isLoading }
         if (generation != loadGeneration) return null
         if (settled.items.size > index) return index
-        settled.failure?.let { say(it.after(CANT_JUMP)) }
+        settled.failure?.let { say(it.after(R.string.library_jump_failed)) }
         return null
     }
 
@@ -384,6 +388,5 @@ class LibraryBrowseViewModel(
 
     companion object {
         private const val PAGE_SIZE = 100
-        private const val CANT_JUMP = "Couldn't jump to that letter."
     }
 }

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.detail
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -30,10 +33,11 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.PersonInfo
-import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.ui.components.WatchedGreen
+import dev.bitstorm.sashimi.ui.person.roleLine
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiSelected
 import dev.bitstorm.sashimi.ui.tv.components.TvProgressBar
@@ -45,6 +49,8 @@ import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusScale
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val EpisodeSize = DpSize(120.dp, 67.5.dp)
@@ -60,6 +66,7 @@ internal fun TvSeasonTab(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val openSeason = stringResource(R.string.detail_open_season)
     val interaction = remember { TvInteractionSource() }
     val highlighted = interaction.isHighlighted()
     val shape = RoundedCornerShape(50)
@@ -68,7 +75,7 @@ internal fun TvSeasonTab(
             .tvFocusScale(highlighted)
             .tvFocusRing(highlighted, shape)
             .background(if (isSelected) SashimiSelected else SashimiCard, shape)
-            .tvClickable(interaction, onLongClick, "Open season", onClick)
+            .tvClickable(interaction, onLongClick, openSeason, onClick)
             .semantics {
                 role = Role.Tab
                 selected = isSelected
@@ -94,7 +101,7 @@ internal fun TvEpisodeCard(
     modifier = modifier,
     shape = RoundedCornerShape(4.dp),
     onLongClick = onLongClick,
-    onLongClickLabel = "More options",
+    onLongClickLabel = stringResource(R.string.detail_more_options),
     isMarked = isCurrent,
     art = {
         AsyncImage(
@@ -106,7 +113,7 @@ internal fun TvEpisodeCard(
         if (episode.userData?.played == true) {
             Icon(
                 Icons.Filled.CheckCircle,
-                "Watched",
+                stringResource(R.string.detail_watched),
                 Modifier
                     .align(Alignment.TopEnd)
                     .padding(3.5.dp)
@@ -130,7 +137,7 @@ internal fun TvEpisodeCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            tvEpisodeCaption(episode, isYouTube),
+            tvEpisodeCaption(episode, isYouTube, LocalContext.current.resources),
             Modifier.fillMaxWidth().padding(top = 1.dp),
             color = CaptionColor,
             fontSize = 11.sp,
@@ -145,16 +152,17 @@ internal fun TvEpisodeCard(
 internal fun tvEpisodeCaption(
     episode: BaseItemDto,
     isYouTube: Boolean,
+    resources: Resources,
 ): String {
     val season = episode.parentIndexNumber
     val number = episode.indexNumber
     val lead =
         when {
             isYouTube -> Formatting.shortAirDate(episode.premiereDate)
-            season != null && number != null -> "S$season:E$number"
+            season != null && number != null -> resources.episodeLetters().code(season, number, ":")
             else -> null
         }
-    return listOfNotNull(lead, episode.runTimeTicks?.let { Formatting.runtimeMinutes(it) }).joinToString(" • ")
+    return listOfNotNull(lead, episode.runTimeTicks?.let { Formatting.runtimeMinutes(it).resolve(resources) }).joinToString(" • ")
 }
 
 @Composable
@@ -180,7 +188,7 @@ internal fun TvPersonCard(
     },
     caption = {
         PersonLine(person.name, Color.White, isName = true)
-        person.displayRole?.let { PersonLine(it, CaptionColor, isName = false) }
+        person.roleLine?.asString()?.let { PersonLine(it, CaptionColor, isName = false) }
     },
 )
 

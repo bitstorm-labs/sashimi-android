@@ -1,24 +1,30 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
 import dev.bitstorm.sashimi.core.model.YouTubeLibrary
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.ListRowData
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
+import dev.bitstorm.sashimi.ui.home.displayName
+import dev.bitstorm.sashimi.ui.home.recentlyAddedTitle
+import dev.bitstorm.sashimi.ui.lists.listRowTitle
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import dev.bitstorm.sashimi.ui.wrapped.WRAPPED_ROW_TITLE
 
 /** A row on the TV Home. [cards] is null while it loads. */
 data class TvHomeRow(
     val key: String,
-    val title: String,
+    val title: UiText,
     val cards: List<TvCardItem>?,
     val isContinueWatching: Boolean = false,
     /** A YouTube library, whose cards are round. */
     val isCircular: Boolean = false,
     /** Why there is nothing in it, with Try Again: only Continue Watching says so. */
-    val notice: String? = null,
+    val notice: UiText? = null,
     /** What was requested, in place of [cards]. */
     val requests: List<TvHomeRequest> = emptyList(),
     /** The years of Wrapped, in place of [cards]. */
@@ -59,7 +65,7 @@ fun tvHomeRows(
                         val failed = state.error.takeIf { state.continueWatching.isEmpty() && state.libraries.isNotEmpty() }
                         TvHomeRow(
                             key = row.id,
-                            title = "Continue Watching",
+                            title = uiText(R.string.home_continue_watching),
                             cards = state.continueWatching.map { TvCardItem(it, state.continueWatchingLibraryNames[it.id]) },
                             isContinueWatching = true,
                             notice = failed,
@@ -73,7 +79,7 @@ fun tvHomeRows(
                         requests
                             ?.takeIf {
                                 state.libraries.isNotEmpty()
-                            }?.let { TvHomeRow(key = row.id, title = it.title, cards = emptyList(), requests = it.requests) }
+                            }?.let { TvHomeRow(key = row.id, title = UiText.Raw(it.title), cards = emptyList(), requests = it.requests) }
                     HomeRowConfig.Kind.CHANNELS ->
                         TvHomeRow(key = row.id, title = row.displayName, cards = emptyList(), channels = channels)
                             .takeIf { state.libraries.isNotEmpty() }
@@ -94,7 +100,7 @@ private fun wrappedRow(
     if (years.isEmpty() || state.libraries.isEmpty()) {
         emptyList()
     } else {
-        listOf(TvHomeRow(key = "wrapped", title = WRAPPED_ROW_TITLE, cards = emptyList(), wrappedYears = years))
+        listOf(TvHomeRow(key = "wrapped", title = UiText.Raw(WRAPPED_ROW_TITLE), cards = emptyList(), wrappedYears = years))
     }
 
 private fun libraryRow(
@@ -105,7 +111,7 @@ private fun libraryRow(
     val isYouTube = YouTubeLibrary.matches(name)
     return TvHomeRow(
         key = row.id,
-        title = "Recently Added $name".removeSuffix(" - Videos"),
+        title = recentlyAddedTitle(name),
         cards =
             data?.items?.map { item ->
                 TvCardItem(item, name, newCount = data.badgeCounts[item.seriesId ?: item.id], isCircular = isYouTube)
@@ -122,7 +128,7 @@ private fun listRow(
     data?.let {
         TvHomeRow(
             key = row.id,
-            title = it.list.rowTitle,
+            title = listRowTitle(it.list.rowTitle),
             cards = it.list.items.map { card -> TvCardItem(card.item, isNew = card.display.id in it.newIds) },
         )
     }

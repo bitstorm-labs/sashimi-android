@@ -27,10 +27,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
@@ -39,10 +42,12 @@ import dev.bitstorm.sashimi.ui.lists.ListDetailViewModel
 import dev.bitstorm.sashimi.ui.lists.countLine
 import dev.bitstorm.sashimi.ui.lists.itemSpotlight
 import dev.bitstorm.sashimi.ui.lists.listByline
+import dev.bitstorm.sashimi.ui.lists.titleCount
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.detail.MORE_KEY
@@ -128,8 +133,7 @@ internal fun TvListDetail(
             CircularProgressIndicator(middle, color = SashimiAccent)
         } else {
             // Which of the two, the server doesn't say.
-            val gone = "It was deleted, or is no longer shared with you."
-            TvCannotLoad(failure, "this list", state.isLoading, actions.onRetry, actions.onBack, gone)
+            TvCannotLoad(failure, TvPage.LIST, state.isLoading, actions.onRetry, actions.onBack, R.string.lists_deleted_or_unshared)
         }
         return@Box
     }
@@ -141,6 +145,9 @@ internal fun TvListDetail(
     val images = LocalImageUrls.current
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
 
+    // Resolved by plain functions: the menus' rows are built at the press.
+    val resources = LocalContext.current.resources
+
     /** A series card stands for its first episode and doesn't know what was watched; the series itself does, once looked at. */
     fun current(card: ListItem): BaseItemDto =
         if (card.item.userData != null) card.item else card.item.copy(userData = spotlit.items[card.item.id]?.userData)
@@ -150,44 +157,77 @@ internal fun TvListDetail(
         if (!list.isMine) return emptyList()
         val place = list.items.indexOfFirst { it.display.id == card.display.id }
         return listOfNotNull(
-            TvMenuRow("Move Earlier", Icons.AutoMirrored.Filled.ArrowBack) { actions.onMove(card, -1) }.takeIf { place > 0 },
-            TvMenuRow("Move Later", Icons.AutoMirrored.Filled.ArrowForward) { actions.onMove(card, 1) }.takeIf {
+            TvMenuRow(
+                resources.getString(R.string.lists_move_earlier),
+                Icons.AutoMirrored.Filled.ArrowBack,
+            ) { actions.onMove(card, -1) }.takeIf {
+                place >
+                    0
+            },
+            TvMenuRow(
+                resources.getString(R.string.lists_move_later),
+                Icons.AutoMirrored.Filled.ArrowForward,
+            ) { actions.onMove(card, 1) }.takeIf {
                 place <
                     list.items.lastIndex
             },
-            TvMenuRow("Remove from List", Icons.Filled.RemoveCircleOutline) { actions.onRemove(card) },
+            TvMenuRow(resources.getString(R.string.lists_remove_from_list), Icons.Filled.RemoveCircleOutline) { actions.onRemove(card) },
         )
     }
 
     fun listRows(): List<TvMenuRow> =
         listOfNotNull(
-            TvMenuRow("Rename", Icons.Filled.Edit) { isRenaming = true },
+            TvMenuRow(resources.getString(R.string.lists_rename), Icons.Filled.Edit) { isRenaming = true },
             TvMenuRow(
-                if (list.isPublic) "Make Private" else "Make Public",
+                resources.getString(if (list.isPublic) R.string.lists_make_private else R.string.lists_make_public),
                 if (list.isPublic) Icons.Filled.Lock else Icons.Filled.Public,
             ) { actions.onSetPublic(!list.isPublic) }.takeUnless { state.publicSaving },
-            TvMenuRow("Delete List", Icons.Filled.Delete, startsGroup = true) { asksToDelete = true },
+            TvMenuRow(resources.getString(R.string.lists_delete_list), Icons.Filled.Delete, startsGroup = true) { asksToDelete = true },
         )
     TvSpotlight(
-        overline = "${list.name} · ${if (list.count == 1) "1 title" else "${list.count} titles"}",
+        overline = stringResource(R.string.lists_two_facts, list.name, titleCount(list.count)),
         note = listOfNotNull(listByline(list), countLine(list, state)).joinToString(" · "),
         entries = list.items,
         key = { it.display.id },
         title = ::cardName,
         selectedKey = spotlit.key,
         spotlight = item?.let { itemSpotlight(it, images, imageWidth) },
-        emptyText = if (list.isMine) "Nothing here yet. Use Add to List on a movie or show." else "This list is empty.",
+        emptyText = stringResource(if (list.isMine) R.string.lists_empty_own else R.string.lists_empty),
         buttons =
             listOfNotNull(
-                item?.let { TvDetailButton(PLAY_KEY, "Play", Icons.Filled.PlayArrow) { actions.onPlay(it) } },
-                item?.let { TvDetailButton("DETAILS", "Details", Icons.Outlined.Info) { actions.onOpen(it.id) } },
-                TvDetailButton("SHUFFLE", "Shuffle", Icons.Filled.Shuffle, onClick = actions.onShuffle).takeIf { list.items.isNotEmpty() },
-                if (state.subscribed) {
-                    TvDetailButton("SUBSCRIBE", "Subscribed", Icons.Filled.Check, isOn = true, onClick = actions.onToggleSubscribe)
-                } else {
-                    TvDetailButton("SUBSCRIBE", "Subscribe", Icons.Filled.Add, onClick = actions.onToggleSubscribe)
+                item?.let { TvDetailButton(PLAY_KEY, stringResource(R.string.common_play), Icons.Filled.PlayArrow) { actions.onPlay(it) } },
+                item?.let {
+                    TvDetailButton(
+                        "DETAILS",
+                        stringResource(R.string.lists_details),
+                        Icons.Outlined.Info,
+                    ) { actions.onOpen(it.id) }
                 },
-                TvDetailButton(MORE_KEY, "Edit List", Icons.Filled.Edit) {}.takeIf { list.isMine },
+                TvDetailButton(
+                    "SHUFFLE",
+                    stringResource(R.string.common_shuffle),
+                    Icons.Filled.Shuffle,
+                    onClick = actions.onShuffle,
+                ).takeIf {
+                    list.items.isNotEmpty()
+                },
+                if (state.subscribed) {
+                    TvDetailButton(
+                        "SUBSCRIBE",
+                        stringResource(R.string.lists_subscribed),
+                        Icons.Filled.Check,
+                        isOn = true,
+                        onClick = actions.onToggleSubscribe,
+                    )
+                } else {
+                    TvDetailButton(
+                        "SUBSCRIBE",
+                        stringResource(R.string.lists_subscribe),
+                        Icons.Filled.Add,
+                        onClick = actions.onToggleSubscribe,
+                    )
+                },
+                TvDetailButton(MORE_KEY, stringResource(R.string.lists_edit_list), Icons.Filled.Edit) {}.takeIf { list.isMine },
             ),
         actions =
             TvSpotlightActions(
@@ -208,8 +248,8 @@ internal fun TvListDetail(
     }
     if (isRenaming) {
         TvListNamePanel(
-            title = "Rename List",
-            confirmLabel = "Rename",
+            title = stringResource(R.string.lists_rename_list),
+            confirmLabel = stringResource(R.string.lists_rename),
             onDismiss = { isRenaming = false },
             onDone = { name, _ ->
                 isRenaming = false
@@ -221,11 +261,11 @@ internal fun TvListDetail(
     }
     if (asksToDelete) {
         TvDialog(
-            title = "Delete “${list.name}”?",
-            text = "It disappears for everyone subscribed to it. The movies and shows stay in your library.",
-            dismissLabel = "Cancel",
+            title = stringResource(R.string.lists_delete_question, list.name),
+            text = stringResource(R.string.lists_delete_explained),
+            dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = { asksToDelete = false },
-            confirmLabel = "Delete",
+            confirmLabel = stringResource(R.string.common_delete),
             onConfirm = {
                 asksToDelete = false
                 actions.onDelete()

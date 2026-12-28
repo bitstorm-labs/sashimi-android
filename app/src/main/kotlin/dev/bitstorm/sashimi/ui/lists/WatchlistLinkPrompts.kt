@@ -12,10 +12,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.LinkPrompt
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
 
 /**
  * The Watchlist's Plex questions and notices, hosted once over the whole app:
@@ -32,12 +36,16 @@ internal fun WatchlistLinkPrompts(
     /** Who is signed in: what was said to one is taken off the screen for the next. */
     account: String?,
     modifier: Modifier = Modifier,
-    linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) {
+    val context = LocalContext.current
     val prompt by linker.prompt.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val busy by rememberUpdatedState(isBusy)
-    LaunchedEffect(linker, account) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(
+        linker,
+        account,
+    ) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
 
     // One that is up already goes, rather than staying over the film.
     LaunchedEffect(isBusy) { if (isBusy) snackbar.currentSnackbarData?.dismiss() }
@@ -52,18 +60,18 @@ internal fun WatchlistLinkPrompts(
                 onDismissRequest = { linker.answer(false) },
                 text = {
                     Text(
-                        "Also sync your Watchlist with this Plex account? Your Jellyfin server will keep a Plex sign-in to do it.",
+                        stringResource(R.string.lists_sync_explained),
                     )
                 },
-                confirmButton = { TextButton(onClick = { linker.answer(true) }) { Text("Sync") } },
-                dismissButton = { TextButton(onClick = { linker.answer(false) }) { Text("Not now") } },
+                confirmButton = { TextButton(onClick = { linker.answer(true) }) { Text(stringResource(R.string.lists_sync)) } },
+                dismissButton = { TextButton(onClick = { linker.answer(false) }) { Text(stringResource(R.string.common_not_now)) } },
             )
         is LinkPrompt.Replace ->
             AlertDialog(
                 onDismissRequest = { linker.answer(false) },
-                text = { Text("Sync your Watchlist with Plex account ${p.username} instead?") },
-                confirmButton = { TextButton(onClick = { linker.answer(true) }) { Text("Switch") } },
-                dismissButton = { TextButton(onClick = { linker.answer(false) }) { Text("Keep") } },
+                text = { Text(stringResource(R.string.lists_sync_instead, p.username)) },
+                confirmButton = { TextButton(onClick = { linker.answer(true) }) { Text(stringResource(R.string.lists_switch)) } },
+                dismissButton = { TextButton(onClick = { linker.answer(false) }) { Text(stringResource(R.string.lists_keep)) } },
             )
         null -> Unit
     }

@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import dev.bitstorm.sashimi.untilOnMain
 import kotlinx.coroutines.runBlocking
@@ -61,6 +62,11 @@ class PlayerOfflineRouteTest {
         val vm = ViewModelProvider(compose.activity)["player-active-e1--", PlayerViewModel::class.java]
         untilOnMain("it plays") { vm.player.mediaItemCount > 0 && !vm.state.value.isLoading }
         vm.selectQuality(QualityOption.P720)
-        assertEquals("the active server isn't the one it plays with", PlayerViewModel.NO_SERVER_MESSAGE, vm.state.value.notice)
+        assertEquals(
+            "the active server isn't the one it plays with",
+            "To change the quality, sign in to the server this download is from.",
+            vm.state.value.notice
+                ?.english(),
+        )
     }
 }

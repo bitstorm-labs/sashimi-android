@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -33,12 +35,12 @@ internal fun TvServerUnavailable(onExit: () -> Unit) =
         val close = remember { FocusRequester() }
         TvFirstFocus(close)
         Text(
-            "The saved session for this title's server is unavailable. Reconnect it in Settings, then try again.",
+            stringResource(R.string.detail_tv_session_unavailable),
             Modifier.announced().widthIn(max = 560.dp),
             color = Color.White,
             fontSize = 18.sp,
             lineHeight = 24.sp,
             textAlign = TextAlign.Center,
         )
-        TvButton("Close", onExit, Modifier.focusRequester(close), style = TvButtonStyle.Large)
+        TvButton(stringResource(R.string.common_close), onExit, Modifier.focusRequester(close), style = TvButtonStyle.Large)
     }

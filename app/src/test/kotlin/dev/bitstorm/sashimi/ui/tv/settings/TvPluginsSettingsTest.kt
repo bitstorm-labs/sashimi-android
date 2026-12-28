@@ -7,11 +7,15 @@ import android.view.KeyEvent.KEYCODE_DPAD_DOWN
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Checking
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Failed
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Ready
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.plugins.PluginsOfFableHouse
+import dev.bitstorm.sashimi.ui.plugins.detailWords
+import dev.bitstorm.sashimi.ui.plugins.titleWords
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,11 +37,13 @@ class TvPluginsSettingsTest {
     private var refreshes = 0
     private var state by mutableStateOf<ServerPluginsState>(Checking())
 
+    private val resources get() = ApplicationProvider.getApplicationContext<Application>().resources
+
     private fun show() =
         tv.show {
             val ui = PluginsOfFableHouse.ui(state) { refreshes++ }
             TvSettings(
-                rows = { pluginRows(ui) },
+                rows = { pluginRows(ui, resources) },
                 onSignOut = {},
                 start = TvSettingsSection.PLUGINS,
                 intro = { pluginsIntro(ui) },
@@ -57,7 +63,10 @@ class TvPluginsSettingsTest {
         show()
         val badges = listOf("Active", "Restart needed", "Not installed", "Not installed", "2 providers")
         PluginsOfFableHouse.forAdmin.rows.zip(badges).forEach { (row, badge) ->
-            assertEquals(listOfNotNull(row.plugin.title, row.version, badge, row.detail, row.providers), tv.focusedSpeech())
+            assertEquals(
+                listOfNotNull(row.plugin.titleWords.english(), row.version, badge, row.detailWords.english(), row.providers),
+                tv.focusedSpeech(),
+            )
             assertTrue(tv.focusIsOnScreen())
             tv.press(KEYCODE_DPAD_CENTER)
             assertEquals("a plugin is only to read", 0, refreshes)

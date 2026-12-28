@@ -17,7 +17,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -25,8 +28,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
-import dev.bitstorm.sashimi.core.detail.SeasonPage
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.SeriesStatusBadge
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
@@ -36,13 +39,19 @@ import dev.bitstorm.sashimi.ui.detail.DetailUiState
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.detail.MediaBadge
 import dev.bitstorm.sashimi.ui.detail.StatusBadge
+import dev.bitstorm.sashimi.ui.detail.seasonSummary
+import dev.bitstorm.sashimi.ui.detail.seasonTitle
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.uiPlural
 
 /** The viewer's settings that change how a title's facts read. */
 data class TvDetailSettings(
@@ -90,7 +99,7 @@ private fun TitleWords(
     isYouTube: Boolean,
     overview: String,
 ) {
-    val title = tvTitle(item, isYouTube)
+    val title = tvTitle(item, isYouTube, episodeLetters())
     val images = LocalImageUrls.current
     val logoWidth = rememberImageWidth(300.dp)
     // Channels have no logos.
@@ -122,13 +131,14 @@ private fun TitleWords(
 internal fun tvTitle(
     item: BaseItemDto,
     isYouTube: Boolean,
+    letters: EpisodeLetters,
 ): String {
     val season = item.parentIndexNumber
     val episode = item.indexNumber
     return when {
         item.type != ItemType.EPISODE -> item.name.cleanedYouTubeTitle()
         isYouTube || season == null || episode == null -> item.name
-        else -> "S$season:E$episode · ${item.name}"
+        else -> "${letters.code(season, episode, ":")} · ${item.name}"
     }
 }
 
@@ -140,14 +150,17 @@ private fun Facts(
 ) {
     val isSeries = item.type == ItemType.SERIES
     FactRow(Modifier.padding(top = 6.dp)) {
-        Fact(tvFacts(state, item).joinToString(" • "))
+        val context = LocalContext.current
+        // Read so that a change of language composes this again.
+        LocalConfiguration.current
+        Fact(tvFacts(state, item).joinToString(" • ") { it.resolve(context.resources) })
         if (isSeries) {
             Ratings(state, item, separator = true)
             Status(state, item)
         } else {
             item.runTimeTicks?.let { Formatting.endsAt(it, settings.use24Hour) }?.let {
                 Dot()
-                Fact(it, EndsColor)
+                Fact(it.asString(), EndsColor)
             }
         }
     }
@@ -171,12 +184,12 @@ private fun Facts(
 internal fun tvFacts(
     state: DetailUiState,
     item: BaseItemDto,
-): List<String> {
+): List<UiText> {
     if (item.type != ItemType.SERIES) return Formatting.detailMetadata(item)
     // Specials aren't a season anyone counts.
     val count = state.seasons.count { it.indexNumber != 0 }.takeIf { it > 0 } ?: item.childCount
-    val seasons = count?.takeIf { it > 0 }?.let { if (it == 1) "1 Season" else "$it Seasons" }
-    return listOfNotNull(item.productionYear?.toString(), seasons)
+    val seasons = count?.takeIf { it > 0 }?.let { uiPlural(R.plurals.detail_seasons, it) }
+    return listOfNotNull(item.productionYear?.toString()?.let(UiText::Raw), seasons)
 }
 
 @Composable
@@ -192,7 +205,8 @@ private fun RowScope.Ratings(
     }
     (item.criticRating ?: state.seriesCriticRating)?.let {
         if (separator) Dot()
-        Rating("🍅 $it%", Modifier.semantics { contentDescription = "Rotten Tomatoes $it%" })
+        val spoken = stringResource(R.string.detail_rotten_tomatoes, it)
+        Rating("🍅 ${stringResource(R.string.downloads_percent, it)}", Modifier.semantics { contentDescription = spoken })
     }
 }
 
@@ -229,8 +243,8 @@ private fun SeasonWords(
     season: BaseItemDto,
 ) {
     Text(
-        season.seriesName ?: season.name,
-        Modifier.announced(season.seriesName, season.name),
+        season.seriesName ?: seasonTitle(season).asString(),
+        Modifier.announced(season.seriesName, seasonTitle(season).asString()),
         fontSize = 23.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Bold,
@@ -238,7 +252,7 @@ private fun SeasonWords(
         overflow = TextOverflow.Ellipsis,
     )
     Text(
-        if (state.episodes.isEmpty()) season.name else SeasonPage.subtitle(season, state.episodes),
+        if (state.episodes.isEmpty()) seasonTitle(season).asString() else seasonSummary(season, state.episodes).asString(),
         Modifier.padding(top = 8.dp),
         color = SashimiTextSecondary,
         fontSize = 15.sp,

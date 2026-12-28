@@ -12,16 +12,7 @@ data class SeasonPlayTarget(
     val resume: Boolean,
     /** Every episode is watched, so this replays E1 from its start. */
     val fromBeginning: Boolean,
-) {
-    /** "Play S2·E6" / "Resume S2·E6". */
-    val label: String
-        get() {
-            val verb = if (resume) "Resume" else "Play"
-            val s = episode.parentIndexNumber
-            val e = episode.indexNumber
-            return if (s != null && e != null) "$verb S$s·E$e" else verb
-        }
-}
+)
 
 /** A button in the season page's action row, in order. */
 enum class SeasonPageButton { PLAY, MARK_SEASON, DOWNLOAD_SEASON, SERIES }
@@ -47,17 +38,6 @@ object SeasonPage {
         }
         val first = episodes.firstOrNull() ?: return null
         return SeasonPlayTarget(first, resume = false, fromBeginning = true)
-    }
-
-    /** "Season 2 · 8 episodes · 5 of 8 watched". */
-    fun subtitle(
-        season: BaseItemDto,
-        episodes: List<BaseItemDto>,
-    ): String {
-        val count = episodes.size
-        val watched = episodes.count { it.userData?.played == true }
-        val noun = if (count == 1) "episode" else "episodes"
-        return "${season.name} · $count $noun · $watched of $count watched"
     }
 
     /** Mark Season Watched, or Unwatched once every episode is watched. */

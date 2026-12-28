@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- "Wrapped" is the name of the year-in-review feature. -->
+    <string name="wrapped_hide">Hide Wrapped</string>
+    <!-- %1$d is a year. Read out: what a press does. -->
+    <string name="wrapped_open">Open your %1$d Wrapped</string>
+    <string name="wrapped_options">Wrapped options</string>
+    <string name="wrapped_see_your_year">See your year on Sashimi</string>
+    <!-- %1$d is a year. -->
+    <string name="wrapped_home_title">Your %1$d, wrapped</string>
+    <!-- %1$d is a year. Large, on two lines. -->
+    <string name="wrapped_intro">Your %1$d,\nwrapped</string>
+    <!-- %1$d is a year. -->
+    <string name="wrapped_your_year">Your %1$d</string>
+    <!-- Above a number of hours. -->
+    <string name="wrapped_you_watched_for">You watched for</string>
+    <!-- Above a number of episodes or movies. -->
+    <string name="wrapped_you_watched">You watched</string>
+    <string name="wrapped_show_of_year_lead">Your show of the year</string>
+    <string name="wrapped_movie_of_year_lead">Your movie of the year</string>
+    <string name="wrapped_top_genre_lead">Your top genre</string>
+    <string name="wrapped_biggest_day">Biggest day</string>
+    <string name="wrapped_longest_streak">Longest streak</string>
+    <!-- Verb, a button: share a picture. -->
+    <string name="wrapped_share">Share</string>
+    <string name="wrapped_share_failed">Couldn\'t share your year</string>
+    <string name="wrapped_paused">Paused</string>
+    <!-- Read out: go to the next card. -->
+    <string name="wrapped_next">Next</string>
+    <!-- %1$s is a number of hours. -->
+    <plurals name="wrapped_hours">
+        <item quantity="one">%1$s hour</item>
+        <item quantity="other">%1$s hours</item>
+    </plurals>
+    <!-- %1$s is a number of days. -->
+    <plurals name="wrapped_days_of_watching">
+        <item quantity="one">That\'s %1$s day of watching</item>
+        <item quantity="other">That\'s %1$s days of watching</item>
+    </plurals>
+    <!-- Hours, short, after a number (%1$s). The space is a no-break space. -->
+    <string name="wrapped_short_hours">%1$s\u00A0h</string>
+    <!-- %1$s is a number of episodes. -->
+    <plurals name="wrapped_episodes">
+        <item quantity="one">%1$s episode</item>
+        <item quantity="other">%1$s episodes</item>
+    </plurals>
+    <!-- %1$s is a number of movies. -->
+    <plurals name="wrapped_movies">
+        <item quantity="one">%1$s movie</item>
+        <item quantity="other">%1$s movies</item>
+    </plurals>
+    <!-- Under a number of episodes. %1$s is a number of movies. -->
+    <plurals name="wrapped_plus_movies">
+        <item quantity="one">plus %1$s movie</item>
+        <item quantity="other">plus %1$s movies</item>
+    </plurals>
+    <string name="wrapped_watched_once">Watched once</string>
+    <!-- %1$s is a number above one. -->
+    <plurals name="wrapped_watched_times">
+        <item quantity="one">Watched %1$s time</item>
+        <item quantity="other">Watched %1$s times</item>
+    </plurals>
+    <!-- %1$s is a number of days. -->
+    <plurals name="wrapped_day_count">
+        <item quantity="one">%1$s day</item>
+        <item quantity="other">%1$s days</item>
+    </plurals>
+    <!-- A time of day in the morning. %1$d is the hour on a 12 hour clock, %2$d on a 24 hour clock: use either. -->
+    <string name="wrapped_hour_am">%1$d\u00A0am</string>
+    <!-- A time of day after noon. %1$d is the hour on a 12 hour clock, %2$d on a 24 hour clock: use either. -->
+    <string name="wrapped_hour_pm">%1$d\u00A0pm</string>
+    <!-- Above "Early bird". -->
+    <string name="wrapped_early_bird_lead">You\'re an</string>
+    <string name="wrapped_early_bird">Early bird</string>
+    <!-- Above "Daytime viewer". -->
+    <string name="wrapped_daytime_lead">You\'re a</string>
+    <string name="wrapped_daytime">Daytime viewer</string>
+    <!-- Above "Prime-time viewer". -->
+    <string name="wrapped_prime_time_lead">You\'re a</string>
+    <string name="wrapped_prime_time">Prime-time viewer</string>
+    <!-- Above "Night owl". -->
+    <string name="wrapped_night_owl_lead">You\'re a</string>
+    <string name="wrapped_night_owl">Night owl</string>
+    <!-- %1$s is a date, "Jan 26". -->
+    <string name="wrapped_since">Since %1$s</string>
+    <!-- %1$s is a length of time or a date, %2$s another fact. -->
+    <string name="wrapped_two_facts">%1$s · %2$s</string>
+    <!-- %1$d is how many shows are listed. -->
+    <plurals name="wrapped_top_shows">
+        <item quantity="one">Your top %1$d show</item>
+        <item quantity="other">Your top %1$d shows</item>
+    </plurals>
+    <!-- %1$s is a time of day. Keep the no-break space before it. -->
+    <string name="wrapped_peak_hour">Most of your watching was around\u00A0%1$s</string>
+    <string name="wrapped_show_of_year">Show of the year</string>
+    <string name="wrapped_movie_of_year">Movie of the year</string>
+    <!-- Label over a number of hours. -->
+    <string name="wrapped_stat_watched">Watched</string>
+    <string name="wrapped_stat_episodes">Episodes</string>
+    <string name="wrapped_stat_movies">Movies</string>
+    <string name="wrapped_stat_top_genre">Top genre</string>
+    <!-- Label over "Night owl" and the like. -->
+    <string name="wrapped_stat_viewer">Viewer</string>
+</resources>

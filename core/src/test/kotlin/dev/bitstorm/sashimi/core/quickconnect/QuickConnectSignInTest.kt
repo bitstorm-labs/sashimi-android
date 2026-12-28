@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.network.SignInMessages
+import dev.bitstorm.sashimi.core.network.SignInFailure
 import dev.bitstorm.sashimi.core.session.SessionError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -205,7 +205,7 @@ class QuickConnectSignInTest {
             passPolls(10)
 
             assertEquals(3, service.polls)
-            assertEquals(QuickConnectSignInPhase.Failed(SignInMessages.TIMED_OUT), model.phase.value)
+            assertEquals(QuickConnectSignInPhase.Failed(QuickConnectFailure.SignIn(SignInFailure.TIMED_OUT)), model.phase.value)
         }
 
     @Test
@@ -220,7 +220,7 @@ class QuickConnectSignInTest {
             model.start(SERVER)
             passPolls(3)
 
-            assertEquals(QuickConnectSignInPhase.Failed("Quick Connect is turned off on this server."), model.phase.value)
+            assertEquals(QuickConnectSignInPhase.Failed(QuickConnectFailure.TurnedOff), model.phase.value)
             assertEquals(0, service.polls)
         }
 
@@ -235,7 +235,7 @@ class QuickConnectSignInTest {
             passPolls(5)
 
             assertEquals(1, service.signedInSecrets.size)
-            assertEquals(QuickConnectSignInPhase.Failed(QuickConnectSignIn.REFUSED_MESSAGE), model.phase.value)
+            assertEquals(QuickConnectSignInPhase.Failed(QuickConnectFailure.SignInRefused), model.phase.value)
         }
 
     @Test
@@ -261,15 +261,16 @@ class QuickConnectSignInTest {
             model.start(SERVER)
             passPolls(1)
 
-            assertEquals(QuickConnectSignInPhase.Failed("That server and user are already added."), model.phase.value)
+            assertEquals(QuickConnectSignInPhase.Failed(QuickConnectFailure.Session(SessionError.DuplicateServer)), model.phase.value)
         }
 
     @Test
     fun `an unknown error never puts its own text on screen`() {
         val leaky = IllegalStateException("GET $SERVER/QuickConnect/Connect?secret=abc123")
-        for (error in listOf(leaky, JellyfinError.NetworkError(leaky))) {
-            assertFalse(QuickConnectSignIn.message(error).contains("abc123"))
-        }
+        // What the app says for these two is checked there, in ErrorWordsTest.
+        assertEquals(QuickConnectFailure.Unknown, QuickConnectSignIn.failure(leaky))
+        val network = JellyfinError.NetworkError(leaky)
+        assertEquals(QuickConnectFailure.Server(network), QuickConnectSignIn.failure(network))
     }
 
     @Test

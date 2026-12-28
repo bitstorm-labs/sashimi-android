@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Sashimi</string>
+    <string name="app_name" translatable="false">Sashimi</string>
 
     <!-- Chromecast. %1$s is always the name of the TV. -->
     <string name="cast_button">Play on a TV</string>

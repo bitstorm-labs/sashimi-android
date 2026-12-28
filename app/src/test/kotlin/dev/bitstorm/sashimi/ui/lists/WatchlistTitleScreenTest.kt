@@ -5,10 +5,12 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import dev.bitstorm.sashimi.HeldServer
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.signedOutSeerr
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import org.junit.Rule
@@ -29,7 +31,13 @@ class WatchlistTitleScreenTest {
     private fun show() {
         val service = WatchlistService(server.client)
         val ref = WatchlistTitleRef("Movie", "Salt and Thunder")
-        val linker = WatchlistPlexLinker(service, CoroutineScope(Dispatchers.Main), isAdmin = { false })
+        val linker =
+            WatchlistPlexLinker(
+                service,
+                CoroutineScope(Dispatchers.Main),
+                isAdmin = { false },
+                linkedNotice = uiText(R.string.plex_watchlist_linked),
+            )
         val vm = WatchlistTitleViewModel(ref, service, signedOutSeerr(), linker)
         compose.setContent { WatchlistTitleScreen(ref, isCompact = true, {}, {}, {}, vm) }
         compose.waitForIdle()

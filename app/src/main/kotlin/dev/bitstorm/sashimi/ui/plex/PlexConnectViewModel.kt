@@ -7,11 +7,15 @@ import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.plex.PlexConnect
 import dev.bitstorm.sashimi.core.plex.PlexConnectProblem
 import dev.bitstorm.sashimi.core.plex.PlexServerOffer
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiPlural
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 
 /** Makes a [PlexConnect] that ends with the scope; a test gives its own. */
@@ -38,96 +42,88 @@ internal fun rememberPlexConnect(
 }
 
 /** What went wrong, and what to do about it. */
-internal fun plexProblemText(problem: PlexConnectProblem): String =
+internal fun plexProblemText(problem: PlexConnectProblem): UiText =
     when (problem) {
-        PlexConnectProblem.CouldNotStart, PlexConnectProblem.PlexUnreachable ->
-            "Couldn't reach Plex. Check your connection and try again."
-        PlexConnectProblem.CodeExpired -> "That code expired. Try again for a new one."
-        PlexConnectProblem.Rejected -> "Plex didn't accept that sign-in. Try again."
-        PlexConnectProblem.NotSaved -> "Sashimi couldn't save your Plex sign-in. Try again."
-        is PlexConnectProblem.NoServers ->
-            "You're signed in as ${problem.accountName}, but this Plex account has no servers you can use. " +
-                "Ask the owner of a server to share it with you, or use another account."
+        PlexConnectProblem.CouldNotStart, PlexConnectProblem.PlexUnreachable -> uiText(R.string.plex_problem_unreachable)
+        PlexConnectProblem.CodeExpired -> uiText(R.string.plex_problem_code_expired)
+        PlexConnectProblem.Rejected -> uiText(R.string.plex_sign_in_rejected)
+        PlexConnectProblem.NotSaved -> uiText(R.string.plex_problem_not_saved)
+        is PlexConnectProblem.NoServers -> uiText(R.string.plex_problem_no_servers, problem.accountName)
         is PlexConnectProblem.ServersUnreachable ->
-            problem.name?.let { "Couldn't reach $it. Check that it's on and try again." }
-                ?: "Couldn't reach those Plex servers. Check that they're on and try again."
-        is PlexConnectProblem.AccountChanged ->
-            "Sashimi is signed in to Plex as ${problem.accountName} now, so these are that account's servers. Nothing was added."
-        PlexConnectProblem.SignedOut -> "You've been signed out of Plex, so nothing was added. Sign in again."
-        is PlexConnectProblem.Refused ->
-            "Plex signed you in, but “${problem.name}” turned that down. Try again later, or ask the owner of the server to check it."
+            problem.name?.let { uiText(R.string.plex_problem_server_unreachable, it) }
+                ?: uiText(R.string.plex_problem_servers_unreachable)
+        is PlexConnectProblem.AccountChanged -> uiText(R.string.plex_problem_account_changed, problem.accountName)
+        PlexConnectProblem.SignedOut -> uiText(R.string.plex_problem_signed_out)
+        is PlexConnectProblem.Refused -> uiText(R.string.plex_problem_refused, problem.name)
     }
 
-internal fun plexProblemTitle(problem: PlexConnectProblem): String =
-    when (problem) {
-        is PlexConnectProblem.NoServers -> "No Plex Servers"
-        is PlexConnectProblem.Refused -> "Couldn't Open the Server"
-        PlexConnectProblem.SignedOut -> "Signed Out of Plex"
-        else -> "Couldn't Sign In to Plex"
-    }
-
-/** Where the browser can't leave its own sign-in out of it. */
-internal const val USE_ANOTHER_IN_BROWSER =
-    "Your browser may still be signed in to Plex, and would sign you in with the same account again. " +
-        "On Plex's page, sign out first, then sign in with the other account."
+internal fun plexProblemTitle(problem: PlexConnectProblem): UiText =
+    uiText(
+        when (problem) {
+            is PlexConnectProblem.NoServers -> R.string.plex_title_no_servers
+            is PlexConnectProblem.Refused -> R.string.plex_title_refused
+            PlexConnectProblem.SignedOut -> R.string.plex_title_signed_out
+            else -> R.string.plex_title_sign_in_failed
+        },
+    )
 
 /** "Movie Night (offline)". */
-internal val PlexServerOffer.title: String get() = if (isOnline) name else "$name (offline)"
+internal val PlexServerOffer.title: UiText
+    get() = if (isOnline) UiText.Raw(name) else uiText(R.string.plex_server_offline, name)
 
 /** Whose it is, and whether it is there already. */
-internal fun PlexServerOffer.detail(opensAdded: Boolean = false): String {
+internal fun PlexServerOffer.detail(opensAdded: Boolean = false): UiText {
     val whose =
         when {
-            isOwned -> "Your server"
-            sharedBy != null -> "Shared by $sharedBy"
-            else -> "Shared with you"
+            isOwned -> uiText(R.string.plex_your_server)
+            else -> sharedBy?.let { uiText(R.string.plex_shared_by, it) } ?: uiText(R.string.plex_shared_with_you)
         }
     return when {
         !isAdded -> whose
-        opensAdded -> "$whose · Added, select to open"
-        else -> "$whose · Added"
+        opensAdded -> uiText(R.string.plex_offer_added_open, whose)
+        else -> uiText(R.string.plex_offer_added, whose)
     }
 }
 
-internal fun allPlexServersAddedText(opensAdded: Boolean): String =
-    "Every server on this Plex account is already added." + if (opensAdded) " Select one to open it." else ""
-
-internal const val PLEX_LEFT_OUT_TITLE = "Not Every Server Was Added"
+internal fun allPlexServersAddedText(opensAdded: Boolean): UiText =
+    uiText(if (opensAdded) R.string.plex_all_added_open else R.string.plex_all_added)
 
 /** After the others were. */
-internal fun plexLeftOutText(names: List<String>): String {
-    val all = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
-    val they = if (names.size == 1) "it's" else "they're"
-    return "Couldn't reach $all. Check that $they on, then add ${if (names.size == 1) "it" else "them"} with Add Server in Settings."
+internal fun plexLeftOutText(names: List<String>): UiText {
+    if (names.size < 2) return uiText(R.string.plex_left_out_one, names.joinToString())
+    val first =
+        names
+            .dropLast(1)
+            .map<String, UiText> { UiText.Raw(it) }
+            .reduce { before, next -> uiText(R.string.plex_names_comma, before, next) }
+    return uiText(R.string.plex_left_out_many, uiText(R.string.plex_names_and, first, names.last()))
 }
 
 /** Above the choice of server, when the one that was open can't be. */
-internal fun noLongerSharedText(server: ServerConfig?): String? = server?.let { unsharedTitle(it) + "." }
-
-internal fun addPlexServersLabel(count: Int): String =
-    when (count) {
-        0 -> "Add"
-        1 -> "Add 1 server"
-        else -> "Add $count servers"
+internal fun noLongerSharedText(server: ServerConfig?): UiText? =
+    server?.let {
+        uiText(if (it.plex?.isOwned == true) R.string.plex_no_longer_owned else R.string.plex_no_longer_shared, it.name)
     }
+
+internal fun addPlexServersLabel(count: Int): UiText =
+    if (count == 0) uiText(R.string.common_add) else uiPlural(R.plurals.plex_add_servers, count)
 
 internal fun otherPlexAccountText(
     accountName: String,
     server: ServerConfig,
-): String = "You signed in to Plex as $accountName, but “${server.name}” uses the account ${server.username}."
+): UiText = uiText(R.string.plex_other_account, accountName, server.name, server.username)
 
-internal fun unsharedTitle(server: ServerConfig): String =
+internal fun unsharedTitle(server: ServerConfig): UiText {
+    val id = if (server.plex?.isOwned == true) R.string.plex_unshared_title_owned else R.string.plex_unshared_title_shared
+    return uiText(id, server.name)
+}
+
+internal fun unsharedText(server: ServerConfig): UiText =
     if (server.plex?.isOwned == true) {
-        "“${server.name}” is no longer on your Plex account"
+        uiText(R.string.plex_unshared_text_owned)
     } else {
-        "“${server.name}” is no longer shared with you"
+        server.plex?.sharedBy?.let { uiText(R.string.plex_unshared_text_shared_by, it) }
+            ?: uiText(R.string.plex_unshared_text_shared)
     }
 
-internal fun unsharedText(server: ServerConfig): String =
-    if (server.plex?.isOwned == true) {
-        "Signing in again won't bring it back. Remove it from Sashimi?"
-    } else {
-        "Ask ${server.plex?.sharedBy ?: "its owner"} to share it again, or remove it from Sashimi."
-    }
-
-internal const val PLEX_EXPIRED = "Your Plex session has expired. Please sign in again."
+internal val PLEX_EXPIRED = uiText(R.string.plex_session_expired)

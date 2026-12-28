@@ -24,9 +24,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.CHANNELS_TITLE
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -34,6 +36,7 @@ import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Libraries tab: the list of media libraries. Port of PhoneLibrariesTab. */
 @Composable
@@ -52,7 +55,7 @@ fun LibrariesScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         Text(
-            "Libraries",
+            stringResource(R.string.home_libraries),
             style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
             color = SashimiTextPrimary,
             modifier = Modifier.padding(16.dp),
@@ -60,7 +63,7 @@ fun LibrariesScreen(
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             if (seerr.showsRequestsEntry) {
                 item(key = "requests") {
-                    EntryRow(Icons.Filled.MoveToInbox, "Requests", onOpenRequests)
+                    EntryRow(Icons.Filled.MoveToInbox, stringResource(R.string.home_requests), onOpenRequests)
                     HorizontalDivider()
                 }
             }
@@ -78,7 +81,7 @@ fun LibrariesScreen(
             when {
                 error != null ->
                     item(key = "error") {
-                        CannotLoad(error, vm::load, Modifier.fillMaxWidth().padding(vertical = 32.dp))
+                        CannotLoad(error.asString(), vm::load, Modifier.fillMaxWidth().padding(vertical = 32.dp))
                     }
                 state.isLoading && state.libraries.isEmpty() ->
                     item(key = "loading") {

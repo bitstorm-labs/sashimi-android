@@ -2,8 +2,10 @@ package dev.bitstorm.sashimi.ui.tv.search
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
@@ -33,7 +35,7 @@ fun TvSearchScreen(
         recent = recent,
         servers = servers,
         images = rememberServerImages(),
-        elsewhere = tvElsewhereRow(vm.seerr.sectionTitle, seerrItems),
+        elsewhere = tvElsewhereRow(stringResource(R.string.requests_not_in_library_from, vm.seerr.applicationTitle), seerrItems),
         hasSearchedElsewhere = vm.seerr.hasSearched(state.answeredQuery, seerrAnswer),
         actions =
             TvSearchActions(

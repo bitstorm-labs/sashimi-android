@@ -3,23 +3,17 @@ package dev.bitstorm.sashimi.core.network
 import dev.bitstorm.sashimi.core.plex.PlexError
 
 /** What went wrong with a request, as far as the viewer can do something about it. */
-enum class ServerFailure(
-    /** What to do about it, as the second sentence of a message in passing. */
-    val hint: String,
-) {
+enum class ServerFailure {
     /** No connection, or a proxy that answers for a server that is down. */
-    UNREACHABLE("Check your server and try again."),
+    UNREACHABLE,
 
     /** The server answers, and no longer has it. */
-    GONE("It's no longer on your server."),
-    NOT_ALLOWED("Your account isn't allowed to do that."),
+    GONE,
+    NOT_ALLOWED,
 
     /** The server answers, with an error. */
-    ERROR("Your server had a problem. Try again later."),
+    ERROR,
     ;
-
-    /** "Couldn't start Shuffle. Check your server and try again." */
-    fun after(what: String): String = "$what $hint"
 
     companion object {
         /** Gateway answers: the proxy is up, the server behind it is not. */

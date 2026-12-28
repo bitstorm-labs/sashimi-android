@@ -1,7 +1,9 @@
 package dev.bitstorm.sashimi.core.admin
 
 import dev.bitstorm.sashimi.core.model.BaseItemDto
+import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.model.ItemType
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 import kotlin.math.floor
 
@@ -11,7 +13,7 @@ enum class StreamState { PLAYING, PAUSED, OTHER }
 /** A card's title block: [ep] is "S04E03" for an episode, else "". */
 data class CardTitle(
     val title: String,
-    val sub: String,
+    val sub: AdminText,
     val ep: String,
 )
 
@@ -20,7 +22,7 @@ enum class PillKind { RESOLUTION, VIDEO, AUDIO, BITRATE, MODE }
 
 data class Pill(
     val kind: PillKind,
-    val text: String,
+    val text: AdminText,
 )
 
 /**
@@ -48,25 +50,34 @@ object StreamCards {
             null -> StreamState.OTHER
         }
 
-    fun title(item: BaseItemDto?): CardTitle {
-        item ?: return CardTitle("", "", "")
+    fun title(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): CardTitle {
+        item ?: return CardTitle("", AdminText.EMPTY, "")
         val year =
             item.productionYear
                 ?.takeIf { it > 0 }
                 ?.toString()
                 .orEmpty()
         return when (item.type) {
-            ItemType.EPISODE -> CardTitle(item.name, item.seriesName.orEmpty(), episodeTag(item))
-            ItemType.MOVIE -> CardTitle(item.name, if (year.isEmpty()) "Movie" else "Movie · $year", "")
-            else -> CardTitle(item.name, year, "")
+            ItemType.EPISODE -> CardTitle(item.name, AdminText.Raw(item.seriesName.orEmpty()), episodeTag(item, letters))
+            ItemType.MOVIE -> CardTitle(item.name, movieLine(year), "")
+            else -> CardTitle(item.name, AdminText.Raw(year), "")
         }
     }
 
+    private fun movieLine(year: String): AdminText =
+        if (year.isEmpty()) words(AdminWord.MOVIE) else words(AdminWord.MOVIE_OF_YEAR, AdminText.Raw(year))
+
     /** "S04E03"; "E07" with no season; "" for anything but an episode. */
-    fun episodeTag(item: BaseItemDto?): String {
+    fun episodeTag(
+        item: BaseItemDto?,
+        letters: EpisodeLetters,
+    ): String {
         if (item?.type != ItemType.EPISODE) return ""
-        val season = item.parentIndexNumber?.let { "S" + pad2(it) }.orEmpty()
-        val episode = item.indexNumber?.let { "E" + pad2(it) }.orEmpty()
+        val season = item.parentIndexNumber?.let { letters.season(pad2(it)) }.orEmpty()
+        val episode = item.indexNumber?.let { letters.episode(pad2(it)) }.orEmpty()
         return season + episode
     }
 
@@ -75,12 +86,12 @@ object StreamCards {
         listOfNotNull(session.client, session.deviceName).filter { it.isNotEmpty() }.joinToString(" · ")
 
     /** The avatar letter. Initials only: the server ignores resize on user images and sends multi-MB originals. */
-    fun initialOf(name: String?): String = if (name.isNullOrEmpty()) "?" else name.take(1).uppercase(Locale.US)
+    fun initialOf(name: String?): String = if (name.isNullOrEmpty()) "?" else name.take(1).uppercase(Locale.getDefault())
 
-    fun percentText(session: SessionInfoDto): String {
+    fun percentText(session: SessionInfoDto): AdminText {
         val runtime = session.nowPlayingItem?.runTimeTicks ?: 0
-        if (runtime <= 0) return ""
-        return "${floor(progress(session) * 100 + 0.5).toInt()}%"
+        if (runtime <= 0) return AdminText.EMPTY
+        return words(AdminWord.PERCENT, count = floor(progress(session) * 100 + 0.5).toInt())
     }
 
     private fun progress(session: SessionInfoDto): Double {
@@ -94,11 +105,11 @@ object StreamCards {
 
     fun pills(session: SessionInfoDto): List<Pill> =
         listOf(
-            Pill(PillKind.RESOLUTION, resolutionPill(session)),
-            Pill(PillKind.VIDEO, videoPill(session)),
-            Pill(PillKind.AUDIO, audioPill(session)),
-            Pill(PillKind.BITRATE, ratePill(session)),
-        ).filter { it.text.isNotEmpty() } + Pill(PillKind.MODE, modeLabel(session))
+            Pill(PillKind.RESOLUTION, AdminText.Raw(resolutionPill(session))),
+            Pill(PillKind.VIDEO, AdminText.Raw(videoPill(session))),
+            Pill(PillKind.AUDIO, AdminText.Raw(audioPill(session))),
+            Pill(PillKind.BITRATE, AdminText.Raw(ratePill(session))),
+        ).filterNot { it.text.isEmpty } + Pill(PillKind.MODE, modeLabel(session))
 
     private fun videoConverted(session: SessionInfoDto): Boolean = PlayModes.of(session.transcodingInfo) == PlayMode.CONVERTING_VIDEO
 
@@ -196,33 +207,42 @@ object StreamCards {
         videoConverted(session) && HardwareTranscoding.isOn(session.transcodingInfo?.hardwareAccelerationType)
 
     /** "Direct Play", "Audio only · 1.0x", "TC 1.8x HW". */
-    fun modeLabel(session: SessionInfoDto): String =
+    fun modeLabel(session: SessionInfoDto): AdminText =
         when (PlayModes.of(session.transcodingInfo)) {
-            PlayMode.DIRECT_PLAY -> "Direct Play"
-            PlayMode.CONVERTING_AUDIO -> joinNonEmpty(" · ", "Audio only", speed(session))
-            PlayMode.CONVERTING_VIDEO -> joinNonEmpty(" ", "TC", speed(session), if (isHardware(session)) "HW" else "")
+            PlayMode.DIRECT_PLAY -> words(AdminWord.PILL_DIRECT_PLAY)
+            PlayMode.CONVERTING_AUDIO ->
+                AdminText.join(listOf(words(AdminWord.PILL_AUDIO_ONLY), AdminText.Raw(speed(session))))
+            PlayMode.CONVERTING_VIDEO ->
+                AdminText.join(
+                    listOfNotNull(
+                        words(AdminWord.PILL_TRANSCODE),
+                        AdminText.Raw(speed(session)),
+                        words(AdminWord.PILL_HARDWARE).takeIf { isHardware(session) },
+                    ),
+                    " ",
+                )
         }
 
     // Footer
 
     /** Why, in words; the pills already show what changed. */
-    fun footerReason(session: SessionInfoDto): String {
-        val info = session.transcodingInfo ?: return "Plays as-is"
-        if (PlayModes.of(info) == PlayMode.DIRECT_PLAY) return "Remux"
-        val words =
+    fun footerReason(session: SessionInfoDto): AdminText {
+        val info = session.transcodingInfo ?: return words(AdminWord.PLAYS_AS_IS)
+        if (PlayModes.of(info) == PlayMode.DIRECT_PLAY) return words(AdminWord.REMUX)
+        val reasons =
             info.transcodeReasons
                 .orEmpty()
                 .map(TranscodeReasonWords::of)
-                .filter { it.isNotEmpty() }
+                .filterNot { it.isEmpty }
                 .distinct()
-        return if (words.isEmpty()) "Converting" else words.joinToString(" · ")
+        return if (reasons.isEmpty()) words(AdminWord.CONVERTING) else AdminText.join(reasons)
     }
 
-    /** "Local" or "Remote" from the session's address; "" when it has none. The address is never shown. */
-    fun whereLabel(session: SessionInfoDto): String {
+    /** Local or Remote from the session's address; empty when it has none. The address is never shown. */
+    fun whereLabel(session: SessionInfoDto): AdminText {
         val address = session.remoteEndPoint
-        if (address.isNullOrBlank()) return ""
-        return if (isLocalAddress(address)) "Local" else "Remote"
+        if (address.isNullOrBlank()) return AdminText.EMPTY
+        return words(if (isLocalAddress(address)) AdminWord.LOCAL else AdminWord.REMOTE)
     }
 
     /**
@@ -316,7 +336,8 @@ object StreamCards {
         val tenths = floor(value * 10 + 0.5).toLong()
         val whole = tenths / 10
         val frac = tenths % 10
-        return if (frac == 0L && !keepZero) "$whole$unit" else "$whole.$frac$unit"
+        val mark = DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator
+        return if (frac == 0L && !keepZero) "$whole$unit" else "$whole$mark$frac$unit"
     }
 
     private fun pad2(n: Int): String = if (n < 10) "0$n" else "$n"

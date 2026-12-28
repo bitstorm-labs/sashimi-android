@@ -144,10 +144,10 @@ private fun pipAspect(
 private fun Activity.remoteAction(action: PipAction): RemoteAction {
     val (icon, label) =
         when (action) {
-            PipAction.SEEK_BACK -> R.drawable.ic_pip_rewind to "Rewind 10 seconds"
-            PipAction.PLAY -> R.drawable.ic_pip_play to "Play"
-            PipAction.PAUSE -> R.drawable.ic_pip_pause to "Pause"
-            PipAction.SEEK_FORWARD -> R.drawable.ic_pip_forward to "Forward 10 seconds"
+            PipAction.SEEK_BACK -> R.drawable.ic_pip_rewind to getString(R.string.player_rewind_10)
+            PipAction.PLAY -> R.drawable.ic_pip_play to getString(R.string.common_play)
+            PipAction.PAUSE -> R.drawable.ic_pip_pause to getString(R.string.player_pause)
+            PipAction.SEEK_FORWARD -> R.drawable.ic_pip_forward to getString(R.string.player_forward_10)
         }
     val intent =
         Intent(ACTION_PIP_CONTROL)

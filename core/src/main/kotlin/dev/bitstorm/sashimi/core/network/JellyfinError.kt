@@ -2,14 +2,13 @@ package dev.bitstorm.sashimi.core.network
 
 /**
  * Errors surfaced by [JellyfinClient]. Ported from the Swift `JellyfinError`
- * enum (Shared/Services/JellyfinClient.swift), including the user-facing
- * messages. [userMessage] mirrors Swift's `errorDescription`.
+ * enum (Shared/Services/JellyfinClient.swift). The exception messages are for
+ * logs and stored diagnostics: what the viewer reads is chosen by the app, from
+ * the kind of error, in their language.
  */
 sealed class JellyfinError(
     message: String,
 ) : Exception(message) {
-    val userMessage: String get() = message ?: "Something went wrong. Please try again."
-
     object NotConfigured : JellyfinError("Not connected to a server. Please sign in.")
 
     object InvalidResponse : JellyfinError("The server returned an unexpected response. Try again.")
@@ -20,7 +19,7 @@ sealed class JellyfinError(
      * The server took the name and password and lets nobody in all the same. It doesn't
      * say why; the device id can be the reason.
      */
-    object SignInRefused : JellyfinError(SignInMessages.NOT_ALLOWED)
+    object SignInRefused : JellyfinError("The server didn't allow this sign-in.")
 
     object SessionExpired : JellyfinError("Session expired. Please sign in again.")
 

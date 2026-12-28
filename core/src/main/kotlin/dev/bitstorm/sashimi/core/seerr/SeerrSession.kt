@@ -158,8 +158,8 @@ class SeerrSession(
     var localLoginEnabled: Boolean = true
         private set
 
-    private val _errorMessage = MutableStateFlow<String?>(null)
-    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+    private val _errorMessage = MutableStateFlow<SeerrMessage?>(null)
+    val errorMessage: StateFlow<SeerrMessage?> = _errorMessage.asStateFlow()
 
     /**
      * [next] is signed in to Jellyfin now, or nobody. The session of whoever was
@@ -194,7 +194,7 @@ class SeerrSession(
         _applicationTitle.value = stored(KEY_TITLE) ?: "Seerr"
         if (!isServerSet) _serverUrl.value = storedUrl
         storedUrl?.takeIf { normalizedServerUrl(it) == null }?.let {
-            _errorMessage.value = "Your saved Requests server address ($it) doesn't look right. Check it and sign in again."
+            _errorMessage.value = SeerrMessage.BadSavedAddress(it)
         }
     }
 
@@ -299,7 +299,7 @@ class SeerrSession(
             confirmedServerSet = confirmedServerSet + normalized
             store(KEY_CONFIRMED_SERVER_SET, writeConfirmed(confirmedServerSet))
         }
-        if (_errorMessage.value == CONFIRM_FIRST) _errorMessage.value = null
+        if (_errorMessage.value == SeerrMessage.ConfirmServerFirst) _errorMessage.value = null
         return true
     }
 
@@ -310,11 +310,11 @@ class SeerrSession(
      */
     private fun awaitingConfirmation(expected: String? = null): Boolean {
         if (expected != null && expected != _serverUrl.value) {
-            _errorMessage.value = ADDRESS_CHANGED
+            _errorMessage.value = SeerrMessage.ServerChanged
             return true
         }
         if (addressNeedingConfirmation() == null) return false
-        _errorMessage.value = CONFIRM_FIRST
+        _errorMessage.value = SeerrMessage.ConfirmServerFirst
         return true
     }
 
@@ -448,7 +448,7 @@ class SeerrSession(
             signInEnded(place, previous)
             throw e
         } catch (e: Exception) {
-            say(place, if (signInEnded(place, previous)) e.message else ADDRESS_CHANGED)
+            say(place, if (signInEnded(place, previous)) SeerrMessage.Failed(e) else SeerrMessage.ServerChanged)
         }
     }
 
@@ -469,7 +469,7 @@ class SeerrSession(
     @Synchronized
     private fun say(
         place: Place,
-        message: String?,
+        message: SeerrMessage?,
     ) {
         if (isSameAccount(place)) _errorMessage.value = message
     }
@@ -511,7 +511,7 @@ class SeerrSession(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            say(bound, "Couldn't start Plex sign-in. ${e.message}")
+            say(bound, SeerrMessage.PlexStartFailed(e))
             null
         }
     }
@@ -522,7 +522,7 @@ class SeerrSession(
         pin: PlexPin,
     ): Boolean {
         if (!isInUse(place)) {
-            say(place, ADDRESS_CHANGED)
+            say(place, SeerrMessage.ServerChanged)
             return false
         }
         plexPlace = place
@@ -609,7 +609,7 @@ class SeerrSession(
             }
             if (_state.value == waiting) {
                 _state.value = SeerrAuthState.NotConfigured
-                _errorMessage.value = "The Plex code expired. Try again."
+                _errorMessage.value = SeerrMessage.PlexCodeExpired
             }
         } finally {
             // However it ends, the next sign-in binds its own address.
@@ -655,7 +655,7 @@ class SeerrSession(
             throw e
         } catch (e: Exception) {
             if (!signInEnded(began)) {
-                say(began, ADDRESS_CHANGED)
+                say(began, SeerrMessage.ServerChanged)
                 return
             }
             if (turn != plexTurn) return
@@ -664,7 +664,7 @@ class SeerrSession(
                 if (e == SeerrError.InvalidCredentials) {
                     noAccess()
                 } else {
-                    e.message
+                    SeerrMessage.Failed(e)
                 },
             )
             return
@@ -674,10 +674,10 @@ class SeerrSession(
         onPlexToken?.let { handOff -> runCatchingCancellable { handOff(token) } }
     }
 
-    private fun noAccess() = "That Plex account doesn't have access to ${_applicationTitle.value}."
+    private fun noAccess() = SeerrMessage.PlexNoAccess(_applicationTitle.value)
 
     private fun noServer() {
-        _errorMessage.value = "Enter your server address first."
+        _errorMessage.value = SeerrMessage.AddressNeeded
     }
 
     // MARK: Sign out and expiry
@@ -747,14 +747,14 @@ class SeerrSession(
         if (plexTurn != null && plexTurn != this.plexTurn) return false
         if (persist) {
             if (!cookies.save(cookie, cookieKey(place.account, place.server))) {
-                if (isInUse(place)) _errorMessage.value = COULD_NOT_SAVE
+                if (isInUse(place)) _errorMessage.value = SeerrMessage.CouldNotSave
                 return false
             }
             rememberAddress(place.account, place.server)
             settings.putInt(userKey(KEY_WITH_PLEX, place.account, place.server), plexTurn?.let { 1 })
         }
         if (!isInUse(place)) {
-            _errorMessage.value = ADDRESS_CHANGED
+            _errorMessage.value = SeerrMessage.ServerChanged
             return false
         }
         rememberUser(place.account, place.server, user)
@@ -946,10 +946,6 @@ class SeerrSession(
         const val KEY_PLEX_CLIENT_ID = "seerr.plexClientIdentifier"
         const val KEY_CONFIRMED_SERVER_SET = "seerr.confirmedServerSetAddresses"
 
-        private const val CONFIRM_FIRST = "Confirm the Requests server before signing in."
-        private const val ADDRESS_CHANGED = "The Requests server changed. Check it and sign in again."
-        private const val COULD_NOT_SAVE = "Couldn't save the sign-in on this device. Try again."
-
         /**
          * Whether the Jellyfin server may set [raw] as the Requests address. No
          * user info ever. https anywhere; plain http only for a literal private
@@ -1037,9 +1033,6 @@ class SeerrSession(
             val path = uri.rawPath.orEmpty().trimEnd('/')
             return "$scheme://$host$port$path"
         }
-
-        /** Shown under a typed http:// Requests address, as the Jellyfin sign-in does for its own. */
-        const val UNENCRYPTED_WARNING = "This server uses http://, so your password, Plex sign-in and requests are sent unencrypted."
 
         /** True when [text] would be used as a plain-http address. A bare host becomes https, so it isn't. */
         fun isUnencrypted(text: String): Boolean = normalizedServerUrl(text)?.lowercase()?.startsWith("http://") == true

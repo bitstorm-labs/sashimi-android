@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plex_sign_in_start_failed">Plexのサインインを開始できませんでした。もう一度お試しください。</string>
+    <string name="plex_code_expired">Plexのコードの有効期限が切れました。もう一度お試しください。</string>
+    <string name="plex_sign_in_rejected">Plexがそのサインインを受け付けませんでした。もう一度お試しください。</string>
+    <string name="plex_unreachable">Plexに接続できませんでした。もう一度お試しください。</string>
+    <string name="plex_sign_out_watchlist_still_linked">ウォッチリストとPlexの接続を解除できなかったため、何も変更されていません: サーバとリクエストもサインインしたままです。もう一度お試しください。</string>
+    <string name="plex_sign_out_stopped">サーバまたはユーザが変更されたため、Plexからのサインアウトを中止しました。Plexにはサインインしたままです。</string>
+    <string name="plex_sign_out_failed">このデバイスでPlexからサインアウトできませんでした。もう一度お試しください。</string>
+    <string name="plex_watchlist_linked">ウォッチリストがPlexと同期されるようになりました</string>
+    <string name="plex_account_text_watchlist">Plexサーバとリクエストにサインインし、ウォッチリストをPlexのウォッチリストと同期します。</string>
+    <string name="plex_account_text">Plexサーバとリクエストにサインインします。</string>
+    <string name="plex_signing_out">Plexからサインアウト中…</string>
+    <string name="plex_downloads_stay_one">そのサーバからのダウンロードはデバイスに残ります。</string>
+    <string name="plex_downloads_stay_many">それらのサーバからのダウンロードはデバイスに残ります。</string>
+    <string name="plex_disconnects_watchlist">ウォッチリストとPlexの接続を解除します。</string>
+    <string name="plex_signs_out_of_requests">リクエストからサインアウトします。</string>
+    <string name="plex_signs_out_only">このデバイスでPlexからサインアウトします。</string>
+    <string name="plex_stays_watchlist">%1$sとしてのウォッチリストとPlexの接続。</string>
+    <string name="plex_stays_watchlist_unknown">ウォッチリストとPlexの接続（ある場合）: サーバが応答しませんでした。</string>
+    <string name="plex_stays_other_watchlists">現在使用していないJellyfinサーバで、Plexに接続されているウォッチリスト。</string>
+    <string name="plex_stays_requests">リクエストへのサインイン。</string>
+    <string name="plex_goes_and_stays">%1$s\n\n以下はそのまま残ります:\n%2$s</string>
+    <string name="plex_problem_unreachable">Plexに接続できませんでした。接続を確認して、もう一度お試しください。</string>
+    <string name="plex_problem_code_expired">コードの有効期限が切れました。もう一度お試しください。</string>
+    <string name="plex_problem_not_saved">SashimiがPlexのサインインを保存できませんでした。もう一度お試しください。</string>
+    <string name="plex_problem_no_servers">%1$sとしてサインインしていますが、このPlexアカウントで利用できるサーバがありません。サーバの所有者に共有を依頼するか、別のアカウントを使用してください。</string>
+    <string name="plex_problem_server_unreachable">%1$sに接続できませんでした。電源が入っていることを確認して、もう一度お試しください。</string>
+    <string name="plex_problem_servers_unreachable">それらのPlexサーバに接続できませんでした。電源が入っていることを確認して、もう一度お試しください。</string>
+    <string name="plex_problem_account_changed">Sashimiは現在%1$sとしてPlexにサインインしているため、これはそのアカウントのサーバです。何も追加されていません。</string>
+    <string name="plex_problem_signed_out">Plexからサインアウトされたため、何も追加されていません。もう一度サインインしてください。</string>
+    <string name="plex_problem_refused">Plexへのサインインは完了しましたが、「%1$s」に拒否されました。後でもう一度試すか、サーバの所有者に確認を依頼してください。</string>
+    <string name="plex_title_no_servers">Plexサーバがありません</string>
+    <string name="plex_title_refused">サーバを開けませんでした</string>
+    <string name="plex_title_signed_out">Plexからサインアウトされました</string>
+    <string name="plex_title_sign_in_failed">Plexにサインインできませんでした</string>
+    <string name="plex_use_another_in_browser">ブラウザがPlexにサインインしたままの場合、同じアカウントで再びサインインされます。Plexのページでいったんサインアウトしてから、別のアカウントでサインインしてください。</string>
+    <string name="plex_server_offline">%1$s（オフライン）</string>
+    <string name="plex_your_server">自分のサーバ</string>
+    <string name="plex_shared_by">%1$sが共有</string>
+    <string name="plex_shared_with_you">あなたと共有</string>
+    <string name="plex_offer_added">%1$s · 追加済み</string>
+    <string name="plex_offer_added_open">%1$s · 追加済み、選択して開く</string>
+    <string name="plex_all_added">このPlexアカウントのサーバはすべて追加済みです。</string>
+    <string name="plex_all_added_open">このPlexアカウントのサーバはすべて追加済みです。開くサーバを選択してください。</string>
+    <string name="plex_left_out_title">追加できなかったサーバがあります</string>
+    <string name="plex_left_out_one">%1$sに接続できませんでした。電源が入っていることを確認して、設定の「サーバを追加」で追加してください。</string>
+    <string name="plex_left_out_many">%1$sに接続できませんでした。電源が入っていることを確認して、設定の「サーバを追加」で追加してください。</string>
+    <string name="plex_names_and">%1$sと%2$s</string>
+    <string name="plex_names_comma">%1$s、%2$s</string>
+    <string name="plex_other_account">Plexに%1$sとしてサインインしましたが、「%2$s」はアカウント%3$sを使用しています。</string>
+    <string name="plex_unshared_title_owned">「%1$s」はPlexアカウントからなくなりました</string>
+    <string name="plex_unshared_title_shared">「%1$s」の共有は解除されました</string>
+    <string name="plex_no_longer_owned">「%1$s」はPlexアカウントからなくなりました。</string>
+    <string name="plex_no_longer_shared">「%1$s」の共有は解除されました。</string>
+    <string name="plex_unshared_text_owned">もう一度サインインしても元に戻りません。Sashimiから削除しますか？</string>
+    <string name="plex_unshared_text_shared_by">%1$sに再度の共有を依頼するか、Sashimiから削除してください。</string>
+    <string name="plex_unshared_text_shared">所有者に再度の共有を依頼するか、Sashimiから削除してください。</string>
+    <string name="plex_session_expired">Plexのセッションの有効期限が切れました。もう一度サインインしてください。</string>
+    <string name="plex_refused_to_play">Plexはこの作品を再生できません（判定%1$d）。</string>
+    <string name="plex_row_title">Plexアカウント</string>
+    <plurals name="plex_removes_servers">
+        <item quantity="other">%1$d台のPlexサーバを削除します。</item>
+    </plurals>
+    <plurals name="plex_stays_servers">
+        <item quantity="other">別のアカウントのPlexサーバ%1$d台。</item>
+    </plurals>
+    <plurals name="plex_add_servers">
+        <item quantity="other">%1$d台のサーバを追加</item>
+    </plurals>
+</resources>

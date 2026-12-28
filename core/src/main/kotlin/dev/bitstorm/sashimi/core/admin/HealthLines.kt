@@ -7,8 +7,8 @@ import kotlin.math.roundToInt
 enum class HealthLevel { GOOD, WARNING, BAD }
 
 data class HealthLine(
-    val label: String,
-    val value: String,
+    val label: AdminText,
+    val value: AdminText,
     val level: HealthLevel,
 )
 
@@ -34,10 +34,13 @@ object HealthLines {
         health.storage.map { row ->
             val value =
                 if (row.isWarning) {
-                    "${((row.fraction ?: 0.0) * 100).roundToInt()}% full"
+                    words(AdminWord.STORAGE_PERCENT_FULL, count = ((row.fraction ?: 0.0) * 100).roundToInt())
                 } else {
-                    DownloadProgress.formatBytes(row.totalBytes - row.usedBytes) + " free of " +
-                        DownloadProgress.formatBytes(row.totalBytes)
+                    words(
+                        AdminWord.STORAGE_FREE_OF,
+                        AdminText.Raw(DownloadProgress.formatBytes(row.totalBytes - row.usedBytes)),
+                        AdminText.Raw(DownloadProgress.formatBytes(row.totalBytes)),
+                    )
                 }
             HealthLine(row.label, value, if (row.isWarning) HealthLevel.WARNING else HealthLevel.GOOD)
         }
@@ -46,7 +49,11 @@ object HealthLines {
         health: HealthSnapshot,
         now: Instant,
     ) = LibraryScan.summary(health.tasks, now)?.let { summary ->
-        HealthLine("Library scan", summary, if (FAILED.any(summary::startsWith)) HealthLevel.BAD else HealthLevel.GOOD)
+        HealthLine(
+            words(AdminWord.LIBRARY_SCAN),
+            summary,
+            if (LibraryScan.hasFailed(health.tasks)) HealthLevel.BAD else HealthLevel.GOOD,
+        )
     }
 
     private fun failedTasks(
@@ -54,21 +61,26 @@ object HealthLines {
         now: Instant,
     ) = health.tasks
         .filter { it.lastExecutionResult?.status in FAILED && !LibraryScan.isScan(it) }
-        .map { HealthLine("${it.name} failed", RelativeTime.short(it.lastExecutionResult?.endTimeUtc, now), HealthLevel.BAD) }
+        .map {
+            HealthLine(
+                words(AdminWord.TASK_FAILED, AdminText.Raw(it.name)),
+                RelativeTime.short(it.lastExecutionResult?.endTimeUtc, now),
+                HealthLevel.BAD,
+            )
+        }
 
     private fun hardware(
         health: HealthSnapshot,
         sessions: List<SessionInfoDto>,
     ): HealthLine? {
         val type = (health.encoding ?: return null).hardwareAccelerationType
-        if (!HardwareTranscoding.isOn(type)) return HealthLine("Hardware transcoding", "Off", HealthLevel.WARNING)
+        if (!HardwareTranscoding.isOn(type)) {
+            return HealthLine(words(AdminWord.HARDWARE_TRANSCODING), words(AdminWord.HARDWARE_OFF), HealthLevel.WARNING)
+        }
         val inUse = ServerSummary.playing(sessions).count(StreamCards::isHardware)
         val value =
-            when (inUse) {
-                0 -> "Ready"
-                1 -> "In use · 1 stream"
-                else -> "In use · $inUse streams"
-            }
-        return HealthLine("Hardware transcoding (${HardwareTranscoding.label(type)})", value, HealthLevel.GOOD)
+            if (inUse == 0) words(AdminWord.HARDWARE_READY) else words(AdminWord.HARDWARE_IN_USE, count = inUse)
+        val label = words(AdminWord.HARDWARE_TRANSCODING_NAMED, HardwareTranscoding.label(type))
+        return HealthLine(label, value, HealthLevel.GOOD)
     }
 }

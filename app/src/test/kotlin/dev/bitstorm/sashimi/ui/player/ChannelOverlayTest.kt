@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.channels.OnAir
+import dev.bitstorm.sashimi.core.channels.ProgrammeLine
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
@@ -54,7 +55,7 @@ class ChannelOverlayTest {
         val onAir =
             OnAir(
                 title = "Marrow Bay Radio",
-                detail = "S2 E4 · Dead Air After Midnight",
+                detail = ProgrammeLine(2, 4, "Dead Air After Midnight"),
                 isNew = true,
                 start = now.minusSeconds(1_200),
                 end = now.plusSeconds(1_490),

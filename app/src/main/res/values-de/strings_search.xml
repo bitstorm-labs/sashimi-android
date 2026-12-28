@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_no_server_reached">Keiner deiner Server ist erreichbar. Prüfe, ob sie laufen, und versuche es erneut.</string>
+    <string name="search_failed">Deine Mediathek konnte nicht durchsucht werden.</string>
+    <string name="search_placeholder">Filme, Serien und mehr</string>
+    <string name="search_prompt">Suche nach Filmen, Serien und mehr.</string>
+    <string name="search_nothing_in_library">Nichts in deiner Mediathek</string>
+    <string name="search_nothing_in_library_for">Nichts in deiner Mediathek für „%1$s“</string>
+    <string name="search_no_results_for">Keine Ergebnisse für „%1$s“</string>
+    <string name="search_tv_nothing_in_library_for">Nichts in deiner Mediathek für „%1$s“</string>
+    <string name="search_tv_no_results_for">Keine Ergebnisse für „%1$s“</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d Ergebnis</item>
+        <item quantity="other">%1$d Ergebnisse</item>
+    </plurals>
+    <plurals name="search_results_for">
+        <item quantity="one">%1$d Ergebnis für „%2$s“</item>
+        <item quantity="other">%1$d Ergebnisse für „%2$s“</item>
+    </plurals>
+    <plurals name="search_servers">
+        <item quantity="one">%1$d Server</item>
+        <item quantity="other">%1$d Server</item>
+    </plurals>
+    <plurals name="search_servers_waiting">
+        <item quantity="one">%1$d Server hat noch nicht geantwortet</item>
+        <item quantity="other">%1$d Server haben noch nicht geantwortet</item>
+    </plurals>
+    <plurals name="search_servers_unreached">
+        <item quantity="one">%1$d Server war nicht erreichbar, daher ist diese Liste möglicherweise unvollständig.</item>
+        <item quantity="other">%1$d Server waren nicht erreichbar, daher ist diese Liste möglicherweise unvollständig.</item>
+    </plurals>
+    <plurals name="search_servers_unsearched">
+        <item quantity="one">%1$d Server konnte nicht durchsucht werden, daher ist diese Liste möglicherweise unvollständig.</item>
+        <item quantity="other">%1$d Server konnten nicht durchsucht werden, daher ist diese Liste möglicherweise unvollständig.</item>
+    </plurals>
+    <string name="search_recent_searches">Letzte Suchanfragen</string>
+    <string name="search_recent_caps">ZULETZT</string>
+    <string name="search_clear">Leeren</string>
+    <string name="search_kind_movie">Film</string>
+    <string name="search_kind_series">Serie</string>
+    <string name="search_kind_episode">Folge</string>
+    <string name="search_kind_collection">Kollektion</string>
+    <string name="search_row_movies">Filme</string>
+    <string name="search_row_shows">Serien</string>
+    <string name="search_row_episodes">Folgen</string>
+    <string name="search_row_collections">Kollektionen</string>
+    <string name="search_row_more">Mehr</string>
+    <string name="search_field_for">Nach %1$s suchen</string>
+    <string name="search_space">Leerzeichen</string>
+    <string name="search_tv_title">Mediathek durchsuchen</string>
+    <string name="search_tv_hint">Filme und Serien suchen</string>
+</resources>
