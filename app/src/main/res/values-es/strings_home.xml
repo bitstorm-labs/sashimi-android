@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_library_load_failed">No se pudo cargar tu biblioteca.</string>
+    <string name="home_continue_watching_load_failed">No se pudo cargar Continuar viendo.</string>
+    <string name="home_library_failed_unexpectedly">Algo salió mal al cargar tu biblioteca.</string>
+    <string name="home_remove_continue_failed_named">No se pudo quitar “%1$s” de Continuar viendo. Inténtalo de nuevo.</string>
+    <string name="home_restore_continue_failed_named">No se pudo devolver “%1$s” a Continuar viendo. Inténtalo de nuevo.</string>
+    <string name="home_recently_added_load_failed">No se pudieron cargar estos títulos.</string>
+    <string name="home_continue_watching">Continuar viendo</string>
+    <string name="home_recently_added">%1$s añadidos recientemente</string>
+    <string name="home_list">Lista</string>
+    <string name="home_requests">Solicitudes</string>
+    <string name="home_lists">Listas</string>
+    <string name="home_dashboard">Panel</string>
+    <string name="home_watchlist">Lista de seguimiento</string>
+    <string name="home_downloads">Descargas</string>
+    <string name="home_libraries">Bibliotecas</string>
+    <string name="home_tab">Inicio</string>
+    <string name="home_wrapped_failed">No se pudo abrir tu Wrapped de %1$d. Inténtalo de nuevo.</string>
+    <string name="home_removed_from_continue">Quitado de Continuar viendo</string>
+    <string name="home_undo">Deshacer</string>
+    <string name="home_remove_continue_failed">No se pudo quitar de Continuar viendo. Inténtalo de nuevo.</string>
+    <string name="home_restore_continue_failed">No se pudo restaurar. Inténtalo de nuevo.</string>
+    <string name="home_nothing_started">Empieza a ver algo para verlo aquí.</string>
+    <string name="home_switch_server">Cambiar de servidor</string>
+    <string name="home_switch_server_title">Cambiar de servidor</string>
+    <string name="home_switch_server_of">%1$s, cambiar de servidor</string>
+    <string name="home_add_server_more">Añadir servidor…</string>
+    <string name="home_add_server">Añadir servidor</string>
+    <string name="home_account">Cuenta</string>
+    <string name="home_shuffle_library">Reproducir %1$s en orden aleatorio</string>
+    <string name="home_see_all">Ver todo</string>
+    <string name="home_hide_wrapped">Ocultar Wrapped</string>
+    <string name="home_channel_off_air">%1$s está fuera de emisión ahora mismo.</string>
+    <string name="home_live">EN VIVO</string>
+    <string name="home_menu_always_shown">Siempre visibles: Inicio, Ajustes</string>
+    <string name="home_menu_only_search">Solo accesible desde la búsqueda</string>
+    <string name="home_version_beta">%1$s (beta %2$s)</string>
+    <string name="home_dot_join">%1$s · %2$s</string>
+</resources>

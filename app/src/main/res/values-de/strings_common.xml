@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="common_two_sentences">%1$s %2$s</string>
+    <string name="common_cancel">Abbrechen</string>
+    <string name="common_ok">OK</string>
+    <string name="common_done">Fertig</string>
+    <string name="common_retry">Erneut versuchen</string>
+    <string name="common_try_again">Erneut versuchen</string>
+    <string name="common_trying">Versuche…</string>
+    <string name="common_try_again_sentence">Versuche es erneut.</string>
+    <string name="common_back">Zurück</string>
+    <string name="common_close">Schließen</string>
+    <string name="common_save">Sichern</string>
+    <string name="common_saving">Wird gesichert …</string>
+    <string name="common_delete">Löschen</string>
+    <string name="common_remove">Entfernen</string>
+    <string name="common_add">Hinzufügen</string>
+    <string name="common_edit">Bearbeiten</string>
+    <string name="common_play">Abspielen</string>
+    <string name="common_resume">Fortsetzen</string>
+    <string name="common_shuffle">Zufällig</string>
+    <string name="common_stop">Stopp</string>
+    <string name="common_send">Senden</string>
+    <string name="common_refresh">Aktualisieren</string>
+    <string name="common_continue">Fortfahren</string>
+    <string name="common_discard">Verwerfen</string>
+    <string name="common_not_now">Jetzt nicht</string>
+    <string name="common_more">Mehr</string>
+    <string name="common_settings">Einstellungen</string>
+    <string name="common_search">Suche</string>
+    <string name="common_sign_in">Anmelden</string>
+    <string name="common_sign_out">Abmelden</string>
+    <string name="common_failure_unreachable_hint">Prüfe deinen Server und versuche es erneut.</string>
+    <string name="common_failure_gone_hint">Es ist nicht mehr auf deinem Server.</string>
+    <string name="common_failure_not_allowed_hint">Dein Konto darf das nicht.</string>
+    <string name="common_failure_error_hint">Dein Server hatte ein Problem. Versuche es später erneut.</string>
+    <string name="common_failure_unreachable_page">Dein Server ist nicht erreichbar. Prüfe, ob er läuft, und versuche es erneut.</string>
+    <string name="common_failure_not_allowed_page">Dein Konto darf das nicht sehen.</string>
+    <string name="common_tv_unreachable_title">Dein Server ist nicht erreichbar</string>
+    <string name="common_tv_unreachable_text">Prüfe, ob er läuft und ob dieser Fernseher im richtigen Netzwerk ist.</string>
+    <string name="common_jellyfin_not_configured">Nicht mit einem Server verbunden. Bitte melde dich an.</string>
+    <string name="common_jellyfin_invalid_response">Der Server hat eine unerwartete Antwort gesendet. Versuche es erneut.</string>
+    <string name="common_jellyfin_invalid_credentials">Benutzername oder Passwort falsch.</string>
+    <string name="common_jellyfin_session_expired">Sitzung abgelaufen. Bitte melde dich erneut an.</string>
+    <string name="common_jellyfin_decoding">Inhalt konnte nicht geladen werden. Versuche es erneut.</string>
+    <string name="common_jellyfin_not_found">Inhalt nicht gefunden. Möglicherweise wurde er entfernt.</string>
+    <string name="common_jellyfin_server_issues">Der Server hat Probleme. Versuche es später erneut.</string>
+    <string name="common_jellyfin_network">Keine Internetverbindung. Prüfe dein Netzwerk.</string>
+    <string name="common_something_went_wrong">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
+    <string name="common_sign_in_unreachable">Unter dieser Adresse ist kein Server erreichbar. Prüfe die Adresse und ob du im selben Netzwerk bist.</string>
+    <string name="common_sign_in_refused">Der Server hat die Verbindung abgelehnt. Prüfe den Port und ob Jellyfin läuft.</string>
+    <string name="common_sign_in_certificate">Das Sicherheitszertifikat des Servers wurde abgelehnt. Prüfe, ob die Adresse mit http:// oder https:// beginnen sollte.</string>
+    <plurals name="common_sign_in_timed_out">
+        <item quantity="one">Der Server hat nicht innerhalb von %1$d Sekunde geantwortet. Er ist möglicherweise ausgefallen oder ausgelastet. Versuche es erneut.</item>
+        <item quantity="other">Der Server hat nicht innerhalb von %1$d Sekunden geantwortet. Er ist möglicherweise ausgefallen oder ausgelastet. Versuche es erneut.</item>
+    </plurals>
+    <string name="common_sign_in_wrong_credentials">Benutzername oder Passwort falsch.</string>
+    <string name="common_sign_in_not_allowed">Der Server hat diese Anmeldung nicht zugelassen. Das Konto ist möglicherweise eingeschränkt oder deaktiviert. Wende dich an den Serveradministrator.</string>
+    <string name="common_session_storage_failed">Zugangsdaten konnten nicht sicher gespeichert werden. Bitte melde dich erneut an.</string>
+    <string name="common_session_duplicate_server">Dieser Server und dieser Benutzer wurden bereits hinzugefügt.</string>
+    <string name="common_runtime_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="common_runtime_minutes">%1$d Min.</string>
+    <string name="common_remaining_hours_minutes">noch %1$d Std. %2$d Min.</string>
+    <string name="common_remaining_minutes">noch %1$d Min.</string>
+    <string name="common_remaining_under_a_minute">Noch weniger als eine Minute</string>
+    <plurals name="common_spoken_hours">
+        <item quantity="one">%1$d Stunde</item>
+        <item quantity="other">%1$d Stunden</item>
+    </plurals>
+    <plurals name="common_spoken_minutes">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
+    <plurals name="common_spoken_seconds">
+        <item quantity="one">%1$d Sekunde</item>
+        <item quantity="other">%1$d Sekunden</item>
+    </plurals>
+    <string name="common_spoken_two">%1$s %2$s</string>
+    <string name="common_spoken_three">%1$s %2$s %3$s</string>
+    <plurals name="common_spoken_left_hours">
+        <item quantity="one">noch %1$d Stunde</item>
+        <item quantity="other">noch %1$d Stunden</item>
+    </plurals>
+    <plurals name="common_spoken_left_minutes">
+        <item quantity="one">noch %1$d Minute</item>
+        <item quantity="other">noch %1$d Minuten</item>
+    </plurals>
+    <string name="common_spoken_left_hours_minutes">noch %1$s %2$s</string>
+    <string name="common_ends_at">Endet um %1$s</string>
+    <string name="common_sound_channels">%1$d-Kanal</string>
+    <string name="common_start_playing_failed">Wiedergabe konnte nicht gestartet werden.</string>
+    <string name="common_start_shuffle_failed">Zufallswiedergabe konnte nicht gestartet werden.</string>
+    <string name="common_nothing_to_shuffle">Hier gibt es nichts für die Zufallswiedergabe.</string>
+    <string name="common_tv_title_gone">Titel nicht gefunden</string>
+    <string name="common_tv_title_failed">Titel konnte nicht geladen werden</string>
+    <string name="common_tv_library_gone">Mediathek nicht gefunden</string>
+    <string name="common_tv_library_failed">Mediathek konnte nicht geladen werden</string>
+    <string name="common_tv_home_gone">Deine Mediathek wurde nicht gefunden</string>
+    <string name="common_tv_home_failed">Deine Mediathek konnte nicht geladen werden</string>
+    <string name="common_tv_guide_gone">Programm nicht gefunden</string>
+    <string name="common_tv_guide_failed">Programm konnte nicht geladen werden</string>
+    <string name="common_tv_list_gone">Liste nicht gefunden</string>
+    <string name="common_tv_list_failed">Liste konnte nicht geladen werden</string>
+</resources>

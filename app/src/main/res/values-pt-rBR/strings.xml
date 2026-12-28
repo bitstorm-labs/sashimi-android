@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_button">Reproduzir em uma TV</string>
+    <string name="cast_connecting">Conectando a %1$s</string>
+    <string name="cast_picker_title">Reproduzir em</string>
+    <string name="cast_picker_empty">Procurando TVs…</string>
+    <string name="cast_picker_cancel">Cancelar</string>
+    <string name="cast_playing_on">Reproduzindo em %1$s</string>
+    <string name="cast_loading_on">Iniciando em %1$s…</string>
+    <string name="cast_paused_on">Em pausa em %1$s</string>
+    <string name="cast_lost">A conexão com %1$s foi perdida. Tentando novamente…</string>
+    <string name="cast_stop">Parar transmissão</string>
+    <string name="cast_play">Reproduzir</string>
+    <string name="cast_pause">Pausar</string>
+    <string name="cast_close">Fechar os controles</string>
+    <string name="cast_open">Abrir os controles</string>
+    <string name="cast_settings">Qualidade, áudio e legendas</string>
+    <string name="cast_quality">Qualidade</string>
+    <string name="cast_quality_low">Largura de banda baixa</string>
+    <string name="cast_audio">Áudio</string>
+    <string name="cast_subtitles">Legendas</string>
+    <string name="cast_no_subtitle">Estas legendas não podem ser exibidas na TV.</string>
+    <string name="cast_channel">Reprodução em uma TV</string>
+    <string name="cast_trouble_connection">Não foi possível conectar a %1$s.</string>
+    <string name="cast_trouble_network">%1$s está em outra rede. Conecte este dispositivo ao mesmo Wi-Fi.</string>
+    <string name="cast_trouble_server">Não foi possível obter isto do servidor para reproduzir em %1$s.</string>
+    <string name="cast_trouble_not_converted">O servidor não converteu este vídeo, por isso não é possível reproduzi-lo em %1$s.</string>
+    <string name="cast_trouble_mobile_data">Não é possível reproduzir em %1$s: sua VPN está usando dados móveis. Conecte-a por Wi-Fi ou ative Baixar usando dados móveis em Ajustes.</string>
+    <string name="cast_trouble_tv">%1$s não conseguiu reproduzir isto.</string>
+    <string name="cast_trouble_stopped">Parado em %1$s.</string>
+    <string name="player_sound_mono">Mono</string>
+    <string name="player_sound_stereo">Estéreo</string>
+    <string name="player_sound_surround">Som surround %1$s</string>
+    <string name="player_speed_spoken">Velocidade %1$s</string>
+</resources>

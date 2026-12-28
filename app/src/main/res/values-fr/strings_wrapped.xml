@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wrapped_hide">Masquer Wrapped</string>
+    <string name="wrapped_open">Ouvrir votre %1$d Wrapped</string>
+    <string name="wrapped_options">Options de Wrapped</string>
+    <string name="wrapped_see_your_year">Voir votre année sur Sashimi</string>
+    <string name="wrapped_home_title">Votre %1$d, en résumé</string>
+    <string name="wrapped_intro">Votre %1$d,\nen résumé</string>
+    <string name="wrapped_your_year">Votre %1$d</string>
+    <string name="wrapped_you_watched_for">Vous avez regardé pendant</string>
+    <string name="wrapped_you_watched">Vous avez regardé</string>
+    <string name="wrapped_show_of_year_lead">Votre série de l’année</string>
+    <string name="wrapped_movie_of_year_lead">Votre film de l’année</string>
+    <string name="wrapped_top_genre_lead">Votre genre principal</string>
+    <string name="wrapped_biggest_day">Meilleur jour</string>
+    <string name="wrapped_longest_streak">Plus longue série</string>
+    <string name="wrapped_share">Partager</string>
+    <string name="wrapped_share_failed">Impossible de partager votre année</string>
+    <string name="wrapped_paused">En pause</string>
+    <string name="wrapped_next">Suivant</string>
+    <plurals name="wrapped_hours">
+        <item quantity="one">%1$s heure</item>
+        <item quantity="many">%1$s heures</item>
+        <item quantity="other">%1$s heures</item>
+    </plurals>
+    <plurals name="wrapped_days_of_watching">
+        <item quantity="one">Soit %1$s jour de visionnage</item>
+        <item quantity="many">Soit %1$s jours de visionnage</item>
+        <item quantity="other">Soit %1$s jours de visionnage</item>
+    </plurals>
+    <string name="wrapped_short_hours">%1$s h</string>
+    <plurals name="wrapped_episodes">
+        <item quantity="one">%1$s épisode</item>
+        <item quantity="many">%1$s épisodes</item>
+        <item quantity="other">%1$s épisodes</item>
+    </plurals>
+    <plurals name="wrapped_movies">
+        <item quantity="one">%1$s film</item>
+        <item quantity="many">%1$s films</item>
+        <item quantity="other">%1$s films</item>
+    </plurals>
+    <plurals name="wrapped_plus_movies">
+        <item quantity="one">plus %1$s film</item>
+        <item quantity="many">plus %1$s films</item>
+        <item quantity="other">plus %1$s films</item>
+    </plurals>
+    <string name="wrapped_watched_once">Vu une fois</string>
+    <plurals name="wrapped_watched_times">
+        <item quantity="one">Vu %1$s fois</item>
+        <item quantity="many">Vu %1$s fois</item>
+        <item quantity="other">Vu %1$s fois</item>
+    </plurals>
+    <plurals name="wrapped_day_count">
+        <item quantity="one">%1$s jour</item>
+        <item quantity="many">%1$s jours</item>
+        <item quantity="other">%1$s jours</item>
+    </plurals>
+    <string name="wrapped_hour_am">%2$d h</string>
+    <string name="wrapped_hour_pm">%2$d h</string>
+    <string name="wrapped_early_bird_lead">Vous êtes un</string>
+    <string name="wrapped_early_bird">Lève-tôt</string>
+    <string name="wrapped_daytime_lead">Vous êtes un</string>
+    <string name="wrapped_daytime">Spectateur de jour</string>
+    <string name="wrapped_prime_time_lead">Vous êtes un</string>
+    <string name="wrapped_prime_time">Spectateur de soirée</string>
+    <string name="wrapped_night_owl_lead">Vous êtes un</string>
+    <string name="wrapped_night_owl">Oiseau de nuit</string>
+    <string name="wrapped_since">Depuis %1$s</string>
+    <string name="wrapped_two_facts">%1$s · %2$s</string>
+    <plurals name="wrapped_top_shows">
+        <item quantity="one">Votre top %1$d série</item>
+        <item quantity="many">Votre top %1$d des séries</item>
+        <item quantity="other">Votre top %1$d des séries</item>
+    </plurals>
+    <string name="wrapped_peak_hour">Vous avez surtout regardé vers %1$s</string>
+    <string name="wrapped_show_of_year">Série de l’année</string>
+    <string name="wrapped_movie_of_year">Film de l’année</string>
+    <string name="wrapped_stat_watched">Vu</string>
+    <string name="wrapped_stat_episodes">Épisodes</string>
+    <string name="wrapped_stat_movies">Films</string>
+    <string name="wrapped_stat_top_genre">Genre principal</string>
+    <string name="wrapped_stat_viewer">Spectateur</string>
+</resources>

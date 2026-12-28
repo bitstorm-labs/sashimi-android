@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_no_server_reached">No se pudo conectar con ninguno de tus servidores. Comprueba que estén en ejecución e inténtalo de nuevo.</string>
+    <string name="search_failed">No se pudo buscar en tu biblioteca.</string>
+    <string name="search_placeholder">Películas, series y más</string>
+    <string name="search_prompt">Busca películas, series y más.</string>
+    <string name="search_nothing_in_library">No hay nada en tu biblioteca</string>
+    <string name="search_nothing_in_library_for">No hay nada en tu biblioteca para \"%1$s\"</string>
+    <string name="search_no_results_for">No se encontraron resultados para \"%1$s\"</string>
+    <string name="search_tv_nothing_in_library_for">No hay nada en tu biblioteca para “%1$s”</string>
+    <string name="search_tv_no_results_for">No se encontraron resultados para “%1$s”</string>
+    <plurals name="search_results">
+        <item quantity="one">%1$d resultado</item>
+        <item quantity="many">%1$d resultados</item>
+        <item quantity="other">%1$d resultados</item>
+    </plurals>
+    <plurals name="search_results_for">
+        <item quantity="one">%1$d resultado para “%2$s”</item>
+        <item quantity="many">%1$d resultados para “%2$s”</item>
+        <item quantity="other">%1$d resultados para “%2$s”</item>
+    </plurals>
+    <plurals name="search_servers">
+        <item quantity="one">%1$d servidor</item>
+        <item quantity="many">%1$d servidores</item>
+        <item quantity="other">%1$d servidores</item>
+    </plurals>
+    <plurals name="search_servers_waiting">
+        <item quantity="one">%1$d servidor aún no ha respondido</item>
+        <item quantity="many">%1$d servidores aún no han respondido</item>
+        <item quantity="other">%1$d servidores aún no han respondido</item>
+    </plurals>
+    <plurals name="search_servers_unreached">
+        <item quantity="one">No se pudo conectar con %1$d servidor, así que esta lista puede estar incompleta.</item>
+        <item quantity="many">No se pudo conectar con %1$d servidores, así que esta lista puede estar incompleta.</item>
+        <item quantity="other">No se pudo conectar con %1$d servidores, así que esta lista puede estar incompleta.</item>
+    </plurals>
+    <plurals name="search_servers_unsearched">
+        <item quantity="one">No se pudo buscar en %1$d servidor, así que esta lista puede estar incompleta.</item>
+        <item quantity="many">No se pudo buscar en %1$d servidores, así que esta lista puede estar incompleta.</item>
+        <item quantity="other">No se pudo buscar en %1$d servidores, así que esta lista puede estar incompleta.</item>
+    </plurals>
+    <string name="search_recent_searches">Búsquedas recientes</string>
+    <string name="search_recent_caps">RECIENTES</string>
+    <string name="search_clear">Borrar</string>
+    <string name="search_kind_movie">Película</string>
+    <string name="search_kind_series">Serie</string>
+    <string name="search_kind_episode">Episodio</string>
+    <string name="search_kind_collection">Colección</string>
+    <string name="search_row_movies">Películas</string>
+    <string name="search_row_shows">Series de TV</string>
+    <string name="search_row_episodes">Episodios</string>
+    <string name="search_row_collections">Colecciones</string>
+    <string name="search_row_more">Más</string>
+    <string name="search_field_for">Buscar %1$s</string>
+    <string name="search_space">Espacio</string>
+    <string name="search_tv_title">Busca en tu biblioteca</string>
+    <string name="search_tv_hint">Buscar películas y series</string>
+</resources>

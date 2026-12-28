@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plex_sign_in_start_failed">Impossible de démarrer la connexion à Plex. Réessayez.</string>
+    <string name="plex_code_expired">Le code Plex a expiré. Réessayez.</string>
+    <string name="plex_sign_in_rejected">Plex n’a pas accepté cette connexion. Réessayez.</string>
+    <string name="plex_unreachable">Impossible de joindre Plex. Réessayez.</string>
+    <string name="plex_sign_out_watchlist_still_linked">Impossible de déconnecter votre liste de suivi de Plex, rien n’a donc changé : vos serveurs et Demandes restent aussi connectés. Réessayez.</string>
+    <string name="plex_sign_out_stopped">La déconnexion de Plex s’est arrêtée car le serveur ou l’utilisateur a changé. Vous êtes toujours connecté à Plex.</string>
+    <string name="plex_sign_out_failed">Impossible de se déconnecter de Plex sur cet appareil. Réessayez.</string>
+    <string name="plex_watchlist_linked">Votre liste de suivi se synchronise désormais avec Plex</string>
+    <string name="plex_account_text_watchlist">Vous connecte à vos serveurs Plex et à Demandes, et garde votre liste de suivi synchronisée avec votre liste de suivi Plex.</string>
+    <string name="plex_account_text">Vous connecte à vos serveurs Plex et à Demandes.</string>
+    <string name="plex_signing_out">Déconnexion de Plex…</string>
+    <string name="plex_downloads_stay_one">Ses téléchargements restent sur votre appareil.</string>
+    <string name="plex_downloads_stay_many">Leurs téléchargements restent sur votre appareil.</string>
+    <string name="plex_disconnects_watchlist">Déconnecte votre liste de suivi de Plex.</string>
+    <string name="plex_signs_out_of_requests">Vous déconnecte de Demandes.</string>
+    <string name="plex_signs_out_only">Vous déconnecte de Plex sur cet appareil.</string>
+    <string name="plex_stays_watchlist">Le lien entre votre liste de suivi et Plex, en tant que %1$s.</string>
+    <string name="plex_stays_watchlist_unknown">Le lien entre votre liste de suivi et Plex, s’il existe : son serveur n’a pas répondu.</string>
+    <string name="plex_stays_other_watchlists">Toute liste de suivi liée à Plex sur un serveur Jellyfin que vous n’utilisez pas en ce moment.</string>
+    <string name="plex_stays_requests">Votre connexion à Demandes.</string>
+    <string name="plex_goes_and_stays">%1$s\n\nCes éléments restent tels quels :\n%2$s</string>
+    <string name="plex_problem_unreachable">Impossible de joindre Plex. Vérifiez votre connexion et réessayez.</string>
+    <string name="plex_problem_code_expired">Ce code a expiré. Réessayez pour en obtenir un nouveau.</string>
+    <string name="plex_problem_not_saved">Sashimi n’a pas pu enregistrer votre connexion Plex. Réessayez.</string>
+    <string name="plex_problem_no_servers">Vous êtes connecté en tant que %1$s, mais ce compte Plex n’a aucun serveur utilisable. Demandez au propriétaire d’un serveur de le partager avec vous ou utilisez un autre compte.</string>
+    <string name="plex_problem_server_unreachable">Impossible de joindre %1$s. Vérifiez qu’il est allumé et réessayez.</string>
+    <string name="plex_problem_servers_unreachable">Impossible de joindre ces serveurs Plex. Vérifiez qu’ils sont allumés et réessayez.</string>
+    <string name="plex_problem_account_changed">Sashimi est maintenant connecté à Plex en tant que %1$s : ces serveurs sont ceux de ce compte. Rien n’a été ajouté.</string>
+    <string name="plex_problem_signed_out">Vous avez été déconnecté de Plex, rien n’a donc été ajouté. Reconnectez-vous.</string>
+    <string name="plex_problem_refused">Plex vous a connecté, mais « %1$s » a refusé la connexion. Réessayez plus tard ou demandez au propriétaire du serveur de vérifier.</string>
+    <string name="plex_title_no_servers">Aucun serveur Plex</string>
+    <string name="plex_title_refused">Impossible d’ouvrir le serveur</string>
+    <string name="plex_title_signed_out">Déconnecté de Plex</string>
+    <string name="plex_title_sign_in_failed">Connexion à Plex impossible</string>
+    <string name="plex_use_another_in_browser">Votre navigateur est peut-être encore connecté à Plex et vous reconnecterait avec le même compte. Sur la page Plex, déconnectez-vous d’abord, puis connectez-vous avec l’autre compte.</string>
+    <string name="plex_server_offline">%1$s (hors ligne)</string>
+    <string name="plex_your_server">Votre serveur</string>
+    <string name="plex_shared_by">Partagé par %1$s</string>
+    <string name="plex_shared_with_you">Partagés avec vous</string>
+    <string name="plex_offer_added">%1$s · Ajouté</string>
+    <string name="plex_offer_added_open">%1$s · Ajouté, sélectionnez pour ouvrir</string>
+    <string name="plex_all_added">Tous les serveurs de ce compte Plex sont déjà ajoutés.</string>
+    <string name="plex_all_added_open">Tous les serveurs de ce compte Plex sont déjà ajoutés. Sélectionnez-en un pour l’ouvrir.</string>
+    <string name="plex_left_out_title">Certains serveurs n’ont pas été ajoutés</string>
+    <string name="plex_left_out_one">Impossible de joindre %1$s. Vérifiez qu’il est allumé, puis ajoutez-le avec Ajouter un serveur dans les Réglages.</string>
+    <string name="plex_left_out_many">Impossible de joindre %1$s. Vérifiez qu’ils sont allumés, puis ajoutez-les avec Ajouter un serveur dans les Réglages.</string>
+    <string name="plex_names_and">%1$s et %2$s</string>
+    <string name="plex_names_comma">%1$s, %2$s</string>
+    <string name="plex_other_account">Vous vous êtes connecté à Plex en tant que %1$s, mais « %2$s » utilise le compte %3$s.</string>
+    <string name="plex_unshared_title_owned">« %1$s » n’est plus sur votre compte Plex</string>
+    <string name="plex_unshared_title_shared">« %1$s » n’est plus partagé avec vous</string>
+    <string name="plex_no_longer_owned">« %1$s » n’est plus sur votre compte Plex.</string>
+    <string name="plex_no_longer_shared">« %1$s » n’est plus partagé avec vous.</string>
+    <string name="plex_unshared_text_owned">Vous reconnecter ne le fera pas revenir. Le retirer de Sashimi ?</string>
+    <string name="plex_unshared_text_shared_by">Demandez à %1$s de le partager à nouveau ou retirez-le de Sashimi.</string>
+    <string name="plex_unshared_text_shared">Demandez à son propriétaire de le partager à nouveau ou retirez-le de Sashimi.</string>
+    <string name="plex_session_expired">Votre session Plex a expiré. Veuillez vous reconnecter.</string>
+    <string name="plex_refused_to_play">Plex ne lira pas ce titre (décision %1$d).</string>
+    <string name="plex_row_title">Compte Plex</string>
+    <plurals name="plex_removes_servers">
+        <item quantity="one">Retire %1$d serveur Plex.</item>
+        <item quantity="many">Retire %1$d serveurs Plex.</item>
+        <item quantity="other">Retire %1$d serveurs Plex.</item>
+    </plurals>
+    <plurals name="plex_stays_servers">
+        <item quantity="one">%1$d serveur Plex d’un autre compte.</item>
+        <item quantity="many">%1$d serveurs Plex d’un autre compte.</item>
+        <item quantity="other">%1$d serveurs Plex d’un autre compte.</item>
+    </plurals>
+    <plurals name="plex_add_servers">
+        <item quantity="one">Ajouter %1$d serveur</item>
+        <item quantity="many">Ajouter %1$d serveurs</item>
+        <item quantity="other">Ajouter %1$d serveurs</item>
+    </plurals>
+</resources>

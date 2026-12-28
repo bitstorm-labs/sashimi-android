@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cast_button">Auf Fernseher abspielen</string>
+    <string name="cast_connecting">Verbindung mit %1$s wird hergestellt</string>
+    <string name="cast_picker_title">Abspielen auf</string>
+    <string name="cast_picker_empty">Suche nach Fernsehern…</string>
+    <string name="cast_picker_cancel">Abbrechen</string>
+    <string name="cast_playing_on">Wiedergabe auf %1$s</string>
+    <string name="cast_loading_on">Start auf %1$s…</string>
+    <string name="cast_paused_on">Pausiert auf %1$s</string>
+    <string name="cast_lost">Verbindung zu %1$s verloren. Neuer Versuch…</string>
+    <string name="cast_stop">Übertragung beenden</string>
+    <string name="cast_play">Abspielen</string>
+    <string name="cast_pause">Pause</string>
+    <string name="cast_close">Steuerung schließen</string>
+    <string name="cast_open">Steuerung öffnen</string>
+    <string name="cast_settings">Qualität, Audio und Untertitel</string>
+    <string name="cast_quality">Qualität</string>
+    <string name="cast_quality_low">Geringe Bandbreite</string>
+    <string name="cast_audio">Audio</string>
+    <string name="cast_subtitles">Untertitel</string>
+    <string name="cast_no_subtitle">Diese Untertitel können auf dem Fernseher nicht angezeigt werden.</string>
+    <string name="cast_channel">Wiedergabe auf einem Fernseher</string>
+    <string name="cast_trouble_connection">Verbindung mit %1$s fehlgeschlagen.</string>
+    <string name="cast_trouble_network">%1$s ist in einem anderen Netzwerk. Verbinde dieses Gerät mit demselben WLAN.</string>
+    <string name="cast_trouble_server">Das konnte nicht vom Server abgerufen werden, um es auf %1$s abzuspielen.</string>
+    <string name="cast_trouble_not_converted">Der Server hat dieses Video nicht konvertiert, daher kann es nicht auf %1$s abgespielt werden.</string>
+    <string name="cast_trouble_mobile_data">Keine Wiedergabe auf %1$s: Dein VPN nutzt mobile Daten. Verbinde es über WLAN oder aktiviere „Über mobile Daten laden“ in den Einstellungen.</string>
+    <string name="cast_trouble_tv">%1$s konnte das nicht abspielen.</string>
+    <string name="cast_trouble_stopped">Auf %1$s beendet.</string>
+    <string name="player_sound_mono">Mono</string>
+    <string name="player_sound_stereo">Stereo</string>
+    <string name="player_sound_surround">%1$s-Surround-Sound</string>
+    <string name="player_speed_spoken">Geschwindigkeit %1$s</string>
+</resources>

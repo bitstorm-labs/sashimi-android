@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_library_load_failed">Deine Mediathek konnte nicht geladen werden.</string>
+    <string name="home_continue_watching_load_failed">„Weiterschauen“ konnte nicht geladen werden.</string>
+    <string name="home_library_failed_unexpectedly">Beim Laden deiner Mediathek ist etwas schiefgelaufen.</string>
+    <string name="home_remove_continue_failed_named">„%1$s“ konnte nicht aus „Weiterschauen“ entfernt werden. Versuche es erneut.</string>
+    <string name="home_restore_continue_failed_named">„%1$s“ konnte nicht wieder zu „Weiterschauen“ hinzugefügt werden. Versuche es erneut.</string>
+    <string name="home_recently_added_load_failed">Diese Titel konnten nicht geladen werden.</string>
+    <string name="home_continue_watching">Weiterschauen</string>
+    <string name="home_recently_added">Zuletzt hinzugefügt: %1$s</string>
+    <string name="home_list">Liste</string>
+    <string name="home_requests">Anfragen</string>
+    <string name="home_lists">Listen</string>
+    <string name="home_dashboard">Dashboard</string>
+    <string name="home_watchlist">Merkliste</string>
+    <string name="home_downloads">Downloads</string>
+    <string name="home_libraries">Mediatheken</string>
+    <string name="home_tab">Home</string>
+    <string name="home_wrapped_failed">Dein %1$d Wrapped konnte nicht geöffnet werden. Versuche es erneut.</string>
+    <string name="home_removed_from_continue">Aus „Weiterschauen“ entfernt</string>
+    <string name="home_undo">Rückgängig</string>
+    <string name="home_remove_continue_failed">Konnte nicht aus „Weiterschauen“ entfernt werden. Versuche es erneut.</string>
+    <string name="home_restore_continue_failed">Konnte nicht wiederhergestellt werden. Versuche es erneut.</string>
+    <string name="home_nothing_started">Schau etwas an, damit es hier erscheint.</string>
+    <string name="home_switch_server">Server wechseln</string>
+    <string name="home_switch_server_title">Server wechseln</string>
+    <string name="home_switch_server_of">%1$s, Server wechseln</string>
+    <string name="home_add_server_more">Server hinzufügen…</string>
+    <string name="home_add_server">Server hinzufügen</string>
+    <string name="home_account">Konto</string>
+    <string name="home_shuffle_library">%1$s zufällig abspielen</string>
+    <string name="home_see_all">Alle ansehen</string>
+    <string name="home_hide_wrapped">Wrapped ausblenden</string>
+    <string name="home_channel_off_air">%1$s sendet gerade nicht.</string>
+    <string name="home_live">LIVE</string>
+    <string name="home_menu_always_shown">Immer sichtbar: Home, Einstellungen</string>
+    <string name="home_menu_only_search">Nur über die Suche erreichbar</string>
+    <string name="home_version_beta">%1$s (Beta %2$s)</string>
+    <string name="home_dot_join">%1$s · %2$s</string>
+</resources>

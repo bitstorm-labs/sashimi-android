@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_no_server_reached">どのサーバにも接続できませんでした。サーバが実行中であることを確認して、もう一度お試しください。</string>
+    <string name="search_failed">ライブラリを検索できませんでした。</string>
+    <string name="search_placeholder">映画、番組など</string>
+    <string name="search_prompt">映画や番組などを検索します。</string>
+    <string name="search_nothing_in_library">ライブラリに何もありません</string>
+    <string name="search_nothing_in_library_for">ライブラリに「%1$s」はありません</string>
+    <string name="search_no_results_for">「%1$s」の検索結果はありません</string>
+    <string name="search_tv_nothing_in_library_for">ライブラリに「%1$s」はありません</string>
+    <string name="search_tv_no_results_for">「%1$s」の検索結果はありません</string>
+    <plurals name="search_results">
+        <item quantity="other">%1$d件の結果</item>
+    </plurals>
+    <plurals name="search_results_for">
+        <item quantity="other">「%2$s」の検索結果%1$d件</item>
+    </plurals>
+    <plurals name="search_servers">
+        <item quantity="other">%1$d台のサーバ</item>
+    </plurals>
+    <plurals name="search_servers_waiting">
+        <item quantity="other">%1$d台のサーバがまだ応答していません</item>
+    </plurals>
+    <plurals name="search_servers_unreached">
+        <item quantity="other">%1$d台のサーバに接続できなかったため、このリストは不完全な可能性があります。</item>
+    </plurals>
+    <plurals name="search_servers_unsearched">
+        <item quantity="other">%1$d台のサーバを検索できなかったため、このリストは不完全な可能性があります。</item>
+    </plurals>
+    <string name="search_recent_searches">最近の検索</string>
+    <string name="search_recent_caps">最近</string>
+    <string name="search_clear">消去</string>
+    <string name="search_kind_movie">映画</string>
+    <string name="search_kind_series">シリーズ</string>
+    <string name="search_kind_episode">エピソード</string>
+    <string name="search_kind_collection">コレクション</string>
+    <string name="search_row_movies">映画</string>
+    <string name="search_row_shows">テレビ番組</string>
+    <string name="search_row_episodes">エピソード</string>
+    <string name="search_row_collections">コレクション</string>
+    <string name="search_row_more">その他</string>
+    <string name="search_field_for">%1$sを検索</string>
+    <string name="search_space">スペース</string>
+    <string name="search_tv_title">ライブラリを検索</string>
+    <string name="search_tv_hint">映画とテレビ番組を検索</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_play_no_episode">再生するエピソードが見つかりませんでした。</string>
+    <string name="menu_mark_watched_failed">%1$sを視聴済みにできませんでした。</string>
+    <string name="menu_mark_unwatched_failed">%1$sを未視聴にできませんでした。</string>
+    <string name="menu_reset_progress_failed">%1$sの進行状況をリセットできませんでした。</string>
+    <string name="menu_add_favorite_failed">%1$sをお気に入りに追加できませんでした。</string>
+    <string name="menu_remove_favorite_failed">%1$sをお気に入りから削除できませんでした。</string>
+    <string name="menu_refresh_failed">%1$sを更新できませんでした。</string>
+    <string name="menu_action_failed">実行できませんでした。</string>
+</resources>
