@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -147,12 +148,13 @@ fun HomeScreen(
             wrapped?.takeIf { wrappedHomeRow.showsHomeRow(it) }
         }
     val context = LocalContext.current
+    val resources = LocalResources.current
     // A past year's story is fetched before it opens, so a failure stays on Home as a toast.
     val openWrappedYear: (Int) -> Unit = { year ->
         scope.launch {
             ServiceLocator.wrapped
                 .routeTo(year, shownWrapped?.year) {
-                    Toast.makeText(context, context.getString(R.string.home_wrapped_failed, year), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.home_wrapped_failed, year), Toast.LENGTH_SHORT).show()
                 }?.let { onOpenWrapped(it.year) }
         }
     }
@@ -171,15 +173,15 @@ fun HomeScreen(
                     is RemovalNotice.Removed -> {
                         val result =
                             snackbar.showSnackbar(
-                                message = context.getString(R.string.home_removed_from_continue),
-                                actionLabel = context.getString(R.string.home_undo),
+                                message = resources.getString(R.string.home_removed_from_continue),
+                                actionLabel = resources.getString(R.string.home_undo),
                                 // Long: an Undo that vanishes in 4 s is easy to miss.
                                 duration = SnackbarDuration.Long,
                             )
                         if (result == SnackbarResult.ActionPerformed) vm.undoRemoval(notice.receipt)
                     }
-                    RemovalNotice.Failed -> snackbar.showSnackbar(context.getString(R.string.home_remove_continue_failed))
-                    RemovalNotice.UndoFailed -> snackbar.showSnackbar(context.getString(R.string.home_restore_continue_failed))
+                    RemovalNotice.Failed -> snackbar.showSnackbar(resources.getString(R.string.home_remove_continue_failed))
+                    RemovalNotice.UndoFailed -> snackbar.showSnackbar(resources.getString(R.string.home_restore_continue_failed))
                 }
             }
         }
@@ -212,7 +214,7 @@ fun HomeScreen(
                     if (shuffleButton.isShown(LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT)) {
                         val serverId by session.activeServerId.collectAsStateWithLifecycle()
                         HomeShuffleMenu(HomeShuffle.offered(state.libraries), HomeShuffle.chosen(shuffleLibraries, serverId)) { library ->
-                            val say: (UiText) -> Unit = { Toast.makeText(context, it.resolve(context.resources), Toast.LENGTH_LONG).show() }
+                            val say: (UiText) -> Unit = { Toast.makeText(context, it.resolve(resources), Toast.LENGTH_LONG).show() }
                             scope.launch {
                                 vm
                                     .shuffleItem(library, ServiceLocator.appSettings.tvShuffleMode.value, say)

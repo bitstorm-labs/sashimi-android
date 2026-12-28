@@ -26,6 +26,15 @@ sealed interface DownloadError {
         PLEX_UNREACHABLE,
         PLEX_UNREADABLE,
         PLEX_UNSUPPORTED,
+        PLEX_UNAUTHORIZED,
+        PLEX_NOT_SHARED,
+        PLEX_ACCOUNT_FORBIDDEN,
+        JELLYFIN_NOT_CONFIGURED,
+        JELLYFIN_INVALID_RESPONSE,
+        JELLYFIN_SESSION_EXPIRED,
+        JELLYFIN_FORBIDDEN,
+        JELLYFIN_DECODING,
+        JELLYFIN_NETWORK,
         ;
 
         override val stored: String get() = PREFIX + name
@@ -49,6 +58,20 @@ sealed interface DownloadError {
         override val stored: String get() = "$PREFIX$PLEX_REFUSED:${refusal.name}"
     }
 
+    /** Jellyfin answered a request with this status. */
+    data class JellyfinStatus(
+        val code: Int,
+    ) : DownloadError {
+        override val stored: String get() = "$PREFIX$JELLYFIN_STATUS:$code"
+    }
+
+    /** Plex won't play it, and gave only the number of its decision. */
+    data class PlexDecision(
+        val code: Int?,
+    ) : DownloadError {
+        override val stored: String get() = "$PREFIX$PLEX_DECISION:${code ?: ""}"
+    }
+
     /** Words that are not the app's: what a server or the system said. */
     data class Said(
         val text: String,
@@ -61,6 +84,8 @@ sealed interface DownloadError {
         private const val SERVER = "SERVER_ERROR"
         private const val PLEX_STATUS = "PLEX_STATUS"
         private const val PLEX_REFUSED = "PLEX_REFUSED"
+        private const val JELLYFIN_STATUS = "JELLYFIN_STATUS"
+        private const val PLEX_DECISION = "PLEX_DECISION"
 
         fun of(stored: String): DownloadError =
             (if (stored.startsWith(PREFIX)) coded(stored.removePrefix(PREFIX)) else earlier(stored)) ?: Said(stored)
@@ -71,6 +96,8 @@ sealed interface DownloadError {
             return when (name) {
                 SERVER -> detail.toIntOrNull()?.let(::ServerError)
                 PLEX_STATUS -> detail.toIntOrNull()?.let(::PlexStatus)
+                JELLYFIN_STATUS -> detail.toIntOrNull()?.let(::JellyfinStatus)
+                PLEX_DECISION -> PlexDecision(detail.toIntOrNull())
                 PLEX_REFUSED -> PlexDownloadRefusal.entries.firstOrNull { it.name == detail }?.let(::PlexRefused)
                 else -> Reason.entries.firstOrNull { it.name == name }
             }

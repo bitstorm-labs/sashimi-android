@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -63,6 +64,7 @@ fun TvHomeScreen(
             ?.key
             .orEmpty()
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     LaunchedEffect(Unit) { if (state.continueWatching.isEmpty()) home.loadContent() }
     LifecycleResumeEffect(home) {
@@ -93,8 +95,8 @@ fun TvHomeScreen(
         home.removals.collect { notice ->
             val text =
                 when (notice) {
-                    is RemovalNotice.Removed -> context.getString(R.string.home_removed_from_continue)
-                    RemovalNotice.Failed -> context.getString(R.string.home_remove_continue_failed)
+                    is RemovalNotice.Removed -> resources.getString(R.string.home_removed_from_continue)
+                    RemovalNotice.Failed -> resources.getString(R.string.home_remove_continue_failed)
                     RemovalNotice.UndoFailed -> return@collect
                 }
             TvToast.show(context, text, isFailure = notice == RemovalNotice.Failed)
@@ -105,7 +107,6 @@ fun TvHomeScreen(
     val hiddenYears by ServiceLocator.wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
     val wrapped = remember(wrappedNow, hiddenYears) { wrappedNow?.takeIf(ServiceLocator.wrappedHomeRow::showsHomeRow) }
     KeepChannelsCurrent(rows)
-    val resources = LocalContext.current.resources
     val channels by ServiceLocator.channels.cards.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val shownRows =
@@ -129,7 +130,7 @@ fun TvHomeScreen(
                         .playTarget(
                             ServiceLocator.client,
                             card.item,
-                        ) { TvToast.show(context, it.words.resolve(context.resources), isFailure = true) }
+                        ) { TvToast.show(context, it.words.resolve(resources), isFailure = true) }
                         ?.let { { onPlay(it.itemId, it.fromBeginning) } }
                 }
             },
@@ -143,7 +144,7 @@ fun TvHomeScreen(
                 open {
                     val route =
                         ServiceLocator.wrapped.routeTo(year, wrapped?.year) {
-                            val failed = context.getString(R.string.home_wrapped_failed, year)
+                            val failed = resources.getString(R.string.home_wrapped_failed, year)
                             TvToast.show(context, failed, isFailure = true, person = person)
                         }
                     route?.let { { onOpenWrapped(it.year) } }
@@ -154,7 +155,7 @@ fun TvHomeScreen(
             use24Hour = use24Hour,
             onOpenChannel = { card ->
                 if (card.isOffAir) {
-                    TvToast.show(context, context.getString(R.string.home_channel_off_air, card.channel.name))
+                    TvToast.show(context, resources.getString(R.string.home_channel_off_air, card.channel.name))
                 } else {
                     onOpenChannel(card.channel.id)
                 }

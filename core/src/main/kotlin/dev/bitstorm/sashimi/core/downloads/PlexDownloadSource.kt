@@ -205,7 +205,13 @@ internal class PlexDownloadSource(
                 }
             is PlexError.Network -> DownloadFailure.Passing(DownloadError.Reason.PLEX_UNREACHABLE)
             PlexError.Unsupported -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_UNSUPPORTED)
-            is PlexError -> DownloadFailure.Lasting(DownloadError.Said(e.userMessage))
+            PlexError.NotSignedIn -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_NOT_SIGNED_IN)
+            PlexError.Unauthorized -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_UNAUTHORIZED)
+            PlexError.NoLongerShared -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_NOT_SHARED)
+            PlexError.Forbidden -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_ACCOUNT_FORBIDDEN)
+            // Plex's own words where it gave any.
+            is PlexError.PlaybackRefused ->
+                DownloadFailure.Lasting(e.text?.let(DownloadError::Said) ?: DownloadError.PlexDecision(e.code))
             is DownloadNotWritten -> DownloadFailure.Passing(DownloadError.Reason.NOT_SAVED)
             // Never its own message: OkHttp's can have the address in it.
             is IOException -> DownloadFailure.Passing(DownloadError.Reason.PLEX_UNREACHABLE)

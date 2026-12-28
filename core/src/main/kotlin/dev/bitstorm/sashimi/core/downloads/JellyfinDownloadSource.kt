@@ -1,6 +1,7 @@
 package dev.bitstorm.sashimi.core.downloads
 
 import dev.bitstorm.sashimi.core.model.ChapterInfo
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.playback.SubtitleCodecs
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -55,7 +56,11 @@ internal class JellyfinDownloadSource(
     }
 
     override suspend fun failure(e: Exception): DownloadFailure {
-        val error = (e as? DownloadNotPossible)?.error ?: e.message?.let(DownloadError::Said) ?: DownloadError.Reason.FAILED
+        val error =
+            (e as? DownloadNotPossible)?.error
+                ?: (e as? JellyfinError)?.downloadError
+                ?: e.message?.let(DownloadError::Said)
+                ?: DownloadError.Reason.FAILED
         return if (e is IOException) DownloadFailure.Passing(error) else DownloadFailure.Lasting(error)
     }
 
@@ -136,3 +141,18 @@ internal class JellyfinDownloadSource(
             }
         }
 }
+
+/** The app has words for these; their messages are English. */
+private val JellyfinError.downloadError: DownloadError
+    get() =
+        when (this) {
+            JellyfinError.NotConfigured -> DownloadError.Reason.JELLYFIN_NOT_CONFIGURED
+            JellyfinError.InvalidResponse -> DownloadError.Reason.JELLYFIN_INVALID_RESPONSE
+            // Signing in isn't part of a download; these two can't reach here, and are named so none is missed.
+            JellyfinError.InvalidCredentials, JellyfinError.SignInRefused, JellyfinError.SessionExpired ->
+                DownloadError.Reason.JELLYFIN_SESSION_EXPIRED
+            JellyfinError.Forbidden -> DownloadError.Reason.JELLYFIN_FORBIDDEN
+            JellyfinError.DecodingError -> DownloadError.Reason.JELLYFIN_DECODING
+            is JellyfinError.HttpError -> DownloadError.JellyfinStatus(statusCode)
+            is JellyfinError.NetworkError -> DownloadError.Reason.JELLYFIN_NETWORK
+        }

@@ -11,10 +11,12 @@ import dev.bitstorm.sashimi.core.downloads.DownloadPhase
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.DownloadWait
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.plex.PlexDownloadRefusal
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.uiPlural
 import dev.bitstorm.sashimi.ui.util.uiText
+import dev.bitstorm.sashimi.ui.util.words
 
 /** The words for what :core's downloads tell. */
 internal val DownloadQuality.nameRes: Int
@@ -65,6 +67,8 @@ internal val DownloadError.words: UiText
             is DownloadError.ServerError -> uiText(R.string.downloads_error_server, code)
             is DownloadError.PlexStatus -> uiText(R.string.downloads_error_plex_status, code)
             is DownloadError.PlexRefused -> uiText(refusal.wordsRes)
+            is DownloadError.JellyfinStatus -> JellyfinError.HttpError(code).words
+            is DownloadError.PlexDecision -> uiText(R.string.downloads_error_plex_decision, code?.toString() ?: "?")
             is DownloadError.Reason -> uiText(wordsRes)
         }
 
@@ -87,6 +91,15 @@ private val DownloadError.Reason.wordsRes: Int
             DownloadError.Reason.PLEX_UNREACHABLE -> R.string.downloads_error_plex_unreachable
             DownloadError.Reason.PLEX_UNREADABLE -> R.string.downloads_error_plex_unreadable
             DownloadError.Reason.PLEX_UNSUPPORTED -> R.string.downloads_error_plex_unsupported
+            DownloadError.Reason.PLEX_UNAUTHORIZED -> R.string.downloads_error_plex_unauthorized
+            DownloadError.Reason.PLEX_NOT_SHARED -> R.string.downloads_error_plex_not_shared
+            DownloadError.Reason.PLEX_ACCOUNT_FORBIDDEN -> R.string.common_failure_not_allowed_hint
+            DownloadError.Reason.JELLYFIN_NOT_CONFIGURED -> R.string.common_jellyfin_not_configured
+            DownloadError.Reason.JELLYFIN_INVALID_RESPONSE -> R.string.common_jellyfin_invalid_response
+            DownloadError.Reason.JELLYFIN_SESSION_EXPIRED -> R.string.common_jellyfin_session_expired
+            DownloadError.Reason.JELLYFIN_FORBIDDEN -> R.string.common_failure_not_allowed_hint
+            DownloadError.Reason.JELLYFIN_DECODING -> R.string.common_jellyfin_decoding
+            DownloadError.Reason.JELLYFIN_NETWORK -> R.string.common_jellyfin_network
         }
 
 private val PlexDownloadRefusal.wordsRes: Int

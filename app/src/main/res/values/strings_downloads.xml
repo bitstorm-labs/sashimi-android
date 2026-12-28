@@ -209,6 +209,10 @@
     <string name="downloads_error_plex_not_secure">This Plex server has no secure connection, and downloads need one.</string>
     <string name="downloads_error_plex_too_long">The server took too long to prepare this video.</string>
     <string name="downloads_error_plex_not_prepared">The server couldn\'t prepare this video.</string>
+    <string name="downloads_error_plex_unauthorized">Plex no longer accepts this sign-in. Sign in again.</string>
+    <string name="downloads_error_plex_not_shared">This Plex server is no longer shared with your account.</string>
+    <!-- %1$s is the number of Plex's decision. -->
+    <string name="downloads_error_plex_decision">Plex won\'t play this title (decision %1$s).</string>
     <string name="downloads_error_plex_no_video">The server didn\'t send a video.</string>
     <!-- %1$d is an HTTP status code. -->
     <string name="downloads_error_server">Server error %1$d</string>
