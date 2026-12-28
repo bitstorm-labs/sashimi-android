@@ -138,6 +138,7 @@ class DownloadSettingsScreenTest {
                     onPlay = {},
                     onDelete = {},
                     posterOf = { null },
+                    showPosterOf = { null },
                     waitingForWifi = setOf(done.first().key),
                 )
             }

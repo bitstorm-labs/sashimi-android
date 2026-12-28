@@ -60,7 +60,10 @@ internal interface DownloadSource {
     /** For one waiting for a server that doesn't answer: what to say if that has been long enough. */
     fun outOfPatience(key: DownloadKey): String? = null
 
-    /** Best effort: a download without its pictures plays. False when the server didn't answer. */
+    /**
+     * Best effort: a download without its pictures plays. True when it was saved or the server has none;
+     * false when it is worth asking for again.
+     */
     suspend fun savePicture(
         itemId: String,
         type: String,
@@ -122,13 +125,18 @@ internal suspend fun DownloadSource.savePictures(
     if (mayFetch()) savePicture(row.itemId, "Backdrop", BACKDROP_WIDTH, files.imageFile(row.key, DownloadFileManager.BACKDROP_NAME))
 }
 
-/** Those a finished download has no file of. False when the server didn't answer, or [mayFetch] said no. */
+/**
+ * Those a finished download has no file of. False when one is worth asking for again, or [mayFetch] said no.
+ * Each is asked for, so that one that keeps failing doesn't cost the show its poster.
+ */
 internal suspend fun DownloadSource.saveMissingPosters(
     row: DownloadedItemEntity,
     files: DownloadFileManager,
     mayFetch: () -> Boolean,
 ): Boolean =
-    missingPosters(row, files).all { mayFetch() && savePicture(it.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, it.name)) }
+    missingPosters(row, files)
+        .map { mayFetch() && savePicture(it.itemId, "Primary", POSTER_WIDTH, files.imageFile(row.key, it.name)) }
+        .all { it }
 
 internal class Poster(
     val itemId: String,

@@ -53,6 +53,7 @@ internal fun LazyListScope.completedDownloads(
     onPlay: (DownloadedItemEntity) -> Unit,
     onDelete: (DownloadedItemEntity) -> Unit,
     posterOf: (DownloadedItemEntity) -> Any?,
+    showPosterOf: (List<DownloadedItemEntity>) -> Any?,
     /** Those whose pictures and subtitles wait for Wi-Fi. */
     waitingForWifi: Set<DownloadKey> = emptySet(),
 ) {
@@ -69,7 +70,7 @@ internal fun LazyListScope.completedDownloads(
                 )
             is DownloadedLine.Show ->
                 FoldRow(line.show, line.isFolded, onFold, server = serverLine(line.show.serverId, servers).takeIf { line.isAmbiguous }) {
-                    DownloadPoster(posterOf(line.show.episodes.first()), contentDescription = null)
+                    DownloadPoster(showPosterOf(line.show.episodes), contentDescription = null)
                 }
             is DownloadedLine.Season -> FoldRow(line.season, line.isFolded, onFold, Modifier.padding(start = 12.dp))
             is DownloadedLine.Episode ->

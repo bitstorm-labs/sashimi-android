@@ -217,8 +217,8 @@ internal class PlexDownloadSource(
     ): Boolean {
         val url = client.imageURL(itemId, type, maxWidth) ?: return false
         return runCatchingCancellable { downloads.picture(url) }
-            .onSuccess { picture -> if (picture != null) DownloadFileManager.writeAtomically(target) { it.write(picture) } }
-            .isSuccess
+            .map { picture -> picture == null || DownloadFileManager.writeAtomically(target) { it.write(picture) } }
+            .getOrDefault(false)
     }
 
     override suspend fun chapters(itemId: String): List<ChapterInfo>? = client.chapters(itemId)

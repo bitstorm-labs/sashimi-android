@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import java.io.File
 import java.io.IOException
+import java.net.HttpURLConnection
 
 /** Downloads from a Jellyfin server: its file, or a conversion it makes while sending it. */
 internal class JellyfinDownloadSource(
@@ -66,8 +67,8 @@ internal class JellyfinDownloadSource(
     ): Boolean {
         val connection = client.connection() ?: return false
         return runCatchingCancellable {
-            fetch(connection.imageURL(itemId, type, maxWidth), connection.authorization, target)
-        }.isSuccess
+            fetch(connection.imageURL(itemId, type, maxWidth), connection.authorization, target, isNoneAnAnswer = true)
+        }.getOrDefault(false)
     }
 
     override suspend fun chapters(itemId: String): List<ChapterInfo>? = client.chapters(itemId)
@@ -122,11 +123,16 @@ internal class JellyfinDownloadSource(
         url: String,
         authorization: String,
         target: File,
+        isNoneAnAnswer: Boolean = false,
     ): Boolean =
         http.small.newCall(DownloadRequests.get(url, authorization)).execute().use { response ->
             // Via a temp file: a transfer cut off mid-way used to leave a
             // truncated poster or subtitle that finalize accepted.
-            response.isSuccessful &&
-                response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
+            if (isNoneAnAnswer && response.code == HttpURLConnection.HTTP_NOT_FOUND) {
+                true
+            } else {
+                response.isSuccessful &&
+                    response.body.byteStream().use { input -> DownloadFileManager.writeAtomically(target) { input.copyTo(it) } }
+            }
         }
 }

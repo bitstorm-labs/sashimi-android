@@ -45,6 +45,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import java.io.File
 
 /**
  * Offline Home, ported from the Swift `OfflineHomeView`: an offline banner, then
@@ -104,7 +105,7 @@ fun OfflineHomeScreen(
                                 .PaddingValues(horizontal = 16.dp),
                     ) {
                         items(movies, key = { it.listKey }) { row ->
-                            PosterCard(row.key, row.name, onClick = { onPlay(row.key) })
+                            PosterCard(OfflineImages.localPoster(row.key), row.name, onClick = { onPlay(row.key) })
                         }
                     }
                 }
@@ -123,7 +124,7 @@ fun OfflineHomeScreen(
                         // The same series can come from two servers: key by both.
                         items(series, key = { "${it.serverId}/${it.seriesId}" }) { group ->
                             PosterCard(
-                                imageKey = group.representative.key,
+                                poster = OfflineImages.localShowPoster(group.episodes.map { it.key }),
                                 title = group.seriesName,
                                 badge = "${group.episodes.size}",
                                 onClick = { onOpenSeries(group.seriesId, group.serverId) },
@@ -224,7 +225,7 @@ private fun ContinueCard(
 
 @Composable
 private fun PosterCard(
-    imageKey: DownloadKey,
+    poster: File?,
     title: String,
     badge: String? = null,
     onClick: () -> Unit,
@@ -238,7 +239,7 @@ private fun PosterCard(
                 .background(SashimiCard),
         ) {
             AsyncImage(
-                model = OfflineImages.localPoster(imageKey),
+                model = poster,
                 contentDescription = title,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
