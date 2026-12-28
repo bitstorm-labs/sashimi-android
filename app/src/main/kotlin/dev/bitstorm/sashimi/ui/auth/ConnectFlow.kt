@@ -16,25 +16,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.plex.PLEX_EXPIRED
-import dev.bitstorm.sashimi.ui.plex.PLEX_LEFT_OUT_TITLE
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
 import dev.bitstorm.sashimi.ui.plex.noLongerSharedText
 import dev.bitstorm.sashimi.ui.plex.plexLeftOutText
 import dev.bitstorm.sashimi.ui.plex.unsharedText
 import dev.bitstorm.sashimi.ui.plex.unsharedTitle
-
-private const val EXPIRED = "Your session has expired. Please sign in again."
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * The app while nobody is signed in. An expired session goes back to its own server's sign-in;
@@ -58,11 +58,11 @@ internal fun SignedOut(
     when {
         expiredPlex != null ->
             Box(Modifier.safeDrawingPadding()) {
-                PlexConnectScreen(expiredPlex, onCancel = toChoice, onDone = toChoice, banner = PLEX_EXPIRED, make = plexConnect)
+                PlexConnectScreen(expiredPlex, onCancel = toChoice, onDone = toChoice, banner = PLEX_EXPIRED.asString(), make = plexConnect)
             }
         offersPlex && picked == null && !hasExpired -> {
             val gone = session.activeServer.takeIf { logoutReason == LogoutReason.NO_LONGER_SHARED }
-            ConnectChoice(onChoose = { picked = it }, Modifier.safeDrawingPadding(), message = noLongerSharedText(gone))
+            ConnectChoice(onChoose = { picked = it }, Modifier.safeDrawingPadding(), message = noLongerSharedText(gone)?.asString())
         }
         offersPlex && picked == ServerKind.PLEX && !hasExpired ->
             Box(Modifier.safeDrawingPadding()) {
@@ -79,7 +79,7 @@ internal fun SignedOut(
             LaunchedEffect(logoutReason) { vm.prefillExpired() }
             AuthScreen(
                 viewModel = vm,
-                banner = if (hasExpired) EXPIRED else null,
+                banner = if (hasExpired) stringResource(R.string.auth_session_expired) else null,
                 onCancel = if (offersPlex) leave else null,
                 onComplete = { session.consumeLogoutReason() },
             )
@@ -131,7 +131,7 @@ private fun PlexConnectSheet(
     onDone: () -> Unit,
     make: PlexConnectMaker,
 ) = FullScreenDialog(onCancel) {
-    PlexConnectScreen(target, onCancel, onDone, banner = PLEX_EXPIRED.takeIf { target != null }, make = make)
+    PlexConnectScreen(target, onCancel, onDone, banner = if (target != null) PLEX_EXPIRED.asString() else null, make = make)
 }
 
 @Composable
@@ -149,10 +149,18 @@ internal fun UnsharedServerDialog(session: SessionManager) {
     val shown = server ?: return
     AlertDialog(
         onDismissRequest = { session.answerUnshared(removes = false) },
-        title = { Text(unsharedTitle(shown)) },
-        text = { Text(unsharedText(shown)) },
-        confirmButton = { TextButton(onClick = { session.answerUnshared(removes = true) }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { session.answerUnshared(removes = false) }) { Text("Not now") } },
+        title = { Text(unsharedTitle(shown).asString()) },
+        text = { Text(unsharedText(shown).asString()) },
+        confirmButton = {
+            TextButton(
+                onClick = { session.answerUnshared(removes = true) },
+            ) { Text(stringResource(R.string.common_remove)) }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { session.answerUnshared(removes = false) },
+            ) { Text(stringResource(R.string.common_not_now)) }
+        },
     )
 }
 
@@ -164,8 +172,8 @@ internal fun PlexLeftOutDialog(session: SessionManager) {
     val close = { session.reportPlexLeftOut(emptyList()) }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(PLEX_LEFT_OUT_TITLE) },
-        text = { Text(plexLeftOutText(names)) },
-        confirmButton = { TextButton(close) { Text("OK") } },
+        title = { Text(stringResource(R.string.plex_left_out_title)) },
+        text = { Text(plexLeftOutText(names).asString()) },
+        confirmButton = { TextButton(close) { Text(stringResource(R.string.common_ok)) } },
     )
 }

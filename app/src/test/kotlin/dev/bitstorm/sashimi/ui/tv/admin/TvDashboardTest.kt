@@ -18,11 +18,13 @@ import androidx.lifecycle.compose.rememberLifecycleOwner
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.core.admin.ActivityLogEntryDto
 import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.admin.AdminText
 import dev.bitstorm.sashimi.core.admin.EncodingOptionsDto
 import dev.bitstorm.sashimi.core.admin.HealthSnapshot
 import dev.bitstorm.sashimi.core.admin.PlayStateDto
 import dev.bitstorm.sashimi.core.admin.ScheduledTaskDto
 import dev.bitstorm.sashimi.core.admin.SessionInfoDto
+import dev.bitstorm.sashimi.core.admin.StorageHealth
 import dev.bitstorm.sashimi.core.admin.StorageRow
 import dev.bitstorm.sashimi.core.admin.SystemInfoDto
 import dev.bitstorm.sashimi.core.admin.TaskResultDto
@@ -225,8 +227,8 @@ class TvDashboardTest {
                 ),
             storage =
                 listOf(
-                    StorageRow("Movies, Shows", 31_900_000_000_000, 40_000_000_000_000),
-                    StorageRow("Transcode & cache", 860_000_000_000, 1_000_000_000_000),
+                    StorageRow(AdminText.Raw("Movies, Shows"), 31_900_000_000_000, 40_000_000_000_000),
+                    StorageRow(StorageHealth.CACHE_LABEL, 860_000_000_000, 1_000_000_000_000),
                 ),
             encoding = EncodingOptionsDto("qsv"),
         )
@@ -505,7 +507,7 @@ class TvDashboardTest {
         server.fail("/Sessions", status = 403)
         pass(seconds = 6)
         assertEquals(1, closed)
-        assertEquals(NOT_ADMIN, ShadowToast.getTextOfLatestToast())
+        assertEquals("Your account can't manage this server any more.", ShadowToast.getTextOfLatestToast())
         assertFalse(gate.isAdmin.value)
         val asked = server.asked("GET /Sessions")
         pass(seconds = 60)

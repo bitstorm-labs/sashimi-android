@@ -34,16 +34,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrAuthState
 import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
-import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -258,7 +259,7 @@ internal fun PlexSignInButton(
         AlertDialog(
             onDismissRequest = { explains = false },
             title = { Text("Use Another Plex Account") },
-            text = { Text(USE_ANOTHER_IN_BROWSER) },
+            text = { Text(stringResource(R.string.plex_use_another_in_browser)) },
             confirmButton = {
                 TextButton(onClick = {
                     explains = false

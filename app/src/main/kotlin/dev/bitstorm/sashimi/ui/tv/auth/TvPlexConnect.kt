@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.plex.PlexConnectProblem
 import dev.bitstorm.sashimi.core.plex.PlexConnectState
 import dev.bitstorm.sashimi.core.plex.PlexServerOffer
@@ -82,6 +84,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
 import dev.bitstorm.sashimi.ui.tv.lists.TvPlexCodeContent
+import dev.bitstorm.sashimi.ui.util.asString
 
 private val ButtonWidth = 300.dp
 
@@ -93,7 +96,7 @@ internal fun TvConnectChoice(
 ) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    val words = "Connect to your media server"
+    val words = stringResource(R.string.auth_connect_to_server_intro)
     Column(
         Modifier.fillMaxSize().background(SashimiBackground).padding(horizontal = TvMargins.Side, vertical = TvMargins.Vertical),
         Arrangement.Center,
@@ -104,7 +107,7 @@ internal fun TvConnectChoice(
         if (message != null) Text(message, Modifier.announced().padding(top = 10.dp), color = SashimiCaution, fontSize = 14.sp)
         Spacer(Modifier.height(32.dp))
         TvButton(
-            "Sign in with Jellyfin",
+            stringResource(R.string.auth_sign_in_with_jellyfin),
             { onChoose(ServerKind.JELLYFIN) },
             Modifier.focusRequester(first).width(ButtonWidth),
             icon = Icons.Filled.Dns,
@@ -113,7 +116,7 @@ internal fun TvConnectChoice(
         )
         Spacer(Modifier.height(16.dp))
         TvButton(
-            "Sign in with Plex",
+            stringResource(R.string.auth_sign_in_with_plex),
             { onChoose(ServerKind.PLEX) },
             Modifier.width(ButtonWidth),
             icon = Icons.Filled.Dns,
@@ -187,25 +190,42 @@ internal fun TvPlexConnectContent(
         is PlexConnectState.Choosing -> Picker(state, actions)
         is PlexConnectState.Failed -> {
             val hasNoServers = state.problem is PlexConnectProblem.NoServers
-            Question(plexProblemTitle(state.problem), plexProblemText(state.problem)) { first ->
-                TvButton(if (hasNoServers) "Check Again" else "Try Again", actions.onTryAgain, first, style = TvButtonStyle.Large)
-                if (hasNoServers) TvButton("Use Another Account", actions.onUseAnotherAccount, style = TvButtonStyle.Large)
-                TvButton("Cancel", actions.onCancel, style = TvButtonStyle.Large)
+            Question(plexProblemTitle(state.problem).asString(), plexProblemText(state.problem).asString()) { first ->
+                val again = if (hasNoServers) R.string.auth_check_again else R.string.common_try_again
+                TvButton(stringResource(again), actions.onTryAgain, first, style = TvButtonStyle.Large)
+                if (hasNoServers) {
+                    val other = stringResource(R.string.auth_use_another_account)
+                    TvButton(other, actions.onUseAnotherAccount, style = TvButtonStyle.Large)
+                }
+                TvButton(stringResource(R.string.common_cancel), actions.onCancel, style = TvButtonStyle.Large)
             }
         }
         is PlexConnectState.OtherAccount -> {
-            val text = otherPlexAccountText(state.accountName, state.server)
-            Question("Another Plex Account", text, state.problem?.let(::plexProblemText)) { first ->
-                TvButton("Use Another Account", actions.onUseAnotherAccount, first, style = TvButtonStyle.Large)
+            val text = otherPlexAccountText(state.accountName, state.server).asString()
+            val title = stringResource(R.string.auth_another_plex_account)
+            Question(title, text, state.problem?.let { plexProblemText(it).asString() }) { first ->
+                val other = stringResource(R.string.auth_use_another_account)
+                TvButton(other, actions.onUseAnotherAccount, first, style = TvButtonStyle.Large)
                 if (state.canAdd) {
-                    val label = if (state.isAdding) "Adding…" else "Add It for ${state.accountName} Too"
+                    val label =
+                        if (state.isAdding) {
+                            stringResource(R.string.auth_adding)
+                        } else {
+                            stringResource(R.string.auth_tv_add_for_account, state.accountName)
+                        }
                     TvButton(label, actions.onAddForOther, style = TvButtonStyle.Large)
                 }
-                TvButton("Cancel", actions.onCancel, style = TvButtonStyle.Large)
+                TvButton(stringResource(R.string.common_cancel), actions.onCancel, style = TvButtonStyle.Large)
             }
         }
         else -> {
-            Text("Sign in with Plex", Modifier.padding(top = 28.dp), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.auth_sign_in_with_plex),
+                Modifier.padding(top = 28.dp),
+                fontSize = 28.sp,
+                lineHeight = 34.sp,
+                fontWeight = FontWeight.Bold,
+            )
             if (message != null) Text(message, Modifier.padding(top = 8.dp), color = SashimiCaution, fontSize = 14.sp)
             TvPlexCodeContent(
                 code = (state as? PlexConnectState.SigningIn)?.pin?.code,
@@ -213,7 +233,14 @@ internal fun TvPlexConnectContent(
                 onRetry = {},
                 onCancel = actions.onCancel,
                 modifier = Modifier.weight(1f),
-                pending = if (state is PlexConnectState.SigningIn) "Getting a code…" else "Looking for your Plex servers…",
+                pending =
+                    stringResource(
+                        if (state is PlexConnectState.SigningIn) {
+                            R.string.auth_getting_code
+                        } else {
+                            R.string.auth_looking_for_plex_servers
+                        },
+                    ),
             )
         }
     }
@@ -229,7 +256,7 @@ private fun Question(
 ) = Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
     val first = remember { FocusRequester() }
     LaunchedEffect(title, text) { first.requestFocus() }
-    val spoken = listOfNotNull("$title.", text, problem).joinToString(" ")
+    val spoken = listOfNotNull(stringResource(R.string.auth_spoken_sentence, title), text, problem).joinToString(" ")
     Text(title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
     Text(
         text,
@@ -270,21 +297,22 @@ private fun Picker(
     LaunchedEffect(Unit) { first.requestFocus() }
     val canAdd = state.ticked.isNotEmpty() && !state.isAdding
     Column(Modifier.width(320.dp).fillMaxHeight(), Arrangement.Center) {
-        Text("Choose your Plex servers", fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.auth_choose_plex_servers), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold)
         Text(
-            "Signed in as ${state.accountName}",
+            stringResource(R.string.auth_signed_in_as, state.accountName),
             Modifier.padding(top = 8.dp, bottom = 24.dp),
             color = SashimiTextSecondary,
             fontSize = 15.sp,
         )
-        val allAdded = allPlexServersAddedText(state.opensAdded)
+        val allAdded = allPlexServersAddedText(state.opensAdded).asString()
         if (!hasNew) Text(allAdded, Modifier.padding(bottom = 16.dp), fontSize = 15.sp, lineHeight = 20.sp)
-        state.problem?.let { Problem(plexProblemText(it), Modifier.padding(bottom = 16.dp)) }
-        val spoken = "Choose your Plex servers. Signed in as ${state.accountName}." + if (hasNew) "" else " $allAdded"
+        state.problem?.let { Problem(plexProblemText(it).asString(), Modifier.padding(bottom = 16.dp)) }
+        val chooser = stringResource(R.string.auth_spoken_choose_servers, state.accountName)
+        val spoken = if (hasNew) chooser else stringResource(R.string.common_two_sentences, chooser, allAdded)
         val start = Modifier.focusRequester(first).semantics { stateDescription = spoken }
         if (hasNew) {
             TvButton(
-                if (state.isAdding) "Adding…" else addPlexServersLabel(state.ticked.size),
+                if (state.isAdding) stringResource(R.string.auth_adding) else addPlexServersLabel(state.ticked.size).asString(),
                 // Keeps the focus while it can't be pressed: a disabled button would drop it.
                 onClick = { if (canAdd) actions.onAdd() },
                 start.fillMaxWidth(),
@@ -293,13 +321,18 @@ private fun Picker(
             Spacer(Modifier.height(14.dp))
         }
         TvButton(
-            "Use Another Account",
+            stringResource(R.string.auth_use_another_account),
             onClick = { if (!state.isAdding) actions.onUseAnotherAccount() },
             Modifier.fillMaxWidth(),
             style = TvButtonStyle.Submit,
         )
         Spacer(Modifier.height(14.dp))
-        TvButton("Cancel", actions.onCancel, (if (hasNew) Modifier else start).fillMaxWidth(), style = TvButtonStyle.Submit)
+        TvButton(
+            stringResource(R.string.common_cancel),
+            actions.onCancel,
+            (if (hasNew) Modifier else start).fillMaxWidth(),
+            style = TvButtonStyle.Submit,
+        )
     }
     LazyColumn(
         Modifier.weight(1f).fillMaxHeight().focusGroup(),
@@ -347,7 +380,7 @@ private fun OfferRow(
         )
         Column(Modifier.weight(1f)) {
             Text(
-                offer.title,
+                offer.title.asString(),
                 color =
                     if ((offer.isAdded && !opensAdded) ||
                         !offer.isOnline
@@ -363,7 +396,7 @@ private fun OfferRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                offer.detail(opensAdded),
+                offer.detail(opensAdded).asString(),
                 color = SashimiTextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 17.sp,

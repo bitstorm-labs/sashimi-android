@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.MediaStream
 import org.junit.Assert.assertEquals
@@ -100,9 +101,9 @@ class PlayModesTest {
 
     @Test
     fun `badge labels are the spec's words`() {
-        assertEquals("Direct play", PlayMode.DIRECT_PLAY.label)
-        assertEquals("Converting audio", PlayMode.CONVERTING_AUDIO.label)
-        assertEquals("Converting video", PlayMode.CONVERTING_VIDEO.label)
+        assertEquals("Direct play", PlayMode.DIRECT_PLAY.words.en)
+        assertEquals("Converting audio", PlayMode.CONVERTING_AUDIO.words.en)
+        assertEquals("Converting video", PlayMode.CONVERTING_VIDEO.words.en)
     }
 
     // Detail line.
@@ -130,19 +131,19 @@ class PlayModesTest {
 
     @Test
     fun `direct play detail is just the source format`() {
-        assertEquals("4K Dolby Vision", PlayModes.detail(session(null)))
+        assertEquals("4K Dolby Vision", PlayModes.detail(session(null)).en)
     }
 
     @Test
     fun `remux detail says Remux`() {
-        assertEquals("4K Dolby Vision · Remux", PlayModes.detail(session(ti(true, true, "ContainerNotSupported"))))
+        assertEquals("4K Dolby Vision · Remux", PlayModes.detail(session(ti(true, true, "ContainerNotSupported"))).en)
     }
 
     @Test
     fun `audio conversion detail lists the reasons and the codec change`() {
         assertEquals(
             "4K Dolby Vision · Audio format not supported · DTS → AC3",
-            PlayModes.detail(session(ti(true, false, "AudioCodecNotSupported", audioCodec = "ac3"))),
+            PlayModes.detail(session(ti(true, false, "AudioCodecNotSupported", audioCodec = "ac3"))).en,
         )
     }
 
@@ -150,7 +151,7 @@ class PlayModesTest {
     fun `video conversion detail shows the resolution change`() {
         assertEquals(
             "4K Dolby Vision · Bitrate cap · 4K → 1080p",
-            PlayModes.detail(session(ti(false, true, "ContainerBitrateExceedsLimit", width = 1920, height = 1080, videoCodec = "h264"))),
+            PlayModes.detail(session(ti(false, true, "ContainerBitrateExceedsLimit", width = 1920, height = 1080, videoCodec = "h264"))).en,
         )
     }
 
@@ -158,7 +159,7 @@ class PlayModesTest {
     fun `video conversion at the same tier shows the codec change`() {
         assertEquals(
             "4K Dolby Vision · Video format not supported · HEVC → H264",
-            PlayModes.detail(session(ti(false, true, "VideoCodecNotSupported", width = 3840, height = 2160, videoCodec = "h264"))),
+            PlayModes.detail(session(ti(false, true, "VideoCodecNotSupported", width = 3840, height = 2160, videoCodec = "h264"))).en,
         )
     }
 
@@ -166,20 +167,21 @@ class PlayModesTest {
     fun `the reason line lists every reason`() {
         assertEquals(
             "4K Dolby Vision · Subtitles burned in · Audio format not supported · 4K → 1080p · DTS → AAC",
-            PlayModes.detail(
-                session(
-                    ti(
-                        false,
-                        false,
-                        "SubtitleCodecNotSupported",
-                        "AudioCodecNotSupported",
-                        width = 1920,
-                        height = 1080,
-                        videoCodec = "h264",
-                        audioCodec = "aac",
+            PlayModes
+                .detail(
+                    session(
+                        ti(
+                            false,
+                            false,
+                            "SubtitleCodecNotSupported",
+                            "AudioCodecNotSupported",
+                            width = 1920,
+                            height = 1080,
+                            videoCodec = "h264",
+                            audioCodec = "aac",
+                        ),
                     ),
-                ),
-            ),
+                ).en,
         )
     }
 
@@ -192,6 +194,6 @@ class PlayModesTest {
                 playState = PlayStateDto(audioStreamIndex = 2),
                 transcodingInfo = ti(true, false, "AudioCodecNotSupported", audioCodec = "mp3"),
             )
-        assertEquals("4K Dolby Vision · Audio format not supported · AAC → MP3", PlayModes.detail(s))
+        assertEquals("4K Dolby Vision · Audio format not supported · AAC → MP3", PlayModes.detail(s).en)
     }
 }

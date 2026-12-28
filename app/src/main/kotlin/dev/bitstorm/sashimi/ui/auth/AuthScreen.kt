@@ -26,11 +26,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -90,9 +92,9 @@ fun AuthScreen(
         Text(
             text =
                 when {
-                    showsCode -> "Quick Connect"
-                    state.showLogin -> "Sign In"
-                    else -> "Connect to Server"
+                    showsCode -> stringResource(R.string.auth_quick_connect)
+                    state.showLogin -> stringResource(R.string.common_sign_in)
+                    else -> stringResource(R.string.auth_connect_to_server)
                 },
             style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
         )
@@ -137,7 +139,7 @@ fun AuthScreen(
         // attempt's own, which stops the request rather than closing the sheet.
         if (onCancel != null && !state.isConnecting && !showsCode) {
             TextButton(onClick = onCancel, modifier = Modifier.padding(top = 8.dp)) {
-                Text("Cancel")
+                Text(stringResource(R.string.common_cancel))
             }
         }
     }
@@ -146,9 +148,9 @@ fun AuthScreen(
         AlertDialog(
             onDismissRequest = viewModel::dismissError,
             confirmButton = {
-                TextButton(onClick = viewModel::dismissError) { Text("OK") }
+                TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.common_ok)) }
             },
-            title = { Text("Error") },
+            title = { Text(stringResource(R.string.auth_error_title)) },
             text = { Text(message.asString()) },
         )
     }
@@ -164,7 +166,7 @@ private fun ServerEntry(
     modifier: Modifier,
 ) {
     Text(
-        text = "Enter your Jellyfin server address",
+        text = stringResource(R.string.auth_enter_server_address),
         color = SashimiTextSecondary,
         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
@@ -172,7 +174,7 @@ private fun ServerEntry(
     OutlinedTextField(
         value = serverUrl,
         onValueChange = onServerUrlChange,
-        label = { Text("Server URL") },
+        label = { Text(stringResource(R.string.auth_server_url)) },
         placeholder = { Text("jellyfin.example.com") },
         singleLine = true,
         keyboardOptions =
@@ -190,7 +192,7 @@ private fun ServerEntry(
         if (isConnecting) {
             CircularProgressIndicator(modifier = Modifier.padding(2.dp))
         } else {
-            Text("Connect")
+            Text(stringResource(R.string.auth_connect))
         }
     }
     if (isConnecting) CancelAttemptButton(onCancelAttempt, modifier)
@@ -213,7 +215,7 @@ private fun LoginEntry(
     modifier: Modifier,
 ) {
     Text(
-        text = "Enter your credentials",
+        text = stringResource(R.string.auth_enter_credentials),
         color = SashimiTextSecondary,
         style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
         modifier = Modifier.padding(top = 24.dp),
@@ -227,7 +229,7 @@ private fun LoginEntry(
     OutlinedTextField(
         value = username,
         onValueChange = onUsernameChange,
-        label = { Text("Username") },
+        label = { Text(stringResource(R.string.auth_username)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         modifier = modifier,
@@ -235,7 +237,7 @@ private fun LoginEntry(
     OutlinedTextField(
         value = password,
         onValueChange = onPasswordChange,
-        label = { Text("Password") },
+        label = { Text(stringResource(R.string.auth_password)) },
         singleLine = true,
         visualTransformation = PasswordVisualTransformation(),
         keyboardOptions =
@@ -243,7 +245,7 @@ private fun LoginEntry(
         keyboardActions = KeyboardActions(onGo = { onSignIn() }),
         supportingText =
             if (isUnencrypted) {
-                { Text("This server uses http://, so your password is sent unencrypted.") }
+                { Text(stringResource(R.string.auth_password_unencrypted)) }
             } else {
                 null
             },
@@ -257,20 +259,22 @@ private fun LoginEntry(
         if (isConnecting) {
             CircularProgressIndicator(modifier = Modifier.padding(2.dp))
         } else {
-            Text("Sign In")
+            Text(stringResource(R.string.common_sign_in))
         }
     }
     if (isConnecting) {
         CancelAttemptButton(onCancelAttempt, modifier)
     } else {
         if (onUseQuickConnect != null) {
-            OutlinedButton(onClick = onUseQuickConnect, modifier = modifier.padding(top = 8.dp)) { Text("Use Quick Connect") }
+            OutlinedButton(onClick = onUseQuickConnect, modifier = modifier.padding(top = 8.dp)) {
+                Text(stringResource(R.string.auth_use_quick_connect))
+            }
         }
         TextButton(
             onClick = onUseDifferentServer,
             modifier = modifier.padding(top = 4.dp),
         ) {
-            Text("Use Different Server")
+            Text(stringResource(R.string.auth_use_different_server))
         }
     }
 }
@@ -285,6 +289,6 @@ private fun CancelAttemptButton(
         onClick = onCancelAttempt,
         modifier = modifier.padding(top = 4.dp),
     ) {
-        Text("Cancel")
+        Text(stringResource(R.string.common_cancel))
     }
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.plex.PlexConnectProblem
 import dev.bitstorm.sashimi.core.plex.PlexConnectState
 import dev.bitstorm.sashimi.core.plex.PlexServerOffer
@@ -61,7 +63,6 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.lists.PinSaver
 import dev.bitstorm.sashimi.ui.plex.PlexConnectMaker
-import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import dev.bitstorm.sashimi.ui.plex.addPlexServersLabel
 import dev.bitstorm.sashimi.ui.plex.allPlexServersAddedText
 import dev.bitstorm.sashimi.ui.plex.detail
@@ -78,6 +79,7 @@ import dev.bitstorm.sashimi.ui.theme.PlexGold
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** How Plex's page is opened and left; a test has no browser. */
 internal class PlexPage(
@@ -203,32 +205,40 @@ internal fun PlexConnectContent(
 ) = when (state) {
     is PlexConnectState.Choosing -> Picker(state, actions)
     is PlexConnectState.Failed ->
-        Message(plexProblemTitle(state.problem), plexProblemText(state.problem)) {
+        Message(plexProblemTitle(state.problem).asString(), plexProblemText(state.problem).asString()) {
             val hasNoServers = state.problem is PlexConnectProblem.NoServers
-            PlexButton(if (hasNoServers) "Use Another Account" else "Try Again") {
+            PlexButton(stringResource(if (hasNoServers) R.string.auth_use_another_account else R.string.common_try_again)) {
                 if (hasNoServers) actions.onUseAnotherAccount() else actions.onTryAgain()
             }
             // A server may have been shared meanwhile.
-            if (hasNoServers) TextButton(actions.onTryAgain) { Text("Check Again") }
-            TextButton(actions.onCancel) { Text("Cancel") }
+            if (hasNoServers) TextButton(actions.onTryAgain) { Text(stringResource(R.string.auth_check_again)) }
+            TextButton(actions.onCancel) { Text(stringResource(R.string.common_cancel)) }
         }
     is PlexConnectState.OtherAccount ->
-        Message("Another Plex Account", otherPlexAccountText(state.accountName, state.server), state.problem) {
-            PlexButton("Use Another Account", isEnabled = !state.isAdding, onClick = actions.onUseAnotherAccount)
+        Message(
+            stringResource(R.string.auth_another_plex_account),
+            otherPlexAccountText(state.accountName, state.server).asString(),
+            state.problem,
+        ) {
+            PlexButton(
+                stringResource(R.string.auth_use_another_account),
+                isEnabled = !state.isAdding,
+                onClick = actions.onUseAnotherAccount,
+            )
             if (state.canAdd) {
                 TextButton(actions.onAddForOther, enabled = !state.isAdding) {
-                    Text("Add it for ${state.accountName} too", textAlign = TextAlign.Center)
+                    Text(stringResource(R.string.auth_add_for_account, state.accountName), textAlign = TextAlign.Center)
                 }
             }
-            TextButton(actions.onCancel) { Text("Cancel") }
+            TextButton(actions.onCancel) { Text(stringResource(R.string.common_cancel)) }
         }
     is PlexConnectState.SigningIn if signsOutFirst && state.pin != null ->
-        Message("Use Another Plex Account", USE_ANOTHER_IN_BROWSER) {
-            PlexButton("Open Plex's Page", onClick = actions.onOpenPage)
-            TextButton(actions.onCancel) { Text("Cancel") }
+        Message(stringResource(R.string.auth_use_another_plex_account), stringResource(R.string.plex_use_another_in_browser)) {
+            PlexButton(stringResource(R.string.auth_open_plex_page), onClick = actions.onOpenPage)
+            TextButton(actions.onCancel) { Text(stringResource(R.string.common_cancel)) }
         }
-    is PlexConnectState.SigningIn -> Waiting("Waiting for Plex…", banner, actions, canReopen = state.pin != null)
-    else -> Waiting("Looking for your Plex servers…", banner, actions, canReopen = false)
+    is PlexConnectState.SigningIn -> Waiting(stringResource(R.string.auth_waiting_for_plex), banner, actions, canReopen = state.pin != null)
+    else -> Waiting(stringResource(R.string.auth_looking_for_plex_servers), banner, actions, canReopen = false)
 }
 
 @Composable
@@ -237,13 +247,13 @@ private fun Waiting(
     banner: String?,
     actions: PlexConnectActions,
     canReopen: Boolean,
-) = Message("Sign in with Plex", banner) {
+) = Message(stringResource(R.string.auth_sign_in_with_plex), banner) {
     CircularProgressIndicator(Modifier.padding(vertical = 8.dp), color = PlexGold)
     Text(text, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = SashimiTextSecondary, textAlign = TextAlign.Center)
     if (canReopen) {
-        TextButton(actions.onOpenPage) { Text("Open Plex's sign-in page again", textAlign = TextAlign.Center) }
+        TextButton(actions.onOpenPage) { Text(stringResource(R.string.auth_open_plex_page_again), textAlign = TextAlign.Center) }
     }
-    TextButton(actions.onCancel) { Text("Cancel") }
+    TextButton(actions.onCancel) { Text(stringResource(R.string.common_cancel)) }
 }
 
 @Composable
@@ -278,7 +288,7 @@ private fun Message(
 @Composable
 private fun ProblemLine(problem: PlexConnectProblem) =
     Text(
-        plexProblemText(problem),
+        plexProblemText(problem).asString(),
         Modifier.widthIn(max = 480.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.error,
         textAlign = TextAlign.Center,
@@ -303,17 +313,23 @@ private fun Picker(
     actions: PlexConnectActions,
 ) = Box(Modifier.fillMaxSize(), Alignment.TopCenter) {
     Column(Modifier.widthIn(max = ReadableWidth).fillMaxSize().padding(horizontal = 16.dp)) {
-        TextButton(actions.onCancel, Modifier.padding(top = 8.dp)) { Text("Cancel") }
+        TextButton(actions.onCancel, Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.common_cancel)) }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text(
-                    "Choose your Plex servers",
+                    stringResource(R.string.auth_choose_plex_servers),
                     Modifier.padding(horizontal = 8.dp, vertical = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall,
                 )
             }
             if (state.servers.all { it.isAdded }) {
-                item { Text(allPlexServersAddedText(state.opensAdded), Modifier.padding(horizontal = 8.dp), color = SashimiTextSecondary) }
+                item {
+                    Text(
+                        allPlexServersAddedText(state.opensAdded).asString(),
+                        Modifier.padding(horizontal = 8.dp),
+                        color = SashimiTextSecondary,
+                    )
+                }
             }
             items(state.servers, key = { it.id }) { offer ->
                 OfferRow(
@@ -325,8 +341,15 @@ private fun Picker(
             }
             item {
                 Column(Modifier.padding(horizontal = 8.dp)) {
-                    Text("Signed in as ${state.accountName}", Modifier.padding(top = 8.dp), color = SashimiTextTertiary)
-                    TextButton(actions.onUseAnotherAccount, enabled = !state.isAdding) { Text("Use Another Account") }
+                    Text(
+                        stringResource(R.string.auth_signed_in_as, state.accountName),
+                        Modifier.padding(top = 8.dp),
+                        color = SashimiTextTertiary,
+                    )
+                    TextButton(
+                        actions.onUseAnotherAccount,
+                        enabled = !state.isAdding,
+                    ) { Text(stringResource(R.string.auth_use_another_account)) }
                 }
             }
         }
@@ -338,7 +361,7 @@ private fun Picker(
             state.problem?.let { ProblemLine(it) }
             if (state.servers.any { !it.isAdded }) {
                 PlexButton(
-                    if (state.isAdding) "Adding…" else addPlexServersLabel(state.ticked.size),
+                    if (state.isAdding) stringResource(R.string.auth_adding) else addPlexServersLabel(state.ticked.size).asString(),
                     isEnabled = state.ticked.isNotEmpty() && !state.isAdding,
                     onClick = actions.onAdd,
                 )
@@ -354,31 +377,34 @@ private fun OfferRow(
     isEnabled: Boolean,
     opensAdded: Boolean,
     onToggle: () -> Unit,
-) = Row(
-    Modifier
-        .fillMaxWidth()
-        .clip(RoundedCornerShape(12.dp))
-        .background(SashimiCard)
-        .then(
-            if (offer.isAdded && opensAdded) {
-                Modifier.clickable(enabled = isEnabled, onClickLabel = "Open", role = Role.Button, onClick = onToggle)
-            } else {
-                Modifier.toggleable(isTicked || offer.isAdded, isEnabled && !offer.isAdded, Role.Checkbox) { onToggle() }
-            },
-        ).heightIn(min = 64.dp)
-        .padding(horizontal = 16.dp, vertical = 12.dp),
-    Arrangement.spacedBy(16.dp),
-    Alignment.CenterVertically,
 ) {
-    Icon(
-        if (isTicked || offer.isAdded) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-        contentDescription = null,
-        Modifier.size(24.dp),
-        tint = if (isTicked) PlexGold else SashimiTextTertiary,
-    )
-    Column(Modifier.weight(1f)) {
-        val faded = (offer.isAdded && !opensAdded) || !offer.isOnline
-        Text(offer.title, color = if (faded) SashimiTextSecondary else MaterialTheme.colorScheme.onSurface)
-        Text(offer.detail(opensAdded), color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
+    val openLabel = stringResource(R.string.auth_open)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(SashimiCard)
+            .then(
+                if (offer.isAdded && opensAdded) {
+                    Modifier.clickable(enabled = isEnabled, onClickLabel = openLabel, role = Role.Button, onClick = onToggle)
+                } else {
+                    Modifier.toggleable(isTicked || offer.isAdded, isEnabled && !offer.isAdded, Role.Checkbox) { onToggle() }
+                },
+            ).heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        Arrangement.spacedBy(16.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (isTicked || offer.isAdded) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = null,
+            Modifier.size(24.dp),
+            tint = if (isTicked) PlexGold else SashimiTextTertiary,
+        )
+        Column(Modifier.weight(1f)) {
+            val faded = (offer.isAdded && !opensAdded) || !offer.isOnline
+            Text(offer.title.asString(), color = if (faded) SashimiTextSecondary else MaterialTheme.colorScheme.onSurface)
+            Text(offer.detail(opensAdded).asString(), color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall)
+        }
     }
 }

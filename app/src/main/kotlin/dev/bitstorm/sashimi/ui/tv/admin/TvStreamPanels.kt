@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -34,9 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.SessionInfoDto
 import dev.bitstorm.sashimi.core.admin.StreamCards
 import dev.bitstorm.sashimi.core.admin.StreamFacts
+import dev.bitstorm.sashimi.ui.admin.asString
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
@@ -125,11 +128,11 @@ internal fun TvStreamPanels(
     )
     if (asks) {
         TvDialog(
-            "Stop this stream?",
-            "${StreamCards.title(stream.nowPlayingItem).title} stops ${stream.where}.",
-            dismissLabel = "Cancel",
+            stringResource(R.string.admin_stop_stream_title),
+            stopsText(StreamCards.title(stream.nowPlayingItem).title, stream.deviceName),
+            dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = { over.step = TvOverDashboard.Step.DETAILS },
-            confirmLabel = "Stop stream",
+            confirmLabel = stringResource(R.string.admin_stop_stream),
             onConfirm = {
                 onStop(stream)
                 close()
@@ -138,7 +141,28 @@ internal fun TvStreamPanels(
     }
 }
 
-private val SessionInfoDto.where: String get() = "on ${deviceName ?: "their device"}"
+@Composable
+private fun stopsText(
+    title: String,
+    device: String?,
+): String =
+    if (device != null) {
+        stringResource(R.string.admin_stops_on, title, device)
+    } else {
+        stringResource(R.string.admin_stops_on_their_device, title)
+    }
+
+@Composable
+private fun messageTarget(session: SessionInfoDto): String {
+    val viewer = session.userName
+    val device = session.deviceName
+    return when {
+        viewer != null && device != null -> stringResource(R.string.admin_to_on, viewer, device)
+        viewer != null -> stringResource(R.string.admin_to_on_their_device, viewer)
+        device != null -> stringResource(R.string.admin_to_viewer_on, device)
+        else -> stringResource(R.string.admin_to_viewer_on_their_device)
+    }
+}
 
 @Composable
 private fun DetailsPanel(
@@ -170,7 +194,7 @@ private fun DetailsPanel(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                listOf(title.sub, title.ep).filter { it.isNotEmpty() }.joinToString(" · "),
+                listOf(title.sub.asString(), title.ep).filter { it.isNotEmpty() }.joinToString(" · "),
                 Modifier.padding(bottom = 4.dp),
                 color = SashimiTextSecondary,
                 fontSize = 13.sp,
@@ -184,17 +208,34 @@ private fun DetailsPanel(
     Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(7.dp)) {
         when (reach) {
             Reach.COMMANDS -> {
-                TvPanelLine("Send a message", Icons.AutoMirrored.Filled.Chat, onMessage, Modifier.focusRequester(first))
-                TvPanelLine("Stop stream", Icons.Filled.Stop, onStop, Modifier.focusRequester(stop), isDestructive = true)
+                TvPanelLine(
+                    stringResource(R.string.admin_send_a_message),
+                    Icons.AutoMirrored.Filled.Chat,
+                    onMessage,
+                    Modifier.focusRequester(first),
+                )
+                TvPanelLine(
+                    stringResource(R.string.admin_stop_stream),
+                    Icons.Filled.Stop,
+                    onStop,
+                    Modifier.focusRequester(stop),
+                    isDestructive = true,
+                )
             }
             Reach.NONE -> {
-                val app = stream.client ?: "This app"
-                NoteText("$app doesn't take commands, so the stream can't be stopped or sent a message from here.")
-                TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.focusRequester(first))
+                val app = stream.client
+                NoteText(
+                    if (app != null) {
+                        stringResource(R.string.admin_no_commands, app)
+                    } else {
+                        stringResource(R.string.admin_no_commands_this_app)
+                    },
+                )
+                TvPanelLine(stringResource(R.string.common_close), Icons.Filled.Close, onDismiss, Modifier.focusRequester(first))
             }
             Reach.ENDED -> {
-                NoteText("This stream has ended.")
-                TvPanelLine("Close", Icons.Filled.Close, onDismiss, Modifier.focusRequester(first))
+                NoteText(stringResource(R.string.admin_stream_ended))
+                TvPanelLine(stringResource(R.string.common_close), Icons.Filled.Close, onDismiss, Modifier.focusRequester(first))
             }
         }
     }
@@ -209,8 +250,15 @@ private fun ColumnScope.Facts(stream: SessionInfoDto) =
     Column(Modifier.weight(1f, fill = false), Arrangement.spacedBy(4.5.dp)) {
         StreamFacts.of(stream).forEach { (label, value) ->
             Row(verticalAlignment = Alignment.Top) {
-                Text(label, Modifier.width(95.dp), color = SashimiTextTertiary, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 1)
-                Text(value, fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    label.asString(),
+                    Modifier.width(95.dp),
+                    color = SashimiTextTertiary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 16.sp,
+                    maxLines = 1,
+                )
+                Text(value.asString(), fontSize = 12.5.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -230,9 +278,15 @@ private fun MessagePanel(
     val send = remember { FocusRequester() }
     val isReady = message.isNotBlank() && reach == Reach.COMMANDS
     LaunchedEffect(Unit) { field.requestFocus() }
-    Text("Send a message", Modifier.announced().padding(top = 27.dp), fontSize = 19.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
     Text(
-        "To ${stream.userName ?: "the viewer"} ${stream.where}",
+        stringResource(R.string.admin_send_a_message),
+        Modifier.announced().padding(top = 27.dp),
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
+        fontWeight = FontWeight.Bold,
+    )
+    Text(
+        messageTarget(stream),
         Modifier.padding(top = 3.dp, bottom = 13.dp),
         color = SashimiTextSecondary,
         fontSize = 13.sp,
@@ -240,7 +294,7 @@ private fun MessagePanel(
         overflow = TextOverflow.Ellipsis,
     )
     TvTextField(
-        label = "Message",
+        label = stringResource(R.string.admin_message),
         value = message,
         onValueChange = { message = it.take(MESSAGE_MAX) },
         modifier = Modifier.focusRequester(field),
@@ -249,9 +303,11 @@ private fun MessagePanel(
     )
     Text(
         when (reach) {
-            Reach.COMMANDS -> "Shown over the film for ten seconds."
-            Reach.NONE -> "${stream.client ?: "This app"} doesn't take messages."
-            Reach.ENDED -> "This stream has ended."
+            Reach.COMMANDS -> stringResource(R.string.admin_shown_ten_seconds)
+            Reach.NONE ->
+                stream.client?.let { stringResource(R.string.admin_no_messages, it) }
+                    ?: stringResource(R.string.admin_no_messages_this_app)
+            Reach.ENDED -> stringResource(R.string.admin_stream_ended)
         },
         Modifier.padding(top = 9.dp),
         color = SashimiTextTertiary,
@@ -262,11 +318,11 @@ private fun MessagePanel(
         Arrangement.spacedBy(14.dp),
     ) {
         TvButton(
-            "Send",
+            stringResource(R.string.common_send),
             onClick = { if (isReady) onSend(message.trim()) },
             Modifier.focusRequester(send),
             style = if (isReady) TvButtonStyle.Submit else TvButtonStyle.SubmitOff,
         )
-        TvButton("Cancel", onDismiss, style = TvButtonStyle.Submit)
+        TvButton(stringResource(R.string.common_cancel), onDismiss, style = TvButtonStyle.Submit)
     }
 }

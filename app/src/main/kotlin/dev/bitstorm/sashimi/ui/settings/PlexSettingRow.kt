@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -31,6 +32,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.PlexSetting
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexStatus
@@ -43,7 +45,6 @@ import dev.bitstorm.sashimi.ui.lists.lateWatchlistMessage
 import dev.bitstorm.sashimi.ui.lists.launchForGood
 import dev.bitstorm.sashimi.ui.lists.watchlistErrorMessage
 import dev.bitstorm.sashimi.ui.plex.PlexAccountViewModel
-import dev.bitstorm.sashimi.ui.plex.SIGNING_OUT_OF_PLEX
 import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -98,8 +99,8 @@ internal fun PlexAccountState(
     val message by vm.message.collectAsStateWithLifecycle()
     val isSigningOut by vm.isSigningOut.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Signed in as ${account.username}", style = MaterialTheme.typography.bodyLarge)
-        Text(plexAccountText(hasWatchlist), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
+        Text(stringResource(R.string.auth_signed_in_as, account.username), style = MaterialTheme.typography.bodyLarge)
+        Text(plexAccountText(hasWatchlist).asString(), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
         message?.let { Text(it.asString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (isSigningOut) {
             Row(
@@ -108,10 +109,13 @@ internal fun PlexAccountState(
                 Alignment.CenterVertically,
             ) {
                 CircularProgressIndicator(Modifier.size(20.dp), color = SashimiAccent, strokeWidth = 2.dp)
-                Text(SIGNING_OUT_OF_PLEX, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.plex_signing_out), style = MaterialTheme.typography.bodyMedium)
             }
         } else {
-            OutlinedButton(onSignOut, Modifier.padding(top = 4.dp)) { Text("Sign Out of Plex", color = Color.Red) }
+            OutlinedButton(
+                onSignOut,
+                Modifier.padding(top = 4.dp),
+            ) { Text(stringResource(R.string.settings_sign_out_of_plex), color = Color.Red) }
         }
     }
 }
@@ -132,15 +136,15 @@ private fun PlexAccountRow(
         val hasUnfinished = impact.serverIds.any { hasUnfinishedDownloads(downloads, it) }
         AlertDialog(
             onDismissRequest = { confirms = false },
-            title = { Text("Sign out of Plex?") },
-            text = { Text(plexSignOutText(impact, hasUnfinished)) },
+            title = { Text(stringResource(R.string.settings_sign_out_of_plex_title)) },
+            text = { Text(plexSignOutText(impact, hasUnfinished).asString()) },
             confirmButton = {
                 TextButton(onClick = {
                     confirms = false
                     vm.signOut((watchlist as? PlexSetting.Connected)?.username)
-                }) { Text("Sign Out of Plex", color = Color.Red) }
+                }) { Text(stringResource(R.string.settings_sign_out_of_plex), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { confirms = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirms = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -166,32 +170,41 @@ fun PlexSettingSection(
     val account by accounts.account.collectAsStateWithLifecycle()
     account?.let {
         Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            sectionHeader("PLEX")
+            sectionHeader(stringResource(R.string.settings_plex_header))
             PlexAccountRow(it, accounts, setting)
         }
     }
     val current = setting ?: return
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (account == null) sectionHeader("PLEX")
+        if (account == null) sectionHeader(stringResource(R.string.settings_plex_header))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (account == null) "Plex" else "Watchlist on Plex", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                if (account ==
+                    null
+                ) {
+                    "Plex"
+                } else {
+                    stringResource(R.string.settings_watchlist_on_plex)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
             Text(
                 when (current) {
-                    PlexSetting.Loading -> "Checking…"
-                    PlexSetting.NotConnected -> "Not connected"
+                    PlexSetting.Loading -> stringResource(R.string.settings_checking)
+                    PlexSetting.NotConnected -> stringResource(R.string.settings_not_connected)
                     is PlexSetting.Connected ->
                         if (current.needsReconnect) {
-                            "Connected as ${current.username} · stopped syncing"
+                            stringResource(R.string.settings_connected_stopped, current.username)
                         } else {
-                            "Connected as ${current.username}"
+                            stringResource(R.string.settings_connected_as, current.username)
                         }
-                    PlexSetting.Unknown -> "Couldn't check right now"
+                    PlexSetting.Unknown -> stringResource(R.string.settings_couldnt_check)
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )
             Text(
-                "Keeps your Watchlist in sync with your Plex watchlist.",
+                stringResource(R.string.settings_keeps_watchlist),
                 style = MaterialTheme.typography.bodySmall,
                 color = SashimiTextSecondary,
             )
@@ -200,10 +213,14 @@ fun PlexSettingSection(
                 when (current) {
                     PlexSetting.Loading -> Unit
                     PlexSetting.NotConnected, PlexSetting.Unknown ->
-                        OutlinedButton(onClick = { connecting = true }) { Text("Connect Plex") }
+                        OutlinedButton(onClick = { connecting = true }) { Text(stringResource(R.string.settings_connect_plex)) }
                     is PlexSetting.Connected -> {
-                        if (current.needsReconnect) OutlinedButton(onClick = { connecting = true }) { Text("Reconnect Plex") }
-                        TextButton(onClick = { confirmDisconnect = true }) { Text("Disconnect") }
+                        if (current.needsReconnect) {
+                            OutlinedButton(
+                                onClick = { connecting = true },
+                            ) { Text(stringResource(R.string.settings_reconnect_plex)) }
+                        }
+                        TextButton(onClick = { confirmDisconnect = true }) { Text(stringResource(R.string.settings_disconnect)) }
                     }
                 }
             }
@@ -217,15 +234,15 @@ fun PlexSettingSection(
     if (confirmDisconnect) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            title = { Text("Disconnect Plex?") },
-            text = { Text("Your Watchlist stays as it is. Changes stop syncing with Plex.") },
+            title = { Text(stringResource(R.string.settings_disconnect_plex_title)) },
+            text = { Text(stringResource(R.string.settings_disconnect_plex_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDisconnect = false
                     vm.disconnect()
-                }) { Text("Disconnect") }
+                }) { Text(stringResource(R.string.settings_disconnect)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }

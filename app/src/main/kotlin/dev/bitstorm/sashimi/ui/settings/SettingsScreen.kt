@@ -43,23 +43,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.downloads.StorageAccounting
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
-import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.core.session.SessionManager
 import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
 import dev.bitstorm.sashimi.core.shuffle.HomeShuffleButton
-import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
 import dev.bitstorm.sashimi.core.themesong.ThemeSongPolicy
 import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
@@ -69,52 +69,46 @@ import dev.bitstorm.sashimi.ui.plugins.serverPluginsUi
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
+import dev.bitstorm.sashimi.ui.util.uiPlural
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 // The same list on every platform (settings sync): values one device writes, the others can show.
-internal val ResumeThresholdOptions =
-    linkedMapOf(
-        "Always resume" to 0,
-        "10 seconds" to 10,
-        "30 seconds" to 30,
-        "1 minute" to 60,
-        "2 minutes" to 120,
-        "5 minutes" to 300,
-        "10 minutes" to 600,
-    )
-
-// What a TV library's Shuffle plays. A series' own Shuffle is always random.
-internal val TvShuffleOptions = TvShuffleMode.entries.associateBy { it.label }
-
-internal val HomeShuffleOptions = HomeShuffleButton.entries.associateBy { it.label }
-
-// Normal / Zoom / Stretch, in the same order as the player and the other clients.
-internal val ViewModeOptions = VideoViewMode.entries.associateBy { it.label }
+internal val ResumeThresholdOptions: Map<UiText, Int> =
+    listOf(0, 10, 30, 60, 120, 300, 600).associateBy { seconds ->
+        when {
+            seconds == 0 -> uiText(R.string.settings_resume_always)
+            seconds < 60 -> uiPlural(R.plurals.settings_resume_seconds, seconds)
+            else -> uiPlural(R.plurals.settings_resume_minutes, seconds / 60)
+        }
+    }
 
 // Empty string = "Device default" (no preference). The 18 languages every platform offers.
-internal val LanguageOptions =
+internal val LanguageOptions: Map<UiText, String> =
     linkedMapOf(
-        "Device default" to "",
-        "English" to "en",
-        "Spanish" to "es",
-        "French" to "fr",
-        "German" to "de",
-        "Italian" to "it",
-        "Portuguese" to "pt",
-        "Japanese" to "ja",
-        "Korean" to "ko",
-        "Chinese" to "zh",
-        "Russian" to "ru",
-        "Arabic" to "ar",
-        "Hindi" to "hi",
-        "Dutch" to "nl",
-        "Polish" to "pl",
-        "Swedish" to "sv",
-        "Danish" to "da",
-        "Norwegian" to "no",
-        "Finnish" to "fi",
+        uiText(R.string.settings_language_device_default) to "",
+        uiText(R.string.settings_language_english) to "en",
+        uiText(R.string.settings_language_spanish) to "es",
+        uiText(R.string.settings_language_french) to "fr",
+        uiText(R.string.settings_language_german) to "de",
+        uiText(R.string.settings_language_italian) to "it",
+        uiText(R.string.settings_language_portuguese) to "pt",
+        uiText(R.string.settings_language_japanese) to "ja",
+        uiText(R.string.settings_language_korean) to "ko",
+        uiText(R.string.settings_language_chinese) to "zh",
+        uiText(R.string.settings_language_russian) to "ru",
+        uiText(R.string.settings_language_arabic) to "ar",
+        uiText(R.string.settings_language_hindi) to "hi",
+        uiText(R.string.settings_language_dutch) to "nl",
+        uiText(R.string.settings_language_polish) to "pl",
+        uiText(R.string.settings_language_swedish) to "sv",
+        uiText(R.string.settings_language_danish) to "da",
+        uiText(R.string.settings_language_norwegian) to "no",
+        uiText(R.string.settings_language_finnish) to "fi",
     )
 
 /** Whether removing [serverId] drops downloads: only finished ones are kept. */
@@ -123,21 +117,26 @@ internal fun hasUnfinishedDownloads(
     serverId: String?,
 ): Boolean = downloads.any { it.serverId == serverId && !it.isComplete }
 
-internal const val UNFINISHED_DOWNLOADS_GO = "Finished downloads stay on your device. Unfinished ones are removed."
-
-internal fun signOutText(hasUnfinished: Boolean): String =
-    "Sign out of this server? " + if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloaded content stays on your device."
+internal fun signOutText(hasUnfinished: Boolean): UiText =
+    uiText(if (hasUnfinished) R.string.settings_sign_out_unfinished else R.string.settings_sign_out_kept)
 
 /** A Plex server's address says nothing, and changes: what it is and whose says more. */
-internal fun serverRowDetail(server: ServerConfig): String =
-    "${server.username} · ${if (server.kind == ServerKind.PLEX) server.origin else server.url}"
+internal fun serverRowDetail(server: ServerConfig): UiText =
+    uiText(
+        R.string.settings_two_facts,
+        server.username,
+        if (server.kind == ServerKind.PLEX) server.originWords else UiText.Raw(server.url),
+    )
 
 internal fun removeServerText(
     server: ServerConfig,
     hasUnfinished: Boolean,
-): String =
-    "You'll be signed out of ${server.name} as ${server.username} on this device. " +
-        if (hasUnfinished) UNFINISHED_DOWNLOADS_GO else "Downloads from it stay on your device."
+): UiText =
+    uiText(
+        if (hasUnfinished) R.string.settings_remove_server_unfinished else R.string.settings_remove_server_kept,
+        server.name,
+        server.username,
+    )
 
 /** Also the URL filed in Play Console (App content → Privacy policy). */
 private const val PRIVACY_POLICY_URL = "https://github.com/bitstorm-labs/sashimi-android/blob/main/PRIVACY.md"
@@ -208,12 +207,12 @@ fun SettingsScreen(
         ) {
             item {
                 Text(
-                    text = "Settings",
+                    text = stringResource(R.string.common_settings),
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.padding(bottom = 4.dp),
                 )
             }
-            item { SectionHeader("SERVERS") }
+            item { SectionHeader(stringResource(R.string.settings_servers_header)) }
 
             items(servers, key = { it.id }) { server ->
                 ServerRow(
@@ -228,40 +227,44 @@ fun SettingsScreen(
             item {
                 OutlinedButton(onClick = onAddServer, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Add, contentDescription = null)
-                    Text("Add Server", modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.settings_add_server), modifier = Modifier.padding(start = 8.dp))
                 }
             }
 
             if (authenticated && capabilities.quickConnect && signInTvState.showsRow) {
                 item(key = "sign-in-tv") {
-                    NavRow("Sign In a TV", onClick = signInTv::open)
+                    NavRow(stringResource(R.string.settings_sign_in_tv), onClick = signInTv::open)
                 }
             }
 
             val w = wrapped
             if (w != null && w.showsEntry) {
-                item(key = "wrapped-header") { SectionHeader("WRAPPED") }
-                item(key = "wrapped") { NavRow("Your ${w.year} Wrapped", onClick = onOpenWrapped) }
+                item(key = "wrapped-header") { SectionHeader(stringResource(R.string.settings_wrapped_header)) }
+                item(key = "wrapped") { NavRow(stringResource(R.string.settings_your_wrapped, w.year), onClick = onOpenWrapped) }
             }
 
             if (isAdmin) {
-                item { SectionHeader("ADMIN") }
-                item { NavRow("Dashboard", onClick = onOpenServerDashboard) }
+                item { SectionHeader(stringResource(R.string.settings_admin_header)) }
+                item { NavRow(stringResource(R.string.admin_dashboard), onClick = onOpenServerDashboard) }
             }
 
             if (plugins != null) {
-                item { SectionHeader("SERVER PLUGINS") }
-                item { NavRow("Server Plugins", plugins.summary, onOpenServerPlugins) }
+                item { SectionHeader(stringResource(R.string.settings_plugins_header)) }
+                item { NavRow(stringResource(R.string.settings_server_plugins), plugins.summary.asString(), onOpenServerPlugins) }
             }
 
-            item { SectionHeader("REQUESTS") }
+            item { SectionHeader(stringResource(R.string.settings_requests_header)) }
             item {
                 val seerr by ServiceLocator.seerr.state.collectAsStateWithLifecycle()
                 val label =
                     when (val s = seerr) {
-                        is dev.bitstorm.sashimi.core.seerr.SeerrAuthState.SignedIn -> "Requests \u00B7 ${s.account.name}"
-                        dev.bitstorm.sashimi.core.seerr.SeerrAuthState.Expired -> "Requests \u00B7 sign in again"
-                        else -> "Requests"
+                        is dev.bitstorm.sashimi.core.seerr.SeerrAuthState.SignedIn ->
+                            stringResource(
+                                R.string.settings_requests_signed_in,
+                                s.account.name,
+                            )
+                        dev.bitstorm.sashimi.core.seerr.SeerrAuthState.Expired -> stringResource(R.string.settings_requests_expired)
+                        else -> stringResource(R.string.settings_requests)
                     }
                 NavRow(label, onClick = onOpenRequestsSettings)
             }
@@ -269,50 +272,50 @@ fun SettingsScreen(
             // Settings › Plex: the account this app is signed in to, and the Watchlist's link to Plex; absent without either.
             item(key = "plex") { PlexSettingSection(hasWatchlist = capabilities.watchlist) { SectionHeader(it) } }
 
-            item { SectionHeader("HOME SCREEN") }
-            item { NavRow("Home & Side Menu", onClick = onOpenRowOrder) }
+            item { SectionHeader(stringResource(R.string.settings_home_screen_header)) }
+            item { NavRow(stringResource(R.string.settings_home_and_side_menu), onClick = onOpenRowOrder) }
             item(key = "home-shuffle") { HomeShuffleSettings(settings) }
 
-            item { SectionHeader("PLAYBACK") }
+            item { SectionHeader(stringResource(R.string.settings_playback_header)) }
             item { PlaybackSettingsSection(settings) }
 
-            item { SectionHeader("GENERAL") }
+            item { SectionHeader(stringResource(R.string.settings_general_header)) }
             item {
                 val syncOn by ServiceLocator.settingsSync.enabled.collectAsStateWithLifecycle()
                 if (capabilities.settingsSync) {
                     SwitchRow(
-                        "Sync settings across devices",
+                        stringResource(R.string.settings_sync),
                         syncOn,
                         { ServiceLocator.settingsSync.setEnabled(it) },
-                        subtitle = "Playback, display and Home rows follow you to every Sashimi app on this server",
+                        subtitle = stringResource(R.string.settings_sync_detail),
                     )
                 }
                 val showBadges by settings.showQualityBadges.collectAsStateWithLifecycle()
-                SwitchRow("Show quality badges", showBadges, settings::setShowQualityBadges)
+                SwitchRow(stringResource(R.string.settings_quality_badges), showBadges, settings::setShowQualityBadges)
                 val showRatings by settings.showReviewRatings.collectAsStateWithLifecycle()
-                SwitchRow("Show Review Ratings", showRatings, settings::setShowReviewRatings)
+                SwitchRow(stringResource(R.string.settings_review_ratings), showRatings, settings::setShowReviewRatings)
                 val useEpisodeRatings by settings.useEpisodeRatings.collectAsStateWithLifecycle()
-                SwitchRow("Use Episode Ratings", useEpisodeRatings, settings::setUseEpisodeRatings)
+                SwitchRow(stringResource(R.string.settings_episode_ratings), useEpisodeRatings, settings::setUseEpisodeRatings)
                 val themeSongs by settings.themeSongsEnabled.collectAsStateWithLifecycle()
                 SwitchRow(
-                    "Play theme songs",
+                    stringResource(R.string.settings_theme_songs),
                     ThemeSongPolicy.settingOn(themeSongs, isCompact),
                     settings::setThemeSongsEnabled,
-                    subtitle = "Play a show's theme music while you browse its page.",
+                    subtitle = stringResource(R.string.settings_theme_songs_detail),
                 )
                 val heroTrailers by settings.heroTrailers.collectAsStateWithLifecycle()
                 SwitchRow(
-                    "Play trailers on detail screens",
+                    stringResource(R.string.settings_trailers),
                     HeroTrailerPolicy.settingOn(heroTrailers, isCompact, rememberIsLowOnMemory()),
                     settings::setHeroTrailers,
-                    subtitle = "Play a title's trailer behind its page. Never on mobile data.",
+                    subtitle = stringResource(R.string.settings_trailers_detail_mobile),
                 )
                 val use24Hour by settings.use24HourTime.collectAsStateWithLifecycle()
-                SwitchRow("24-Hour Time", use24Hour, settings::setUse24HourTime)
+                SwitchRow(stringResource(R.string.settings_24_hour), use24Hour, settings::setUse24HourTime)
             }
 
             val hasDownloadSettings = capabilities.downloads || downloads.isNotEmpty()
-            if (hasDownloadSettings) item { SectionHeader("DOWNLOADS") }
+            if (hasDownloadSettings) item { SectionHeader(stringResource(R.string.settings_downloads_header)) }
             if (hasDownloadSettings) {
                 item {
                     val used = StorageAccounting.bytesUsed(downloads)
@@ -327,7 +330,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { SectionHeader("ABOUT") }
+            item { SectionHeader(stringResource(R.string.settings_about_header)) }
             item {
                 val context = LocalContext.current
                 val (versionName, versionCode) =
@@ -349,10 +352,10 @@ fun SettingsScreen(
                             info.versionName to code
                         }.getOrDefault("?" to 0L)
                     }
-                InfoRow("Version", AppVersion(versionName ?: "?").label)
-                InfoRow("Build", versionCode.toString())
+                InfoRow(stringResource(R.string.settings_version), AppVersion(versionName ?: "?").label)
+                InfoRow(stringResource(R.string.settings_build), versionCode.toString())
                 val uriHandler = LocalUriHandler.current
-                NavRow("Privacy Policy") { uriHandler.openUri(PRIVACY_POLICY_URL) }
+                NavRow(stringResource(R.string.settings_privacy_policy)) { uriHandler.openUri(PRIVACY_POLICY_URL) }
             }
 
             item { HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp)) }
@@ -362,7 +365,7 @@ fun SettingsScreen(
                     onClick = { showSignOut = true },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Sign Out", color = Color.Red)
+                    Text(stringResource(R.string.common_sign_out), color = Color.Red)
                 }
             }
         }
@@ -371,8 +374,8 @@ fun SettingsScreen(
     if (signInTvState.isOpen) {
         SignInTvDialog(
             state = signInTvState,
-            userName = currentUser?.name ?: "you",
-            serverName = servers.firstOrNull { it.id == activeId }?.name ?: "this server",
+            userName = currentUser?.name,
+            serverName = servers.firstOrNull { it.id == activeId }?.name,
             onCodeChange = signInTv::setCode,
             onApprove = signInTv::approve,
             onDismiss = signInTv::close,
@@ -381,45 +384,45 @@ fun SettingsScreen(
     if (showSignOut) {
         AlertDialog(
             onDismissRequest = { showSignOut = false },
-            title = { Text("Sign Out") },
-            text = { Text(signOutText(hasUnfinishedDownloads(downloads, activeId))) },
+            title = { Text(stringResource(R.string.common_sign_out)) },
+            text = { Text(signOutText(hasUnfinishedDownloads(downloads, activeId)).asString()) },
             confirmButton = {
                 TextButton(onClick = {
                     showSignOut = false
                     session.logout()
-                }) { Text("Sign Out", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_sign_out), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showSignOut = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showSignOut = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     removing?.let { server ->
         AlertDialog(
             onDismissRequest = { removing = null },
-            title = { Text("Remove ${server.name}?") },
+            title = { Text(stringResource(R.string.settings_remove_title, server.name)) },
             text = {
-                Text(removeServerText(server, hasUnfinishedDownloads(downloads, server.id)))
+                Text(removeServerText(server, hasUnfinishedDownloads(downloads, server.id)).asString())
             },
             confirmButton = {
                 TextButton(onClick = {
                     removing = null
                     session.removeServer(server.id)
-                }) { Text("Remove", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_remove), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     if (showDeleteAll) {
         AlertDialog(
             onDismissRequest = { showDeleteAll = false },
-            title = { Text("Delete All Downloads?") },
-            text = { Text("This will remove all downloaded files from your device. This cannot be undone.") },
+            title = { Text(stringResource(R.string.settings_delete_all_title)) },
+            text = { Text(stringResource(R.string.settings_delete_all_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteAll = false
                     ServiceLocator.downloadManager.deleteAll()
-                }) { Text("Delete All", color = Color.Red) }
+                }) { Text(stringResource(R.string.settings_delete_all_confirm), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteAll = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showDeleteAll = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -467,24 +470,23 @@ internal fun DownloadSettings(
     val overMobileData by settings.downloadOverMobileData.collectAsStateWithLifecycle()
     val deletesWatched by settings.deleteDownloadsAfterWatching.collectAsStateWithLifecycle()
     Column {
-        InfoRow("Storage used", DownloadProgress.formatBytes(usedBytes))
-        InfoRow("Available space", DownloadProgress.formatBytes(freeBytes))
+        InfoRow(stringResource(R.string.settings_storage_used), DownloadProgress.formatBytes(usedBytes))
+        InfoRow(stringResource(R.string.settings_available_space), DownloadProgress.formatBytes(freeBytes))
         SwitchRow(
-            "Download over Mobile Data",
+            stringResource(R.string.settings_mobile_data),
             overMobileData,
             settings::setDownloadOverMobileData,
-            subtitle = "When off, downloads wait for Wi-Fi that isn't a hotspot or marked as metered. A VPN can count as metered too.",
+            subtitle = stringResource(R.string.settings_mobile_data_detail),
         )
         SwitchRow(
-            "Delete Downloads After Watching",
+            stringResource(R.string.settings_delete_watched),
             deletesWatched,
             settings::setDeleteDownloadsAfterWatching,
             subtitle =
-                "Removes a download once you've watched it to the end, or stopped past about 90%, " +
-                    "and its server counts it as watched.",
+                stringResource(R.string.settings_delete_watched_detail),
         )
         TextButton(onClick = onDeleteAll, contentPadding = PaddingValues(vertical = 8.dp)) {
-            Text("Delete All Downloads", color = Color.Red)
+            Text(stringResource(R.string.settings_delete_all), color = Color.Red)
         }
     }
 }
@@ -505,25 +507,45 @@ private fun PlaybackSettingsSection(settings: AppSettings) {
     val defaultViewMode by settings.videoViewModes.defaultMode.collectAsStateWithLifecycle()
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DropdownRow("Maximum bitrate", AppSettings.MAX_BITRATE_OPTIONS, maxBitrate, settings::setMaxBitrate)
-        SwitchRow("Auto-play next episode", autoPlayNext, settings::setAutoPlayNextEpisode)
-        SwitchRow("Show Episode Navigation Controls", episodeButtons, settings::setShowEpisodeButtons)
-        SwitchRow("Auto-skip intro", autoSkipIntro, settings::setAutoSkipIntro)
-        SwitchRow("Auto-skip credits", autoSkipCredits, settings::setAutoSkipCredits)
+        DropdownRow(stringResource(R.string.settings_max_bitrate), MaxBitrateOptions.worded(), maxBitrate, settings::setMaxBitrate)
+        SwitchRow(stringResource(R.string.settings_auto_play_next), autoPlayNext, settings::setAutoPlayNextEpisode)
+        SwitchRow(stringResource(R.string.settings_episode_controls), episodeButtons, settings::setShowEpisodeButtons)
+        SwitchRow(stringResource(R.string.settings_skip_intro), autoSkipIntro, settings::setAutoSkipIntro)
+        SwitchRow(stringResource(R.string.settings_skip_credits), autoSkipCredits, settings::setAutoSkipCredits)
         SwitchRow(
-            "Always play original",
+            stringResource(R.string.settings_play_original),
             forceDirectPlay,
             settings::setForceDirectPlay,
-            subtitle = "Play the untouched file; never convert quality.",
+            subtitle = stringResource(R.string.settings_play_original_detail),
         )
         // Through the store, not a raw pref: a new default also clears the
         // player's session pick, so the change is visible on the next video.
-        DropdownRow("Default View Mode", ViewModeOptions, defaultViewMode, settings.videoViewModes::setDefault)
-        DropdownRow("Resume threshold", ResumeThresholdOptions, resumeThreshold, settings::setResumeThresholdSeconds)
-        DropdownRow("TV Shuffle", TvShuffleOptions, tvShuffleMode, settings::setTvShuffleMode)
-        SwitchRow("Subtitles on by default", subtitlesEnabled, settings::setSubtitlesEnabled)
-        DropdownRow("Preferred audio language", LanguageOptions, audioLang, settings::setPreferredAudioLanguage)
-        DropdownRow("Preferred subtitle language", LanguageOptions, subLang, settings::setPreferredSubtitleLanguage)
+        DropdownRow(
+            stringResource(R.string.settings_view_mode),
+            ViewModeOptions.worded(),
+            defaultViewMode,
+            settings.videoViewModes::setDefault,
+        )
+        DropdownRow(
+            stringResource(R.string.settings_resume_threshold),
+            ResumeThresholdOptions.worded(),
+            resumeThreshold,
+            settings::setResumeThresholdSeconds,
+        )
+        DropdownRow(stringResource(R.string.settings_tv_shuffle), TvShuffleOptions.worded(), tvShuffleMode, settings::setTvShuffleMode)
+        SwitchRow(stringResource(R.string.settings_subtitles_default), subtitlesEnabled, settings::setSubtitlesEnabled)
+        DropdownRow(
+            stringResource(R.string.settings_audio_language),
+            LanguageOptions.worded(),
+            audioLang,
+            settings::setPreferredAudioLanguage,
+        )
+        DropdownRow(
+            stringResource(R.string.settings_subtitle_language),
+            LanguageOptions.worded(),
+            subLang,
+            settings::setPreferredSubtitleLanguage,
+        )
     }
 }
 
@@ -541,12 +563,17 @@ private fun HomeShuffleSettings(settings: AppSettings) {
         value = runCatchingCancellable { client.inThisSession { shuffleLibraries(client.getUserViews()) } }.getOrDefault(emptyMap())
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        DropdownRow("Shuffle button on Home", HomeShuffleOptions, button, settings::setHomeShuffleButton)
+        DropdownRow(
+            stringResource(R.string.settings_home_shuffle_button),
+            HomeShuffleOptions.worded(),
+            button,
+            settings::setHomeShuffleButton,
+        )
         // With one library there is nothing to ask.
         if (button != HomeShuffleButton.OFF && libraries.size > 1) {
             DropdownRow(
-                "Shuffle from",
-                mapOf<String, String?>("Ask each time" to null) + libraries,
+                stringResource(R.string.settings_shuffle_from),
+                mapOf<String, String?>(stringResource(R.string.settings_ask_each_time) to null) + libraries,
                 HomeShuffle.chosen(choices, server)?.takeIf { it in libraries.values },
             ) { settings.setHomeShuffleLibraries(HomeShuffle.choose(choices, server, it)) }
         }
@@ -651,7 +678,7 @@ private fun ServerRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = serverRowDetail(server),
+                    text = serverRowDetail(server).asString(),
                     style = MaterialTheme.typography.bodySmall,
                     color = SashimiTextSecondary,
                     maxLines = 1,
@@ -661,12 +688,12 @@ private fun ServerRow(
             if (isActive) {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "Active server",
+                    contentDescription = stringResource(R.string.settings_active_server),
                     tint = SashimiAccent,
                 )
             }
             IconButton(onClick = onRemove) {
-                Icon(Icons.Filled.Delete, contentDescription = "Remove server")
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_remove_server))
             }
         }
     }

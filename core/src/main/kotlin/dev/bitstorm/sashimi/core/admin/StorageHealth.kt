@@ -2,7 +2,7 @@ package dev.bitstorm.sashimi.core.admin
 
 /** One filesystem's fill level. [fraction] is null for a zero-size filesystem. */
 data class StorageRow(
-    val label: String,
+    val label: AdminText,
     val usedBytes: Long,
     val totalBytes: Long,
 ) {
@@ -16,7 +16,8 @@ object StorageHealth {
 
     fun isWarning(fraction: Double?): Boolean = fraction != null && fraction > WARNING_FRACTION
 
-    const val CACHE_LABEL = "Transcode & cache"
+    /** What the transcode and cache filesystem is called. */
+    val CACHE_LABEL: AdminText = words(AdminWord.CACHE_STORAGE)
 
     /**
      * One row per filesystem. The server reports each folder separately, and
@@ -40,7 +41,7 @@ object StorageHealth {
             .mapNotNull { (k, names) ->
                 val (free, used) = k
                 if (free + used <= 0) return@mapNotNull null
-                val label = if (k in cacheKeys) CACHE_LABEL else names.distinct().joinToString(", ")
+                val label = if (k in cacheKeys) CACHE_LABEL else AdminText.Raw(names.distinct().joinToString(", "))
                 StorageRow(label, usedBytes = used, totalBytes = used + free)
             }.sortedBy { it.label == CACHE_LABEL }
     }

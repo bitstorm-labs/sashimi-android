@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Checking
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Failed
 import dev.bitstorm.sashimi.core.plugins.ServerPluginsState.Ready
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.theme.SashimiTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -119,7 +120,7 @@ class ServerPluginsScreenTest {
     fun `the row in Settings says how it is`() {
         val summaries =
             listOf(Checking(), Checking(last = PluginsOfFableHouse.forAdmin), Failed, Ready(PluginsOfFableHouse.forAdmin))
-                .map { uiFor(it).summary }
+                .map { uiFor(it).summary.english() }
         assertEquals(
             listOf("Checking Attic…", "Checking Attic…", "Couldn't check Attic", "3 of 5 found on Fable House · 1 needs attention"),
             summaries,

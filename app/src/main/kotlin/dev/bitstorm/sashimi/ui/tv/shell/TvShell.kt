@@ -83,6 +83,7 @@ import dev.bitstorm.sashimi.ui.nav.WatchlistTitleRoute
 import dev.bitstorm.sashimi.ui.nav.WrappedRoute
 import dev.bitstorm.sashimi.ui.nav.play
 import dev.bitstorm.sashimi.ui.remote.HomeOnServerChange
+import dev.bitstorm.sashimi.ui.settings.originAmong
 import dev.bitstorm.sashimi.ui.shell.SideMenuViewModel
 import dev.bitstorm.sashimi.ui.shell.icon
 import dev.bitstorm.sashimi.ui.shell.label
@@ -119,6 +120,7 @@ import dev.bitstorm.sashimi.ui.tv.search.TvSearchScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsScreen
 import dev.bitstorm.sashimi.ui.tv.settings.TvSettingsSection
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedRoute
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -384,7 +386,7 @@ private fun ServerMenu(
                 label = server.label,
                 isCurrent = server.id == account.activeServerId,
                 address = addresses[server.id],
-                detail = server.originAmong(account.servers),
+                detail = server.originAmong(account.servers)?.asString(),
                 onClick = {
                     onClose()
                     account.onSwitch(server.id)

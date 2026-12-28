@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,9 +44,9 @@ class AttentionTest {
                 storage = emptyList(),
                 now = now,
             )
-        assertEquals(listOf("Scan Media Library failed", "Trickplay failed"), items.map { it.text })
+        assertEquals(listOf("Scan Media Library failed", "Trickplay failed"), items.map { it.text.en })
         assertTrue(items.all { it.severity == AttentionSeverity.ERROR })
-        assertEquals("1 h", items[0].`when`)
+        assertEquals("1 h", items[0].`when`.en)
     }
 
     @Test
@@ -69,8 +70,8 @@ class AttentionTest {
                 storage = emptyList(),
                 now = now,
             )
-        assertEquals(listOf("2 failed sign-ins for “mom”", "Failed sign-in for “admin”"), items.map { it.text })
-        assertEquals(listOf("2 h", "now"), items.map { it.`when` })
+        assertEquals(listOf("2 failed sign-ins for “mom”", "Failed sign-in for “admin”"), items.map { it.text.en })
+        assertEquals(listOf("2 h", "now"), items.map { it.`when`.en })
     }
 
     @Test
@@ -79,10 +80,14 @@ class AttentionTest {
             Attention.items(
                 tasks = emptyList(),
                 activity = emptyList(),
-                storage = listOf(StorageRow("Movies, TV", 905, 1000), StorageRow("Transcode & cache", 640, 1000)),
+                storage =
+                    listOf(
+                        StorageRow(AdminText.Raw("Movies, TV"), 905, 1000),
+                        StorageRow(AdminText.Raw("Transcode & cache"), 640, 1000),
+                    ),
                 now = now,
             )
-        assertEquals(listOf("Movies, TV 91% full"), items.map { it.text })
+        assertEquals(listOf("Movies, TV 91% full"), items.map { it.text.en })
         assertEquals(AttentionSeverity.WARNING, items.single().severity)
     }
 
@@ -92,7 +97,7 @@ class AttentionTest {
             Attention.items(
                 tasks = listOf(task("Scan Media Library", "Failed")),
                 activity = emptyList(),
-                storage = listOf(StorageRow("Movies", 99, 100)),
+                storage = listOf(StorageRow(AdminText.Raw("Movies"), 99, 100)),
                 now = now,
             )
         assertEquals(listOf(AttentionSeverity.ERROR, AttentionSeverity.WARNING), items.map { it.severity })

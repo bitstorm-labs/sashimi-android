@@ -16,8 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.ActivityRows
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.ui.components.BackTopBar
@@ -35,13 +37,13 @@ fun AdminActivityScreen(
     LaunchedEffect(forbidden) { if (forbidden) onBack() }
     val health = rememberLastReady(load)
 
-    Scaffold(topBar = { BackTopBar("Activity", onBack) }) { inner ->
+    Scaffold(topBar = { BackTopBar(stringResource(R.string.admin_activity), onBack) }) { inner ->
         Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
             when {
                 health != null -> {
                     val rows = remember(health) { ActivityRows.of(health.activity, Instant.now()) }
                     if (rows.isEmpty()) {
-                        CenteredMessage("No activity yet")
+                        CenteredMessage(stringResource(R.string.admin_no_activity))
                     } else {
                         LazyColumn(Modifier.fillMaxSize().widthIn(max = 720.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
                             items(rows, key = { it.id }) { r ->
@@ -49,7 +51,7 @@ fun AdminActivityScreen(
                                     dot = if (r.isFailure) ErrorColor else null,
                                     text = r.text,
                                     detail = r.detail,
-                                    trailing = r.`when`,
+                                    trailing = r.`when`.asString(),
                                     textColor = if (r.isFailure) ErrorColor else androidx.compose.ui.graphics.Color.Unspecified,
                                 )
                                 HorizontalDivider()
@@ -57,7 +59,7 @@ fun AdminActivityScreen(
                         }
                     }
                 }
-                load is AdminLoad.Failed -> CenteredMessage("Can't reach the server. Retrying…")
+                load is AdminLoad.Failed -> CenteredMessage(stringResource(R.string.admin_unreachable_retrying))
                 else -> CircularProgressIndicator(Modifier.padding(48.dp), color = SashimiAccent)
             }
         }

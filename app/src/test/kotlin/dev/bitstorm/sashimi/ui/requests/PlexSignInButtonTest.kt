@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import dev.bitstorm.sashimi.ui.plex.USE_ANOTHER_IN_BROWSER
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -22,6 +21,10 @@ class PlexSignInButtonTest {
 
     private var signIns = 0
 
+    private val useAnother =
+        "Your browser may still be signed in to Plex, and would sign you in with the same account again. " +
+            "On Plex's page, sign out first, then sign in with the other account."
+
     private fun press(signsOutFirst: Boolean) {
         compose.setContent { PlexSignInButton(isEnabled = true, signsOutFirst = { signsOutFirst }) { signIns++ } }
         compose.onNodeWithText("Sign in with Plex").performClick()
@@ -30,11 +33,11 @@ class PlexSignInButtonTest {
     @Test
     fun `it says to sign out on Plex's page first where the browser would go on as the same one`() {
         press(signsOutFirst = true)
-        compose.onNodeWithText(USE_ANOTHER_IN_BROWSER).assertExists()
+        compose.onNodeWithText(useAnother).assertExists()
         assertEquals(0, signIns)
         compose.onNodeWithText("Open Plex's Page").performClick()
         assertEquals(1, signIns)
-        compose.onNodeWithText(USE_ANOTHER_IN_BROWSER).assertDoesNotExist()
+        compose.onNodeWithText(useAnother).assertDoesNotExist()
     }
 
     @Test
@@ -42,7 +45,7 @@ class PlexSignInButtonTest {
         press(signsOutFirst = true)
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(0, signIns)
-        compose.onNodeWithText(USE_ANOTHER_IN_BROWSER).assertDoesNotExist()
+        compose.onNodeWithText(useAnother).assertDoesNotExist()
     }
 
     @Test

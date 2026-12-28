@@ -4,43 +4,43 @@ import java.util.Locale
 
 /**
  * Jellyfin's `TranscodeReason` names in plain words. A cross-platform contract:
- * the words are sashimi-roku's `AdminDash.reasonText` table, letter for letter.
+ * the English words are sashimi-roku's `AdminDash.reasonText` table, letter for letter.
  * A name added by a future server is split into words rather than shown raw.
  */
 object TranscodeReasonWords {
-    private val words =
+    private val known =
         mapOf(
-            "ContainerNotSupported" to "Container not supported",
-            "VideoCodecNotSupported" to "Video format not supported",
-            "AudioCodecNotSupported" to "Audio format not supported",
-            "SubtitleCodecNotSupported" to "Subtitles burned in",
-            "AudioIsExternal" to "External audio track",
-            "SecondaryAudioNotSupported" to "Extra audio track not supported",
-            "VideoProfileNotSupported" to "Video profile not supported",
-            "VideoLevelNotSupported" to "Video level not supported",
-            "VideoResolutionNotSupported" to "Resolution too high",
-            "VideoBitDepthNotSupported" to "Bit depth not supported",
-            "VideoFramerateNotSupported" to "Frame rate not supported",
-            "RefFramesNotSupported" to "Too many reference frames",
-            "AnamorphicVideoNotSupported" to "Anamorphic video not supported",
-            "InterlacedVideoNotSupported" to "Interlaced video",
-            "AudioChannelsNotSupported" to "Too many audio channels",
-            "AudioProfileNotSupported" to "Audio profile not supported",
-            "AudioSampleRateNotSupported" to "Sample rate not supported",
-            "AudioBitDepthNotSupported" to "Audio bit depth not supported",
-            "ContainerBitrateExceedsLimit" to "Bitrate cap",
-            "VideoBitrateNotSupported" to "Video bitrate too high",
-            "AudioBitrateNotSupported" to "Audio bitrate too high",
-            "UnknownVideoStreamInfo" to "Unknown video stream",
-            "UnknownAudioStreamInfo" to "Unknown audio stream",
-            "DirectPlayError" to "Direct play failed",
-            "VideoRangeTypeNotSupported" to "HDR → SDR",
-            "VideoCodecTagNotSupported" to "Video codec tag not supported",
-            "StreamCountExceedsLimit" to "Too many streams",
+            "ContainerNotSupported" to words(AdminWord.REASON_CONTAINER),
+            "VideoCodecNotSupported" to words(AdminWord.REASON_VIDEO_FORMAT),
+            "AudioCodecNotSupported" to words(AdminWord.REASON_AUDIO_FORMAT),
+            "SubtitleCodecNotSupported" to words(AdminWord.REASON_SUBTITLES),
+            "AudioIsExternal" to words(AdminWord.REASON_EXTERNAL_AUDIO),
+            "SecondaryAudioNotSupported" to words(AdminWord.REASON_EXTRA_AUDIO),
+            "VideoProfileNotSupported" to words(AdminWord.REASON_VIDEO_PROFILE),
+            "VideoLevelNotSupported" to words(AdminWord.REASON_VIDEO_LEVEL),
+            "VideoResolutionNotSupported" to words(AdminWord.REASON_RESOLUTION),
+            "VideoBitDepthNotSupported" to words(AdminWord.REASON_BIT_DEPTH),
+            "VideoFramerateNotSupported" to words(AdminWord.REASON_FRAME_RATE),
+            "RefFramesNotSupported" to words(AdminWord.REASON_REF_FRAMES),
+            "AnamorphicVideoNotSupported" to words(AdminWord.REASON_ANAMORPHIC),
+            "InterlacedVideoNotSupported" to words(AdminWord.REASON_INTERLACED),
+            "AudioChannelsNotSupported" to words(AdminWord.REASON_AUDIO_CHANNELS),
+            "AudioProfileNotSupported" to words(AdminWord.REASON_AUDIO_PROFILE),
+            "AudioSampleRateNotSupported" to words(AdminWord.REASON_SAMPLE_RATE),
+            "AudioBitDepthNotSupported" to words(AdminWord.REASON_AUDIO_BIT_DEPTH),
+            "ContainerBitrateExceedsLimit" to words(AdminWord.REASON_BITRATE_CAP),
+            "VideoBitrateNotSupported" to words(AdminWord.REASON_VIDEO_BITRATE),
+            "AudioBitrateNotSupported" to words(AdminWord.REASON_AUDIO_BITRATE),
+            "UnknownVideoStreamInfo" to words(AdminWord.REASON_UNKNOWN_VIDEO),
+            "UnknownAudioStreamInfo" to words(AdminWord.REASON_UNKNOWN_AUDIO),
+            "DirectPlayError" to words(AdminWord.REASON_DIRECT_PLAY_ERROR),
+            "VideoRangeTypeNotSupported" to AdminText.Raw("HDR → SDR"),
+            "VideoCodecTagNotSupported" to words(AdminWord.REASON_CODEC_TAG),
+            "StreamCountExceedsLimit" to words(AdminWord.REASON_STREAM_COUNT),
         ).mapKeys { it.key.lowercase(Locale.US) }
 
     /** Roku's lookup is case-insensitive (BrightScript AA keys), so this is too. */
-    fun of(reason: String): String = words[reason.lowercase(Locale.US)] ?: humanize(reason)
+    fun of(reason: String): AdminText = known[reason.lowercase(Locale.US)] ?: AdminText.Raw(humanize(reason))
 
     /** "SpatialAudioNotSupported" → "Spatial audio not supported" (Roku's `humanize`). */
     private fun humanize(name: String): String =
@@ -51,5 +51,5 @@ object TranscodeReasonWords {
         }
 
     /** Every reason, joined; null when there are none. */
-    fun line(reasons: List<String>?): String? = reasons?.takeIf { it.isNotEmpty() }?.joinToString(" · ") { of(it) }
+    fun line(reasons: List<String>?): AdminText? = reasons?.takeIf { it.isNotEmpty() }?.let { AdminText.join(it.map(::of)) }
 }

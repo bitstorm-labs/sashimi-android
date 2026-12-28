@@ -50,7 +50,7 @@ data class FoundServer(
     fun notes(
         found: List<FoundServer>,
         saved: List<ServerConfig>,
-    ): List<String> {
+    ): List<ServerNote> {
         val alike = saved.filter { it.kind == ServerKind.JELLYFIN && it.name.sameNameAs(name) }
         val here = alike.filter { it.url.trimEnd('/').equals(url, ignoreCase = true) }
         val other = (here.ifEmpty { alike }).firstOrNull()
@@ -58,15 +58,28 @@ data class FoundServer(
         return listOfNotNull(
             when {
                 other == null -> null
-                here.isEmpty() ->
-                    "Same name as your saved server at ${other.url.trimEnd('/').substringAfter("://")}" +
-                        if (hasOtherId) ", but a different server" else ""
-                hasOtherId -> "Same name and address as your saved server, but a different server"
+                here.isEmpty() -> ServerNote.SavedAt(other.url.trimEnd('/').substringAfter("://"), hasOtherId)
+                hasOtherId -> ServerNote.SavedHereButDifferent
                 else -> null
             },
-            "Another server here has the same name".takeIf { found.count { it.name.sameNameAs(name) } > 1 },
+            ServerNote.SameNameHere.takeIf { found.count { it.name.sameNameAs(name) } > 1 },
         )
     }
+}
+
+/** Something to say beside a found server. */
+sealed interface ServerNote {
+    /** A saved server has its name, at [address]. [isDifferentServer]: and it isn't that one. */
+    data class SavedAt(
+        val address: String,
+        val isDifferentServer: Boolean,
+    ) : ServerNote
+
+    /** A saved server has its name and address, and it isn't that one. */
+    data object SavedHereButDifferent : ServerNote
+
+    /** Another one that was found has the same name. */
+    data object SameNameHere : ServerNote
 }
 
 private fun String.sameNameAs(other: String) = plainName(this).equals(plainName(other), ignoreCase = true)

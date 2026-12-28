@@ -53,7 +53,8 @@ sealed interface TvSettingRow {
     data class Plugin(
         val row: ServerPluginRow,
     ) : TvSettingRow {
-        override val label get() = row.plugin.title
+        // Only tells the rows apart: what is shown of a plugin is in the viewer's language.
+        override val label get() = row.plugin.name
     }
 }
 

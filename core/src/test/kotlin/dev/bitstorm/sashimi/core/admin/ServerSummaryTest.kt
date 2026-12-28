@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.admin
 
+import dev.bitstorm.sashimi.core.en
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.MediaStream
 import org.junit.Assert.assertEquals
@@ -64,12 +65,12 @@ class ServerSummaryTest {
         assertEquals(2, summary.converting)
         assertEquals(60_640_000L + 30_000_000L + 8_000_000L, summary.totalBitrate)
         assertEquals(listOf("a", "b", "c"), ServerSummary.playing(sessions).map { it.id })
-        assertEquals("3 streaming · 2 converting · 99 Mbps out", ServerSummary.headline(summary))
+        assertEquals("3 streaming · 2 converting · 99 Mbps out", ServerSummary.headline(summary).en)
     }
 
     @Test
     fun `headline when nobody is watching`() {
-        assertEquals("Nobody's watching", ServerSummary.headline(ServerSummary.of(emptyList())))
+        assertEquals("Nobody's watching", ServerSummary.headline(ServerSummary.of(emptyList())).en)
     }
 
     @Test
@@ -82,7 +83,7 @@ class ServerSummaryTest {
                     transcodingInfo = TranscodingInfoDto(isVideoDirect = true, isAudioDirect = true, bitrate = 10_500_000),
                 ),
             )
-        assertEquals("1 streaming · 0 converting · 11 Mbps out", ServerSummary.headline(ServerSummary.of(s)))
+        assertEquals("1 streaming · 0 converting · 11 Mbps out", ServerSummary.headline(ServerSummary.of(s)).en)
     }
 
     @Test

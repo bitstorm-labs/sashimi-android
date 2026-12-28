@@ -1,6 +1,8 @@
 package dev.bitstorm.sashimi.core.plugins
 
+import dev.bitstorm.sashimi.core.badgeEn
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.summary
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
@@ -87,7 +89,7 @@ class ServerPluginsTest {
             says("Fable House")
             lists("Malfunctioned")
             val report = plugins().apply { show(admin) }.report(admin)
-            assertEquals(listOf("Failed to load") + List(4) { "Not installed" }, report.rows.map { it.badge })
+            assertEquals(listOf("Failed to load") + List(4) { "Not installed" }, report.rows.map { it.badgeEn })
             assertEquals("1 of 5 found on Fable House · 1 needs attention", report.summary)
             assertEquals("Fable House · Jellyfin 12.4.0", report.serverLine)
             assertEquals(listOf("/Plugins", "/System/Info/Public"), asked.sorted())

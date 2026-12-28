@@ -1,0 +1,383 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- What a server plugin is for. -->
+    <string name="settings_plugin_lists_purpose">Shared lists, list owners, the Watchlist and Wrapped</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_until_installed">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped until this is installed</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_restart">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped until Jellyfin restarts</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_disabled">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped while it\'s disabled</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_not_supported">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped: it doesn\'t support this Jellyfin version</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_malfunctioned">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped: Jellyfin couldn\'t load it</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_lists_lost_deleted">Shared lists won\'t show who owns them, and there\'s no Watchlist or Wrapped after the next restart</string>
+    <!-- Name of a feature that a server plugin provides. -->
+    <string name="settings_plugin_continue_watching_title">Continue Watching</string>
+    <!-- What a server plugin is for. -->
+    <string name="settings_plugin_continue_watching_purpose">Server-ranked Continue Watching, Remove from row</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_until_installed">Continue Watching falls back to the app\'s own order until this is installed</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_restart">Continue Watching falls back to the app\'s own order until Jellyfin restarts</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_disabled">Continue Watching falls back to the app\'s own order while it\'s disabled</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_not_supported">Continue Watching falls back to the app\'s own order: it doesn\'t support this Jellyfin version</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_malfunctioned">Continue Watching falls back to the app\'s own order: Jellyfin couldn\'t load it</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_continue_watching_lost_deleted">Continue Watching falls back to the app\'s own order after the next restart</string>
+    <!-- Name of a feature that a server plugin provides. -->
+    <string name="settings_plugin_channels_title">Channels</string>
+    <!-- What a server plugin is for. -->
+    <string name="settings_plugin_channels_purpose">SashimiTV channels and the guide</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_until_installed">SashimiTV channels won\'t appear until this is installed</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_restart">SashimiTV channels won\'t appear until Jellyfin restarts</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_disabled">SashimiTV channels won\'t appear while it\'s disabled</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_not_supported">SashimiTV channels won\'t appear: it doesn\'t support this Jellyfin version</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_malfunctioned">SashimiTV channels won\'t appear: Jellyfin couldn\'t load it</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_channels_lost_deleted">SashimiTV channels won\'t appear after the next restart</string>
+    <!-- Name of a feature that a server plugin provides. -->
+    <string name="settings_plugin_theme_songs_title">Theme Songs</string>
+    <!-- What a server plugin is for. -->
+    <string name="settings_plugin_theme_songs_purpose">Theme music on show pages</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_until_installed">Show pages stay silent until this is installed</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_restart">Show pages stay silent until Jellyfin restarts</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_disabled">Show pages stay silent while it\'s disabled</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_not_supported">Show pages stay silent: it doesn\'t support this Jellyfin version</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_malfunctioned">Show pages stay silent: Jellyfin couldn\'t load it</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_theme_songs_lost_deleted">Show pages stay silent after the next restart</string>
+    <!-- Name of a feature that a server plugin provides. -->
+    <string name="settings_plugin_skip_segments_title">Skip segments</string>
+    <!-- What a server plugin is for. -->
+    <string name="settings_plugin_skip_segments_purpose">Skip Intro / Skip Credits buttons</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_until_installed">Skip Intro and Skip Credits won\'t appear until this is installed</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_restart">Skip Intro and Skip Credits won\'t appear until Jellyfin restarts</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_disabled">Skip Intro and Skip Credits won\'t appear while it\'s disabled</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_not_supported">Skip Intro and Skip Credits won\'t appear: it doesn\'t support this Jellyfin version</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_malfunctioned">Skip Intro and Skip Credits won\'t appear: Jellyfin couldn\'t load it</string>
+    <!-- What the app goes without while a server plugin is missing or off. -->
+    <string name="settings_plugin_skip_segments_lost_deleted">Skip Intro and Skip Credits won\'t appear after the next restart</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_active">Active</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_restart">Restart needed</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_disabled">Disabled</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_not_supported">Not supported</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_malfunctioned">Failed to load</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_deleted">Removed on restart</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_status_unknown">Unknown</string>
+    <!-- State of a server plugin: an older version of it. -->
+    <string name="settings_plugin_status_superseded">Superseded</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_detected">Detected</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_not_detected">Not detected</string>
+    <string name="settings_plugin_admin_only">Only an admin can check this</string>
+    <!-- State of a server plugin. -->
+    <string name="settings_plugin_not_installed">Not installed</string>
+    <!-- %1$s is the server\'s name. -->
+    <string name="settings_plugins_checking">Checking %1$s…</string>
+    <!-- %1$s is the server\'s name. -->
+    <string name="settings_plugins_failed_intro">Couldn\'t check %1$s. What it has is unknown until it answers.</string>
+    <!-- %1$s is the server\'s name. -->
+    <string name="settings_plugins_failed">Couldn\'t check %1$s</string>
+    <!-- %1$d of %2$d server plugins; %3$s is the server\'s name. -->
+    <plurals name="settings_plugins_found">
+        <item quantity="one">%1$d of %2$d found on %3$s</item>
+        <item quantity="other">%1$d of %2$d found on %3$s</item>
+    </plurals>
+    <!-- %1$d of %2$d server plugins; %3$s is the server\'s name. -->
+    <plurals name="settings_plugins_detected">
+        <item quantity="one">%1$d of %2$d detected on %3$s</item>
+        <item quantity="other">%1$d of %2$d detected on %3$s</item>
+    </plurals>
+    <string name="settings_plugins_versions_admin">Versions are visible to server admins.</string>
+    <!-- Two short facts side by side. -->
+    <string name="settings_two_facts">%1$s · %2$s</string>
+    <!-- Two lines of one message: each is a whole sentence. -->
+    <string name="settings_two_lines">%1$s\n%2$s</string>
+    <!-- What kind of server: %1$s is the person who shares it. -->
+    <string name="settings_plex_shared_by">Plex · Shared by %1$s</string>
+    <!-- How the picture fits the screen: whole picture. -->
+    <string name="settings_view_mode_normal">Normal</string>
+    <!-- How the picture fits the screen: fills it and crops. -->
+    <string name="settings_view_mode_zoom">Zoom</string>
+    <!-- How the picture fits the screen: fills it and distorts. -->
+    <string name="settings_view_mode_stretch">Stretch</string>
+    <!-- When Home shows its Shuffle button. -->
+    <string name="settings_home_shuffle_always">Always</string>
+    <!-- When Home shows its Shuffle button. -->
+    <string name="settings_home_shuffle_portrait">In portrait only</string>
+    <!-- When Home shows its Shuffle button. -->
+    <string name="settings_home_shuffle_off">Never</string>
+    <!-- What a TV library\'s Shuffle plays. -->
+    <string name="settings_tv_shuffle_episode">Random Episode</string>
+    <!-- What a TV library\'s Shuffle plays. -->
+    <string name="settings_tv_shuffle_show">Random Show, Next Episode</string>
+    <!-- A choice for the maximum bitrate. -->
+    <string name="settings_bitrate_auto">Auto (measures your connection)</string>
+    <!-- How many plugins that do the same job are active. -->
+    <plurals name="settings_plugin_providers">
+        <item quantity="one">%1$d provider</item>
+        <item quantity="other">%1$d providers</item>
+    </plurals>
+    <!-- How many server plugins have a problem. -->
+    <plurals name="settings_plugins_need_attention">
+        <item quantity="one">%1$d needs attention</item>
+        <item quantity="other">%1$d need attention</item>
+    </plurals>
+    <string name="settings_sign_out_of_plex">Sign Out of Plex</string>
+    <string name="settings_sign_out_of_plex_title">Sign out of Plex?</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_plex_header">PLEX</string>
+    <string name="settings_watchlist_on_plex">Watchlist on Plex</string>
+    <string name="settings_checking">Checking…</string>
+    <string name="settings_not_connected">Not connected</string>
+    <!-- %1$s is a Plex user name. -->
+    <string name="settings_connected_stopped">Connected as %1$s · stopped syncing</string>
+    <!-- %1$s is a Plex user name. -->
+    <string name="settings_connected_as">Connected as %1$s</string>
+    <string name="settings_couldnt_check">Couldn\'t check right now</string>
+    <string name="settings_keeps_watchlist">Keeps your Watchlist in sync with your Plex watchlist.</string>
+    <string name="settings_connect_plex">Connect Plex</string>
+    <string name="settings_reconnect_plex">Reconnect Plex</string>
+    <string name="settings_disconnect">Disconnect</string>
+    <string name="settings_disconnect_plex_title">Disconnect Plex?</string>
+    <string name="settings_disconnect_plex_text">Your Watchlist stays as it is. Changes stop syncing with Plex.</string>
+    <!-- Choice for the preferred audio or subtitle language. -->
+    <string name="settings_language_device_default">Device default</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_english">English</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_spanish">Spanish</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_french">French</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_german">German</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_italian">Italian</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_portuguese">Portuguese</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_japanese">Japanese</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_korean">Korean</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_chinese">Chinese</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_russian">Russian</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_arabic">Arabic</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_hindi">Hindi</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_dutch">Dutch</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_polish">Polish</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_swedish">Swedish</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_danish">Danish</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_norwegian">Norwegian</string>
+    <!-- Name of a language, in a list of languages. -->
+    <string name="settings_language_finnish">Finnish</string>
+    <!-- Choice for the resume threshold. -->
+    <string name="settings_resume_always">Always resume</string>
+    <string name="settings_unfinished_downloads_go">Finished downloads stay on your device. Unfinished ones are removed.</string>
+    <string name="settings_sign_out_unfinished">Sign out of this server? Finished downloads stay on your device. Unfinished ones are removed.</string>
+    <string name="settings_sign_out_kept">Sign out of this server? Downloaded content stays on your device.</string>
+    <string name="settings_sign_out_server">Sign out of this server?</string>
+    <!-- %1$s is a server, %2$s a user name. -->
+    <string name="settings_remove_server_unfinished">You\'ll be signed out of %1$s as %2$s on this device. Finished downloads stay on your device. Unfinished ones are removed.</string>
+    <!-- %1$s is a server, %2$s a user name. -->
+    <string name="settings_remove_server_kept">You\'ll be signed out of %1$s as %2$s on this device. Downloads from it stay on your device.</string>
+    <!-- %1$s is a server, %2$s a user name. -->
+    <string name="settings_remove_server_tv">You\'ll be signed out of %1$s as %2$s on this device.</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_servers_header">SERVERS</string>
+    <string name="settings_add_server">Add Server</string>
+    <!-- Verb phrase: sign a television in. -->
+    <string name="settings_sign_in_tv">Sign In a TV</string>
+    <!-- Section heading, in capitals. Wrapped is the name of the year in review. -->
+    <string name="settings_wrapped_header">WRAPPED</string>
+    <!-- %1$d is a year. Wrapped is the name of the year in review. -->
+    <string name="settings_your_wrapped" tools:ignore="PluralsCandidate">Your %1$d Wrapped</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_admin_header">ADMIN</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_plugins_header">SERVER PLUGINS</string>
+    <string name="settings_server_plugins">Server Plugins</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_requests_header">REQUESTS</string>
+    <!-- Noun: asking the server for new films and shows. -->
+    <string name="settings_requests">Requests</string>
+    <!-- %1$s is a user name. -->
+    <string name="settings_requests_signed_in">Requests · %1$s</string>
+    <string name="settings_requests_expired">Requests · sign in again</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_home_screen_header">HOME SCREEN</string>
+    <string name="settings_home_and_side_menu">Home &amp; Side Menu</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_playback_header">PLAYBACK</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_general_header">GENERAL</string>
+    <string name="settings_sync">Sync settings across devices</string>
+    <string name="settings_sync_detail">Playback, display and Home rows follow you to every Sashimi app on this server</string>
+    <string name="settings_quality_badges">Show quality badges</string>
+    <string name="settings_review_ratings">Show Review Ratings</string>
+    <string name="settings_episode_ratings">Use Episode Ratings</string>
+    <string name="settings_theme_songs">Play theme songs</string>
+    <string name="settings_theme_songs_detail">Play a show\'s theme music while you browse its page.</string>
+    <string name="settings_trailers">Play trailers on detail screens</string>
+    <string name="settings_trailers_detail_mobile">Play a title\'s trailer behind its page. Never on mobile data.</string>
+    <string name="settings_trailers_detail">Play a title\'s trailer behind its page.</string>
+    <string name="settings_24_hour">24-Hour Time</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_downloads_header">DOWNLOADS</string>
+    <!-- Section heading, in capitals. -->
+    <string name="settings_about_header">ABOUT</string>
+    <!-- Noun: the app\'s version number. -->
+    <string name="settings_version">Version</string>
+    <!-- Noun: the app\'s build number. -->
+    <string name="settings_build">Build</string>
+    <string name="settings_privacy_policy">Privacy Policy</string>
+    <!-- %1$s is a server\'s name. -->
+    <string name="settings_remove_title">Remove %1$s?</string>
+    <string name="settings_delete_all_title">Delete All Downloads?</string>
+    <string name="settings_delete_all_text">This will remove all downloaded files from your device. This cannot be undone.</string>
+    <string name="settings_delete_all_confirm">Delete All</string>
+    <string name="settings_storage_used">Storage used</string>
+    <string name="settings_available_space">Available space</string>
+    <string name="settings_mobile_data">Download over Mobile Data</string>
+    <string name="settings_mobile_data_detail">When off, downloads wait for Wi-Fi that isn\'t a hotspot or marked as metered. A VPN can count as metered too.</string>
+    <string name="settings_delete_watched">Delete Downloads After Watching</string>
+    <string name="settings_delete_watched_detail" formatted="false">Removes a download once you\'ve watched it to the end, or stopped past about 90%, and its server counts it as watched.</string>
+    <string name="settings_delete_all">Delete All Downloads</string>
+    <string name="settings_max_bitrate">Maximum bitrate</string>
+    <string name="settings_auto_play_next">Auto-play next episode</string>
+    <string name="settings_episode_controls">Show Episode Navigation Controls</string>
+    <string name="settings_skip_intro">Auto-skip intro</string>
+    <string name="settings_skip_credits">Auto-skip credits</string>
+    <string name="settings_play_original">Always play original</string>
+    <string name="settings_play_original_detail">Play the untouched file; never convert quality.</string>
+    <string name="settings_view_mode">Default View Mode</string>
+    <!-- Noun: how far in a title has to be before it resumes. -->
+    <string name="settings_resume_threshold">Resume threshold</string>
+    <!-- Setting: what shuffling a TV library plays. -->
+    <string name="settings_tv_shuffle">TV Shuffle</string>
+    <string name="settings_subtitles_default">Subtitles on by default</string>
+    <string name="settings_audio_language">Preferred audio language</string>
+    <string name="settings_subtitle_language">Preferred subtitle language</string>
+    <string name="settings_home_shuffle_button">Shuffle button on Home</string>
+    <!-- Setting: which library the Shuffle button picks from. -->
+    <string name="settings_shuffle_from">Shuffle from</string>
+    <string name="settings_ask_each_time">Ask each time</string>
+    <!-- Read out: the server in use. -->
+    <string name="settings_active_server">Active server</string>
+    <!-- Read out: button. -->
+    <string name="settings_remove_server">Remove server</string>
+    <string name="settings_tv_code_intro">Enter the code shown on the TV.</string>
+    <!-- %1$s is a user name, %2$s a server. -->
+    <string name="settings_tv_signs_in">Signs the TV in as %1$s on %2$s.</string>
+    <!-- %1$s is a server. -->
+    <string name="settings_tv_signs_in_you">Signs the TV in as you on %1$s.</string>
+    <!-- %1$s is a user name. -->
+    <string name="settings_tv_signs_in_this_server">Signs the TV in as %1$s on this server.</string>
+    <string name="settings_tv_signs_in_you_this_server">Signs the TV in as you on this server.</string>
+    <string name="settings_tv_signed_in">TV signed in</string>
+    <!-- Verb: button that lets the TV sign in. -->
+    <string name="settings_approve">Approve</string>
+    <!-- Read out: the field for the code. -->
+    <string name="settings_tv_code">TV code</string>
+    <string name="settings_row_order_intro">Drag to reorder both. Tap a circle to show or hide a row on Home or in the side menu.</string>
+    <!-- Column heading: the Home screen. -->
+    <string name="settings_column_home">Home</string>
+    <!-- Column heading. -->
+    <string name="settings_column_side_menu">Side menu</string>
+    <!-- Read out: switch showing the row %1$s on the Home screen. -->
+    <string name="settings_on_home">%1$s on Home</string>
+    <!-- Read out: switch. -->
+    <string name="settings_lists_in_side_menu">Lists in the side menu</string>
+    <!-- Read out: switch showing %1$s in the side menu. -->
+    <string name="settings_in_side_menu">%1$s in the side menu</string>
+    <!-- Read out: the drag handle. -->
+    <string name="settings_reorder">Reorder</string>
+    <!-- Choice for the resume threshold. -->
+    <plurals name="settings_resume_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Choice for the resume threshold. -->
+    <plurals name="settings_resume_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <!-- Settings section. -->
+    <string name="settings_section_servers">Servers</string>
+    <!-- Settings section. -->
+    <string name="settings_section_playback">Playback</string>
+    <!-- Settings section. -->
+    <string name="settings_section_general">General</string>
+    <!-- Settings section. -->
+    <string name="settings_section_about">About</string>
+    <!-- Read out: the server in use. -->
+    <string name="settings_signed_in_here">Signed in here</string>
+    <string name="settings_switch_to_server">Switch to This Server</string>
+    <string name="settings_sign_out_and_remove">Sign Out and Remove</string>
+    <!-- OK, Up and Down are keys of the TV remote. -->
+    <string name="settings_tv_menu_help">Press OK on a name to pick it up, Up or Down to move it, and OK to drop it.\nThe circles show or hide it on Home or in the side menu.</string>
+    <!-- Read out: the row is being moved; %1$d is where it is now. -->
+    <string name="settings_picked_up">Picked up, position %1$d</string>
+    <string name="settings_set_by_server">Set by your server</string>
+    <!-- The server that takes requests for new titles. -->
+    <string name="settings_requests_server">Requests server</string>
+    <!-- Label before a user name. -->
+    <string name="settings_signed_in_as">Signed in as</string>
+    <string name="settings_not_set">Not set</string>
+    <!-- %1$s is the name of the requests app, such as Seerr. -->
+    <string name="settings_sign_in_account">Sign in with a %1$s account</string>
+    <string name="settings_sign_in_account_detail">With an email or username and a password.</string>
+    <string name="settings_plex_hint_code">With a code, on your phone or computer.</string>
+    <!-- %1$s is a Plex user name. -->
+    <string name="settings_plex_hint_account">As %1$s, whom Sashimi is signed in to Plex as.</string>
+    <!-- %1$s is the name of the requests app. -->
+    <string name="settings_requests_intro_expired">Your %1$s sign-in has expired. Sign in again.</string>
+    <string name="settings_requests_intro_refused">Your server suggested a Requests address that isn\'t secure (http), so it wasn\'t used.</string>
+    <!-- %1$s is the name of the requests app. -->
+    <string name="settings_requests_intro">Request movies and shows from %1$s. Sign in with your own account, so approvals and limits work as on the website.</string>
+    <string name="settings_confirm_server_title">Sign in to this server?</string>
+    <!-- %1$s is a host name. -->
+    <string name="settings_confirm_server_text">Your Jellyfin server set the Requests server to %1$s. Your sign-in will be sent there. Only continue if you trust it.</string>
+    <!-- Button while signing in. -->
+    <string name="settings_signing_in">Signing In…</string>
+    <string name="settings_email_or_username">Email or username</string>
+    <string name="settings_not_an_address">That doesn\'t look like a server address.</string>
+    <string name="settings_server_address">Server address</string>
+</resources>

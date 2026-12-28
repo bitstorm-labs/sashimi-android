@@ -37,21 +37,20 @@ enum class PluginMark(
 
 /** Jellyfin's `PluginStatus`. When a plugin is listed twice, the first of these is the one to show. */
 enum class PluginStatus(
-    val label: String,
     val mark: PluginMark,
-    /** Ends the sentence about what the app loses; null when it loses nothing. */
-    val because: String? = null,
+    /** Whether the app goes without the plugin while it is in this state. */
+    val losesPlugin: Boolean = false,
 ) {
-    ACTIVE("Active", PluginMark.WORKS),
-    RESTART("Restart needed", PluginMark.WARNING, " until Jellyfin restarts"),
-    DISABLED("Disabled", PluginMark.WARNING, " while it's disabled"),
-    NOT_SUPPORTED("Not supported", PluginMark.FAILED, ": it doesn't support this Jellyfin version"),
-    MALFUNCTIONED("Failed to load", PluginMark.FAILED, ": Jellyfin couldn't load it"),
-    DELETED("Removed on restart", PluginMark.WARNING, " after the next restart"),
-    UNKNOWN("Unknown", PluginMark.UNCLEAR),
+    ACTIVE(PluginMark.WORKS),
+    RESTART(PluginMark.WARNING, losesPlugin = true),
+    DISABLED(PluginMark.WARNING, losesPlugin = true),
+    NOT_SUPPORTED(PluginMark.FAILED, losesPlugin = true),
+    MALFUNCTIONED(PluginMark.FAILED, losesPlugin = true),
+    DELETED(PluginMark.WARNING, losesPlugin = true),
+    UNKNOWN(PluginMark.UNCLEAR),
 
     /** The old version of an updated plugin, listed until the next restart. */
-    SUPERSEDED("Superseded", PluginMark.UNCLEAR),
+    SUPERSEDED(PluginMark.UNCLEAR),
     ;
 
     companion object {
@@ -84,47 +83,27 @@ data class PluginRoute(
 
 /** A server plugin Sashimi uses. Each is optional: the app has a way to do without. */
 enum class SashimiPlugin(
-    val title: String,
-    /** What it is for, shown while it works. */
-    val purpose: String,
-    /** What the app loses without it. */
-    val loss: String,
     /** What can provide it: one is enough. */
     val providers: List<PluginProvider>,
     /** Null when only an administrator can find out. */
     val route: PluginRoute? = null,
 ) {
     LISTS(
-        "Sashimi Lists",
-        "Shared lists, list owners, the Watchlist and Wrapped",
-        "Shared lists won't show who owns them, and there's no Watchlist or Wrapped",
         listOf(PluginProvider("Sashimi Lists", "d95b448462cb487392c566a65b86b420")),
         PluginRoute("/SashimiLists/Owners"),
     ),
     CONTINUE_WATCHING(
-        "Continue Watching",
-        "Server-ranked Continue Watching, Remove from row",
-        "Continue Watching falls back to the app's own order",
         listOf(PluginProvider("Continue Watching", "a286cbd2ce2246adad0fd49491cce52a")),
         PluginRoute("/ContinueWatching", listOf("limit" to "1")),
     ),
     CHANNELS(
-        "Channels",
-        "SashimiTV channels and the guide",
-        "SashimiTV channels won't appear",
         listOf(PluginProvider("Channels", "7a3f1c925d644b089f216c8e5b0a4d73")),
         PluginRoute("/VirtualChannels"),
     ),
     THEME_SONGS(
-        "Theme Songs",
-        "Theme music on show pages",
-        "Show pages stay silent",
         listOf(PluginProvider("Theme Songs", "d8d1d1a14d9e4d559a2e0a0a1f5b7c31")),
     ),
     SKIP_SEGMENTS(
-        "Skip segments",
-        "Skip Intro / Skip Credits buttons",
-        "Skip Intro and Skip Credits won't appear",
         listOf(
             PluginProvider("Intro Skipper", "c83d86bba1e04c35a113e2101cf4ee6b"),
             PluginProvider("TheIntroDB", "c9e41b9563e445e29db6b83df21ae5e7"),
@@ -133,15 +112,50 @@ enum class SashimiPlugin(
     ),
 }
 
+/** What a plugin's badge says. */
+sealed interface PluginBadge {
+    data class Status(
+        val status: PluginStatus,
+    ) : PluginBadge
+
+    /** A status that is new to the app, in the server's own word. */
+    data class ServerStatus(
+        val text: String,
+    ) : PluginBadge
+
+    /** How many of several providers are active. */
+    data class Providers(
+        val active: Int,
+    ) : PluginBadge
+
+    data object Detected : PluginBadge
+
+    data object NotDetected : PluginBadge
+
+    data object OnlyAdminCanCheck : PluginBadge
+
+    data object NotInstalled : PluginBadge
+}
+
+/** The line under a plugin: what it is for or, when it doesn't work, what is lost and why. */
+sealed interface PluginDetail {
+    data object Purpose : PluginDetail
+
+    data object LostUntilInstalled : PluginDetail
+
+    data class LostWhile(
+        val status: PluginStatus,
+    ) : PluginDetail
+}
+
 /** One plugin as Settings › Server Plugins shows it. */
 data class ServerPluginRow(
     val plugin: SashimiPlugin,
     /** Only an administrator gets one. */
     val version: String? = null,
-    val badge: String,
+    val badge: PluginBadge,
     val mark: PluginMark,
-    /** What it is for or, when it doesn't work, what is lost and why. */
-    val detail: String,
+    val detail: PluginDetail,
     /** "Intro Skipper 12.0.6 · TheIntroDB 1.3.0" */
     val providers: String? = null,
 )
@@ -156,17 +170,10 @@ data class ServerPluginsReport(
     /** "Fable House · Jellyfin 12.4.0" */
     val serverLine: String get() = listOfNotNull(serverName, serverVersion?.let { "Jellyfin $it" }).joinToString(" · ")
 
-    /** "3 of 4 found on Fable House · 1 needs attention", of those that could be checked. */
-    val summary: String
-        get() {
-            val checked = rows.filter { it.mark != PluginMark.UNCHECKED }
-            val found = checked.count { it.mark.isPresent }
-            val attention = rows.count { it.mark.needsAttention }
-            return "$found of ${checked.size} ${if (isAdmin) "found" else "detected"} on $serverName" +
-                when (attention) {
-                    0 -> ""
-                    1 -> " · 1 needs attention"
-                    else -> " · $attention need attention"
-                }
-        }
+    /** How many could be checked: the others say nothing either way. */
+    val checked: Int get() = rows.count { it.mark != PluginMark.UNCHECKED }
+
+    val found: Int get() = rows.count { it.mark != PluginMark.UNCHECKED && it.mark.isPresent }
+
+    val needingAttention: Int get() = rows.count { it.mark.needsAttention }
 }

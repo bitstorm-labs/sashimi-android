@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -29,23 +30,34 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.server.FoundServer
 import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.LocalServerSearch.Status
+import dev.bitstorm.sashimi.core.server.ServerNote
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
-
-internal const val FIND_SERVERS = "Find Servers on Network"
-internal const val FINDING_SERVERS = "Looking for Servers…"
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** Why a search came to nothing, and what to do instead. */
-internal fun LocalServerSearch.message(): String? =
+internal fun LocalServerSearch.message(): UiText? =
     when (status) {
         Status.IDLE, Status.SEARCHING -> null
-        Status.FINISHED -> "No servers found on your network. Type the server's address above.".takeIf { servers.isEmpty() }
-        Status.NO_NETWORK -> "Sashimi can only look for servers on Wi-Fi or a wired network. Type the server's address above."
-        Status.BLOCKED -> "Sashimi couldn't look for servers on your network. A VPN can prevent it. Type the server's address above."
+        Status.FINISHED -> uiText(R.string.auth_no_servers_found).takeIf { servers.isEmpty() }
+        Status.NO_NETWORK -> uiText(R.string.auth_search_no_network)
+        Status.BLOCKED -> uiText(R.string.auth_search_blocked)
     }
+
+internal val ServerNote.words: UiText
+    get() =
+        when (this) {
+            is ServerNote.SavedAt ->
+                uiText(if (isDifferentServer) R.string.auth_note_saved_at_different else R.string.auth_note_saved_at, address)
+            ServerNote.SavedHereButDifferent -> uiText(R.string.auth_note_saved_here_different)
+            ServerNote.SameNameHere -> uiText(R.string.auth_note_same_name_here)
+        }
 
 /** Under the address: looks for Jellyfin servers on the network, once asked to. Picking one only fills in the address. */
 @Composable
@@ -64,14 +76,15 @@ internal fun FindServers(
         } else {
             Icon(Icons.Filled.Search, contentDescription = null, Modifier.size(18.dp))
         }
-        Text(if (isSearching) FINDING_SERVERS else FIND_SERVERS, Modifier.padding(start = 8.dp))
+        val label = if (isSearching) R.string.auth_finding_servers else R.string.auth_find_servers
+        Text(stringResource(label), Modifier.padding(start = 8.dp))
     }
     for (server in search.servers) {
         ServerRow(server, server.notes(search.servers, saved), isPicked = server.url == serverUrl, { onPick(server) }, modifier)
     }
     search.message()?.let {
         Text(
-            it,
+            it.asString(),
             modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
             color = SashimiTextSecondary,
             style = MaterialTheme.typography.bodyMedium,
@@ -83,7 +96,7 @@ internal fun FindServers(
 @Composable
 private fun ServerRow(
     server: FoundServer,
-    notes: List<String>,
+    notes: List<ServerNote>,
     isPicked: Boolean,
     onPick: () -> Unit,
     modifier: Modifier,
@@ -101,7 +114,7 @@ private fun ServerRow(
     Column(Modifier.weight(1f)) {
         Text(server.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
         Text(server.address, color = SashimiTextSecondary, style = MaterialTheme.typography.bodyMedium)
-        for (note in notes) Text(note, color = SashimiTextSecondary, style = MaterialTheme.typography.bodySmall)
+        for (note in notes) Text(note.words.asString(), color = SashimiTextSecondary, style = MaterialTheme.typography.bodySmall)
     }
     if (isPicked) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
 }

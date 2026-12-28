@@ -108,6 +108,7 @@ import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.playback.RoutedAudioOutput
 import dev.bitstorm.sashimi.ui.cast.castMessage
 import dev.bitstorm.sashimi.ui.downloads.OfflineImages
+import dev.bitstorm.sashimi.ui.plex.words
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.exhaustedWords
@@ -1215,7 +1216,7 @@ class PlayerViewModel(
     /** Never an exception's own text: that is a resolved host name or an OkHttp internal. Plex's refusal is written for the viewer. */
     private fun negotiationFailed(error: Throwable): UiText =
         when (error) {
-            is PlexError.PlaybackRefused -> UiText.Raw(error.userMessage)
+            is PlexError.PlaybackRefused -> error.words
             is PlexError.Network -> NEGOTIATION_FAILED_MESSAGE
             is PlexError -> failed(ServerFailure.of(error), R.string.player_title_play_failed)
             else -> NEGOTIATION_FAILED_MESSAGE

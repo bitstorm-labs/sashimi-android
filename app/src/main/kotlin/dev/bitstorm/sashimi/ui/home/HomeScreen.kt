@@ -82,6 +82,7 @@ import dev.bitstorm.sashimi.ui.components.PosterCard
 import dev.bitstorm.sashimi.ui.components.ServerAddress
 import dev.bitstorm.sashimi.ui.components.rememberServerAddresses
 import dev.bitstorm.sashimi.ui.library.libraryIcon
+import dev.bitstorm.sashimi.ui.settings.originAmong
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -347,7 +348,7 @@ internal fun HomeTopBar(
                     DropdownMenuItem(
                         text = {
                             val address = addresses[server.id]
-                            val origin = server.originAmong(servers)
+                            val origin = server.originAmong(servers)?.asString()
                             if (address == null && origin == null) {
                                 ServerLabel(server)
                             } else {

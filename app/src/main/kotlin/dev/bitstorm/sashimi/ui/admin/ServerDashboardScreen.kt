@@ -49,12 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.Attention
 import dev.bitstorm.sashimi.core.admin.AttentionSeverity
@@ -103,11 +105,11 @@ fun ServerDashboardScreen(
     LaunchedEffect(forbidden) { if (forbidden) onBack() }
     if (forbidden) return
 
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(notice) {
         notice?.let {
-            snackbar.showSnackbar(it.resolve(context.resources))
+            snackbar.showSnackbar(it.resolve(resources))
             vm.clearNotice()
         }
     }
@@ -120,14 +122,14 @@ fun ServerDashboardScreen(
     LaunchedEffect(asksAbout) { if (asksAbout == null) stopFor = null }
 
     Scaffold(
-        topBar = { BackTopBar(title = "Dashboard", onBack = onBack) },
+        topBar = { BackTopBar(title = stringResource(R.string.admin_dashboard), onBack = onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
             if (sessions == null && health == null) {
                 if (sessionsLoad is AdminLoad.Failed) {
-                    CenteredMessage("Can't reach the server. Retrying…")
+                    CenteredMessage(stringResource(R.string.admin_unreachable_retrying))
                 } else {
                     CircularProgressIndicator(Modifier.padding(48.dp), color = SashimiAccent)
                 }
@@ -139,10 +141,10 @@ fun ServerDashboardScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item { Header(health, sessions, failing = sessionsLoad is AdminLoad.Failed) }
-                item { AdminSectionTitle("Now playing") }
+                item { AdminSectionTitle(stringResource(R.string.admin_now_playing)) }
                 val playing = sessions?.let(ServerSummary::playing).orEmpty()
                 if (sessions != null && playing.isEmpty()) {
-                    item { Text("Nobody's watching", color = SashimiTextSecondary) }
+                    item { Text(stringResource(R.string.admin_nobody_watching), color = SashimiTextSecondary) }
                 }
                 items(playing, key = { it.id }) { s ->
                     StreamCard(
@@ -152,12 +154,12 @@ fun ServerDashboardScreen(
                         onMessage = { messageFor = s },
                     )
                 }
-                item { AdminSectionTitle("Needs attention") }
+                item { AdminSectionTitle(stringResource(R.string.admin_needs_attention)) }
                 item { NeedsAttention(health) }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        LinkTile("Activity", onOpenActivity, Modifier.weight(1f))
-                        LinkTile("Health", onOpenHealth, Modifier.weight(1f))
+                        LinkTile(stringResource(R.string.admin_activity), onOpenActivity, Modifier.weight(1f))
+                        LinkTile(stringResource(R.string.admin_health), onOpenHealth, Modifier.weight(1f))
                     }
                 }
             }
@@ -168,21 +170,18 @@ fun ServerDashboardScreen(
     asksAbout?.let { s ->
         AlertDialog(
             onDismissRequest = { stopFor = null },
-            title = { Text("Stop this stream?") },
+            title = { Text(stringResource(R.string.admin_stop_stream_title)) },
             text = {
-                Text(
-                    "${SessionTitles.title(
-                        s.nowPlayingItem,
-                    )} stops playing for ${s.userName ?: "this viewer"} on ${s.deviceName ?: "their device"}.",
-                )
+                val title = SessionTitles.title(s.nowPlayingItem).asString()
+                Text(stopStreamText(title, s))
             },
             confirmButton = {
                 TextButton(onClick = {
                     vm.stop(s)
                     stopFor = null
-                }) { Text("Stop", color = ErrorColor) }
+                }) { Text(stringResource(R.string.common_stop), color = ErrorColor) }
             },
-            dismissButton = { TextButton(onClick = { stopFor = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { stopFor = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
     messageFor?.let { s ->
@@ -206,10 +205,10 @@ private fun Header(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val name = listOfNotNull(health?.info?.serverName, health?.info?.version).joinToString(" ")
         if (name.isNotEmpty()) Text(name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold)
-        sessions?.let { Text(ServerSummary.headline(ServerSummary.of(it)), color = SashimiTextSecondary) }
+        sessions?.let { Text(ServerSummary.headline(ServerSummary.of(it)).asString(), color = SashimiTextSecondary) }
         if (failing) {
             Text(
-                "Can't reach the server. Showing the last update.",
+                stringResource(R.string.admin_unreachable_last_update),
                 color = WarningColor,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -273,17 +272,17 @@ private fun StreamCard(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                title.title.ifEmpty { SessionTitles.title(item) },
+                title.title.ifEmpty { SessionTitles.title(item).asString() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (title.sub.isNotEmpty() || title.ep.isNotEmpty()) {
+            if (!title.sub.isEmpty || title.ep.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (title.sub.isNotEmpty()) {
+                    if (!title.sub.isEmpty) {
                         Text(
-                            title.sub,
+                            title.sub.asString(),
                             style = MaterialTheme.typography.bodySmall,
                             color = SashimiTextSecondary,
                             maxLines = 1,
@@ -333,7 +332,7 @@ private fun StreamCard(
                 )
             }
             val position = SessionTitles.position(session.playState?.positionTicks, item?.runTimeTicks)
-            val percent = StreamCards.percentText(session)
+            val percent = StreamCards.percentText(session).asString()
             if (position != null || percent.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(position.orEmpty(), style = MaterialTheme.typography.labelSmall, color = SashimiTextSecondary)
@@ -349,12 +348,12 @@ private fun StreamCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    StreamCards.footerReason(session),
+                    StreamCards.footerReason(session).asString(),
                     style = MaterialTheme.typography.labelSmall,
                     color = SashimiTextTertiary,
                     modifier = Modifier.weight(1f),
                 )
-                Text(StreamCards.whereLabel(session), style = MaterialTheme.typography.labelSmall, color = SashimiTextTertiary)
+                Text(StreamCards.whereLabel(session).asString(), style = MaterialTheme.typography.labelSmall, color = SashimiTextTertiary)
             }
         }
         StreamMenu(session, onDetails, onStop, onMessage)
@@ -371,20 +370,20 @@ private fun StreamMenu(
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Stream actions", tint = SashimiTextSecondary)
+            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.admin_stream_actions), tint = SashimiTextSecondary)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("Details") }, onClick = {
+            DropdownMenuItem(text = { Text(stringResource(R.string.admin_details)) }, onClick = {
                 open = false
                 onDetails()
             })
             // The server can only deliver commands to a client that accepts them.
             if (session.supportsRemoteControl) {
-                DropdownMenuItem(text = { Text("Send a message") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.admin_send_a_message)) }, onClick = {
                     open = false
                     onMessage()
                 })
-                DropdownMenuItem(text = { Text("Stop", color = ErrorColor) }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.common_stop), color = ErrorColor) }, onClick = {
                     open = false
                     onStop()
                 })
@@ -397,16 +396,27 @@ private fun StreamMenu(
 private fun NeedsAttention(health: HealthSnapshot?) {
     AdminPanel {
         if (health == null) {
-            DotRow(dot = null, text = "Checking…", trailing = "")
+            DotRow(dot = null, text = stringResource(R.string.settings_checking), trailing = "")
             return@AdminPanel
         }
         val now = remember(health) { Instant.now() }
         val items = remember(health) { Attention.items(health.tasks, health.activity, health.storage, now) }
         if (items.isEmpty()) {
-            DotRow(dot = DirectFg, text = "All clear", trailing = "")
+            DotRow(dot = DirectFg, text = stringResource(R.string.admin_all_clear), trailing = "")
         }
         items.forEach {
-            DotRow(dot = if (it.severity == AttentionSeverity.ERROR) ErrorColor else WarningColor, text = it.text, trailing = it.`when`)
+            DotRow(
+                dot =
+                    if (it.severity ==
+                        AttentionSeverity.ERROR
+                    ) {
+                        ErrorColor
+                    } else {
+                        WarningColor
+                    },
+                text = it.text.asString(),
+                trailing = it.`when`.asString(),
+            )
         }
     }
 }
@@ -437,18 +447,42 @@ private fun MessageDialog(
     var text by rememberSaveable { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Message ${session.userName ?: "viewer"}") },
+        title = {
+            Text(
+                session.userName?.let { stringResource(R.string.admin_message_to, it) } ?: stringResource(R.string.admin_message_viewer),
+            )
+        },
         text = {
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it.take(MESSAGE_MAX) },
-                placeholder = { Text("Shown on their screen") },
+                placeholder = { Text(stringResource(R.string.admin_shown_on_screen)) },
                 supportingText = { Text("${text.length}/$MESSAGE_MAX") },
             )
         },
-        confirmButton = { TextButton(onClick = { onSend(text) }, enabled = text.isNotBlank()) { Text("Send") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = {
+            TextButton(
+                onClick = { onSend(text) },
+                enabled = text.isNotBlank(),
+            ) { Text(stringResource(R.string.common_send)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
+}
+
+@Composable
+private fun stopStreamText(
+    title: String,
+    session: SessionInfoDto,
+): String {
+    val viewer = session.userName
+    val device = session.deviceName
+    return when {
+        viewer != null && device != null -> stringResource(R.string.admin_stop_stream_text, title, viewer, device)
+        viewer != null -> stringResource(R.string.admin_stop_stream_text_no_device, title, viewer)
+        device != null -> stringResource(R.string.admin_stop_stream_text_no_viewer, title, device)
+        else -> stringResource(R.string.admin_stop_stream_text_no_names, title)
+    }
 }
 
 private const val MESSAGE_MAX = 200
@@ -461,13 +495,17 @@ private fun StreamDetailsSheet(
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = SashimiCard) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(SessionTitles.title(session.nowPlayingItem), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(
+                SessionTitles.title(session.nowPlayingItem).asString(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+            )
             SessionTitles.episodeLine(session.nowPlayingItem)?.let { Text(it, color = SashimiTextSecondary) }
             PlayModeBadge(PlayModes.of(session.transcodingInfo))
             SessionTitles.details(session).forEach { (label, value) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                    Text(label, color = SashimiTextSecondary, modifier = Modifier.width(120.dp))
-                    Text(value, modifier = Modifier.weight(1f))
+                    Text(label.asString(), color = SashimiTextSecondary, modifier = Modifier.width(120.dp))
+                    Text(value.asString(), modifier = Modifier.weight(1f))
                 }
             }
             Box(Modifier.height(24.dp))

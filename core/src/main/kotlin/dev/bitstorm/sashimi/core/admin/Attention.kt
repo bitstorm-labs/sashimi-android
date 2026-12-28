@@ -7,8 +7,8 @@ import kotlin.math.roundToInt
 enum class AttentionSeverity { ERROR, WARNING }
 
 data class AttentionItem(
-    val text: String,
-    val `when`: String,
+    val text: AdminText,
+    val `when`: AdminText,
     val severity: AttentionSeverity,
 )
 
@@ -27,7 +27,7 @@ object Attention {
         val errors = mutableListOf<AttentionItem>()
         tasks.filter { it.lastExecutionResult?.status in FAILED_TASK }.forEach { task ->
             val ago = RelativeTime.short(task.lastExecutionResult?.endTimeUtc, now)
-            errors += AttentionItem("${task.name} failed", ago, AttentionSeverity.ERROR)
+            errors += AttentionItem(words(AdminWord.TASK_FAILED, AdminText.Raw(task.name)), ago, AttentionSeverity.ERROR)
         }
         activity
             .filter { it.type == "AuthenticationFailed" }
@@ -36,13 +36,22 @@ object Attention {
             .groupBy { (e, _) -> signInName(e) }
             .forEach { (user, hits) ->
                 val newest = hits.maxOf { it.second }
-                val text = if (hits.size == 1) "Failed sign-in for “$user”" else "${hits.size} failed sign-ins for “$user”"
+                val text =
+                    if (hits.size == 1) {
+                        words(AdminWord.SIGN_IN_FAILED, AdminText.Raw(user))
+                    } else {
+                        words(AdminWord.SIGN_INS_FAILED, AdminText.Raw(user), count = hits.size)
+                    }
                 errors += AttentionItem(text, RelativeTime.short(newest, now), AttentionSeverity.ERROR)
             }
         val warnings =
             storage.filter { it.isWarning }.map { row ->
                 val pct = ((row.fraction ?: 0.0) * 100).roundToInt()
-                AttentionItem("${row.label} $pct% full", "now", AttentionSeverity.WARNING)
+                AttentionItem(
+                    words(AdminWord.STORAGE_LABEL_FULL, row.label, count = pct),
+                    words(AdminWord.NOW),
+                    AttentionSeverity.WARNING,
+                )
             }
         return errors + warnings
     }

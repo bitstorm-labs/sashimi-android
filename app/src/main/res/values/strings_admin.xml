@@ -8,4 +8,233 @@
     <string name="admin_message_sent_to">Message sent to %1$s.</string>
     <!-- %1$s is a whole sentence saying why. -->
     <string name="admin_action_failed">Couldn\'t do that: %1$s</string>
+    <!-- Very short: something happened just now. -->
+    <string name="admin_time_now">now</string>
+    <!-- Very short age: %1$d minutes. -->
+    <string name="admin_time_minutes">%1$d m</string>
+    <!-- Very short age: %1$d hours. -->
+    <string name="admin_time_hours">%1$d h</string>
+    <!-- Very short age: %1$d days. -->
+    <string name="admin_time_days">%1$d d</string>
+    <!-- The library scan has never been run. -->
+    <string name="admin_scan_never_run">Never run</string>
+    <!-- %1$s is how the last library scan ended, a word the server sends. -->
+    <string name="admin_scan_just_now">%1$s · just now</string>
+    <!-- %1$s is how the last library scan ended (server word), %2$s an age such as "16 m". -->
+    <string name="admin_scan_ago">%1$s · %2$s ago</string>
+    <!-- Badge: the file is played as it is. -->
+    <string name="admin_mode_direct_play">Direct play</string>
+    <!-- Badge: the server converts the sound. -->
+    <string name="admin_mode_converting_audio">Converting audio</string>
+    <!-- Badge: the server converts the picture. -->
+    <string name="admin_mode_converting_video">Converting video</string>
+    <!-- Small label on a stream. -->
+    <string name="admin_pill_direct_play">Direct Play</string>
+    <!-- Small label: only the sound is converted. -->
+    <string name="admin_pill_audio_only">Audio only</string>
+    <!-- Small label, short for transcoding. -->
+    <string name="admin_pill_transcode">TC</string>
+    <!-- Small label, short for hardware (the GPU converts). -->
+    <string name="admin_pill_hardware">HW</string>
+    <!-- The streams are copied into another file container. -->
+    <string name="admin_reason_remux">Remux</string>
+    <!-- The server converts the stream. -->
+    <string name="admin_reason_converting">Converting</string>
+    <!-- The file is played unchanged. -->
+    <string name="admin_reason_plays_as_is">Plays as-is</string>
+    <!-- The viewer is on the home network. -->
+    <string name="admin_where_local">Local</string>
+    <!-- The viewer is away from the home network. -->
+    <string name="admin_where_remote">Remote</string>
+    <!-- Noun: the kind of title. -->
+    <string name="admin_movie">Movie</string>
+    <!-- %1$s is the year the film came out. -->
+    <string name="admin_movie_of_year">Movie · %1$s</string>
+    <!-- How much has been watched: %1$d percent. -->
+    <string name="admin_percent">%1$d%%</string>
+    <string name="admin_nothing_playing">Nothing playing</string>
+    <string name="admin_nobody_watching">Nobody\'s watching</string>
+    <!-- %1$s is a bitrate such as "142 Mbps" being sent out by the server. -->
+    <string name="admin_count_out">%1$s out</string>
+    <!-- Label: whose stream it is. -->
+    <string name="admin_fact_user">User</string>
+    <!-- Label: who is watching. -->
+    <string name="admin_fact_viewer">Viewer</string>
+    <!-- Label. -->
+    <string name="admin_fact_device">Device</string>
+    <!-- Label: the app playing. -->
+    <string name="admin_fact_app">App</string>
+    <!-- Label: how far the playback is. -->
+    <string name="admin_fact_progress">Progress</string>
+    <!-- Label: direct play or converting. -->
+    <string name="admin_fact_play_mode">Play mode</string>
+    <!-- Label. -->
+    <string name="admin_fact_detail">Detail</string>
+    <!-- Label: why the server converts. -->
+    <string name="admin_fact_why">Why</string>
+    <!-- Label. -->
+    <string name="admin_fact_bitrate">Bitrate</string>
+    <!-- Label: the picture in the file. -->
+    <string name="admin_fact_source_video">Source video</string>
+    <!-- Label: the sound in the file. -->
+    <string name="admin_fact_source_audio">Source audio</string>
+    <!-- Label: the format being sent. -->
+    <string name="admin_fact_sending">Sending</string>
+    <!-- Label: the format being sent. -->
+    <string name="admin_fact_sent_as">Sent as</string>
+    <!-- Label: the GPU used to convert. -->
+    <string name="admin_fact_hardware">Hardware</string>
+    <!-- Label: playback position. -->
+    <string name="admin_fact_position">Position</string>
+    <!-- Label: playing or paused. -->
+    <string name="admin_fact_state">State</string>
+    <string name="admin_paused">Paused</string>
+    <!-- Label: whether the app takes commands from the server. -->
+    <string name="admin_fact_remote_control">Remote control</string>
+    <string name="admin_fact_yes">Yes</string>
+    <string name="admin_fact_not_supported">Not supported by this app</string>
+    <!-- Hardware transcoding is switched off. -->
+    <string name="admin_hardware_off">Off</string>
+    <!-- Noun: the disk for converted files and the cache. -->
+    <string name="admin_storage_cache">Transcode &amp; cache</string>
+    <!-- %1$s is the name of a server task. -->
+    <string name="admin_task_failed">%1$s failed</string>
+    <!-- %1$s is a user name. -->
+    <string name="admin_sign_in_failed_one">Failed sign-in for “%1$s”</string>
+    <!-- %1$s names a disk, %2$d is how full it is in percent. -->
+    <string name="admin_storage_label_full">%1$s %2$d%% full</string>
+    <!-- %1$d is how full a disk is in percent. -->
+    <string name="admin_storage_percent_full">%1$d%% full</string>
+    <!-- %1$s is the free space and %2$s the whole size of a disk. -->
+    <string name="admin_storage_free_of">%1$s free of %2$s</string>
+    <!-- Noun: the server task that looks for new files. -->
+    <string name="admin_library_scan">Library scan</string>
+    <string name="admin_hardware_transcoding">Hardware transcoding</string>
+    <!-- %1$s names the technology, such as "NVIDIA NVENC". -->
+    <string name="admin_hardware_transcoding_named">Hardware transcoding (%1$s)</string>
+    <!-- Hardware transcoding is not in use and can be. -->
+    <string name="admin_hardware_ready">Ready</string>
+    <string name="admin_why_container">Container not supported</string>
+    <string name="admin_why_video_format">Video format not supported</string>
+    <string name="admin_why_audio_format">Audio format not supported</string>
+    <string name="admin_why_subtitles">Subtitles burned in</string>
+    <string name="admin_why_external_audio">External audio track</string>
+    <string name="admin_why_extra_audio">Extra audio track not supported</string>
+    <string name="admin_why_video_profile">Video profile not supported</string>
+    <string name="admin_why_video_level">Video level not supported</string>
+    <string name="admin_why_resolution">Resolution too high</string>
+    <string name="admin_why_bit_depth">Bit depth not supported</string>
+    <string name="admin_why_frame_rate">Frame rate not supported</string>
+    <string name="admin_why_ref_frames">Too many reference frames</string>
+    <string name="admin_why_anamorphic">Anamorphic video not supported</string>
+    <string name="admin_why_interlaced">Interlaced video</string>
+    <string name="admin_why_audio_channels">Too many audio channels</string>
+    <string name="admin_why_audio_profile">Audio profile not supported</string>
+    <string name="admin_why_sample_rate">Sample rate not supported</string>
+    <string name="admin_why_audio_bit_depth">Audio bit depth not supported</string>
+    <string name="admin_why_bitrate_cap">Bitrate cap</string>
+    <string name="admin_why_video_bitrate">Video bitrate too high</string>
+    <string name="admin_why_audio_bitrate">Audio bitrate too high</string>
+    <string name="admin_why_unknown_video">Unknown video stream</string>
+    <string name="admin_why_unknown_audio">Unknown audio stream</string>
+    <string name="admin_why_direct_play_error">Direct play failed</string>
+    <string name="admin_why_codec_tag">Video codec tag not supported</string>
+    <string name="admin_why_stream_count">Too many streams</string>
+    <!-- %1$d is how many streams are playing. -->
+    <plurals name="admin_count_streaming">
+        <item quantity="one">%1$d streaming</item>
+        <item quantity="other">%1$d streaming</item>
+    </plurals>
+    <!-- %1$d is how many streams are being converted. -->
+    <plurals name="admin_count_converting">
+        <item quantity="one">%1$d converting</item>
+        <item quantity="other">%1$d converting</item>
+    </plurals>
+    <!-- %1$d is how many, %2$s a user name. -->
+    <plurals name="admin_sign_ins_failed">
+        <item quantity="one">%1$d failed sign-in for “%2$s”</item>
+        <item quantity="other">%1$d failed sign-ins for “%2$s”</item>
+    </plurals>
+    <!-- %1$d is how many streams use the hardware. -->
+    <plurals name="admin_hardware_in_use">
+        <item quantity="one">In use · %1$d stream</item>
+        <item quantity="other">In use · %1$d streams</item>
+    </plurals>
+    <!-- A length of time read out by a screen reader. -->
+    <plurals name="admin_spoken_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- Noun: the page about how well the server is doing. -->
+    <string name="admin_health">Health</string>
+    <string name="admin_unreachable_retrying">Can\'t reach the server. Retrying…</string>
+    <!-- Noun: label before the server\'s name. -->
+    <string name="admin_server">Server</string>
+    <string name="admin_scheduled_tasks">Scheduled tasks</string>
+    <string name="admin_no_failed_tasks">No failed tasks</string>
+    <!-- Noun: disks. -->
+    <string name="admin_storage">Storage</string>
+    <!-- %1$d is how full a disk is in percent, %2$s the free space. -->
+    <string name="admin_storage_percent_and_free">%1$d%% · %2$s free</string>
+    <!-- Noun: the page listing what happened on the server. -->
+    <string name="admin_activity">Activity</string>
+    <string name="admin_no_activity">No activity yet</string>
+    <string name="admin_dashboard">Dashboard</string>
+    <string name="admin_now_playing">Now playing</string>
+    <string name="admin_needs_attention">Needs attention</string>
+    <string name="admin_stop_stream_title">Stop this stream?</string>
+    <!-- %1$s is a title, %2$s a user name, %3$s a device name. -->
+    <string name="admin_stop_stream_text">%1$s stops playing for %2$s on %3$s.</string>
+    <!-- %1$s is a title, %2$s a user name. -->
+    <string name="admin_stop_stream_text_no_device">%1$s stops playing for %2$s on their device.</string>
+    <!-- %1$s is a title, %2$s a device name. -->
+    <string name="admin_stop_stream_text_no_viewer">%1$s stops playing for this viewer on %2$s.</string>
+    <!-- %1$s is a title. -->
+    <string name="admin_stop_stream_text_no_names">%1$s stops playing for this viewer on their device.</string>
+    <string name="admin_unreachable_last_update">Can\'t reach the server. Showing the last update.</string>
+    <!-- Read out: the menu button of a stream. -->
+    <string name="admin_stream_actions">Stream actions</string>
+    <!-- Noun: menu entry. -->
+    <string name="admin_details">Details</string>
+    <string name="admin_send_a_message">Send a message</string>
+    <!-- Nothing needs attention. -->
+    <string name="admin_all_clear">All clear</string>
+    <!-- Dialog title, verb: send %1$s (a user name) a message. -->
+    <string name="admin_message_to">Message %1$s</string>
+    <!-- Dialog title, verb: send the viewer a message. -->
+    <string name="admin_message_viewer">Message viewer</string>
+    <string name="admin_shown_on_screen">Shown on their screen</string>
+    <string name="admin_unknown_viewer">Unknown viewer</string>
+    <!-- Read out: the stream is playing. -->
+    <string name="admin_playing">Playing</string>
+    <string name="admin_stop_stream">Stop stream</string>
+    <!-- %1$s is a title, %2$s a device name. -->
+    <string name="admin_stops_on">%1$s stops on %2$s.</string>
+    <!-- %1$s is a title. -->
+    <string name="admin_stops_on_their_device">%1$s stops on their device.</string>
+    <!-- Who gets a message: %1$s is a user name, %2$s a device name. -->
+    <string name="admin_to_on">To %1$s on %2$s</string>
+    <!-- %1$s is a user name. -->
+    <string name="admin_to_on_their_device">To %1$s on their device</string>
+    <!-- %1$s is a device name. -->
+    <string name="admin_to_viewer_on">To the viewer on %1$s</string>
+    <string name="admin_to_viewer_on_their_device">To the viewer on their device</string>
+    <!-- %1$s is the name of an app. -->
+    <string name="admin_no_commands">%1$s doesn\'t take commands, so the stream can\'t be stopped or sent a message from here.</string>
+    <string name="admin_no_commands_this_app">This app doesn\'t take commands, so the stream can\'t be stopped or sent a message from here.</string>
+    <string name="admin_stream_ended">This stream has ended.</string>
+    <!-- Noun: label of the text field. -->
+    <string name="admin_message">Message</string>
+    <string name="admin_shown_ten_seconds">Shown over the film for ten seconds.</string>
+    <!-- %1$s is the name of an app. -->
+    <string name="admin_no_messages">%1$s doesn\'t take messages.</string>
+    <string name="admin_no_messages_this_app">This app doesn\'t take messages.</string>
+    <string name="admin_not_admin">Your account can\'t manage this server any more.</string>
+    <!-- Which card is in view: the %1$d-th of %2$d streams. -->
+    <string name="admin_place_of">%1$d of %2$d</string>
+    <string name="admin_select_stream">Select a stream for details, or to stop it or send a message.</string>
+    <string name="admin_unreachable">Can\'t reach the server</string>
+    <string name="admin_trying_again">Trying again every few seconds.</string>
+    <string name="admin_streams_show_up">Streams show up here as soon as they start.</string>
+    <string name="admin_recent_activity">Recent activity</string>
 </resources>
