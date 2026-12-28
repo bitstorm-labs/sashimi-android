@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,11 +32,14 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedCard
-import dev.bitstorm.sashimi.core.wrapped.WrappedFormat
 import dev.bitstorm.sashimi.ui.tv.TvMargins
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.wrapped.LocalWrappedColors
+import dev.bitstorm.sashimi.ui.wrapped.WrappedFormat
 import dev.bitstorm.sashimi.ui.wrapped.WrappedPoster
 import dev.bitstorm.sashimi.ui.wrapped.fitHeight
 import dev.bitstorm.sashimi.ui.wrapped.wrappedHomeTitle
@@ -61,28 +65,28 @@ internal fun TvWrappedCardContent(
                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, Modifier.size(44.dp), tint = LocalWrappedColors.current.secondary)
                 Lead("Sashimi", Modifier.padding(top = 10.dp))
                 Big(wrappedHomeTitle(wrapped.year), 68.sp)
-                WrappedFormat.since(wrapped.since)?.let { Line(it) }
+                WrappedFormat.since(wrapped.since)?.let { Line(it.asString()) }
             }
         WrappedCard.TIME ->
             Words {
-                Lead("You watched for")
-                Big(WrappedFormat.hours(wrapped.totalSeconds), 95.sp)
-                WrappedFormat.days(wrapped.totalSeconds)?.let { Line(it) }
+                Lead(stringResource(R.string.wrapped_you_watched_for))
+                Big(WrappedFormat.hours(wrapped.totalSeconds).asString(), 95.sp)
+                WrappedFormat.days(wrapped.totalSeconds)?.let { Line(it.asString()) }
             }
         WrappedCard.COUNT ->
             Words {
                 val (count, more) = WrappedFormat.count(wrapped.episodes, wrapped.movies)
-                Lead("You watched")
-                Big(count, 85.sp)
-                more?.let { Line(it) }
+                Lead(stringResource(R.string.wrapped_you_watched))
+                Big(count.asString(), 85.sp)
+                more?.let { Line(it.asString()) }
             }
         WrappedCard.SHOW_OF_YEAR ->
             wrapped.showOfYear?.let { show ->
                 WrappedPoster(show.id, show.name, 250.dp, posterUrl, Modifier.shadow(24.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
                 Words {
-                    Lead("Your show of the year")
+                    Lead(stringResource(R.string.wrapped_show_of_year_lead))
                     Big(show.name, 52.sp, maxLines = 3)
-                    Line(WrappedFormat.showLine(show.seconds, show.episodes))
+                    Line(WrappedFormat.showLine(show.seconds, show.episodes).asString())
                 }
             }
         WrappedCard.TOP_SHOWS -> TopShows(wrapped, posterUrl)
@@ -168,7 +172,7 @@ private fun RowScope.TopShows(
     posterUrl: (String?, Int) -> String?,
 ) = Words {
     val colors = LocalWrappedColors.current
-    Lead(WrappedFormat.topShows(wrapped.topShows.size), Modifier.padding(bottom = 13.dp))
+    Lead(WrappedFormat.topShows(wrapped.topShows.size).asString(), Modifier.padding(bottom = 13.dp))
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         wrapped.topShows.forEachIndexed { i, show ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -183,7 +187,12 @@ private fun RowScope.TopShows(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(WrappedFormat.shortHours(show.seconds), color = colors.secondary, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Text(
+                    WrappedFormat.shortHours(show.seconds).asString(),
+                    color = colors.secondary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Medium,
+                )
             }
         }
     }
@@ -198,17 +207,17 @@ private fun RowScope.Movies(
     val genre = wrapped.topGenre?.takeIf { it.isNotBlank() }
     if (movie == null) {
         Words {
-            Lead("Your top genre")
+            Lead(stringResource(R.string.wrapped_top_genre_lead))
             Big(genre.orEmpty(), 85.sp)
         }
         return
     }
     WrappedPoster(movie.id, movie.name, 250.dp, posterUrl, Modifier.shadow(24.dp, RoundedCornerShape(12.dp)), corner = 12.dp)
     Words {
-        Lead("Your movie of the year")
+        Lead(stringResource(R.string.wrapped_movie_of_year_lead))
         Big(movie.name, 52.sp, maxLines = 3)
-        Line(WrappedFormat.plays(movie.plays))
-        genre?.let { Stat("Your top genre", it, Modifier.padding(top = 28.dp), size = 28.sp) }
+        Line(WrappedFormat.plays(movie.plays).asString())
+        genre?.let { Stat(stringResource(R.string.wrapped_top_genre_lead), it, Modifier.padding(top = 28.dp), size = 28.sp) }
     }
 }
 
@@ -217,16 +226,27 @@ private fun RowScope.Habits(wrapped: Wrapped) =
     Words {
         val type = WrappedFormat.viewerType(wrapped.viewerType)
         type?.let { (lead, name) ->
-            Lead(lead)
-            Big(name, 85.sp)
-            WrappedFormat.peakHour(wrapped.peakHour)?.let { Line(it) }
+            Lead(lead.asString())
+            Big(name.asString(), 85.sp)
+            WrappedFormat.peakHour(wrapped.peakHour)?.let { Line(it.asString()) }
             Spacer(Modifier.height(32.dp))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(60.dp)) {
             // The whole card when there is nothing above them.
             val size = if (type == null) 52.sp else 28.sp
-            WrappedFormat.biggestDay(wrapped.biggestDay)?.let { Stat("Biggest day", it, size = size) }
-            if (wrapped.longestStreakDays >= 2) Stat("Longest streak", WrappedFormat.dayCount(wrapped.longestStreakDays), size = size)
+            WrappedFormat
+                .biggestDay(
+                    wrapped.biggestDay,
+                )?.let { Stat(stringResource(R.string.wrapped_biggest_day), it.asString(), size = size) }
+            if (wrapped.longestStreakDays >=
+                2
+            ) {
+                Stat(
+                    stringResource(R.string.wrapped_longest_streak),
+                    WrappedFormat.dayCount(wrapped.longestStreakDays).asString(),
+                    size = size,
+                )
+            }
         }
     }
 
@@ -236,13 +256,13 @@ private const val STATS_IN_ROW = 3
 private fun RowScope.Summary(wrapped: Wrapped) =
     Words {
         Lead("Sashimi")
-        Big("Your ${wrapped.year}", 52.sp)
+        Big(stringResource(R.string.wrapped_your_year, wrapped.year), 52.sp)
         Spacer(Modifier.height(22.dp))
-        val favourite = WrappedFormat.summaryFavourite(wrapped)?.let { it.label to it.name }
+        val favourite = WrappedFormat.summaryFavourite(wrapped)?.let { it.label to UiText.Raw(it.name) }
         Column(verticalArrangement = Arrangement.spacedBy(26.dp)) {
             (listOfNotNull(favourite) + WrappedFormat.summaryStats(wrapped)).chunked(STATS_IN_ROW).forEach { stats ->
                 Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(30.dp)) {
-                    stats.forEach { (label, value) -> Stat(label, value, Modifier.weight(1f)) }
+                    stats.forEach { (label, value) -> Stat(label.asString(), value.asString(), Modifier.weight(1f)) }
                     repeat(STATS_IN_ROW - stats.size) { Spacer(Modifier.weight(1f)) }
                 }
             }

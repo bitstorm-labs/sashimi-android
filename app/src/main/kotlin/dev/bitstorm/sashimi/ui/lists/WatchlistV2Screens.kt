@@ -59,8 +59,10 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,6 +74,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.WatchlistSearchHit
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleRef
 import dev.bitstorm.sashimi.core.lists.WatchlistV2
@@ -85,6 +88,7 @@ import dev.bitstorm.sashimi.ui.components.SpotlightWashes
 import dev.bitstorm.sashimi.ui.requests.SeasonPickerDialog
 import dev.bitstorm.sashimi.ui.requests.SeerrActionArea
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -123,7 +127,7 @@ fun WatchlistAddScreen(
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BackTopBar(title = "Add to Watchlist", onBack = onBack)
+            BackTopBar(title = stringResource(R.string.lists_add_to_watchlist), onBack = onBack)
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     Modifier.fillMaxSize().widthIn(max = 720.dp),
@@ -133,7 +137,7 @@ fun WatchlistAddScreen(
                         OutlinedTextField(
                             value = state.text,
                             onValueChange = vm::onTextChange,
-                            placeholder = { Text("Movies and shows") },
+                            placeholder = { Text(stringResource(R.string.lists_search_placeholder)) },
                             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -143,20 +147,22 @@ fun WatchlistAddScreen(
                     }
                     when {
                         state.unavailable ->
-                            item { Note("Your server can't search for titles to add yet.") }
+                            item { Note(stringResource(R.string.lists_cannot_search)) }
                         state.error != null ->
                             item {
                                 Column(Modifier.padding(top = 16.dp)) {
                                     Text(state.error?.asString().orEmpty(), color = SashimiTextTertiary)
-                                    TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
+                                    TextButton(
+                                        onClick = vm::retry,
+                                    ) { Text(stringResource(R.string.common_try_again), color = SashimiAccent) }
                                 }
                             }
                         state.result == null && state.isSearching ->
                             item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
                         else ->
                             state.result?.let { result ->
-                                group("On your server", result.onServer, state, vm, onOpenDetail, onOpenTitle)
-                                group("Not on server", result.notOnServer, state, vm, onOpenDetail, onOpenTitle)
+                                group(R.string.lists_on_your_server, result.onServer, state, vm, onOpenDetail, onOpenTitle)
+                                group(R.string.lists_not_on_server, result.notOnServer, state, vm, onOpenDetail, onOpenTitle)
                             }
                     }
                 }
@@ -167,7 +173,7 @@ fun WatchlistAddScreen(
 }
 
 private fun androidx.compose.foundation.lazy.LazyListScope.group(
-    title: String,
+    title: Int,
     hits: List<WatchlistSearchHit>,
     state: WatchlistAddUiState,
     vm: WatchlistAddViewModel,
@@ -176,7 +182,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.group(
 ) {
     item(key = "h-$title") {
         Text(
-            title.uppercase(),
+            stringResource(title).uppercase(LocalConfiguration.current.locales[0]),
             color = SashimiTextTertiary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
@@ -185,7 +191,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.group(
         )
     }
     if (hits.isEmpty()) {
-        item(key = "e-$title") { Text("No results", color = SashimiTextTertiary) }
+        item(key = "e-$title") { Text(stringResource(R.string.lists_no_results), color = SashimiTextTertiary) }
     }
     items(hits, key = { "$title-${WatchlistV2.key(it)}" }) { hit ->
         val itemId = hit.itemId
@@ -232,18 +238,23 @@ private fun HitRow(
         )
         Column(Modifier.weight(1f)) {
             Text(hit.title, color = SashimiTextPrimary, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(WatchlistV2.hitLine(hit), color = SashimiTextTertiary, fontSize = 13.sp)
+            val facts = WatchlistV2.hitFacts(hit).map { it.words().asString() }
+            Text(facts.joinToString(" · "), color = SashimiTextTertiary, fontSize = 13.sp)
         }
         when {
             added ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = AddedGreen, modifier = Modifier.size(16.dp))
-                    Text("Added", color = AddedGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.lists_added), color = AddedGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             adding -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
             else ->
                 IconButton(onClick = onAdd) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add ${hit.title} to Watchlist", tint = SashimiAccent)
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = stringResource(R.string.lists_add_named_to_watchlist, hit.title),
+                        tint = SashimiAccent,
+                    )
                 }
         }
     }
@@ -294,22 +305,27 @@ fun WatchlistTitleScreen(
     val dimmed = backdrop == null
     val body: @Composable ColumnScope.() -> Unit = {
         Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = SashimiTextPrimary)
-        val facts = details?.let(WatchlistV2::facts) ?: listOfNotNull(ref.year?.toString())
+        val facts =
+            details?.let(WatchlistV2::facts)?.map { it.words().asString() } ?: listOfNotNull(ref.year?.toString())
         if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = SashimiTextSecondary)
-        Text("Not on your server", color = SashimiTextTertiary)
+        Text(stringResource(R.string.lists_not_on_your_server), color = SashimiTextTertiary)
         when (val d = state.details) {
             TitleDetailsState.Loading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            TitleDetailsState.Unavailable -> Text("Details aren't available.", color = SashimiTextTertiary)
+            TitleDetailsState.Unavailable -> Text(stringResource(R.string.lists_details_unavailable), color = SashimiTextTertiary)
             is TitleDetailsState.Failed ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(d.message.asString(), color = SashimiTextTertiary, modifier = Modifier.weight(1f))
                     // The Watchlist's own Try Again asks for both.
-                    if (!state.canCheckAgain) TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
+                    if (!state.canCheckAgain) {
+                        TextButton(
+                            onClick = vm::load,
+                        ) { Text(stringResource(R.string.common_try_again), color = SashimiAccent) }
+                    }
                 }
             is TitleDetailsState.Ready -> d.details.overview?.let { Text(it, color = SashimiTextSecondary) }
         }
         Actions(vm, state, onOpenRequestsSettings, onChooseSeasons = { picking = it })
-        details?.source?.let { Text("Details from $it", color = SashimiTextTertiary, fontSize = 12.sp) }
+        details?.source?.let { Text(stringResource(R.string.lists_details_from, it), color = SashimiTextTertiary, fontSize = 12.sp) }
         Box(Modifier.height(24.dp))
     }
 
@@ -371,7 +387,7 @@ private fun Actions(
 ) {
     val request by vm.request.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.canCheckAgain) Text("Couldn't check your Watchlist.", color = SashimiTextTertiary)
+        if (state.canCheckAgain) Text(stringResource(R.string.lists_could_not_check), color = SashimiTextTertiary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val on = state.entryId != null
             val canRetry = state.canCheckAgain
@@ -380,24 +396,34 @@ private fun Actions(
                 enabled = canRetry || (state.watchlistKnown && !state.saving),
             ) {
                 if (canRetry) {
-                    Text("Try Again")
+                    Text(stringResource(R.string.common_try_again))
                 } else if (on) {
                     Icon(Icons.Filled.Check, contentDescription = null, tint = AddedGreen, modifier = Modifier.size(18.dp))
-                    Text("On Watchlist", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.lists_on_watchlist), modifier = Modifier.padding(start = 4.dp))
                 } else {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Add to Watchlist", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.lists_add_to_watchlist), modifier = Modifier.padding(start = 4.dp))
                 }
             }
             if (request == null) {
-                if (vm.ref.seerrTarget() != null) Button(onClick = onOpenRequestsSettings) { Text("Sign in to Requests") }
+                if (vm.ref.seerrTarget() !=
+                    null
+                ) {
+                    Button(onClick = onOpenRequestsSettings) { Text(stringResource(R.string.requests_sign_in_to_requests)) }
+                }
             }
         }
         request?.let { model ->
             val seerrState by model.state.collectAsStateWithLifecycle()
             SeerrActionArea(seerrState, onRequestMovie = vm::requestMovie, onChooseSeasons = { model.seasonPlan()?.let(onChooseSeasons) })
-            seerrState.quotaNote?.let { Text(it, color = SashimiTextTertiary, style = MaterialTheme.typography.bodySmall) }
-            seerrState.errorMessage?.let { Text(it, color = SeerrBadge.DECLINED.color()) }
+            seerrState.quotaNote?.let {
+                Text(
+                    it.words().asString(),
+                    color = SashimiTextTertiary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            seerrState.errorMessage?.let { Text(it.words().asString(), color = SeerrBadge.DECLINED.color()) }
         }
     }
 }

@@ -60,11 +60,36 @@ object PosterStack {
             }.reversed()
 }
 
+/** One piece of the line under a title; the app words the ones that aren't the server's own text. */
+sealed interface SpotlightFact {
+    /** A year, a rating, genres, an episode's code and name: shown as it is. */
+    data class Text(
+        val value: String,
+    ) : SpotlightFact
+
+    data class Seasons(
+        val count: Int,
+    ) : SpotlightFact
+
+    data class Runtime(
+        val minutes: Long,
+    ) : SpotlightFact
+
+    /** The provider's score out of ten. */
+    data class Score(
+        val value: Double,
+    ) : SpotlightFact
+
+    data object Show : SpotlightFact
+
+    data object Movie : SpotlightFact
+}
+
 /** What the Spotlight says about the selected title. */
 data class SpotlightInfo(
     val title: String,
     /** "1983", "3h 13m", "PG", "Drama, History": only what the server has. */
-    val facts: List<String>,
+    val facts: List<SpotlightFact>,
     val overview: String?,
 )
 
@@ -93,22 +118,22 @@ object ListSpotlight {
                 if (item.type == ItemType.EPISODE) {
                     val s = item.parentIndexNumber
                     val e = item.indexNumber
-                    add(if (s != null && e != null) "S$s:E$e · ${item.name}" else item.name)
+                    add(SpotlightFact.Text(if (s != null && e != null) "S$s:E$e · ${item.name}" else item.name))
                 } else {
-                    item.displayYear?.let { add(it.toString()) }
+                    item.displayYear?.let { add(SpotlightFact.Text(it.toString())) }
                 }
                 if (item.type == ItemType.SERIES) {
-                    item.childCount?.takeIf { it > 0 }?.let { add(if (it == 1) "1 season" else "$it seasons") }
+                    item.childCount?.takeIf { it > 0 }?.let { add(SpotlightFact.Seasons(it)) }
                 } else {
                     item.runTimeTicks?.takeIf { it > 0 }?.let { add(runtime(it)) }
                 }
-                item.officialRating?.takeIf { it.isNotBlank() }?.let { add(it) }
+                item.officialRating?.takeIf { it.isNotBlank() }?.let { add(SpotlightFact.Text(it)) }
                 item.genres
                     ?.filter { it.isNotBlank() }
                     ?.take(GENRES)
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let { add(it.joinToString(", ")) }
-            }.filter { it.isNotBlank() }
+                    ?.let { add(SpotlightFact.Text(it.joinToString(", "))) }
+            }.filterNot { it is SpotlightFact.Text && it.value.isBlank() }
         val title = if (item.type == ItemType.EPISODE) item.seriesName ?: item.name else item.name
         return SpotlightInfo(title, facts, item.overview?.takeIf { it.isNotBlank() })
     }
@@ -117,7 +142,7 @@ object ListSpotlight {
     fun info(entry: WatchlistEntry): SpotlightInfo =
         SpotlightInfo(
             title = entry.title,
-            facts = listOfNotNull(entry.year?.toString(), if (entry.isSeries) "Show" else "Movie"),
+            facts = listOfNotNull(entry.year?.let { SpotlightFact.Text(it.toString()) }, kind(entry.isSeries)),
             overview = null,
         )
 
@@ -142,26 +167,25 @@ object ListSpotlight {
     ): SpotlightInfo {
         val facts =
             buildList {
-                (details.year ?: entry.year)?.let { add(it.toString()) }
+                (details.year ?: entry.year)?.let { add(SpotlightFact.Text(it.toString())) }
                 if (entry.isSeries) {
-                    details.seasonCount?.takeIf { it > 0 }?.let { add(if (it == 1) "1 season" else "$it seasons") }
+                    details.seasonCount?.takeIf { it > 0 }?.let { add(SpotlightFact.Seasons(it)) }
                 } else {
-                    details.runtimeMinutes?.takeIf { it > 0 }?.let { add(runtimeMinutes(it.toLong())) }
+                    details.runtimeMinutes?.takeIf { it > 0 }?.let { add(SpotlightFact.Runtime(it.toLong())) }
                 }
-                details.officialRating?.takeIf { it.isNotBlank() }?.let { add(it) }
+                details.officialRating?.takeIf { it.isNotBlank() }?.let { add(SpotlightFact.Text(it)) }
                 details.genres
                     ?.filter { it.isNotBlank() }
                     ?.take(GENRES)
                     ?.takeIf { it.isNotEmpty() }
-                    ?.let { add(it.joinToString(", ")) }
+                    ?.let { add(SpotlightFact.Text(it.joinToString(", "))) }
             }
         return SpotlightInfo(entry.title, facts, details.overview?.takeIf { it.isNotBlank() })
     }
 
-    /** "3h 13m", or "50 min" under an hour. */
-    fun runtime(ticks: Long): String = runtimeMinutes(ticks / Ticks.PER_MINUTE)
+    fun runtime(ticks: Long): SpotlightFact = SpotlightFact.Runtime(ticks / Ticks.PER_MINUTE)
 
-    private fun runtimeMinutes(minutes: Long): String = if (minutes >= 60) "${minutes / 60}h ${minutes % 60}m" else "$minutes min"
+    fun kind(isSeries: Boolean): SpotlightFact = if (isSeries) SpotlightFact.Show else SpotlightFact.Movie
 
     /**
      * The title in the spotlight: [current] while it's still on the list. When it was

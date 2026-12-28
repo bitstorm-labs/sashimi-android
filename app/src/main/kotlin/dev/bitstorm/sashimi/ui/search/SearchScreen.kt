@@ -43,6 +43,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
+import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.CannotLoad
@@ -85,7 +86,7 @@ fun SearchScreen(
         } else {
             { padding ->
                 dev.bitstorm.sashimi.ui.requests.SeerrPosterRow(
-                    title = vm.seerr.sectionTitle,
+                    title = stringResource(R.string.requests_not_in_library_from, vm.seerr.applicationTitle),
                     items = seerrItems,
                     key = { it.id },
                     modifier = Modifier.padding(top = 8.dp),
@@ -96,9 +97,7 @@ fun SearchScreen(
                         posterPath = item.result.posterPath,
                         width = width,
                         onClick = { onOpenSeerrTarget(item.target) },
-                        pill =
-                            dev.bitstorm.sashimi.core.seerr
-                                .SeerrStatusLabel(item.badge.label, item.badge),
+                        pill = SeerrStatusLabel.of(item.badge),
                         subtitle = item.result.year?.toString(),
                     )
                 }

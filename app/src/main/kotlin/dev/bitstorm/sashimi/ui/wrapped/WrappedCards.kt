@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -38,9 +39,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedCard
-import dev.bitstorm.sashimi.core.wrapped.WrappedFormat
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** The colours of the card being drawn; the story screen provides them. */
@@ -275,10 +277,10 @@ private fun IntroCard(w: Wrapped) {
     CardColumn {
         Eyebrow("Sashimi")
         Spacer(Modifier.height(12.dp))
-        Hero("Your ${w.year},\nwrapped")
+        Hero(stringResource(R.string.wrapped_intro, w.year))
         WrappedFormat.since(w.since)?.let {
             Spacer(Modifier.height(16.dp))
-            Secondary(it)
+            Secondary(it.asString())
         }
     }
 }
@@ -286,12 +288,12 @@ private fun IntroCard(w: Wrapped) {
 @Composable
 private fun TimeCard(w: Wrapped) {
     CardColumn {
-        Eyebrow("You watched for")
+        Eyebrow(stringResource(R.string.wrapped_you_watched_for))
         Spacer(Modifier.height(12.dp))
-        Hero(WrappedFormat.hours(w.totalSeconds))
+        Hero(WrappedFormat.hours(w.totalSeconds).asString())
         WrappedFormat.days(w.totalSeconds)?.let {
             Spacer(Modifier.height(16.dp))
-            Secondary(it)
+            Secondary(it.asString())
         }
     }
 }
@@ -300,12 +302,12 @@ private fun TimeCard(w: Wrapped) {
 private fun CountCard(w: Wrapped) {
     val (hero, more) = WrappedFormat.count(w.episodes, w.movies)
     CardColumn {
-        Eyebrow("You watched")
+        Eyebrow(stringResource(R.string.wrapped_you_watched))
         Spacer(Modifier.height(12.dp))
-        Hero(hero)
+        Hero(hero.asString())
         more?.let {
             Spacer(Modifier.height(16.dp))
-            Secondary(it)
+            Secondary(it.asString())
         }
     }
 }
@@ -317,13 +319,13 @@ private fun ShowOfYearCard(
 ) {
     val show = w.showOfYear ?: return
     CardColumn {
-        Eyebrow("Your show of the year")
+        Eyebrow(stringResource(R.string.wrapped_show_of_year_lead))
         Spacer(Modifier.height(20.dp))
         WrappedPoster(show.id, show.name, posterWidth(FEATURE_POSTER, it), posterUrl)
         Spacer(Modifier.height(20.dp))
         Hero(show.name, maxSize = TITLE_MAX)
         Spacer(Modifier.height(8.dp))
-        Secondary(WrappedFormat.showLine(show.seconds, show.episodes))
+        Secondary(WrappedFormat.showLine(show.seconds, show.episodes).asString())
     }
 }
 
@@ -334,7 +336,7 @@ private fun TopShowsCard(
 ) {
     val colors = LocalWrappedColors.current
     CardColumn {
-        Eyebrow(WrappedFormat.topShows(w.topShows.size))
+        Eyebrow(WrappedFormat.topShows(w.topShows.size).asString())
         Spacer(Modifier.height(16.dp))
         w.topShows.forEachIndexed { i, show ->
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 4.dp)) {
@@ -354,7 +356,7 @@ private fun TopShowsCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Secondary(WrappedFormat.shortHours(show.seconds), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                    Secondary(WrappedFormat.shortHours(show.seconds).asString(), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
                 }
             }
         }
@@ -370,17 +372,17 @@ private fun MoviesCard(
     val genre = w.topGenre?.takeIf { it.isNotBlank() }
     CardColumn {
         if (movie != null) {
-            Eyebrow("Your movie of the year")
+            Eyebrow(stringResource(R.string.wrapped_movie_of_year_lead))
             Spacer(Modifier.height(16.dp))
             WrappedPoster(movie.id, movie.name, posterWidth(MOVIE_POSTER, it), posterUrl)
             Spacer(Modifier.height(16.dp))
             Hero(movie.name, maxSize = TITLE_MAX, maxLines = 2)
             Spacer(Modifier.height(8.dp))
-            Secondary(WrappedFormat.plays(movie.plays))
+            Secondary(WrappedFormat.plays(movie.plays).asString())
         }
         if (movie != null && genre != null) Spacer(Modifier.height(32.dp))
         if (genre != null) {
-            Eyebrow("Your top genre")
+            Eyebrow(stringResource(R.string.wrapped_top_genre_lead))
             Spacer(Modifier.height(8.dp))
             Hero(genre, maxSize = TITLE_MAX, maxLines = 2)
         }
@@ -393,20 +395,24 @@ private fun HabitsCard(w: Wrapped) {
     val day = WrappedFormat.biggestDay(w.biggestDay)
     CardColumn {
         if (type != null) {
-            Eyebrow(type.first)
+            Eyebrow(type.first.asString())
             Spacer(Modifier.height(12.dp))
-            Hero(type.second)
+            Hero(type.second.asString())
             WrappedFormat.peakHour(w.peakHour)?.let {
                 Spacer(Modifier.height(8.dp))
-                Secondary(it)
+                Secondary(it.asString())
             }
             Spacer(Modifier.height(32.dp))
         }
         day?.let {
-            LabeledValue("Biggest day", it)
+            LabeledValue(stringResource(R.string.wrapped_biggest_day), it.asString())
             Spacer(Modifier.height(20.dp))
         }
-        if (w.longestStreakDays >= 2) LabeledValue("Longest streak", WrappedFormat.dayCount(w.longestStreakDays))
+        if (w.longestStreakDays >=
+            2
+        ) {
+            LabeledValue(stringResource(R.string.wrapped_longest_streak), WrappedFormat.dayCount(w.longestStreakDays).asString())
+        }
     }
 }
 
@@ -418,19 +424,19 @@ private fun SummaryCard(
     val favourite = WrappedFormat.summaryFavourite(w)
     CardColumn(bottom = BOTTOM_CLEARANCE) {
         Eyebrow("Sashimi")
-        Hero("Your ${w.year}", maxSize = TITLE_MAX, maxLines = 1)
+        Hero(stringResource(R.string.wrapped_your_year, w.year), maxSize = TITLE_MAX, maxLines = 1)
         Spacer(Modifier.height(20.dp))
         if (favourite != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 WrappedPoster(favourite.itemId, favourite.name, SUMMARY_POSTER, posterUrl)
                 Spacer(Modifier.width(16.dp))
-                LabeledValue(favourite.label, favourite.name, Modifier.weight(1f))
+                LabeledValue(favourite.label.asString(), favourite.name, Modifier.weight(1f))
             }
             Spacer(Modifier.height(20.dp))
         }
         WrappedFormat.summaryStats(w).chunked(2).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                row.forEach { (label, value) -> LabeledValue(label, value, Modifier.weight(1f).padding(end = 8.dp)) }
+                row.forEach { (label, value) -> LabeledValue(label.asString(), value.asString(), Modifier.weight(1f).padding(end = 8.dp)) }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }

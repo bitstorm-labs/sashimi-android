@@ -69,6 +69,8 @@ enum class SeerrRequestStatus(
     }
 }
 
+enum class SeerrSeriesStatus { CONTINUING, ENDED, UPCOMING }
+
 @Serializable
 data class SeerrUser(
     val id: Int,
@@ -82,8 +84,8 @@ data class SeerrUser(
     val jellyfinUserId: String? = null,
 ) {
     /** What "Signed in as ..." shows. */
-    val name: String
-        get() = listOf(displayName, username, plexUsername, email).firstOrNull { !it.isNullOrBlank() } ?: "Seerr user"
+    val name: String?
+        get() = listOf(displayName, username, plexUsername, email).firstOrNull { !it.isNullOrBlank() }
 
     val permissionSet: SeerrPermissions get() = SeerrPermissions(permissions ?: 0)
 }
@@ -144,8 +146,8 @@ data class SeerrRequestUser(
     /** A full URL (Plex, Gravatar) or a server path ("/avatarproxy/..."). */
     val avatar: String? = null,
 ) {
-    val name: String
-        get() = listOf(displayName, username, plexUsername).firstOrNull { !it.isNullOrBlank() } ?: "User $id"
+    val name: String?
+        get() = listOf(displayName, username, plexUsername).firstOrNull { !it.isNullOrBlank() }
 
     /**
      * The avatar, resolved against the Seerr server for a server path. What follows a `#` is left off: with it the
@@ -297,7 +299,7 @@ data class SeerrTitleDetails(
     val year: Int? get() = SeerrDates.year(date)
 
     /** "Continuing" / "Ended" / "Upcoming" for a show, from TMDB's words. */
-    val seriesStatus: String? get() = if (kind == SeerrMediaKind.TV) seriesStatusFor(tmdbStatus) else null
+    val seriesStatus: SeerrSeriesStatus? get() = if (kind == SeerrMediaKind.TV) seriesStatusFor(tmdbStatus) else null
 
     /** The trailer's YouTube page, or null without a valid [trailerKey]. */
     val trailerUrl: String? get() = trailerKey?.takeIf(::isYouTubeKey)?.let { "https://www.youtube.com/watch?v=$it" }
@@ -308,11 +310,11 @@ data class SeerrTitleDetails(
         /** A YouTube video id: letters, digits, `-` and `_` only. */
         fun isYouTubeKey(key: String?): Boolean = key != null && YOUTUBE_KEY.matches(key)
 
-        fun seriesStatusFor(tmdbStatus: String?): String? =
+        fun seriesStatusFor(tmdbStatus: String?): SeerrSeriesStatus? =
             when (tmdbStatus?.lowercase()) {
-                "returning series", "in production" -> "Continuing"
-                "ended", "canceled", "cancelled" -> "Ended"
-                "planned", "pilot" -> "Upcoming"
+                "returning series", "in production" -> SeerrSeriesStatus.CONTINUING
+                "ended", "canceled", "cancelled" -> SeerrSeriesStatus.ENDED
+                "planned", "pilot" -> SeerrSeriesStatus.UPCOMING
                 else -> null
             }
 

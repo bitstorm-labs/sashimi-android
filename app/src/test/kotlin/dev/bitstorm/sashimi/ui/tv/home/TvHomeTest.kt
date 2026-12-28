@@ -36,7 +36,10 @@ import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.model.MediaStream
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.seerr.SeerrDay
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestEvent
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.core.seerr.SeerrRequestSubtitle
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
 import dev.bitstorm.sashimi.core.wrapped.WrappedWindow
 import dev.bitstorm.sashimi.ui.channels.aFilm
@@ -251,12 +254,14 @@ class TvHomeTest {
     /** What the story shows, for a test that needs the real one. */
     private var story: Wrapped? = null
 
+    private fun arrived(day: SeerrDay) = SeerrRequestSubtitle.Dated(SeerrRequestEvent.ARRIVED, day)
+
     private fun requests(vararg requests: TvHomeRequest) =
         TvHomeRow(key = "requests", title = UiText.Raw("Recent Requests"), cards = emptyList(), requests = requests.toList())
 
     private val winter = homeRequest(1, "Winter Atlas", SeerrRequestState.Pending, "Nell")
-    private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", "Approved Tue · 46% downloaded")
-    private val regatta = homeRequest(3, "The Paper Regatta", SeerrRequestState.Ready, "Wick", "Arrived yesterday")
+    private val kettle = homeRequest(2, "Kettle & Crow", SeerrRequestState.Coming(0.46), "Augie", approvedTuesday(46))
+    private val regatta = homeRequest(3, "The Paper Regatta", SeerrRequestState.Ready, "Wick", arrived(SeerrDay.Yesterday))
 
     private fun remove(card: TvCardItem) {
         rows =
@@ -1032,7 +1037,7 @@ class TvHomeTest {
         assertEquals(listOf("Kettle & Crow"), opened)
         assertEquals("Request page: coming soon", focused())
         // It has arrived meanwhile, and something newer was requested.
-        val arrived = homeRequest(2, "Kettle & Crow", SeerrRequestState.Ready, "Augie", "Arrived today")
+        val arrived = homeRequest(2, "Kettle & Crow", SeerrRequestState.Ready, "Augie", arrived(SeerrDay.Today))
         rows = listOf(watching, requests(homeRequest(4, "Newer", SeerrRequestState.Pending), winter, arrived, regatta), row("Movies", "A"))
         tv.press(KEYCODE_BACK)
         assertFocused("Kettle & Crow")

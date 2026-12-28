@@ -107,7 +107,7 @@ class SeerrSessionTest {
             val session = session()
             session.signInLocal("guest@example.com", "nope")
             assertEquals(SeerrAuthState.NotConfigured, session.state.value)
-            assertEquals("That email and password didn't work.", session.errorMessage.value)
+            assertEquals(SeerrMessage.Failed(SeerrError.InvalidCredentials), session.errorMessage.value)
             assertTrue(cookies.values.isEmpty())
         }
 
@@ -298,7 +298,7 @@ class SeerrSessionTest {
             val session = session()
             session.signInLocal("mom@example.com", "pw")
             session.handle(SeerrError.Server(500, null))
-            session.handle(SeerrError.Network("down"))
+            session.handle(SeerrError.Network(SeerrError.Problem.UNREACHABLE))
             assertTrue(session.isActive)
             assertTrue(stub.requests("GET", "/api/v1/auth/me").isEmpty())
         }

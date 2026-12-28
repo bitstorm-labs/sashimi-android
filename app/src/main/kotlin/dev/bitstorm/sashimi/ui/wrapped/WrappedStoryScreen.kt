@@ -63,8 +63,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.wrapped.StoryMove
 import dev.bitstorm.sashimi.core.wrapped.StoryPosition
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
@@ -231,7 +233,7 @@ fun WrappedStoryScreen(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                     IconButton(onClick = close, modifier = Modifier.align(Alignment.TopEnd).padding(top = 16.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "Close", tint = colors.text)
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.common_close), tint = colors.text)
                     }
                     if (card == WrappedCard.SUMMARY && showShare) {
                         Button(
@@ -251,7 +253,7 @@ fun WrappedStoryScreen(
                         ) {
                             Icon(Icons.Filled.Share, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Share", style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.wrapped_share), style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }

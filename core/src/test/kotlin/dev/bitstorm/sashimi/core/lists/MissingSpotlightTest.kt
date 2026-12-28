@@ -73,10 +73,26 @@ class MissingSpotlightTest {
     fun `the details fill the line and overview`() {
         val movie = ListSpotlight.missing(entry(), details()).info
         assertEquals("Dune", movie.title)
-        assertEquals(listOf("2021", "2h 35m", "PG-13", "Science Fiction, Adventure"), movie.facts)
+        assertEquals(
+            listOf(
+                SpotlightFact.Text("2021"),
+                SpotlightFact.Runtime(155),
+                SpotlightFact.Text("PG-13"),
+                SpotlightFact.Text("Science Fiction, Adventure"),
+            ),
+            movie.facts,
+        )
         assertEquals("Paul Atreides.", movie.overview)
         val show = ListSpotlight.missing(entry(type = Watchlist.SERIES), details(type = Watchlist.SERIES)).info
-        assertEquals(listOf("2021", "2 seasons", "PG-13", "Science Fiction, Adventure"), show.facts)
+        assertEquals(
+            listOf(
+                SpotlightFact.Text("2021"),
+                SpotlightFact.Seasons(2),
+                SpotlightFact.Text("PG-13"),
+                SpotlightFact.Text("Science Fiction, Adventure"),
+            ),
+            show.facts,
+        )
     }
 
     @Test

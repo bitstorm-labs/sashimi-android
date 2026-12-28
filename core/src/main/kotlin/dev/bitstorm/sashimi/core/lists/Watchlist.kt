@@ -101,11 +101,9 @@ sealed interface WatchlistRequest {
 }
 
 /** The pill on a Watchlist tile for a title the server doesn't have. */
-enum class WatchlistTag(
-    val label: String,
-) {
-    NOT_ON_SERVER("Not on server"),
-    REQUESTED("Requested"),
+enum class WatchlistTag {
+    NOT_ON_SERVER,
+    REQUESTED,
 }
 
 /**
@@ -114,7 +112,6 @@ enum class WatchlistTag(
  * shared external id (IMDb ignoring case).
  */
 object Watchlist {
-    const val NAME = "Watchlist"
     const val MOVIE = "Movie"
     const val SERIES = "Series"
 

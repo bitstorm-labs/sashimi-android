@@ -105,11 +105,12 @@ fun TvHomeScreen(
     val hiddenYears by ServiceLocator.wrappedHomeRow.dismissedYears.collectAsStateWithLifecycle()
     val wrapped = remember(wrappedNow, hiddenYears) { wrappedNow?.takeIf(ServiceLocator.wrappedHomeRow::showsHomeRow) }
     KeepChannelsCurrent(rows)
+    val resources = LocalContext.current.resources
     val channels by ServiceLocator.channels.cards.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val shownRows =
-        remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped, channels) {
-            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model), wrapped?.rowYears.orEmpty(), channels)
+        remember(rows, state, recentlyAdded, lists, requested, requestsAccount, wrapped, channels, resources) {
+            tvHomeRows(rows, state, recentlyAdded, lists, tvHomeRequests(requests.model, resources), wrapped?.rowYears.orEmpty(), channels)
         }
     val heroTitles = remember(titles, channels, rows) { titles.withChannels(channels, rows) }
     val open = rememberTvSlowOpen()

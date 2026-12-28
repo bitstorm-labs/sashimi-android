@@ -29,9 +29,12 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -97,7 +100,12 @@ internal fun TvRequestSearch(
                 .width(260.dp)
                 .onFocusChanged { if (it.hasFocus) wasInResults = false },
         ) {
-            Text("Search ${state.appTitle}", fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold)
+            Text(
+                stringResource(R.string.requests_search_app, state.appTitle),
+                fontSize = 20.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+            )
             Spacer(Modifier.height(12.dp))
             TvSearchField(text)
             Spacer(Modifier.height(13.dp))
@@ -113,10 +121,10 @@ internal fun TvRequestSearch(
                 },
         ) {
             when {
-                text.isBlank() -> Note("Find movies and shows to request")
+                text.isBlank() -> Note(stringResource(R.string.requests_find_to_request))
                 hasFailed ->
                     CouldNotLoad(
-                        "Couldn't reach ${state.appTitle}.",
+                        stringResource(R.string.requests_unreachable_app, state.appTitle),
                         // The button goes at once, and Compose would pick a key of its own.
                         onRetry = {
                             keyboard.requestFocus()
@@ -140,7 +148,10 @@ internal fun TvRequestSearch(
                     ) { item, modifier -> TvSeerrCard(item, onClick = { actions.onOpen(item.target) }, modifier) }
                 }
                 // Of what was answered: a search for something else is on its way.
-                query == text.trim() -> Note("No results for “${text.trim().uppercase()}”")
+                query == text.trim() ->
+                    Note(
+                        stringResource(R.string.requests_no_results_quoted, text.trim().uppercase(LocalConfiguration.current.locales[0])),
+                    )
                 else -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
             }
         }

@@ -37,6 +37,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrBadge
 import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.requests.color
+import dev.bitstorm.sashimi.ui.requests.nameWords
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -75,7 +77,7 @@ internal fun requestsRows(
     val account = state.user
     if (account != null) {
         return listOfNotNull(
-            TvSettingRow.Info(stringResource(R.string.settings_signed_in_as), account.name),
+            TvSettingRow.Info(stringResource(R.string.settings_signed_in_as), account.nameWords().asString()),
             address ?: server?.let { TvSettingRow.Info(serverLabel, it) },
             TvSettingRow.Action(
                 stringResource(R.string.common_sign_out),
@@ -190,7 +192,7 @@ private fun PlexSignIn(
     TvPlexCodePanel(
         code,
         // Not one left from before.
-        error.takeIf { hasStarted && waiting == null },
+        error?.takeIf { hasStarted && waiting == null }?.words()?.asString(),
         onRetry = {
             hasStarted = false
             attempt++
@@ -242,7 +244,7 @@ private fun AccountSignIn(
             session.clearError()
             onDone()
         },
-        error = error.takeIf { hasTried && !isBusy },
+        error = error?.takeIf { hasTried && !isBusy }?.words()?.asString(),
     ) { first ->
         TvTextField(
             label = stringResource(R.string.settings_email_or_username),
@@ -287,7 +289,7 @@ private fun ServerAddress(
         onDismiss = onDone,
         error = error,
         // A typed http:// address works, but in the clear.
-        note = SeerrSession.UNENCRYPTED_WARNING.takeIf { SeerrSession.isUnencrypted(address) },
+        note = stringResource(R.string.requests_unencrypted).takeIf { SeerrSession.isUnencrypted(address) },
     ) { first ->
         TvTextField(
             label = stringResource(R.string.settings_server_address),

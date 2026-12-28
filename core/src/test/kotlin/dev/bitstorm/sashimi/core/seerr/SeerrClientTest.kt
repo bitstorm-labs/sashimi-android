@@ -152,7 +152,7 @@ class SeerrClientTest {
             assertEquals("Dune: Prophecy", details.title)
             assertEquals("TV-MA", details.contentRating)
             assertEquals("trail1", details.trailerKey)
-            assertEquals("Continuing", details.seriesStatus)
+            assertEquals(SeerrSeriesStatus.CONTINUING, details.seriesStatus)
             assertEquals(listOf("Sci-Fi", "Drama"), details.genres)
             assertEquals(listOf(0, 1), details.seasons.map { it.seasonNumber })
             assertEquals("Emily Watson", details.cast.first().name)
@@ -255,7 +255,7 @@ class SeerrClientTest {
                 dead.currentUser()
                 fail("expected a network error")
             } catch (e: SeerrError.Network) {
-                assertEquals("Couldn't reach the request server.", e.message)
+                assertEquals(SeerrError.Problem.UNREACHABLE, e.problem)
             }
         }
 

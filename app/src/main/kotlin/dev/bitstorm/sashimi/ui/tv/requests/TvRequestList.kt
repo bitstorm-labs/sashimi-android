@@ -45,6 +45,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -52,11 +53,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestAction
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestFilter
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestScope
 import dev.bitstorm.sashimi.core.seerr.SeerrStatusLabel
+import dev.bitstorm.sashimi.ui.requests.describedRes
+import dev.bitstorm.sashimi.ui.requests.displayTitleWords
+import dev.bitstorm.sashimi.ui.requests.kindWords
+import dev.bitstorm.sashimi.ui.requests.labelRes
+import dev.bitstorm.sashimi.ui.requests.parts
+import dev.bitstorm.sashimi.ui.requests.questionRes
+import dev.bitstorm.sashimi.ui.requests.requestedByWords
+import dev.bitstorm.sashimi.ui.requests.requesterWords
+import dev.bitstorm.sashimi.ui.requests.seerrTitleWords
+import dev.bitstorm.sashimi.ui.requests.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
@@ -72,6 +84,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Filters above, one request to a line below. OK on one opens what can be done with it. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -117,7 +130,16 @@ internal fun TvRequestList(
                 Column(Modifier.onFocusChanged { if (it.hasFocus) isInRows = false }) {
                     Filters(state, actions, filters)
                     list.count?.let {
-                        Text(it.summary, Modifier.padding(top = 10.dp, bottom = 5.dp), color = SashimiTextTertiary, fontSize = 12.5.sp)
+                        Text(
+                            it
+                                .parts()
+                                .map { part ->
+                                    part.asString()
+                                }.joinToString(" · "),
+                            Modifier.padding(top = 10.dp, bottom = 5.dp),
+                            color = SashimiTextTertiary,
+                            fontSize = 12.5.sp,
+                        )
                     }
                 }
             }
@@ -144,13 +166,13 @@ internal fun TvRequestList(
                         Box(
                             Modifier.fillMaxWidth().padding(top = 90.dp).onFocusChanged { if (it.hasFocus) isInRows = true },
                             Alignment.Center,
-                        ) { CouldNotLoad(error, actions.onRetry, focusRequester = target) }
+                        ) { CouldNotLoad(error.words().asString(), actions.onRetry, focusRequester = target) }
                     }
                 else ->
                     item(key = "empty") {
                         Box(Modifier.fillMaxWidth().padding(top = 90.dp), Alignment.Center) {
                             if (list.hasLoaded && !list.isLoading) {
-                                Text("No requests here.", color = SashimiTextSecondary, fontSize = 15.sp)
+                                Text(stringResource(R.string.requests_none_here), color = SashimiTextSecondary, fontSize = 15.sp)
                             } else {
                                 CircularProgressIndicator(color = SashimiAccent)
                             }
@@ -208,11 +230,11 @@ internal fun TvRequestPanels(
     }
     over.asking?.let { (action, row) ->
         TvDialog(
-            "${action.title}?",
-            "${row.displayTitle}, requested by ${row.requesterName}.",
-            dismissLabel = "Keep",
+            stringResource(action.questionRes),
+            stringResource(R.string.requests_confirm_text, row.displayTitleWords().asString(), row.requesterWords().asString()),
+            dismissLabel = stringResource(R.string.requests_keep),
             onDismiss = ::close,
-            confirmLabel = action.title,
+            confirmLabel = stringResource(action.labelRes),
             onConfirm = {
                 actions.onPerform(action, row)
                 close()
@@ -232,7 +254,7 @@ private fun Filters(
 ) {
     SeerrRequestFilter.entries.forEach { filter ->
         TvPill(
-            filter.title,
+            stringResource(filter.labelRes),
             isSelected = filter == state.filter,
             onClick = { if (filter != state.filter) actions.onFilter(filter) },
             if (filter == state.filter) Modifier.focusRequester(focusRequester) else Modifier,
@@ -242,11 +264,11 @@ private fun Filters(
         Spacer(Modifier.width(10.dp))
         val other = if (scope == SeerrRequestScope.EVERYONE) SeerrRequestScope.MINE else SeerrRequestScope.EVERYONE
         TvPill(
-            scope.title,
+            stringResource(scope.labelRes),
             isSelected = scope == SeerrRequestScope.EVERYONE,
             onClick = { actions.onScope(other) },
             icon = if (scope == SeerrRequestScope.EVERYONE) Icons.Filled.Group else Icons.Filled.Person,
-            description = "Requests from: ${scope.title}",
+            description = stringResource(scope.describedRes),
         )
     }
 }
@@ -274,20 +296,31 @@ private fun RequestLine(
         Box(Modifier.size(38.dp, 57.dp).clip(RoundedCornerShape(4.dp))) { TvSeerrPoster(row.posterPath) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(
-                row.title,
+                seerrTitleWords(row.title).asString(),
                 fontSize = 15.sp,
                 lineHeight = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("${row.kindLabel} · ${row.requestedLabel()}", color = SashimiTextSecondary, fontSize = 12.5.sp, lineHeight = 15.sp)
+            Text(
+                "${row.kindWords().asString()} · ${row.requested().words().asString()}",
+                color = SashimiTextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
+            )
             val progress = row.progress
             if (showsRequester || progress != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (showsRequester) {
                         Icon(Icons.Filled.Person, contentDescription = null, Modifier.size(13.dp), tint = SashimiTextSecondary)
-                        Text(row.requesterName, color = SashimiTextSecondary, fontSize = 12.5.sp, lineHeight = 15.sp, maxLines = 1)
+                        Text(
+                            row.requesterWords().asString(),
+                            color = SashimiTextSecondary,
+                            fontSize = 12.5.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 1,
+                        )
                         Spacer(Modifier.width(6.dp))
                     }
                     if (progress != null) TvProgressBar(progress.toFloat(), Modifier.width(130.dp))
@@ -321,24 +354,30 @@ private fun RequestPanel(
         Box(Modifier.size(75.dp, 112.dp).clip(RoundedCornerShape(5.dp))) { TvSeerrPoster(row.posterPath) }
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                row.title,
+                seerrTitleWords(row.title).asString(),
                 fontSize = 19.sp,
                 lineHeight = 23.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(row.kindLabel, color = SashimiTextSecondary, fontSize = 13.sp)
-            val who = if (showsRequester) " by ${row.requesterName}" else ""
-            Text(row.requestedLabel() + who, color = SashimiTextSecondary, fontSize = 13.sp, maxLines = 2)
+            Text(row.kindWords().asString(), color = SashimiTextSecondary, fontSize = 13.sp)
+            val requested = row.requested()
+            val who = if (showsRequester) requestedByWords(requested, row.requesterWords()) else requested.words()
+            Text(who.asString(), color = SashimiTextSecondary, fontSize = 13.sp, maxLines = 2)
             Statuses(row)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        TvPanelLine("Open", Icons.AutoMirrored.Filled.KeyboardArrowRight, onOpen, Modifier.focusRequester(first))
+        TvPanelLine(
+            stringResource(R.string.requests_open),
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            onOpen,
+            Modifier.focusRequester(first),
+        )
         choices.forEach { action ->
             TvPanelLine(
-                action.title,
+                stringResource(action.labelRes),
                 when (action) {
                     SeerrRequestAction.APPROVE -> Icons.Outlined.CheckCircle
                     SeerrRequestAction.DECLINE -> Icons.Filled.Close

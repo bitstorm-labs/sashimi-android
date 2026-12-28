@@ -139,7 +139,7 @@ fun WatchlistScreen(
         Box(Modifier.fillMaxSize().padding(padding)) {
             val view = state.view
             when {
-                state.gone -> CenteredMessage("Your server no longer has a Watchlist.")
+                state.gone -> CenteredMessage(stringResource(R.string.lists_watchlist_gone))
                 view == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 view == null ->
                     CannotLoad(state.error?.asString() ?: stringResource(R.string.lists_watchlist_load_failed), vm::load)
@@ -205,22 +205,22 @@ private fun WatchlistGrid(
     val count = view.entries.size
     SpotlightPage(
         isCompact = isCompact,
-        overline = "${Watchlist.NAME} · ${if (count == 1) "1 title" else "$count titles"}",
+        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(count)),
         entries = view.entries,
         key = { it.id },
         selectedKey = selectedKey,
         spotlight =
             selected?.let { entry ->
-                val tag = Watchlist.tag(entry, state.badges[entry.id])?.label
+                val tag = Watchlist.tag(entry, state.badges[entry.id])?.let { stringResource(it.labelRes) }
                 watchlistSpotlight(entry, selectedItem, missing[entry.id], tag, ImageUrls, imageWidth)
             },
         onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let { vm.select(it) } },
         onOpen = onTap,
         emptyText =
             if (canAdd) {
-                "Nothing here yet. Use ＋ Add, or Add to List on a movie or show."
+                stringResource(R.string.lists_watchlist_empty_can_add)
             } else {
-                "Nothing here yet. Use Add to List on a movie or show."
+                stringResource(R.string.lists_empty_own)
             },
         actions = {
             selected?.let { entry ->
@@ -283,23 +283,29 @@ private fun SpotlightActions(
         if (item != null) {
             Button(onClick = { vm.play(item, onPlay) }) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Play", modifier = Modifier.padding(start = 4.dp))
+                Text(stringResource(R.string.common_play), modifier = Modifier.padding(start = 4.dp))
             }
             FilledTonalButton(onClick = { onOpenDetail(item.id) }) {
                 Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Details", modifier = Modifier.padding(start = 4.dp))
+                Text(stringResource(R.string.lists_details), modifier = Modifier.padding(start = 4.dp))
             }
             return@FlowRow
         }
         val ref = WatchlistTitleRef.of(entry)
         when (val request = Watchlist.requestAction(ref, ServiceLocator.seerr.isActive)) {
-            is WatchlistRequest.Seerr -> Button(onClick = { onOpenSeerrTarget(request.target) }) { Text("Request") }
-            WatchlistRequest.SignIn -> Button(onClick = onOpenRequestsSettings) { Text("Sign in to Requests") }
+            is WatchlistRequest.Seerr ->
+                Button(
+                    onClick = { onOpenSeerrTarget(request.target) },
+                ) { Text(stringResource(R.string.requests_request)) }
+            WatchlistRequest.SignIn ->
+                Button(
+                    onClick = onOpenRequestsSettings,
+                ) { Text(stringResource(R.string.requests_sign_in_to_requests)) }
             WatchlistRequest.Unavailable -> Unit
         }
         FilledTonalButton(onClick = { onOpenTitle(ref) }) {
             Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text("Details", modifier = Modifier.padding(start = 4.dp))
+            Text(stringResource(R.string.lists_details), modifier = Modifier.padding(start = 4.dp))
         }
     }
 }
@@ -316,12 +322,12 @@ private fun Header(
     onRemove: () -> Unit,
 ) {
     Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Your list · Private: only you can see it", color = SashimiTextTertiary, fontSize = 13.sp)
+        Text(stringResource(R.string.lists_watchlist_private_yours), color = SashimiTextTertiary, fontSize = 13.sp)
         view.plex?.let { link ->
             if (link.needsReconnect) {
-                Text("Plex stopped syncing. Reconnect to pick it up again.", color = SeerrBadge.PENDING.color(), fontSize = 14.sp)
+                Text(stringResource(R.string.lists_plex_stopped), color = SeerrBadge.PENDING.color(), fontSize = 14.sp)
             } else {
-                Text("✓ Synced with Plex", color = SashimiTextSecondary, fontSize = 14.sp)
+                Text(stringResource(R.string.lists_plex_synced), color = SashimiTextSecondary, fontSize = 14.sp)
             }
         }
         FlowRow(
@@ -332,13 +338,13 @@ private fun Header(
             if (canAdd) {
                 OutlinedButton(onClick = onAdd) {
                     Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Add", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.common_add), modifier = Modifier.padding(start = 4.dp))
                 }
             }
             if (view.entries.any { it.itemId != null }) {
                 OutlinedButton(onClick = { vm.shuffleTarget()?.let(onOpenDetail) }) {
                     Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Shuffle", modifier = Modifier.padding(start = 4.dp))
+                    Text(stringResource(R.string.common_shuffle), modifier = Modifier.padding(start = 4.dp))
                 }
             }
             WatchlistMenu(view, vm, onConnect, onRemove)
@@ -356,28 +362,28 @@ private fun WatchlistMenu(
     var open by remember { mutableStateOf(false) }
     var confirmDisconnect by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "More") }
+        IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val link = view.plex
             if (link == null) {
-                DropdownMenuItem(text = { Text("Connect Plex") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.lists_connect_plex)) }, onClick = {
                     open = false
                     onConnect()
                 })
             } else {
                 if (link.needsReconnect) {
-                    DropdownMenuItem(text = { Text("Reconnect Plex") }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.lists_reconnect_plex)) }, onClick = {
                         open = false
                         onConnect()
                     })
                 }
-                DropdownMenuItem(text = { Text("Disconnect Plex") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.lists_disconnect_plex)) }, onClick = {
                     open = false
                     confirmDisconnect = true
                 })
             }
             if (view.entries.isNotEmpty()) {
-                DropdownMenuItem(text = { Text("Remove a Title") }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.lists_remove_a_title)) }, onClick = {
                     open = false
                     onRemove()
                 })
@@ -387,15 +393,15 @@ private fun WatchlistMenu(
     if (confirmDisconnect) {
         AlertDialog(
             onDismissRequest = { confirmDisconnect = false },
-            title = { Text("Disconnect Plex?") },
-            text = { Text("Your Watchlist stays as it is. Changes stop syncing with Plex.") },
+            title = { Text(stringResource(R.string.lists_disconnect_question)) },
+            text = { Text(stringResource(R.string.lists_disconnect_explained)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDisconnect = false
                     vm.disconnect()
-                }) { Text("Disconnect") }
+                }) { Text(stringResource(R.string.lists_disconnect)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -414,11 +420,11 @@ private fun PlexCard(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("Use Plex too?", color = SashimiTextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Text("Connect it and your Plex watchlist and this one stay the same.", color = SashimiTextSecondary)
+        Text(stringResource(R.string.lists_use_plex_too), color = SashimiTextPrimary, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        Text(stringResource(R.string.lists_use_plex_explained), color = SashimiTextSecondary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Button(onClick = onConnect) { Text("Connect Plex") }
-            TextButton(onClick = onNotNow) { Text("Not now") }
+            Button(onClick = onConnect) { Text(stringResource(R.string.lists_connect_plex)) }
+            TextButton(onClick = onNotNow) { Text(stringResource(R.string.common_not_now)) }
         }
     }
 }
@@ -461,7 +467,7 @@ private fun MissingTile(
             }
             tag?.let {
                 Text(
-                    it.label,
+                    stringResource(it.labelRes),
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -504,13 +510,13 @@ private fun RemoveTitles(
         item {
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Remove a Title",
+                    stringResource(R.string.lists_remove_a_title),
                     color = SashimiTextPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = onDone) { Text("Done") }
+                Button(onClick = onDone) { Text(stringResource(R.string.common_done)) }
             }
         }
         items(view.entries, key = { it.id }) { entry ->
@@ -543,7 +549,7 @@ private fun RemoveTitles(
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = { vm.remove(entry) }) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Remove", tint = SashimiAccent)
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_remove), tint = SashimiAccent)
                 }
             }
         }

@@ -30,18 +30,13 @@ class SeerrHomeRequests(
     /** The session [rows] were read in. */
     @Volatile private var readBy: SeerrClient? = null
 
-    var errorMessage: String? = null
+    var errorMessage: SeerrMessage? = null
         private set
 
     private val titles = SeerrTitleCache()
 
     /** Everyone's requests (MANAGE_REQUESTS or REQUEST_VIEW), not just mine. */
     val showsEveryone: Boolean get() = session.permissions.canViewAllRequests
-
-    val title: String get() = if (showsEveryone) "Recent Requests" else "Your Requests"
-
-    /** Who asked, under the title; only on everyone's row ("Your Requests" would always be the person). */
-    fun requester(row: SeerrRequestRow): String? = if (showsEveryone) row.requesterName else null
 
     /** Only while something waits or arrived in the last week, and only for whoever they were read for. */
     fun homeRows(now: Instant = Instant.now()): List<SeerrRequestRow> =
@@ -78,7 +73,7 @@ class SeerrHomeRequests(
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return
-            errorMessage = e.message
+            errorMessage = SeerrMessage.Failed(e)
             session.handle(e)
         }
     }
@@ -102,7 +97,7 @@ class SeerrRequestList(
         val count: SeerrRequestCount? = null,
         /** Requests with an action in flight. */
         val busy: Set<Int> = emptySet(),
-        val errorMessage: String? = null,
+        val errorMessage: SeerrMessage? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -216,7 +211,7 @@ class SeerrRequestList(
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return
-            _state.update { it.copy(errorMessage = e.message) }
+            _state.update { it.copy(errorMessage = SeerrMessage.Failed(e)) }
             session.handle(e)
         } finally {
             _state.update { it.copy(busy = it.busy - row.id) }
@@ -262,7 +257,7 @@ class SeerrRequestList(
                 s.copy(
                     rows = if (replacing && !keepsPlace) emptyList() else s.rows,
                     canLoadMore = keepsPlace && s.canLoadMore,
-                    errorMessage = e.message,
+                    errorMessage = SeerrMessage.Failed(e),
                 )
             }
             session.handle(e)
@@ -294,7 +289,6 @@ data class SeerrDiscoverRow(
     val page: Int,
     val totalPages: Int,
 ) {
-    val title: String get() = slider.title
     val canLoadMore: Boolean get() = slider != SeerrDiscoverSlider.RECENT_REQUESTS && page < totalPages
 
     fun plus(
@@ -323,7 +317,7 @@ class SeerrDiscover(
         val rows: List<SeerrDiscoverRow> = emptyList(),
         val isLoading: Boolean = false,
         val hasLoaded: Boolean = false,
-        val errorMessage: String? = null,
+        val errorMessage: SeerrMessage? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -372,7 +366,8 @@ class SeerrDiscover(
                 .filter { it.items.isNotEmpty() }
         loadedWith = client
         val firstError = results.firstNotNullOfOrNull { it.exceptionOrNull() }
-        _state.value = State(rows = rows, hasLoaded = true, errorMessage = if (rows.isEmpty()) firstError?.message else null)
+        _state.value =
+            State(rows = rows, hasLoaded = true, errorMessage = firstError?.takeIf { rows.isEmpty() }?.let { SeerrMessage.Failed(it) })
         if (rows.isEmpty() && firstError != null) session.handle(firstError)
     }
 
@@ -448,7 +443,7 @@ class SeerrDiscover(
                     SeerrSearchResult(
                         tmdbId = target.tmdbId,
                         kind = target.kind,
-                        title = known?.title ?: "Unknown title",
+                        title = known?.title.orEmpty(),
                         posterPath = known?.posterPath,
                         mediaInfo = request.media ?: known?.mediaInfo,
                     )
@@ -539,7 +534,8 @@ class SeerrSearch(
 
     val isVisible: Boolean get() = session.isActive && _items.value.isNotEmpty()
 
-    val sectionTitle: String get() = "Not in your library · from ${session.applicationTitle.value}"
+    /** The server's own name, for the "Not in your library · from …" heading. */
+    val applicationTitle: String get() = session.applicationTitle.value
 
     /** Goes up when something was requested or changed, so what is listed here may be out of date. */
     val requestsRevision: StateFlow<Int> get() = session.requestsRevision
@@ -592,6 +588,9 @@ class SeerrSearch(
     }
 }
 
+/** Why a title's page offers nothing to press. */
+enum class SeerrTitleStatus { ON_SERVER, COMING_SOON, WAITING_APPROVAL, EVERY_SEASON_COVERED }
+
 /**
  * The request page for a title that isn't on the server: its details from
  * Seerr, and what the main button does.
@@ -613,11 +612,11 @@ class SeerrTitle(
 
         /** Requested already: "Requested · waiting for approval", "Coming soon"... */
         data class Status(
-            val text: String,
+            val status: SeerrTitleStatus,
         ) : Action
 
         data class Failed(
-            val text: String,
+            val message: SeerrMessage,
         ) : Action
     }
 
@@ -628,8 +627,8 @@ class SeerrTitle(
         val libraryItem: BaseItemDto? = null,
         val isSubmitting: Boolean = false,
         /** "2 of 5 movie requests left · resets over 7 days", only with a limit. */
-        val quotaNote: String? = null,
-        val errorMessage: String? = null,
+        val quotaNote: SeerrQuotaLine? = null,
+        val errorMessage: SeerrMessage? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -647,7 +646,7 @@ class SeerrTitle(
     private suspend fun load(mustAnswer: Boolean) {
         val client = session.client
         if (client == null) {
-            _state.update { it.copy(action = Action.Failed("Sign in to ${session.applicationTitle.value} in Settings › Requests.")) }
+            _state.update { it.copy(action = Action.Failed(SeerrMessage.SignInFirst(session.applicationTitle.value))) }
             return
         }
         // Asked again: what went wrong last time no longer stands.
@@ -668,7 +667,7 @@ class SeerrTitle(
         } catch (e: Exception) {
             if (!session.isUsing(client)) return
             if (mustAnswer || _state.value.details == null) {
-                _state.update { it.copy(action = Action.Failed(e.message ?: "Couldn't load this title.")) }
+                _state.update { it.copy(action = Action.Failed(SeerrMessage.TitleLoadFailed(e))) }
             }
             session.handle(e)
         }
@@ -683,7 +682,7 @@ class SeerrTitle(
         val note =
             if ((action == Action.Request || action == Action.ChooseSeasons) && userId != null) {
                 try {
-                    client.quota(userId).summary(target.kind)
+                    client.quota(userId).line(target.kind)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -717,7 +716,7 @@ class SeerrTitle(
             throw e
         } catch (e: Exception) {
             if (!session.isUsing(client)) return
-            _state.update { it.copy(errorMessage = e.message) }
+            _state.update { it.copy(errorMessage = SeerrMessage.Failed(e)) }
             session.handle(e)
             if (e.mayHaveArrived) readAgain()
         } finally {
@@ -755,14 +754,14 @@ class SeerrTitle(
         ): Action {
             if (plan != null && plan.hasMissingSeasons) return Action.ChooseSeasons
             return when (SeerrBadge.of(details.mediaInfo, userId)) {
-                SeerrBadge.AVAILABLE -> Action.Status("On your server")
-                SeerrBadge.COMING -> Action.Status("Coming soon")
-                SeerrBadge.PENDING -> Action.Status("Requested · waiting for approval")
+                SeerrBadge.AVAILABLE -> Action.Status(SeerrTitleStatus.ON_SERVER)
+                SeerrBadge.COMING -> Action.Status(SeerrTitleStatus.COMING_SOON)
+                SeerrBadge.PENDING -> Action.Status(SeerrTitleStatus.WAITING_APPROVAL)
                 SeerrBadge.REQUEST, SeerrBadge.DECLINED ->
                     when {
                         plan == null -> Action.Request
                         plan.seasons.any { it.state.isPickable } -> Action.ChooseSeasons
-                        else -> Action.Status("Every season is on the server or requested")
+                        else -> Action.Status(SeerrTitleStatus.EVERY_SEASON_COVERED)
                     }
             }
         }

@@ -14,8 +14,8 @@ fun wrappedCards(w: Wrapped): List<WrappedCard> {
         if (w.showOfYear != null) add(WrappedCard.SHOW_OF_YEAR)
         if (w.topShows.size >= 2) add(WrappedCard.TOP_SHOWS)
         if (w.movieOfYear != null || !w.topGenre.isNullOrBlank()) add(WrappedCard.MOVIES)
-        if (WrappedFormat.viewerType(w.viewerType) != null ||
-            WrappedFormat.monthDay(w.biggestDay?.date) != null ||
+        if (ViewerType.of(w.viewerType) != null ||
+            wrappedDate(w.biggestDay?.date) != null ||
             w.longestStreakDays >= 2
         ) {
             add(WrappedCard.HABITS)

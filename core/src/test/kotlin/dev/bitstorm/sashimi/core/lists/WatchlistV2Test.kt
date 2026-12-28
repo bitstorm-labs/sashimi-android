@@ -121,8 +121,8 @@ class WatchlistV2Test {
             NewWatchlistEntry("Movie", "Dune: Part Three", 2026, "https://image.tmdb.org/t/p/original/def.jpg", "1170608", null, null),
             WatchlistV2.newEntry(hit),
         )
-        assertEquals("2026 · Movie", WatchlistV2.hitLine(hit))
-        assertEquals("Show", WatchlistV2.hitLine(hit.copy(type = "Series", year = null)))
+        assertEquals(listOf(SpotlightFact.Text("2026"), SpotlightFact.Movie), WatchlistV2.hitFacts(hit))
+        assertEquals(listOf(SpotlightFact.Show), WatchlistV2.hitFacts(hit.copy(type = "Series", year = null)))
     }
 
     // MARK: - Details
@@ -145,7 +145,16 @@ class WatchlistV2Test {
             assertNull("absent, not null", details.seasonCount)
             assertNull(details.itemId)
             assertTrue(details.onWatchlist)
-            assertEquals(listOf("2021", "2h 35m", "PG-13", "Science Fiction, Adventure", "★ 7.8"), WatchlistV2.facts(details))
+            assertEquals(
+                listOf(
+                    SpotlightFact.Text("2021"),
+                    SpotlightFact.Runtime(155),
+                    SpotlightFact.Text("PG-13"),
+                    SpotlightFact.Text("Science Fiction, Adventure"),
+                    SpotlightFact.Score(7.8),
+                ),
+                WatchlistV2.facts(details),
+            )
         }
 
     @Test
@@ -157,8 +166,11 @@ class WatchlistV2Test {
     @Test
     fun `a show reads its seasons, and missing facts are left out`() {
         val show = WatchlistTitleDetails(type = "Series", title = "The Sinner", seasonCount = 4, runtimeMinutes = 45, communityRating = 0.0)
-        assertEquals(listOf("4 seasons"), WatchlistV2.facts(show))
-        assertEquals(emptyList<String>(), WatchlistV2.facts(WatchlistTitleDetails(type = "Movie", title = "X", genres = emptyList())))
+        assertEquals(listOf(SpotlightFact.Seasons(4)), WatchlistV2.facts(show))
+        assertEquals(
+            emptyList<SpotlightFact>(),
+            WatchlistV2.facts(WatchlistTitleDetails(type = "Movie", title = "X", genres = emptyList())),
+        )
     }
 
     @Test

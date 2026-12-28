@@ -35,11 +35,11 @@ data class SeerrSearchItem(
     val discoverTag: SeerrStatusLabel?
         get() =
             when (result.mediaInfo?.mediaStatus) {
-                SeerrMediaStatus.AVAILABLE -> SeerrStatusLabel("Available", SeerrBadge.AVAILABLE)
-                SeerrMediaStatus.PARTIALLY_AVAILABLE -> SeerrStatusLabel("Partially Available", SeerrBadge.COMING)
-                SeerrMediaStatus.PROCESSING -> SeerrStatusLabel("Processing", SeerrBadge.COMING)
-                SeerrMediaStatus.PENDING -> SeerrStatusLabel("Requested", SeerrBadge.PENDING)
-                else -> if (badge == SeerrBadge.DECLINED) SeerrStatusLabel("Declined", SeerrBadge.DECLINED) else null
+                SeerrMediaStatus.AVAILABLE -> SeerrStatusLabel(SeerrStatusWord.AVAILABLE, SeerrBadge.AVAILABLE)
+                SeerrMediaStatus.PARTIALLY_AVAILABLE -> SeerrStatusLabel(SeerrStatusWord.PARTIALLY_AVAILABLE, SeerrBadge.COMING)
+                SeerrMediaStatus.PROCESSING -> SeerrStatusLabel(SeerrStatusWord.PROCESSING, SeerrBadge.COMING)
+                SeerrMediaStatus.PENDING -> SeerrStatusLabel(SeerrStatusWord.REQUESTED, SeerrBadge.PENDING)
+                else -> if (badge == SeerrBadge.DECLINED) SeerrStatusLabel(SeerrStatusWord.DECLINED, SeerrBadge.DECLINED) else null
             }
 }
 
@@ -100,7 +100,23 @@ class SeerrTitleCache {
     }
 }
 
-/** One request, with the title Seerr's request list leaves out. */
+sealed interface SeerrSeasonSpan {
+    data class One(
+        val season: Int,
+    ) : SeerrSeasonSpan
+
+    data class Range(
+        val first: Int,
+        val last: Int,
+    ) : SeerrSeasonSpan
+
+    /** Seasons with gaps: only how many. */
+    data class Count(
+        val count: Int,
+    ) : SeerrSeasonSpan
+}
+
+/** One request, with the title Seerr's request list leaves out. [title] is empty when it couldn't be read. */
 data class SeerrRequestRow(
     val id: Int,
     val request: SeerrRequest,
@@ -109,56 +125,53 @@ data class SeerrRequestRow(
     val title: String,
     val posterPath: String?,
     val state: SeerrRequestState,
-    val subtitle: String,
+    val subtitle: SeerrRequestSubtitle,
 ) {
     val target: SeerrTarget get() = SeerrTarget(kind, tmdbId, title, posterPath)
 
-    /** Who asked: their Seerr display name. */
-    val requesterName: String get() = request.requestedBy?.name ?: "Unknown"
+    /** Who asked: their Seerr display name. Null when Seerr gave none. */
+    val requesterName: String? get() = request.requestedBy?.name
 
-    private val seasonNumbers: List<Int> get() =
-        request.seasons
-            .orEmpty()
-            .map { it.seasonNumber }
-            .sorted()
-
-    /** "Dune: Prophecy · S1" for a show request. */
-    val displayTitle: String
+    /** The seasons a show request asks for, "S1", "S1–3"; null for a movie. */
+    val seasonSpan: SeerrSeasonSpan?
         get() {
-            val seasons = seasonNumbers
-            if (kind != SeerrMediaKind.TV || seasons.isEmpty()) return title
-            return "$title · ${seasonSpan(seasons)}"
-        }
-
-    /** "Movie", "Series · S1–3". */
-    val kindLabel: String
-        get() {
-            if (kind != SeerrMediaKind.TV) return "Movie"
-            val seasons = seasonNumbers
-            return if (seasons.isEmpty()) "Series" else "Series · ${seasonSpan(seasons)}"
+            if (kind != SeerrMediaKind.TV) return null
+            val seasons =
+                request.seasons
+                    .orEmpty()
+                    .map { it.seasonNumber }
+                    .sorted()
+            if (seasons.isEmpty()) return null
+            val first = seasons.first()
+            val last = seasons.last()
+            return when {
+                seasons.size == 1 -> SeerrSeasonSpan.One(first)
+                last - first + 1 == seasons.size -> SeerrSeasonSpan.Range(first, last)
+                else -> SeerrSeasonSpan.Count(seasons.size)
+            }
         }
 
     /** The request's own state, as Seerr's request list words it. */
     val requestStatus: SeerrStatusLabel
         get() =
             when (request.requestStatus) {
-                SeerrRequestStatus.PENDING -> SeerrStatusLabel("Pending", SeerrBadge.PENDING)
-                SeerrRequestStatus.APPROVED -> SeerrStatusLabel("Approved", SeerrBadge.COMING)
-                SeerrRequestStatus.DECLINED -> SeerrStatusLabel("Declined", SeerrBadge.DECLINED)
-                SeerrRequestStatus.FAILED -> SeerrStatusLabel("Failed", SeerrBadge.DECLINED)
-                SeerrRequestStatus.COMPLETED -> SeerrStatusLabel("Completed", SeerrBadge.AVAILABLE)
-                null -> SeerrStatusLabel("Unknown", SeerrBadge.REQUEST)
+                SeerrRequestStatus.PENDING -> SeerrStatusLabel(SeerrStatusWord.PENDING, SeerrBadge.PENDING)
+                SeerrRequestStatus.APPROVED -> SeerrStatusLabel(SeerrStatusWord.APPROVED, SeerrBadge.COMING)
+                SeerrRequestStatus.DECLINED -> SeerrStatusLabel(SeerrStatusWord.DECLINED, SeerrBadge.DECLINED)
+                SeerrRequestStatus.FAILED -> SeerrStatusLabel(SeerrStatusWord.FAILED, SeerrBadge.DECLINED)
+                SeerrRequestStatus.COMPLETED -> SeerrStatusLabel(SeerrStatusWord.COMPLETED, SeerrBadge.AVAILABLE)
+                null -> SeerrStatusLabel(SeerrStatusWord.UNKNOWN, SeerrBadge.REQUEST)
             }
 
     /** Where the title itself stands; null when that adds nothing. */
     val mediaStatus: SeerrStatusLabel?
         get() =
             when (request.media?.mediaStatus) {
-                SeerrMediaStatus.AVAILABLE -> SeerrStatusLabel("Available", SeerrBadge.AVAILABLE)
-                SeerrMediaStatus.PARTIALLY_AVAILABLE -> SeerrStatusLabel("Partially Available", SeerrBadge.COMING)
-                SeerrMediaStatus.PROCESSING -> SeerrStatusLabel("Processing", SeerrBadge.COMING)
-                SeerrMediaStatus.DELETED -> SeerrStatusLabel("Deleted", SeerrBadge.DECLINED)
-                SeerrMediaStatus.BLOCKLISTED -> SeerrStatusLabel("Blocklisted", SeerrBadge.DECLINED)
+                SeerrMediaStatus.AVAILABLE -> SeerrStatusLabel(SeerrStatusWord.AVAILABLE, SeerrBadge.AVAILABLE)
+                SeerrMediaStatus.PARTIALLY_AVAILABLE -> SeerrStatusLabel(SeerrStatusWord.PARTIALLY_AVAILABLE, SeerrBadge.COMING)
+                SeerrMediaStatus.PROCESSING -> SeerrStatusLabel(SeerrStatusWord.PROCESSING, SeerrBadge.COMING)
+                SeerrMediaStatus.DELETED -> SeerrStatusLabel(SeerrStatusWord.DELETED, SeerrBadge.DECLINED)
+                SeerrMediaStatus.BLOCKLISTED -> SeerrStatusLabel(SeerrStatusWord.BLOCKLISTED, SeerrBadge.DECLINED)
                 else -> null
             }
 
@@ -166,13 +179,13 @@ data class SeerrRequestRow(
     val progress: Double? get() = SeerrRequestState.progress(request.media)
 
     /** "Requested Tue" / "Requested Nov 2". */
-    fun requestedLabel(
+    fun requested(
         now: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
-    ): String {
-        val date = SeerrDates.parse(request.createdAt) ?: return "Requested"
-        return "Requested ${SeerrRequestState.dayLabel(date, now, zone)}"
-    }
+    ) = SeerrRequestSubtitle.Dated(
+        SeerrRequestEvent.REQUESTED,
+        SeerrDates.parse(request.createdAt)?.let { SeerrRequestState.day(it, now, zone) },
+    )
 
     /** The same row with the request moved to [status] (an approve or decline, before the reload lands). */
     fun withStatus(status: SeerrRequestStatus): SeerrRequestRow {
@@ -194,37 +207,25 @@ data class SeerrRequestRow(
                 request = request,
                 kind = target.kind,
                 tmdbId = target.tmdbId,
-                title = known?.title ?: "Unknown title",
+                title = known?.title.orEmpty(),
                 posterPath = known?.posterPath,
                 state = SeerrRequestState.of(request),
                 subtitle = SeerrRequestState.subtitle(request, now),
             )
         }
-
-        private fun seasonSpan(seasons: List<Int>): String {
-            val first = seasons.first()
-            val last = seasons.last()
-            return when {
-                seasons.size == 1 -> "S$first"
-                last - first + 1 == seasons.size -> "S$first–$last"
-                else -> "${seasons.size} seasons"
-            }
-        }
     }
 }
 
 /** What the person may do to one request in the list. */
-enum class SeerrRequestAction(
-    val title: String,
-) {
-    APPROVE("Approve"),
-    DECLINE("Decline"),
+enum class SeerrRequestAction {
+    APPROVE,
+    DECLINE,
 
     /** The requester's own pending request. */
-    CANCEL("Cancel Request"),
+    CANCEL,
 
     /** MANAGE_REQUESTS: any request, whoever made it. */
-    DELETE("Delete Request"),
+    DELETE,
     ;
 
     val isDestructive: Boolean get() = this != APPROVE

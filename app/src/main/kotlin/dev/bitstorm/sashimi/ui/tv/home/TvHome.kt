@@ -56,6 +56,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -90,7 +91,6 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedCard
 import dev.bitstorm.sashimi.ui.util.asString
-import dev.bitstorm.sashimi.ui.wrapped.wrappedHomeTitle
 
 /** The first row starts just under the hero's faded edge. */
 private val FirstRowTop = 242.5.dp
@@ -169,6 +169,7 @@ private fun Rows(
     use24Hour: Boolean,
     onOpenChannel: (ChannelCard) -> Unit,
 ) {
+    val resources = LocalContext.current.resources
     if (allRows.none { it.isUsable }) {
         if (failure != null) {
             // In place of the phone's offline library, which a TV has no downloads for.
@@ -347,7 +348,7 @@ private fun Rows(
                             },
                             onWrappedMenu = { year, near ->
                                 openMenu =
-                                    OpenMenu(row.key, "$year", wrappedHomeTitle(year), near) {
+                                    OpenMenu(row.key, "$year", resources.getString(R.string.wrapped_home_title, year), near) {
                                         listOf(TvMenuRow(hideWrapped, Icons.Filled.VisibilityOff, onClick = onHideWrapped))
                                     }
                             },

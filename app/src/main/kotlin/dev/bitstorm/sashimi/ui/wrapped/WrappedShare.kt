@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.content.FileProvider
+import dev.bitstorm.sashimi.R
 import java.io.File
 
 /** Shares the summary card as a PNG through a cache-backed FileProvider. */
@@ -64,6 +65,6 @@ object WrappedShare {
         error: Throwable,
     ) {
         Log.w("WrappedShare", "share failed: ${error.javaClass.simpleName}")
-        Toast.makeText(context, "Couldn't share your year", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.wrapped_share_failed), Toast.LENGTH_SHORT).show()
     }
 }

@@ -139,23 +139,23 @@ object WatchlistV2 {
     fun key(hit: WatchlistSearchHit): String = listOf(hit.type, hit.tmdbId, hit.tvdbId, hit.imdbId, hit.itemId).joinToString("|")
 
     /** "2021 · 2h 35m · PG-13 · Science Fiction, Adventure · ★ 7.8": only what the provider knew. */
-    fun facts(details: WatchlistTitleDetails): List<String> =
+    fun facts(details: WatchlistTitleDetails): List<SpotlightFact> =
         buildList {
-            details.year?.let { add(it.toString()) }
+            details.year?.let { add(SpotlightFact.Text(it.toString())) }
             if (details.isSeries) {
-                details.seasonCount?.takeIf { it > 0 }?.let { add(if (it == 1) "1 season" else "$it seasons") }
+                details.seasonCount?.takeIf { it > 0 }?.let { add(SpotlightFact.Seasons(it)) }
             } else {
                 details.runtimeMinutes?.takeIf { it > 0 }?.let { add(ListSpotlight.runtime(it * Ticks.PER_MINUTE)) }
             }
-            details.officialRating?.takeIf { it.isNotBlank() }?.let { add(it) }
+            details.officialRating?.takeIf { it.isNotBlank() }?.let { add(SpotlightFact.Text(it)) }
             details.genres
                 ?.filter { it.isNotBlank() }
                 ?.takeIf { it.isNotEmpty() }
-                ?.let { add(it.joinToString(", ")) }
-            details.communityRating?.takeIf { it > 0 }?.let { add("★ ${"%.1f".format(java.util.Locale.US, it)}") }
+                ?.let { add(SpotlightFact.Text(it.joinToString(", "))) }
+            details.communityRating?.takeIf { it > 0 }?.let { add(SpotlightFact.Score(it)) }
         }
 
     /** A search result's second line: "2025 · Movie", "2017 · Show". */
-    fun hitLine(hit: WatchlistSearchHit): String =
-        listOfNotNull(hit.year?.toString(), if (hit.isSeries) "Show" else "Movie").joinToString(" · ")
+    fun hitFacts(hit: WatchlistSearchHit): List<SpotlightFact> =
+        listOfNotNull(hit.year?.let { SpotlightFact.Text(it.toString()) }, ListSpotlight.kind(hit.isSeries))
 }

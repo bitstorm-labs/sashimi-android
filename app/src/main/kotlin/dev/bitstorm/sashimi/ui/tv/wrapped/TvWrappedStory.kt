@@ -40,6 +40,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.wrapped.StoryMove
 import dev.bitstorm.sashimi.core.wrapped.StoryPosition
 import dev.bitstorm.sashimi.core.wrapped.Wrapped
@@ -128,6 +130,8 @@ internal fun TvWrappedStory(
     TvFirstFocus(focus)
     val isStill = remember { !ValueAnimator.areAnimatorsEnabled() }
     val colors = rememberStoryColors(wrapped, cards[index], posterUrl)
+    val nextLabel = stringResource(R.string.wrapped_next)
+    val closeLabel = stringResource(R.string.common_close)
     CompositionLocalProvider(LocalWrappedColors provides colors) {
         Box(
             Modifier
@@ -140,7 +144,7 @@ internal fun TvWrappedStory(
                 .semantics(mergeDescendants = true) {
                     liveRegion = LiveRegionMode.Polite
                     // A screen reader keeps the keys, and the cards don't turn by themselves then.
-                    onClick(if (index < cards.lastIndex) "Next" else "Close") {
+                    onClick(if (index < cards.lastIndex) nextLabel else closeLabel) {
                         next()
                         true
                     }
@@ -185,6 +189,6 @@ private fun PausedPill(modifier: Modifier) {
         Alignment.CenterVertically,
     ) {
         Icon(Icons.Filled.Pause, contentDescription = null, Modifier.size(14.dp), tint = color)
-        Text("Paused", color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(stringResource(R.string.wrapped_paused), color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }

@@ -15,10 +15,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.components.WideSize
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
@@ -39,7 +41,7 @@ internal fun TvWrappedCard(
     modifier = modifier,
     shape = RoundedCornerShape(8.dp),
     onLongClick = onLongClick,
-    onLongClickLabel = "More options",
+    onLongClickLabel = stringResource(R.string.lists_more_options),
     isHeld = isHeld,
     art = {
         Column(
@@ -63,7 +65,7 @@ internal fun TvWrappedCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            "See your year on Sashimi",
+            stringResource(R.string.wrapped_see_your_year),
             Modifier.fillMaxWidth().padding(top = 2.dp),
             color = SashimiTextSecondary,
             fontSize = 12.sp,

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ConnectPlexOutcome
@@ -93,7 +94,7 @@ fun ConnectPlexDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Connect Plex") },
+        title = { Text(stringResource(R.string.lists_connect_plex)) },
         text = {
             val message = error
             if (message != null) {
@@ -101,7 +102,7 @@ fun ConnectPlexDialog(
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(color = SashimiAccent)
-                    Text("Waiting for Plex…")
+                    Text(stringResource(R.string.lists_waiting_plex))
                 }
             }
         },
@@ -111,10 +112,10 @@ fun ConnectPlexDialog(
                     error = null
                     pin = null
                     attempt++
-                }) { Text("Try Again") }
+                }) { Text(stringResource(R.string.common_try_again)) }
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
