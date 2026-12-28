@@ -2,10 +2,12 @@ package dev.bitstorm.sashimi.ui.library
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.SideMenu
 import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.failed
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +19,7 @@ data class LibrariesUiState(
     val isLoading: Boolean = true,
     val libraries: List<JellyfinLibrary> = emptyList(),
     /** Set when the server did not answer: an outage must not read as "no libraries". */
-    val error: String? = null,
+    val error: UiText? = null,
 )
 
 /**
@@ -49,7 +51,7 @@ class LibrariesViewModel(
                         },
                         onFailure = { e ->
                             // Keep what was listed; only say it could not be refreshed.
-                            _state.value.copy(isLoading = false, error = failed(e, "Couldn't load your libraries."))
+                            _state.value.copy(isLoading = false, error = failed(e, R.string.library_list_load_failed))
                         },
                     )
             }

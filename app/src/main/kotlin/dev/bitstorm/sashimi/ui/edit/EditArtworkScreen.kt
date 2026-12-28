@@ -47,11 +47,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
 import dev.bitstorm.sashimi.core.edit.OfferedArtwork
@@ -64,6 +66,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 @Composable
@@ -100,10 +104,11 @@ internal fun EditArtworkPage(
     state: EditArtworkState,
     actions: ArtworkActions,
 ) {
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.resolve(context.resources))
             actions.onNoticeShown()
         }
     }
@@ -130,7 +135,7 @@ internal fun EditArtworkPage(
             when {
                 offers != null -> Offers(offers, state.isBusy, actions)
                 state.images != null -> Current(itemId, kinds, state.images, state.isBusy, actions)
-                state.failure != null -> CannotLoad(state.failure.after("Couldn't load the pictures."), actions.onRetry)
+                state.failure != null -> CannotLoad(state.failure.after(R.string.edit_pictures_load_failed).asString(), actions.onRetry)
                 else -> CircularProgressIndicator()
             }
             if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter), color = SashimiAccent)
@@ -248,7 +253,7 @@ private fun Offers(
                     when {
                         offers.failure != null ->
                             CannotLoad(
-                                offers.failure.after("Couldn't load what there is to choose from."),
+                                offers.failure.after(R.string.edit_choices_load_failed).asString(),
                                 { actions.onChoose(kind, offers.allLanguages) },
                                 Modifier,
                             )

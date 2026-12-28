@@ -1,11 +1,14 @@
 package dev.bitstorm.sashimi.ui.admin
 
+import android.app.Application
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.admin.AdminLoad
 import dev.bitstorm.sashimi.core.admin.CurrentUserDto
 import dev.bitstorm.sashimi.core.admin.SessionInfoDto
 import dev.bitstorm.sashimi.core.admin.UserPolicyDto
+import dev.bitstorm.sashimi.english
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -17,15 +20,20 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class AdminViewModelTest {
     @get:Rule
     val rule = ViewModelRule()
 
     private val server get() = rule.server
     private val gate = AdminGate()
-    private val late = mutableListOf<String>()
+    private val late = mutableListOf<UiText>()
     private val vm by lazy { AdminViewModel(server.client, gate, rule.appScope, elsewhere = { late += it }) }
     private val nell = SessionInfoDto(id = "nell", userName = "Nell")
 
@@ -65,7 +73,7 @@ class AdminViewModelTest {
             onScreen {
                 vm.stop(nell)
                 runCurrent()
-                assertEquals("Stopped Nell's stream.", vm.notice.value)
+                assertEquals("Stopped Nell's stream.", vm.notice.value?.english())
             }
             assertEquals(emptyList<String>(), late)
         }
@@ -85,7 +93,7 @@ class AdminViewModelTest {
             runCurrent()
             advanceTimeBy(60_000)
             assertEquals(1, late.size)
-            assertEquals("Couldn't do that", late.single().substringBefore(":"))
+            assertEquals("Couldn't do that", late.single().english().substringBefore(":"))
             assertNull(vm.notice.value)
         }
 

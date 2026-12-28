@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.detail.DetailRowButton
@@ -148,6 +150,7 @@ import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.blurUnless
 import dev.bitstorm.sashimi.ui.util.failed
 import dev.bitstorm.sashimi.ui.util.posterScrim
@@ -207,10 +210,11 @@ fun DetailScreen(
     androidx.compose.runtime.LaunchedEffect(state.deleted) {
         if (state.deleted) onBack()
     }
+    val context = LocalContext.current
     androidx.compose.runtime.LaunchedEffect(state.error) {
         state.error?.let {
             // Without a title, the page itself says why.
-            if (state.item != null) snackbar.showSnackbar(it)
+            if (state.item != null) snackbar.showSnackbar(it.resolve(context.resources))
             vm.consumeError()
         }
     }
@@ -306,7 +310,10 @@ fun DetailScreen(
                         item == null && state.isLoading ->
                             Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                         item == null ->
-                            CannotLoad(failed(state.failure ?: ServerFailure.ERROR, "Couldn't load this title."), vm::reload)
+                            CannotLoad(
+                                failed(state.failure ?: ServerFailure.ERROR, R.string.detail_title_load_failed).asString(),
+                                vm::reload,
+                            )
                         item.type == ItemType.SEASON ->
                             SeasonContent(state, item, isCompact, vm, onOpenDetail, libraryName, onPlayMain, heroOwner, compactScroll)
                         isCompact ->
@@ -690,6 +697,7 @@ private fun ActionButtons(
     onPlay: (Boolean) -> Unit,
     onTrailer: () -> Unit,
 ) {
+    val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val online by ServiceLocator.networkMonitor.isOnline.collectAsStateWithLifecycle()
     val server = LocalItemServer.current
@@ -707,7 +715,7 @@ private fun ActionButtons(
                 dev.bitstorm.sashimi.core.lists.AddToListTarget
                     .Library(item),
             onDismiss = { addingToList = false },
-            onResult = { scope.sayOn(snackbar, it) },
+            onResult = { scope.sayOn(snackbar, it, resources) },
         )
     }
     val capabilities = server.client.capabilities
@@ -934,7 +942,7 @@ private fun SeasonsSection(
         if (state.isLoadingEpisodes) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
         } else if (contentError != null && state.episodes.isEmpty()) {
-            CannotLoad(contentError, vm::retryContent, Modifier.fillMaxWidth().padding(vertical = 24.dp))
+            CannotLoad(contentError.asString(), vm::retryContent, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else if (state.episodes.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -1287,7 +1295,7 @@ private fun SeasonBody(
         if (state.isLoadingEpisodes && episodes.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
         } else if (contentError != null && episodes.isEmpty()) {
-            CannotLoad(contentError, onRetry, Modifier.fillMaxWidth().padding(vertical = 24.dp))
+            CannotLoad(contentError.asString(), onRetry, Modifier.fillMaxWidth().padding(vertical = 24.dp))
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 episodes.forEach { episode ->
@@ -1367,7 +1375,7 @@ private fun EpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
             episode.runTimeTicks?.let {
-                Text(Formatting.runtime(it), color = SashimiTextTertiary, fontSize = 12.sp)
+                Text(Formatting.runtime(it).asString(), color = SashimiTextTertiary, fontSize = 12.sp)
             }
         }
     }

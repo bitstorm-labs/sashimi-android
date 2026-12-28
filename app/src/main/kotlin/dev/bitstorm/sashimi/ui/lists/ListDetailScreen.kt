@@ -52,6 +52,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +62,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListItem
 import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.SharedList
@@ -71,6 +74,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** How the owner is editing the list's titles, if at all. */
@@ -99,7 +103,8 @@ fun ListDetailScreen(
         vm.onScreenResumed()
         onPauseOrDispose {}
     }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
     LaunchedEffect(state.deleted) { if (state.deleted) onBack() }
 
     Scaffold(
@@ -111,7 +116,7 @@ fun ListDetailScreen(
             when {
                 list == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 state.gone -> Message("This list is no longer available.")
-                list == null -> CannotLoad(state.error ?: "Couldn't load this list.", vm::retry)
+                list == null -> CannotLoad(state.error?.asString() ?: stringResource(R.string.lists_load_failed), vm::retry)
                 editMode != EditMode.NONE ->
                     EditTitles(list, editMode, isCompact, vm, onDone = { editMode = EditMode.NONE })
                 else ->

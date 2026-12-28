@@ -102,6 +102,7 @@ import dev.bitstorm.sashimi.ui.tv.person.TvServerMenu
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeerrCard
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 
 private val KeyboardWidth = 260.dp
 private val ResultsStart = 314.dp
@@ -392,7 +393,7 @@ private fun Results(
     focusRequester: FocusRequester,
     posters: @Composable (summary: String) -> Unit,
 ) {
-    val error = state.error
+    val error = state.error?.asString()
     // Of what was answered: the posters stay while the next search runs.
     val asked = "“${state.answeredQuery.trim().uppercase()}”"
     val nothingHere = "Nothing in your library for $asked"

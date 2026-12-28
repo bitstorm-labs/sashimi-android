@@ -37,7 +37,7 @@ sealed interface LinkPrompt {
  * after the person agrees ([LinkPrompt.Offer]), when Requests sign-in gets a
  * Plex token. The token is held in memory only while the person answers, then dropped.
  */
-class WatchlistPlexLinker(
+class WatchlistPlexLinker<M : Any>(
     private val service: WatchlistService,
     private val scope: CoroutineScope,
     /**
@@ -47,33 +47,35 @@ class WatchlistPlexLinker(
      * to its owner. The Watchlist's own Connect Plex is unaffected.
      */
     private val isAdmin: () -> Boolean,
+    /** What is said once a link is made, in the app's words ([M]). */
+    private val linkedNotice: M,
 ) {
     private val _prompt = MutableStateFlow<LinkPrompt?>(null)
     val prompt: StateFlow<LinkPrompt?> = _prompt.asStateFlow()
 
-    private class Notice(
-        val message: String,
+    private class Notice<M>(
+        val message: M,
         val person: String,
     )
 
     // Room for those that wait while something is playing.
-    private val said = MutableSharedFlow<Notice>(extraBufferCapacity = 16)
+    private val said = MutableSharedFlow<Notice<M>>(extraBufferCapacity = 16)
 
     /**
      * What to say on whichever page is open. While [isBusy], something is playing,
      * they wait. One meant for somebody who has since gone is dropped.
      */
-    fun notices(isBusy: Flow<Boolean> = flowOf(false)): Flow<String> =
+    fun notices(isBusy: Flow<Boolean> = flowOf(false)): Flow<M> =
         said.transform { notice ->
             isBusy.first { !it }
             if (notice.person == service.sessionKey()) emit(notice.message)
         }
 
     /** Says [message] on whichever page is open: the one it is about has been left. It names what it is about. */
-    fun notice(message: String) = say(message, service.sessionKey())
+    fun notice(message: M) = say(message, service.sessionKey())
 
     private fun say(
-        message: String,
+        message: M,
         person: String,
     ) {
         said.tryEmit(Notice(message, person))
@@ -250,7 +252,7 @@ class WatchlistPlexLinker(
             try {
                 when (val result = link(token, replace, turn)) {
                     is PlexLinkResult.Linked -> {
-                        if (replace || wasUnlinked) say(LINKED_NOTICE, person)
+                        if (replace || wasUnlinked) say(linkedNotice, person)
                         // Even a quiet relink of the same account can clear "Plex stopped syncing".
                         _changes.tryEmit(Unit)
                     }
@@ -298,8 +300,4 @@ class WatchlistPlexLinker(
     }
 
     override fun toString(): String = "WatchlistPlexLinker(prompt=${_prompt.value})"
-
-    companion object {
-        const val LINKED_NOTICE = "Your Watchlist now syncs with Plex"
-    }
 }

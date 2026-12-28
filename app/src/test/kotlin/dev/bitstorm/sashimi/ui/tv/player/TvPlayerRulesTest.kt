@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.core.playback.QualityOption
 import dev.bitstorm.sashimi.core.playback.SubtitleTrack
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,8 +23,8 @@ class TvPlayerRulesTest {
         assertTrue("switching quality", keepsScreenOn(playing.copy(isLoading = true, showPlayButton = true)))
         assertFalse(keepsScreenOn(playing.copy(showPlayButton = true)))
         assertTrue("a channel's break", keepsScreenOn(playing.copy(showPlayButton = true), isInBreak = true))
-        assertFalse(keepsScreenOn(playing.copy(error = "gone"), isInBreak = true))
-        assertFalse(keepsScreenOn(playing.copy(error = "gone", isLoading = true)))
+        assertFalse(keepsScreenOn(playing.copy(error = UiText.Raw("gone")), isInBreak = true))
+        assertFalse(keepsScreenOn(playing.copy(error = UiText.Raw("gone"), isLoading = true)))
     }
 
     @Test

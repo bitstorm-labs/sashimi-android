@@ -40,7 +40,7 @@ sealed interface PlexSetting {
  */
 class WatchlistPlexStatus(
     private val service: WatchlistService,
-    private val linker: WatchlistPlexLinker,
+    private val linker: WatchlistPlexLinker<*>,
     private val scope: CoroutineScope,
 ) {
     private val _setting = MutableStateFlow<PlexSetting?>(PlexSetting.Loading)

@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.channels
 
+import android.content.res.Resources
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -48,6 +49,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.Programme
@@ -113,9 +115,14 @@ internal fun ChannelReminder.status(now: Instant): String {
 }
 
 /** [status] for a screen reader: "Starts in 4 minutes on Late Films". */
-internal fun ChannelReminder.statusSpoken(now: Instant): String {
+internal fun ChannelReminder.statusSpoken(
+    now: Instant,
+    resources: Resources,
+): String {
     val minutes = minutesLeft(start, now)
-    return if (minutes > 0) "Starts in ${Formatting.spoken(minutes * SECONDS_PER_MINUTE)} on $channelName" else status(now)
+    if (minutes <= 0) return status(now)
+    val wait = Formatting.spoken(minutes * SECONDS_PER_MINUTE).resolve(resources)
+    return resources.getString(R.string.channels_reminder_starts_in_spoken, wait, channelName)
 }
 
 private val WholeDate = DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.US)

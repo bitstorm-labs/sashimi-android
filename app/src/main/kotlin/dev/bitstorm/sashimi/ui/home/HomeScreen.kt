@@ -87,6 +87,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.wrapped.WrappedHomeRow
 import dev.bitstorm.sashimi.ui.wrapped.routeTo
 import kotlinx.coroutines.launch
@@ -207,7 +209,7 @@ fun HomeScreen(
                     if (shuffleButton.isShown(LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT)) {
                         val serverId by session.activeServerId.collectAsStateWithLifecycle()
                         HomeShuffleMenu(HomeShuffle.offered(state.libraries), HomeShuffle.chosen(shuffleLibraries, serverId)) { library ->
-                            val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+                            val say: (UiText) -> Unit = { Toast.makeText(context, it.resolve(context.resources), Toast.LENGTH_LONG).show() }
                             scope.launch {
                                 vm
                                     .shuffleItem(library, ServiceLocator.appSettings.tvShuffleMode.value, say)
@@ -280,7 +282,7 @@ fun HomeScreen(
                 val homeError = state.error
                 if (homeError != null && !state.isLoading) {
                     item {
-                        CannotLoad(homeError, { vm.loadContent() }, Modifier.fillMaxWidth().height(300.dp))
+                        CannotLoad(homeError.asString(), { vm.loadContent() }, Modifier.fillMaxWidth().height(300.dp))
                     }
                 } else if (state.continueWatching.isEmpty() && state.libraries.isEmpty() && !state.isLoading) {
                     item {

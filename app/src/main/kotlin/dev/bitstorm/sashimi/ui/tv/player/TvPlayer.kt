@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.player
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -42,6 +43,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.playback.Chapters
 import dev.bitstorm.sashimi.core.playback.PlayerChapter
@@ -73,6 +76,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.delay
 
 /** Absolute item positions, asked for when needed: they move all the time. */
@@ -247,6 +251,7 @@ internal fun TvPlayer(
         val scrubbedTo = (shown.level as? PlayerControlsLevel.Scrubbing)?.headMs
         val skips = state.skipSegment?.takeIf { shown.skipHasFocus }?.let { SkipCountdown.label(it.type) }
         // Only after something has happened: a time that kept changing would be read out over the film.
+        val resources = LocalContext.current.resources
         val positionMs = remember(inputsHandled, state.showPlayButton, skips, item?.id, state.isLoading) { clock.positionMs() }
         Box(
             Modifier
@@ -258,8 +263,14 @@ internal fun TvPlayer(
                         if (state.isLoading) {
                             state.switchingTo ?: "Loading"
                         } else {
-                            skips ?: scrubbedTo?.let { listOfNotNull(spoken(it), Chapters.nameAt(chapters, it)).joinToString(". ") }
-                                ?: whereItIs(state.showPlayButton, positionMs)
+                            skips
+                                ?: scrubbedTo?.let {
+                                    listOfNotNull(
+                                        spoken(it, resources),
+                                        Chapters.nameAt(chapters, it),
+                                    ).joinToString(". ")
+                                }
+                                ?: whereItIs(state.showPlayButton, positionMs, resources)
                         }
                     onClick { true.also { onClicked() } }
                 }.focusRequester(base)
@@ -309,18 +320,26 @@ internal fun TvPlayer(
         state.error?.let {
             Box(
                 Modifier.fillMaxSize().ignoreHeldOk(),
-            ) { PlayerError(it, state.errorRetryable, actions.onRetry, actions.onExit) }
+            ) { PlayerError(it.asString(), state.errorRetryable, actions.onRetry, actions.onExit) }
         }
         if (state.upNext != null) Box(Modifier.fillMaxSize().ignoreHeldOk()) { upNext() }
     }
 }
 
-private fun spoken(positionMs: Long): String = Formatting.spoken(positionMs / 1_000)
+private fun spoken(
+    positionMs: Long,
+    resources: Resources,
+): String = Formatting.spoken(positionMs / 1_000).resolve(resources)
 
 private fun whereItIs(
     isPaused: Boolean,
     positionMs: Long,
-): String = (if (isPaused) "Paused, " else "Playing, ") + spoken(positionMs)
+    resources: Resources,
+): String =
+    resources.getString(
+        if (isPaused) R.string.player_tv_paused_at else R.string.player_tv_playing_at,
+        spoken(positionMs, resources),
+    )
 
 private val PlayKeys = setOf(Key.MediaPlay, Key.MediaPlayPause)
 private val MovingKeys = setOf(Key.MediaRewind, Key.MediaFastForward, Key.MediaSkipForward, Key.MediaSkipBackward)

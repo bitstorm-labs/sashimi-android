@@ -46,6 +46,7 @@ import dev.bitstorm.sashimi.ui.tv.requests.REQUEST_KEY
 import dev.bitstorm.sashimi.ui.tv.requests.TvRequestTitleActions
 import dev.bitstorm.sashimi.ui.tv.requests.TvSeasonPicker
 import dev.bitstorm.sashimi.ui.tv.requests.requestButton
+import dev.bitstorm.sashimi.ui.util.asString
 
 private const val WATCHLIST_KEY = "WATCHLIST"
 
@@ -127,7 +128,7 @@ internal fun TvWatchlistTitle(
             when (val found = state.details) {
                 TitleDetailsState.Loading -> null
                 TitleDetailsState.Unavailable -> "Details aren't available."
-                is TitleDetailsState.Failed -> found.message
+                is TitleDetailsState.Failed -> found.message.asString()
                 is TitleDetailsState.Ready -> found.details.source?.let { "Details from $it" }
             }
         Text(

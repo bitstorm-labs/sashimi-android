@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.plex
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.PlexSetting
 import dev.bitstorm.sashimi.core.plex.PlexAccount
 import dev.bitstorm.sashimi.core.plex.PlexSignOut
@@ -9,6 +10,8 @@ import dev.bitstorm.sashimi.core.plex.PlexSignOutImpact
 import dev.bitstorm.sashimi.core.plex.PlexSignOutResult
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.settings.UNFINISHED_DOWNLOADS_GO
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,16 +29,16 @@ class PlexAccountViewModel(
     /** Reads the account from the device. Where Plex isn't offered there is none to read. */
     private val load: suspend () -> Unit = { if (ServiceLocator.offersPlex) ServiceLocator.plexAccount.saved() },
     /** Says it on whichever page is open, once Settings has been left. */
-    private val sayElsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+    private val sayElsewhere: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     init {
         viewModelScope.launch { load() }
     }
 
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<UiText?>(null)
 
     /** Why it is still signed in. */
-    val message: StateFlow<String?> = _message.asStateFlow()
+    val message: StateFlow<UiText?> = _message.asStateFlow()
 
     /** It can take a while: a Watchlist's server may be slow to answer. */
     val isSigningOut: StateFlow<Boolean> = plex.isUnderWay
@@ -56,12 +59,10 @@ class PlexAccountViewModel(
             val problem =
                 when (plex.run(linkedAs)) {
                     PlexSignOutResult.SIGNED_OUT -> null
-                    PlexSignOutResult.WATCHLIST_STILL_LINKED ->
-                        "Couldn't disconnect your Watchlist from Plex, so nothing has changed: your servers and Requests " +
-                            "are still signed in too. Try again."
+                    PlexSignOutResult.WATCHLIST_STILL_LINKED -> uiText(R.string.plex_sign_out_watchlist_still_linked)
                     // Whoever reads this may not be the one who began it.
                     PlexSignOutResult.STOPPED -> PLEX_SIGN_OUT_STOPPED
-                    PlexSignOutResult.STILL_SIGNED_IN -> "Couldn't sign out of Plex on this device. Try again."
+                    PlexSignOutResult.STILL_SIGNED_IN -> uiText(R.string.plex_sign_out_failed)
                 }
             if (viewModelScope.isActive) _message.value = problem else problem?.let(sayElsewhere)
         }
@@ -69,8 +70,7 @@ class PlexAccountViewModel(
 }
 
 internal const val SIGNING_OUT_OF_PLEX = "Signing out of Plex…"
-internal const val PLEX_SIGN_OUT_STOPPED =
-    "Signing out of Plex stopped because the server or user was changed. You're still signed in to Plex."
+internal val PLEX_SIGN_OUT_STOPPED = uiText(R.string.plex_sign_out_stopped)
 
 /** What the account is for. */
 internal fun plexAccountText(hasWatchlist: Boolean): String =

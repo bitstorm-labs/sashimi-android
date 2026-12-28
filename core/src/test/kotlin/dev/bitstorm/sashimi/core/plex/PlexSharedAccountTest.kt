@@ -72,7 +72,7 @@ class PlexSharedAccountTest {
         JellyfinClient(deviceId = "test", httpClient = OkHttpClient.Builder().addInterceptor(jellyfin).build()).also {
             it.configure(serverUrl = "http://stub.local", accessToken = "token", userId = "me")
         }
-    private val linker = WatchlistPlexLinker(WatchlistService(jellyfinClient), scope, isAdmin = { true })
+    private val linker = WatchlistPlexLinker(WatchlistService(jellyfinClient), scope, isAdmin = { true }, linkedNotice = "linked")
     private val watchlist = WatchlistConnectPlex(PlexPinSignIn(settings, ::plexPins, 0), linker, accounts)
 
     private fun plexTv(

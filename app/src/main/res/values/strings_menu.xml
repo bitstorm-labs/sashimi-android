@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="menu_play_no_episode">Couldn\'t find an episode to play.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_mark_watched_failed">Couldn\'t mark %1$s as watched.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_mark_unwatched_failed">Couldn\'t mark %1$s as unwatched.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_reset_progress_failed">Couldn\'t reset progress on %1$s.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_add_favorite_failed">Couldn\'t add %1$s to Favorites.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_remove_favorite_failed">Couldn\'t remove %1$s from Favorites.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="menu_refresh_failed">Couldn\'t refresh %1$s.</string>
+    <string name="menu_action_failed">Couldn\'t do that.</string>
+</resources>

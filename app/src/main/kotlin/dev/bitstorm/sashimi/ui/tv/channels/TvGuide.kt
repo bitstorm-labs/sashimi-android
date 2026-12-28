@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
@@ -104,6 +105,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
@@ -225,7 +227,7 @@ internal fun TvGuide(
                         onReminders = { showsReminders = true },
                     ) { picked = it }
                 failure != null ->
-                    TvCannotLoad(failure, "the guide", isTrying = state.isLoading, actions.onRetry, onBack = onClose)
+                    TvCannotLoad(failure, TvPage.GUIDE, isTrying = state.isLoading, actions.onRetry, onBack = onClose)
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 else ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -253,6 +255,7 @@ private fun Week(
     onReminders: () -> Unit,
     onPick: (PickedProgramme) -> Unit,
 ) {
+    val resources = LocalContext.current.resources
     val pages = rows.map { GuidePage(it.programmes, turnedTo[it.id] ?: jump?.target, time, CARDS) }
     // Where to begin: the channel that plays, else the first that has anything planned.
     val startRow =
@@ -341,13 +344,13 @@ private fun Week(
                     // What it has been turned to: the focus stays on the arrow, and nothing else says so.
                     // Without the time left, or TalkBack would say it again every minute.
                     pages[index].shown.firstOrNull()?.let {
-                        "From ${it.title}, ${if (it.isOnAt(time)) "now" else it.airsSpoken(time, use24Hour)}"
+                        "From ${it.title}, ${if (it.isOnAt(time)) "now" else it.airsSpoken(time, use24Hour, resources)}"
                     },
                     Modifier.padding(sides),
                     { actions.onTurn(row.id, it) },
                 ) { slot, programme ->
                     ProgrammeCard(
-                        programme.spoken(row.channel, time, use24Hour),
+                        programme.spoken(row.channel, time, use24Hour, resources),
                         programme,
                         programme.airs(time, use24Hour),
                         isOn = programme.isOnAt(time),

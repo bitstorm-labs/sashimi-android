@@ -19,6 +19,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,13 +37,17 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.asString
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MetadataRow(item: BaseItemDto) {
-    val parts = Formatting.detailMetadata(item)
+    val context = LocalContext.current
+    // Read so that a change of language composes this again.
+    LocalConfiguration.current
+    val parts = Formatting.detailMetadata(item).map { it.resolve(context.resources) }
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
-    val endsAt = item.runTimeTicks?.let { Formatting.endsAt(it, use24Hour) }
+    val endsAt = item.runTimeTicks?.let { Formatting.endsAt(it, use24Hour) }?.asString()
 
     if (parts.isNotEmpty() || endsAt != null) {
         // FlowRow: at a large font scale a plain Row squeezed "Ends at" into a
@@ -161,7 +167,7 @@ internal fun AudioBadge(
 ) {
     val logo = audioLogoRes(codec)
     if (logo == null) {
-        MediaBadge("${Formatting.codec(codec)} ${Formatting.channels(channels)}")
+        MediaBadge("${Formatting.codec(codec)} ${Formatting.channels(channels).asString()}")
         return
     }
     Row(
@@ -181,7 +187,7 @@ internal fun AudioBadge(
             colorFilter = ColorFilter.tint(Color.White),
             modifier = Modifier.height(10.dp),
         )
-        Text(Formatting.channels(channels), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text(Formatting.channels(channels).asString(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

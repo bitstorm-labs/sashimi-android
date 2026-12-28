@@ -1,7 +1,7 @@
 package dev.bitstorm.sashimi.core.quickconnect
 
 import dev.bitstorm.sashimi.core.network.JellyfinError
-import dev.bitstorm.sashimi.core.network.SignInMessages
+import dev.bitstorm.sashimi.core.network.SignInFailure
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -153,7 +153,7 @@ class QuickConnectApprovalTest {
             client.answer = Result.success(false)
             model.setCode("482917")
             model.approve()
-            assertEquals(QuickConnectPhase.Failed(QuickConnectApproval.NOT_FOUND_MESSAGE), state.phase)
+            assertEquals(QuickConnectPhase.Failed(QuickConnectFailure.CodeNotFound), state.phase)
         }
 
     @Test
@@ -162,7 +162,7 @@ class QuickConnectApprovalTest {
             client.answer = Result.failure(JellyfinError.HttpError(404))
             model.setCode("000000")
             model.approve()
-            assertEquals(QuickConnectPhase.Failed("Code not found or expired"), state.phase)
+            assertEquals(QuickConnectPhase.Failed(QuickConnectFailure.CodeNotFound), state.phase)
         }
 
     @Test
@@ -230,8 +230,8 @@ class QuickConnectApprovalTest {
     fun `400 404 and 500 all read as an unknown or used code`() {
         for (status in listOf(400, 404, 500)) {
             assertEquals(
-                QuickConnectApproval.NOT_FOUND_MESSAGE,
-                QuickConnectApproval.message(JellyfinError.HttpError(status)),
+                QuickConnectFailure.CodeNotFound,
+                QuickConnectApproval.failure(JellyfinError.HttpError(status)),
             )
         }
     }
@@ -239,28 +239,28 @@ class QuickConnectApprovalTest {
     @Test
     fun `a refused approval says Quick Connect may be off, not wrong password`() {
         assertEquals(
-            "The server refused the approval. Quick Connect may be turned off.",
-            QuickConnectApproval.message(JellyfinError.InvalidCredentials),
+            QuickConnectFailure.ApprovalRefused,
+            QuickConnectApproval.failure(JellyfinError.InvalidCredentials),
         )
     }
 
     @Test
-    fun `a network failure uses the shared sign-in copy`() {
+    fun `a network failure uses the shared sign-in reason`() {
         assertEquals(
-            SignInMessages.UNREACHABLE,
-            QuickConnectApproval.message(JellyfinError.NetworkError(UnknownHostException("host"))),
+            QuickConnectFailure.SignIn(SignInFailure.UNREACHABLE),
+            QuickConnectApproval.failure(JellyfinError.NetworkError(UnknownHostException("host"))),
         )
     }
 
     @Test
     fun `anything else falls back to the client's own message`() {
         assertEquals(
-            JellyfinError.DecodingError.userMessage,
-            QuickConnectApproval.message(JellyfinError.DecodingError),
+            QuickConnectFailure.Server(JellyfinError.DecodingError),
+            QuickConnectApproval.failure(JellyfinError.DecodingError),
         )
         assertEquals(
-            "Something went wrong. Please try again.",
-            QuickConnectApproval.message(IllegalStateException("boom")),
+            QuickConnectFailure.Unknown,
+            QuickConnectApproval.failure(IllegalStateException("boom")),
         )
     }
 }

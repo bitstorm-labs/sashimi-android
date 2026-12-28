@@ -17,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,7 +44,10 @@ import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
+import dev.bitstorm.sashimi.ui.util.uiPlural
 
 /** The viewer's settings that change how a title's facts read. */
 data class TvDetailSettings(
@@ -140,14 +145,17 @@ private fun Facts(
 ) {
     val isSeries = item.type == ItemType.SERIES
     FactRow(Modifier.padding(top = 6.dp)) {
-        Fact(tvFacts(state, item).joinToString(" • "))
+        val context = LocalContext.current
+        // Read so that a change of language composes this again.
+        LocalConfiguration.current
+        Fact(tvFacts(state, item).joinToString(" • ") { it.resolve(context.resources) })
         if (isSeries) {
             Ratings(state, item, separator = true)
             Status(state, item)
         } else {
             item.runTimeTicks?.let { Formatting.endsAt(it, settings.use24Hour) }?.let {
                 Dot()
-                Fact(it, EndsColor)
+                Fact(it.asString(), EndsColor)
             }
         }
     }
@@ -171,12 +179,12 @@ private fun Facts(
 internal fun tvFacts(
     state: DetailUiState,
     item: BaseItemDto,
-): List<String> {
+): List<UiText> {
     if (item.type != ItemType.SERIES) return Formatting.detailMetadata(item)
     // Specials aren't a season anyone counts.
     val count = state.seasons.count { it.indexNumber != 0 }.takeIf { it > 0 } ?: item.childCount
-    val seasons = count?.takeIf { it > 0 }?.let { if (it == 1) "1 Season" else "$it Seasons" }
-    return listOfNotNull(item.productionYear?.toString(), seasons)
+    val seasons = count?.takeIf { it > 0 }?.let { uiPlural(R.plurals.detail_seasons, it) }
+    return listOfNotNull(item.productionYear?.toString()?.let(UiText::Raw), seasons)
 }
 
 @Composable

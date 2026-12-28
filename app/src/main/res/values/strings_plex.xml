@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="plex_sign_in_start_failed">Couldn\'t start Plex sign-in. Try again.</string>
+    <string name="plex_code_expired">The Plex code expired. Try again.</string>
+    <string name="plex_sign_in_rejected">Plex didn\'t accept that sign-in. Try again.</string>
+    <string name="plex_unreachable">Couldn\'t reach Plex. Try again.</string>
+    <string name="plex_sign_out_watchlist_still_linked">Couldn\'t disconnect your Watchlist from Plex, so nothing has changed: your servers and Requests are still signed in too. Try again.</string>
+    <string name="plex_sign_out_stopped">Signing out of Plex stopped because the server or user was changed. You\'re still signed in to Plex.</string>
+    <string name="plex_sign_out_failed">Couldn\'t sign out of Plex on this device. Try again.</string>
+    <string name="plex_watchlist_linked">Your Watchlist now syncs with Plex</string>
+</resources>

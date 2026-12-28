@@ -89,6 +89,7 @@ fun SeerrTitleScreen(
     val watchlistAvailable by vm.watchlistAvailable.collectAsStateWithLifecycle()
     var addingToList by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
+    val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
 
     Box(modifier.fillMaxSize()) {
@@ -179,7 +180,7 @@ fun SeerrTitleScreen(
         AddToListDialog(
             target = AddToListTarget.Seerr(details),
             onDismiss = { addingToList = false },
-            onResult = { scope.sayOn(snackbar, it) },
+            onResult = { scope.sayOn(snackbar, it, resources) },
         )
     }
 

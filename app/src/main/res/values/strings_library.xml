@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_list_load_failed">Couldn\'t load your libraries.</string>
+    <string name="library_load_failed">Couldn\'t load this library.</string>
+    <string name="library_jump_failed">Couldn\'t jump to that letter.</string>
+</resources>

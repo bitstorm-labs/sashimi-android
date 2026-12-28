@@ -8,13 +8,15 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import dev.bitstorm.sashimi.R
+import java.io.Serializable
 
 /**
  * Words that are not yet in a language. What outlives a screen (a view model's state, a message
  * on its way) holds one of these, so a change of the app's language shows at once; the screen
- * turns it into text. An argument that is itself a [UiText] is resolved first.
+ * turns it into text. An argument that is itself a [UiText] is resolved first. Serializable, so
+ * `rememberSaveable` can keep one (args are numbers, strings and UiText).
  */
-sealed interface UiText {
+sealed interface UiText : Serializable {
     data class Res(
         @param:StringRes val id: Int,
         val args: List<Any> = emptyList(),

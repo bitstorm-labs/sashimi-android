@@ -100,7 +100,7 @@ class SignInTimeoutTest {
         val error = failureOf { client.getPublicSystemInfo() }
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
 
-        assertEquals(SignInMessages.TIMED_OUT, signInFailureMessage(error))
+        assertEquals(SignInFailure.TIMED_OUT, signInFailure(error))
         // One 500ms attempt. The browsing budget (30s read, 3 retries) would take minutes.
         assertTrue("took ${elapsedMs}ms", elapsedMs < 3_000)
     }
@@ -112,7 +112,7 @@ class SignInTimeoutTest {
         val error = failureOf { client.authenticate("user", "pw") }
         val elapsedMs = (System.nanoTime() - started) / 1_000_000
 
-        assertEquals(SignInMessages.TIMED_OUT, signInFailureMessage(error))
+        assertEquals(SignInFailure.TIMED_OUT, signInFailure(error))
         assertTrue("took ${elapsedMs}ms", elapsedMs < 3_000)
     }
 
@@ -122,7 +122,7 @@ class SignInTimeoutTest {
         val client = client().apply { configure("http://127.0.0.1:$port") }
         val error = failureOf { client.getPublicSystemInfo() }
 
-        assertEquals(SignInMessages.REFUSED, signInFailureMessage(error))
+        assertEquals(SignInFailure.REFUSED, signInFailure(error))
     }
 
     @Test
@@ -130,7 +130,7 @@ class SignInTimeoutTest {
         val client = client().apply { configure(respondingServer("401 Unauthorized")) }
         val error = failureOf { client.authenticate("user", "wrong") }
 
-        assertEquals(SignInMessages.WRONG_CREDENTIALS, signInFailureMessage(error))
+        assertEquals(SignInFailure.WRONG_CREDENTIALS, signInFailure(error))
     }
 
     @Test
@@ -139,6 +139,6 @@ class SignInTimeoutTest {
         val client = client().apply { configure(url) }
         val error = failureOf { client.getPublicSystemInfo() }
 
-        assertEquals(SignInMessages.CERTIFICATE_REJECTED, signInFailureMessage(error))
+        assertEquals(SignInFailure.CERTIFICATE_REJECTED, signInFailure(error))
     }
 }

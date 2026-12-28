@@ -105,7 +105,7 @@ fun TvDetailScreen(
     LaunchedEffect(state.error) {
         state.error?.let {
             // Without a title, the page itself says why.
-            if (state.item != null) TvToast.show(context, it, isFailure = true)
+            if (state.item != null) TvToast.show(context, it.resolve(context.resources), isFailure = true)
             vm.consumeError()
         }
     }

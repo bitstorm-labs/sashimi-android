@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lists_no_episodes">This show has no episodes to add yet.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_made_without_title">“%1$s” was made, but this title couldn\'t be added to it.</string>
+    <string name="lists_only_maker_changes">Only the person who made this list can change it.</string>
+    <string name="lists_gone">This list is no longer available.</string>
+    <string name="lists_unreachable">Couldn\'t reach your server.</string>
+    <string name="lists_server_problem">Your server had a problem.</string>
+    <string name="lists_watchlist_forbidden">Your server doesn\'t allow it.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_create_failed_named">Couldn\'t create “%1$s”.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_change_failed_named">Couldn\'t change “%1$s”.</string>
+    <!-- %1$s is the name of a list; public: everyone on the server sees it. -->
+    <string name="lists_server_kept_public">The server kept “%1$s” public. Try again.</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_server_kept_private">The server kept “%1$s” private. Try again.</string>
+    <!-- %1$s is a title, %2$s the name of a list. -->
+    <string name="lists_move_failed_named">Couldn\'t move “%1$s” in “%2$s”.</string>
+    <string name="lists_added_to_watchlist">Added to Watchlist</string>
+    <string name="lists_already_on_watchlist">Already on Watchlist</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_added_to">Added to %1$s</string>
+    <!-- %1$s is the name of a list. -->
+    <string name="lists_already_on">Already on %1$s</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_add_failed_named">Couldn\'t add “%1$s”.</string>
+    <string name="lists_plex_disconnect_failed">Couldn\'t disconnect Plex from your Watchlist.</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_watchlist_add_failed_named">Couldn\'t add “%1$s” to your Watchlist.</string>
+    <!-- %1$s is a title. -->
+    <string name="lists_watchlist_remove_failed_named">Couldn\'t remove “%1$s” from your Watchlist.</string>
+    <string name="lists_details_load_failed">Couldn\'t load the details.</string>
+    <string name="lists_watchlist_card_hide_failed">Couldn\'t hide the Watchlist\'s Plex card.</string>
+    <string name="lists_nothing_to_play">Nothing to play yet.</string>
+    <string name="lists_no_watchlist">Your server doesn\'t have a Watchlist.</string>
+    <string name="lists_watchlist_load_failed">Couldn\'t load your Watchlist.</string>
+    <string name="lists_load_failed">Couldn\'t load this list.</string>
+    <string name="lists_picker_unreachable">Can\'t reach your server.</string>
+    <string name="lists_picker_load_failed">Couldn\'t load your lists.</string>
+    <string name="lists_deleted_or_unshared">It was deleted, or is no longer shared with you.</string>
+</resources>

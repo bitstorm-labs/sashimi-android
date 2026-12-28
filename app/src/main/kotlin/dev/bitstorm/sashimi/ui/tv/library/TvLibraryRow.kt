@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -66,7 +68,9 @@ internal fun TvLibraryRow(
         Name(cardTitle(item), isBold = isDetailed)
         if (isDetailed) {
             val showsRating = LocalShowReviewRatings.current
-            val facts = remember(item, showsRating) { LibraryFacts(item, showsRating) }
+            val context = LocalContext.current
+            val language = LocalConfiguration.current
+            val facts = remember(item, showsRating, language) { LibraryFacts(item, showsRating, context.resources) }
             if (facts.shown.isNotEmpty()) Detail(facts.shown, lines = 1, facts.spoken)
             item.overview?.takeIf { it.isNotBlank() }?.let { Detail(it, lines = 2) }
         }

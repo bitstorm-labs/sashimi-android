@@ -28,6 +28,8 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 
 internal const val UNENCRYPTED_SIGN_IN = "This server uses http://, so your sign-in is sent unencrypted."
 
@@ -96,7 +98,7 @@ private fun Status(phase: QuickConnectSignInPhase) {
             when (phase) {
                 is QuickConnectSignInPhase.Waiting -> "Waiting for approval…"
                 QuickConnectSignInPhase.Expired -> "Code expired"
-                is QuickConnectSignInPhase.Failed -> phase.message
+                is QuickConnectSignInPhase.Failed -> phase.failure.words.asString()
                 QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
                 QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
             },

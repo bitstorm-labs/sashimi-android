@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.home
 
+import android.app.Application
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
@@ -10,13 +11,20 @@ import dev.bitstorm.sashimi.core.seerr.SeerrMediaKind
 import dev.bitstorm.sashimi.core.seerr.SeerrRequest
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestRow
 import dev.bitstorm.sashimi.core.seerr.SeerrRequestState
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class TvHomeRowTest {
     private val movies = HomeRowConfig.library("m", "Movies")
     private val videos = HomeRowConfig.library("y", "YouTube - Videos")
@@ -115,14 +123,14 @@ class TvHomeRowTest {
     @Test
     fun `Continue Watching says when it failed, unless it still has cards to show`() {
         val configs = listOf(HomeRowConfig.continueWatching(), movies)
-        val failed = HomeUiState(error = "Couldn't load it.", libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
+        val failed = HomeUiState(error = UiText.Raw("Couldn't load it."), libraries = listOf(JellyfinLibrary(id = "m", name = "Movies")))
         val shown = tvHomeRows(configs, failed, emptyMap(), emptyMap()).first()
-        assertEquals("Couldn't load it.", shown.notice)
+        assertEquals("Couldn't load it.", shown.notice?.english())
 
         val kept = tvHomeRows(configs, failed.copy(continueWatching = listOf(item)), emptyMap(), emptyMap()).first()
         assertNull(kept.notice)
         // The whole page says that the server can't be reached; one row needn't.
-        val unreachable = tvHomeRows(configs, HomeUiState(error = "down"), emptyMap(), emptyMap())
+        val unreachable = tvHomeRows(configs, HomeUiState(error = UiText.Raw("down")), emptyMap(), emptyMap())
         assertEquals(listOf("Recently Added Movies"), unreachable.map { it.title })
     }
 

@@ -102,7 +102,7 @@ fun TvDashboardScreen(
     }
     LaunchedEffect(notice) {
         notice?.let {
-            TvToast.show(context, it)
+            TvToast.show(context, it.resolve(context.resources))
             vm.clearNotice()
         }
     }

@@ -24,6 +24,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.MediaSession
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.cast.CastHandBack
 import dev.bitstorm.sashimi.core.cast.CastPlayback
 import dev.bitstorm.sashimi.core.cast.CastRequest
@@ -108,7 +109,10 @@ import dev.bitstorm.sashimi.playback.RoutedAudioOutput
 import dev.bitstorm.sashimi.ui.cast.castMessage
 import dev.bitstorm.sashimi.ui.downloads.OfflineImages
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.exhaustedWords
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -130,7 +134,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 data class PlayerUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
     val title: String = "",
     val subtitle: String? = null,
     val streamInfo: StreamInfo? = null,
@@ -666,7 +670,7 @@ class PlayerViewModel(
                 if (it.error != null) {
                     it
                 } else {
-                    val error = failed(ServerFailure.of(answer.exceptionOrNull()), "Couldn't load this title.")
+                    val error = failed(ServerFailure.of(answer.exceptionOrNull()), R.string.player_title_load_failed)
                     it.copy(isLoading = false, error = error, errorRetryable = true)
                 }
             }
@@ -826,7 +830,7 @@ class PlayerViewModel(
         hasMoved = false
         val entity =
             downloads.downloadedItem(key) ?: run {
-                _state.update { it.copy(isLoading = false, error = "Could not load download.") }
+                _state.update { it.copy(isLoading = false, error = uiText(R.string.player_download_load_failed)) }
                 return
             }
         val item = OfflineReconstruction.asBaseItemDto(entity)
@@ -1209,11 +1213,11 @@ class PlayerViewModel(
     }
 
     /** Never an exception's own text: that is a resolved host name or an OkHttp internal. Plex's refusal is written for the viewer. */
-    private fun negotiationFailed(error: Throwable): String =
+    private fun negotiationFailed(error: Throwable): UiText =
         when (error) {
-            is PlexError.PlaybackRefused -> error.userMessage
+            is PlexError.PlaybackRefused -> UiText.Raw(error.userMessage)
             is PlexError.Network -> NEGOTIATION_FAILED_MESSAGE
-            is PlexError -> failed(ServerFailure.of(error), "Couldn't play this title.")
+            is PlexError -> failed(ServerFailure.of(error), R.string.player_title_play_failed)
             else -> NEGOTIATION_FAILED_MESSAGE
         }
 
@@ -1566,7 +1570,7 @@ class PlayerViewModel(
                 if (file != null) {
                     prepareLocal(local, file)
                 } else {
-                    _state.update { it.copy(isLoading = false, error = "Could not load download.") }
+                    _state.update { it.copy(isLoading = false, error = uiText(R.string.player_download_load_failed)) }
                 }
             }
             return
@@ -1588,7 +1592,7 @@ class PlayerViewModel(
         if (isLocalPlayback || item == null || source == null) {
             // A file on disk has no ladder: there is nothing to lower.
             _state.update {
-                it.copy(isLoading = false, errorRetryable = true, error = PlaybackRecoveryPlan.exhaustedMessage(failure))
+                it.copy(isLoading = false, errorRetryable = true, error = failure.exhaustedWords)
             }
             return
         }
@@ -1608,7 +1612,7 @@ class PlayerViewModel(
                     isLoading = false,
                     switchingTo = null,
                     errorRetryable = true,
-                    error = PlaybackRecoveryPlan.exhaustedMessage(failure),
+                    error = failure.exhaustedWords,
                 )
             }
             return
@@ -2246,7 +2250,7 @@ class PlayerViewModel(
                 if (file != null) {
                     prepareLocal(local, file, startTicksOverride = 0)
                 } else {
-                    _state.update { it.copy(isLoading = false, error = "Could not load download.") }
+                    _state.update { it.copy(isLoading = false, error = uiText(R.string.player_download_load_failed)) }
                 }
             }
             return
@@ -2371,7 +2375,7 @@ class PlayerViewModel(
             val found = answer.getOrNull()
             if (found == null) {
                 val error =
-                    answer.exceptionOrNull()?.let { failed(ServerFailure.of(it), "Couldn't tune in to this channel.") }
+                    answer.exceptionOrNull()?.let { failed(ServerFailure.of(it), R.string.player_channel_tune_failed) }
                         ?: OFF_AIR_MESSAGE
                 _channel.update { it?.copy(showsBar = false) }
                 _state.update { it.copy(isLoading = false, switchingTo = null, error = error, errorRetryable = true) }
@@ -2644,17 +2648,17 @@ class PlayerViewModel(
         const val SEEK_INCREMENT_MS = 10_000L
         private const val END_SLACK_MS = 2_000L
 
-        const val OFF_AIR_MESSAGE = "This channel is off the air right now."
+        val OFF_AIR_MESSAGE = uiText(R.string.player_off_air)
         private const val CHANNEL_BAR_MS = 6_000L
         private const val NEXT_PROGRAMME_TRIES = 5
         private const val NEXT_PROGRAMME_RETRY_MS = 5_000L
-        private const val CONNECT_FAILED_OFFER_MESSAGE = "Can't connect to server. Download this item to watch offline."
+        private val CONNECT_FAILED_OFFER_MESSAGE = uiText(R.string.player_connect_failed_offer_download)
         internal const val OTHER_SERVER_MESSAGE = "This download is from another server."
 
         /** The server is no longer saved, or signed out. */
         internal const val NO_SERVER_MESSAGE = "To change the quality, sign in to the server this download is from."
-        const val CONNECT_FAILED_MESSAGE = "Can't reach your server. Check that it's running, then try again."
-        const val NEGOTIATION_FAILED_MESSAGE = "Couldn't reach the server to start playback."
+        val CONNECT_FAILED_MESSAGE = uiText(R.string.player_connect_failed)
+        val NEGOTIATION_FAILED_MESSAGE = uiText(R.string.player_negotiation_failed)
 
         // Media-session artwork (notification / lock screen); the system scales it.
         private const val MEDIA_SESSION_ARTWORK_WIDTH = 600

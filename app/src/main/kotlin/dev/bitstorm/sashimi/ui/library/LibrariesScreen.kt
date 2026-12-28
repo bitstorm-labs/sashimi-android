@@ -34,6 +34,7 @@ import dev.bitstorm.sashimi.ui.channels.rememberHasChannels
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Libraries tab: the list of media libraries. Port of PhoneLibrariesTab. */
 @Composable
@@ -78,7 +79,7 @@ fun LibrariesScreen(
             when {
                 error != null ->
                     item(key = "error") {
-                        CannotLoad(error, vm::load, Modifier.fillMaxWidth().padding(vertical = 32.dp))
+                        CannotLoad(error.asString(), vm::load, Modifier.fillMaxWidth().padding(vertical = 32.dp))
                     }
                 state.isLoading && state.libraries.isEmpty() ->
                     item(key = "loading") {

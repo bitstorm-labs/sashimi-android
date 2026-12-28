@@ -36,6 +36,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -391,7 +392,7 @@ class TvDetailTest {
 
     @Test
     fun `a season's episodes that fail to load offer Try Again, and focus is never lost`() {
-        show(seriesState.copy(episodes = emptyList(), contentError = "Couldn't load the episodes."))
+        show(seriesState.copy(episodes = emptyList(), contentError = UiText.Raw("Couldn't load the episodes.")))
         tv.press(KEYCODE_DPAD_DOWN, times = 2)
         assertFocused("Try Again")
         tv.press(KEYCODE_DPAD_CENTER)
@@ -463,7 +464,7 @@ class TvDetailTest {
         show(seasonState.copy(episodes = emptyList(), isLoadingEpisodes = true))
         assertFocused("Play")
         tv.press(KEYCODE_DPAD_CENTER)
-        state = seasonState.copy(episodes = emptyList(), contentError = "Couldn't load the episodes.")
+        state = seasonState.copy(episodes = emptyList(), contentError = UiText.Raw("Couldn't load the episodes."))
         idle()
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("play", "play"), done)

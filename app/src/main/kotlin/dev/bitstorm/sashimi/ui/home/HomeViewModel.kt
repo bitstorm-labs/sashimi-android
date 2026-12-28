@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.ContinueWatchingHides
 import dev.bitstorm.sashimi.core.home.ContinueWatchingSource
 import dev.bitstorm.sashimi.core.home.HomeRowConfig
@@ -21,7 +22,9 @@ import dev.bitstorm.sashimi.core.util.mapBounded
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.library.shuffled
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,7 +59,7 @@ data class HomeUiState(
      * whenever the server was down -- an outage presented as an empty account,
      * with no error, no retry and no clue what to do.
      */
-    val error: String? = null,
+    val error: UiText? = null,
     /** What the libraries failed on. Without them there is nothing to show; anything less is said in its own row. */
     val failure: ServerFailure? = null,
     val continueWatching: List<BaseItemDto> = emptyList(),
@@ -115,7 +118,7 @@ class HomeViewModel(
     private val isOnline: StateFlow<Boolean> = ServiceLocator.networkMonitor.isOnline,
     private val sharedLists: () -> SharedListsService = { ServiceLocator.sharedLists },
     /** Says it on whichever page is open, or once the film has ended. */
-    private val elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+    private val elsewhere: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) : ViewModel() {
     // Loading from the start: the first load is launched after the first
     // frame, and a not-loading empty state drew "Start watching something to
@@ -165,7 +168,7 @@ class HomeViewModel(
     suspend fun shuffleItem(
         library: JellyfinLibrary,
         mode: TvShuffleMode,
-        say: (String) -> Unit,
+        say: (UiText) -> Unit,
     ): BaseItemDto? {
         if (shuffling != null) return null
         val mine = Any()
@@ -316,7 +319,7 @@ class HomeViewModel(
                 continueWatchingDeferred.cancel()
                 if (!isCurrent()) return@runCatchingCancellable
                 val failure = ServerFailure.ofServer(librariesResult.exceptionOrNull())
-                val error = failed(failure, "Couldn't load your library.")
+                val error = failed(failure, R.string.home_library_load_failed)
                 _state.update { it.copy(isLoading = false, error = error, failure = failure) }
                 return@runCatchingCancellable
             }
@@ -332,7 +335,7 @@ class HomeViewModel(
             // The libraries answered but Continue Watching did not: the rows
             // still show, with a retry, rather than an empty row that reads as
             // "nothing to continue". A row already on screen is kept.
-            val cwError = if (cw == null) "Couldn't load Continue Watching." else null
+            val cwError = if (cw == null) uiText(R.string.home_continue_watching_load_failed) else null
             _state.update {
                 it.copy(
                     isLoading = false,
@@ -358,7 +361,7 @@ class HomeViewModel(
         }.onFailure {
             if (!isCurrent()) return@onFailure
             _state.update {
-                it.copy(isLoading = false, error = "Something went wrong loading your library.", failure = ServerFailure.ERROR)
+                it.copy(isLoading = false, error = uiText(R.string.home_library_failed_unexpectedly), failure = ServerFailure.ERROR)
             }
         }
     }
@@ -485,7 +488,7 @@ class HomeViewModel(
                 when (result) {
                     is ContinueWatchingHides.Result.Removed -> _removals.tryEmit(RemovalNotice.Removed(result.receipt))
                     is ContinueWatchingHides.Result.Failed ->
-                        sayFailed(RemovalNotice.Failed, "Couldn't remove “${item.rowTitle}” from Continue Watching. Try again.")
+                        sayFailed(RemovalNotice.Failed, uiText(R.string.home_remove_continue_failed_named, item.rowTitle))
                 }
                 load()
             } finally {
@@ -502,7 +505,7 @@ class HomeViewModel(
             val restored = runCatchingCancellable { hides.undo(client, receipt) }
             client.checkSession()
             if (restored.isFailure) {
-                sayFailed(RemovalNotice.UndoFailed, "Couldn't put “${receipt.item.rowTitle}” back in Continue Watching. Try again.")
+                sayFailed(RemovalNotice.UndoFailed, uiText(R.string.home_restore_continue_failed_named, receipt.item.rowTitle))
             }
             load()
         }
@@ -511,7 +514,7 @@ class HomeViewModel(
     /** On Home, or, when the viewer has left it, [late], which names the title. */
     private fun sayFailed(
         notice: RemovalNotice,
-        late: String,
+        late: UiText,
     ) {
         if (_removals.subscriptionCount.value > 0) _removals.tryEmit(notice) else elsewhere(late)
     }

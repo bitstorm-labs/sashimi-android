@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.lists
 
+import android.content.res.Resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,11 +36,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.lists.AddToListError
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -55,7 +61,7 @@ import kotlinx.coroutines.launch
 fun AddToListDialog(
     target: AddToListTarget,
     onDismiss: () -> Unit,
-    onResult: (String) -> Unit,
+    onResult: (UiText) -> Unit,
 ) {
     val vm: AddToListViewModel = viewModel(key = "add-to-list-${target.key}", factory = AddToListViewModel.Factory(target))
     val state by vm.state.collectAsStateWithLifecycle()
@@ -85,7 +91,14 @@ fun AddToListDialog(
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 when {
                     state.isLoading -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
-                    state.error != null -> Text(state.error.orEmpty(), color = SashimiTextTertiary)
+                    state.error != null ->
+                        Text(
+                            state.error
+                                ?.words
+                                ?.asString()
+                                .orEmpty(),
+                            color = SashimiTextTertiary,
+                        )
                     state.showsLists && state.rows.isEmpty() && state.watchlist == null ->
                         Text(
                             "You have no lists yet.",
@@ -186,8 +199,17 @@ internal fun pickerMeta(list: dev.bitstorm.sashimi.core.lists.SharedList): Strin
 /** Shows [message] on the page that asked, or where the viewer is now once they have left it. */
 internal fun CoroutineScope.sayOn(
     snackbar: SnackbarHostState?,
-    message: String,
-    elsewhere: (String) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
+    message: UiText,
+    resources: Resources,
+    elsewhere: (UiText) -> Unit = { ServiceLocator.watchlistLinker.notice(it) },
 ) {
-    if (isActive && snackbar != null) launch { snackbar.showSnackbar(message) } else elsewhere(message)
+    if (isActive && snackbar != null) launch { snackbar.showSnackbar(message.resolve(resources)) } else elsewhere(message)
 }
+
+/** Why the picker has nothing to pick from. */
+internal val AddToListError.words: UiText
+    get() =
+        when (this) {
+            is AddToListError.Failed -> listsErrorMessage(cause)
+            AddToListError.NoWatchlist -> uiText(R.string.lists_no_watchlist)
+        }

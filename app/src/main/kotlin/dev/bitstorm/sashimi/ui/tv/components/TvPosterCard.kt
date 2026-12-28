@@ -57,6 +57,7 @@ import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 internal val PosterSize = DpSize(110.dp, 165.dp)
@@ -239,9 +240,10 @@ private fun Progress(
         Icon(Icons.Filled.PlayArrow, contentDescription = null, Modifier.size(14.dp), tint = SashimiLink)
         item.runTimeTicks?.let {
             val played = item.userData?.playbackPositionTicks ?: 0L
+            val spoken = Formatting.remainingSpoken(it, played).asString()
             Text(
-                Formatting.remaining(it, played),
-                Modifier.semantics { text = AnnotatedString(Formatting.remainingSpoken(it, played)) },
+                Formatting.remaining(it, played).asString(),
+                Modifier.semantics { text = AnnotatedString(spoken) },
                 color = RemainingColor,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,

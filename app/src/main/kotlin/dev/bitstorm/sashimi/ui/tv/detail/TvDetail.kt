@@ -54,6 +54,7 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.playKey
 import dev.bitstorm.sashimi.ui.tv.focus.TvBringIntoViewSpec
@@ -65,6 +66,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** What a title page can do, so it can be tested without a server. */
 class TvDetailActions(
@@ -144,7 +146,7 @@ internal fun TvDetail(
             if (failure == null) {
                 CircularProgressIndicator(color = SashimiAccent)
             } else {
-                TvCannotLoad(failure, "this title", state.isLoading, actions.onRetry, actions.onBack)
+                TvCannotLoad(failure, TvPage.TITLE, state.isLoading, actions.onRetry, actions.onBack)
             }
         }
         return
@@ -375,7 +377,7 @@ private fun Episodes(
                 }
             }
             state.isLoadingEpisodes -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
-            error != null -> CouldNotLoad(error, actions.onRetry, Modifier.align(Alignment.Center), focusRequester)
+            error != null -> CouldNotLoad(error.asString(), actions.onRetry, Modifier.align(Alignment.Center), focusRequester)
         }
     }
 }

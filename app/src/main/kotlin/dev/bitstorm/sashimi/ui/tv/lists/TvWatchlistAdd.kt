@@ -80,6 +80,7 @@ import dev.bitstorm.sashimi.ui.tv.search.TvKeyboard
 import dev.bitstorm.sashimi.ui.tv.search.TvSearchField
 import dev.bitstorm.sashimi.ui.tv.search.typeInto
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** Finds titles to add to the Watchlist: the phone's view model behind Search's keyboard. */
@@ -163,7 +164,7 @@ internal fun TvWatchlistAdd(
                 state.unavailable -> Note("Your server can't search for titles to add yet.")
                 state.error != null ->
                     CouldNotLoad(
-                        state.error,
+                        state.error.asString(),
                         // The button goes at once, and Compose would pick a key of its own.
                         onRetry = {
                             keyboard.requestFocus()

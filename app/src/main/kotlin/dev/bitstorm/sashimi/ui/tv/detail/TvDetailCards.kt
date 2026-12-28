@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.detail
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -130,7 +132,7 @@ internal fun TvEpisodeCard(
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            tvEpisodeCaption(episode, isYouTube),
+            tvEpisodeCaption(episode, isYouTube, LocalContext.current.resources),
             Modifier.fillMaxWidth().padding(top = 1.dp),
             color = CaptionColor,
             fontSize = 11.sp,
@@ -145,6 +147,7 @@ internal fun TvEpisodeCard(
 internal fun tvEpisodeCaption(
     episode: BaseItemDto,
     isYouTube: Boolean,
+    resources: Resources,
 ): String {
     val season = episode.parentIndexNumber
     val number = episode.indexNumber
@@ -154,7 +157,7 @@ internal fun tvEpisodeCaption(
             season != null && number != null -> "S$season:E$number"
             else -> null
         }
-    return listOfNotNull(lead, episode.runTimeTicks?.let { Formatting.runtimeMinutes(it) }).joinToString(" • ")
+    return listOfNotNull(lead, episode.runTimeTicks?.let { Formatting.runtimeMinutes(it).resolve(resources) }).joinToString(" • ")
 }
 
 @Composable

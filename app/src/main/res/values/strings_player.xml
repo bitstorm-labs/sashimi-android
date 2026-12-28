@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read out by TalkBack on the TV. %1$s is the position, "1 hour 5 minutes". -->
+    <string name="player_tv_paused_at">Paused, %1$s</string>
+    <!-- Read out by TalkBack on the TV. %1$s is the position, "1 hour 5 minutes". -->
+    <string name="player_tv_playing_at">Playing, %1$s</string>
+    <!-- In place of the picture. A sentence; why follows it. -->
+    <string name="player_title_load_failed">Couldn\'t load this title.</string>
+    <string name="player_title_play_failed">Couldn\'t play this title.</string>
+    <string name="player_channel_tune_failed">Couldn\'t tune in to this channel.</string>
+    <string name="player_download_load_failed">Could not load download.</string>
+    <string name="player_off_air">This channel is off the air right now.</string>
+    <string name="player_connect_failed_offer_download">Can\'t connect to server. Download this item to watch offline.</string>
+    <string name="player_connect_failed">Can\'t reach your server. Check that it\'s running, then try again.</string>
+    <string name="player_negotiation_failed">Couldn\'t reach the server to start playback.</string>
+    <string name="player_failure_link">Your connection can\'t keep up with this video right now. Check the network and try again.</string>
+    <string name="player_failure_decode">This video can\'t be played on this device, even after converting it.</string>
+    <string name="player_failure_other">Playback stopped unexpectedly.</string>
+</resources>

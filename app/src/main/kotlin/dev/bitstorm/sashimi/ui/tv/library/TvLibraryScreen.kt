@@ -17,6 +17,7 @@ import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvSlowOpen
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.UiText
 
 /** One library on a TV: the phone's view model behind a grid for a remote. */
 @Composable
@@ -38,7 +39,7 @@ fun TvLibraryScreen(
         onOpenDetail(itemId, route.libraryName)
     }
     val context = LocalContext.current
-    val say: (String) -> Unit = { TvToast.show(context, it, isFailure = true) }
+    val say: (UiText) -> Unit = { TvToast.show(context, it.resolve(context.resources), isFailure = true) }
     val menu = rememberTvItemMenu(onPlay = onPlay, onChanged = vm::refreshAfterAction)
     TvLibrary(
         state = state,

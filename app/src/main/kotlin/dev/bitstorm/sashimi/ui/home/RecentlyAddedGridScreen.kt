@@ -13,12 +13,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.cleanedYouTubeTitle
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.components.PosterGrid
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.failed
 
 /**
@@ -55,7 +57,7 @@ fun RecentlyAddedGridScreen(
             // Not an empty grid: that reads as "nothing was added".
             loaded == null ->
                 CannotLoad(
-                    failed(answer.exceptionOrNull(), "Couldn't load these titles."),
+                    failed(answer.exceptionOrNull(), R.string.home_recently_added_load_failed).asString(),
                     { attempt += 1 },
                     Modifier.fillMaxSize().padding(padding),
                 )

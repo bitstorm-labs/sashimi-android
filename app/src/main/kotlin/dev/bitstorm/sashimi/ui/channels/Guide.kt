@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.channels
 
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -109,9 +110,10 @@ internal fun Programme.airs(
 internal fun Programme.airsSpoken(
     now: Instant,
     use24Hour: Boolean,
+    resources: Resources,
     zone: ZoneId = ZoneId.systemDefault(),
 ): String {
-    if (isOnAt(now)) return "now, ${timeLeftSpoken(end, now)}"
+    if (isOnAt(now)) return "now, ${timeLeftSpoken(end, now, resources)}"
     val time = clockTime(start, use24Hour)
     val day = start.atZone(zone)
     return if (day.toLocalDate() == now.atZone(zone).toLocalDate()) time else "${WholeWeekday.format(day)} $time"
@@ -140,7 +142,17 @@ internal fun Programme.spoken(
     channel: VirtualChannel,
     now: Instant,
     use24Hour: Boolean,
-): String = listOfNotNull(channel.name, title, detail, "new".takeIf { isNew }, airsSpoken(now, use24Hour)).joinToString(", ")
+    resources: Resources,
+): String =
+    listOfNotNull(
+        channel.name,
+        title,
+        detail,
+        "new".takeIf {
+            isNew
+        },
+        airsSpoken(now, use24Hour, resources = resources),
+    ).joinToString(", ")
 
 private val RailColors =
     listOf(

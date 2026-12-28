@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="home_library_load_failed">Couldn\'t load your library.</string>
+    <string name="home_continue_watching_load_failed">Couldn\'t load Continue Watching.</string>
+    <string name="home_library_failed_unexpectedly">Something went wrong loading your library.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="home_remove_continue_failed_named">Couldn\'t remove “%1$s” from Continue Watching. Try again.</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="home_restore_continue_failed_named">Couldn\'t put “%1$s” back in Continue Watching. Try again.</string>
+    <string name="home_recently_added_load_failed">Couldn\'t load these titles.</string>
+</resources>

@@ -34,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.AddToListTarget
 import dev.bitstorm.sashimi.core.lists.AddToListUiState
 import dev.bitstorm.sashimi.core.lists.SharedList
@@ -51,6 +53,7 @@ import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.lists.AddToListViewModel
 import dev.bitstorm.sashimi.ui.lists.pickerMeta
+import dev.bitstorm.sashimi.ui.lists.words
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -67,6 +70,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvRowHighlight
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** Add to List for a title's page: the phone's view model, in a side panel. [onDone] closes it; the caller moves focus back. */
 @Composable
@@ -82,8 +88,8 @@ internal fun TvAddToListPanel(
     var isOpen by remember { mutableStateOf(true) }
     DisposableEffect(Unit) { onDispose { isOpen = false } }
     val person = remember { TvToast.person }
-    val done: (String, Boolean) -> Unit = { message, isFailure ->
-        TvToast.show(context, message, isFailure, person = person)
+    val done: (UiText, Boolean) -> Unit = { message, isFailure ->
+        TvToast.show(context, message.resolve(context.resources), isFailure, person = person)
         if (isOpen) onDone()
     }
     TvAddToList(
@@ -178,11 +184,16 @@ internal fun TvAddToList(
                     )
                 }
             }
-            val error = state.error
+            val error = state.error?.words?.asString()
             when {
                 failure != null -> {
                     val isUnreachable = failure == ServerFailure.UNREACHABLE
-                    val why = if (isUnreachable) "Can't reach your server." else "Couldn't load your lists. ${failure.hint}"
+                    val why =
+                        if (isUnreachable) {
+                            stringResource(R.string.lists_picker_unreachable)
+                        } else {
+                            failure.after(R.string.lists_picker_load_failed).asString()
+                        }
                     Text(
                         why,
                         Modifier.announced(),

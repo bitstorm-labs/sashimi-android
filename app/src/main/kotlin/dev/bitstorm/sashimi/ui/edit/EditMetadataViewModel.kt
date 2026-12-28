@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.edit
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.edit.ItemEdit
 import dev.bitstorm.sashimi.core.network.JellyfinClient
@@ -9,6 +10,8 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,7 +25,7 @@ data class EditMetadataState(
     val isSaving: Boolean = false,
     val isSaved: Boolean = false,
     /** Why it wasn't saved. */
-    val notice: String? = null,
+    val notice: UiText? = null,
     /** Somebody else has signed in: this page is nobody's any more. */
     val isOver: Boolean = false,
 ) {
@@ -69,7 +72,7 @@ class EditMetadataViewModel(
                 client.updateItem(itemId, edit.over(before, client.getItemToEdit(itemId)))
             }.onSuccess { _state.update { it.copy(isSaving = false, isSaved = true) } }
                 .onFailure { error ->
-                    val notice = failureOf(error).after("Couldn't save your changes.")
+                    val notice = failureOf(error).after(R.string.edit_save_failed)
                     _state.update { it.copy(isSaving = false, notice = notice) }
                 }
         }

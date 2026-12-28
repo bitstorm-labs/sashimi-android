@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.auth
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,6 +62,9 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextField
 import dev.bitstorm.sashimi.ui.tv.focus.TvTextFieldState
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 
 private val FormWidth = 410.dp
 
@@ -291,13 +296,14 @@ private fun QuickConnectStep(
                 WaitingForApproval(phase.code)
             }
             QuickConnectSignInPhase.Expired -> Ended("Code expired", SashimiCaution)
-            is QuickConnectSignInPhase.Failed -> Ended(phase.message, MaterialTheme.colorScheme.error)
+            is QuickConnectSignInPhase.Failed -> Ended(phase.failure.words.asString(), MaterialTheme.colorScheme.error)
             QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> Progress("Signing in…")
             QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> Progress("Getting a code…")
         }
     }
     val unencrypted = UNENCRYPTED_SIGN_IN.takeIf { isUnencryptedServerUrl(state.normalizedUrl) }
     if (unencrypted != null) Text(unencrypted, color = SashimiTextSecondary, fontSize = 12.sp)
+    val resources = LocalContext.current.resources
     val first = remember { FocusRequester() }
     // The retry button comes and goes: take focus with it, so there is always one to press.
     LaunchedEffect(retry != null) { first.requestFocus() }
@@ -305,7 +311,7 @@ private fun QuickConnectStep(
     val focused =
         Modifier.focusRequester(first).semantics {
             stateDescription =
-                listOfNotNull(spokenStatus(phase), unencrypted).joinToString(" ")
+                listOfNotNull(spokenStatus(phase, resources), unencrypted).joinToString(" ")
         }
     Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         if (retry != null) {
@@ -322,11 +328,14 @@ private fun QuickConnectStep(
 }
 
 /** All that the step shows, for TalkBack. The code digit by digit, not as a number in the hundreds of thousands. */
-private fun spokenStatus(phase: QuickConnectSignInPhase): String =
+private fun spokenStatus(
+    phase: QuickConnectSignInPhase,
+    resources: Resources,
+): String =
     when (phase) {
         is QuickConnectSignInPhase.Waiting -> "Your code is ${phase.code.toList().joinToString(" ")}. $CODE_HELP"
         QuickConnectSignInPhase.Expired -> "Code expired"
-        is QuickConnectSignInPhase.Failed -> phase.message
+        is QuickConnectSignInPhase.Failed -> phase.failure.words.resolve(resources)
         QuickConnectSignInPhase.SigningIn, QuickConnectSignInPhase.SignedIn -> "Signing in…"
         QuickConnectSignInPhase.Idle, QuickConnectSignInPhase.Requesting -> "Getting a code…"
     }
@@ -370,10 +379,10 @@ private fun Ended(
 ) = Text(text, Modifier.width(FormWidth * 1.5f), color = color, fontSize = 20.sp, textAlign = TextAlign.Center)
 
 @Composable
-private fun ErrorLine(text: String?) {
+private fun ErrorLine(text: UiText?) {
     if (text != null) {
         Text(
-            text,
+            text.asString(),
             Modifier.announced().padding(top = 12.dp).width(FormWidth),
             color = MaterialTheme.colorScheme.error,
             fontSize = 14.sp,

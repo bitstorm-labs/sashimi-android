@@ -15,7 +15,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.Lifecycle
-import dev.bitstorm.sashimi.core.network.SignInMessages
+import dev.bitstorm.sashimi.core.network.SignInFailure
+import dev.bitstorm.sashimi.core.quickconnect.QuickConnectFailure
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.ShownCode
 import dev.bitstorm.sashimi.core.server.FoundServer
@@ -25,6 +26,8 @@ import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.ui.auth.AuthUiState
 import dev.bitstorm.sashimi.ui.auth.assertIsWhole
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.words
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -167,9 +170,9 @@ class TvSignInTest {
         tv.compose.waitForIdle()
         assertEquals("Use Username and Password", tv.focusedText())
 
-        phase = QuickConnectSignInPhase.Failed("No luck")
+        phase = QuickConnectSignInPhase.Failed(QuickConnectFailure.TurnedOff)
         tv.compose.waitForIdle()
-        assertShows("No luck")
+        assertShows("Quick Connect is turned off on this server.")
         assertEquals("Try Again", tv.focusedText())
     }
 
@@ -333,7 +336,7 @@ class TvSignInTest {
         tv.press(KEYCODE_DPAD_DOWN)
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals("a search holds nothing up", listOf("connect"), done)
-        state = state.copy(errorMessage = SignInMessages.UNREACHABLE)
+        state = state.copy(errorMessage = SignInFailure.UNREACHABLE.words)
         tv.compose.waitForIdle()
         assertEquals("Connect", tv.focusedText())
     }
@@ -361,7 +364,7 @@ class TvSignInTest {
         val named = connected.copy(normalizedUrl = "https://jellyfin.example.com")
         show(AuthUiState())
         tv.screenshot("signin-server")
-        state = AuthUiState(serverUrl = "jellyfin.example.com", errorMessage = SignInMessages.UNREACHABLE)
+        state = AuthUiState(serverUrl = "jellyfin.example.com", errorMessage = SignInFailure.UNREACHABLE.words)
         tv.screenshot("signin-server-error")
         state = AuthUiState()
         search =
@@ -397,7 +400,7 @@ class TvSignInTest {
         assertEquals("Get New Code", tv.focusedText())
         assertTrue(tv.focusedState().orEmpty().startsWith("Code expired"))
         phase = QuickConnectSignInPhase.Idle
-        state = connected.copy(errorMessage = "Wrong username or password.")
+        state = connected.copy(errorMessage = UiText.Raw("Wrong username or password."))
         tv.compose.waitForIdle()
         assertEquals("Wrong username or password.", tv.announced().last())
     }

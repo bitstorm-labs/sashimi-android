@@ -1,8 +1,10 @@
 package dev.bitstorm.sashimi.ui.detail
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.detail.SimilarTitles
@@ -24,8 +26,12 @@ import dev.bitstorm.sashimi.core.server.requireJellyfin
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.components.words
 import dev.bitstorm.sashimi.ui.util.OptimisticToggle
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
 import dev.bitstorm.sashimi.ui.util.failed
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +62,7 @@ data class DetailUiState(
     // "More Like This" (#253): movies and series only; empty hides the row.
     val similar: List<BaseItemDto> = emptyList(),
     val deleted: Boolean = false,
-    val error: String? = null,
+    val error: UiText? = null,
     /** Why there is no [item] to show; stays while it is asked for again. */
     val failure: ServerFailure? = null,
     /**
@@ -64,7 +70,7 @@ data class DetailUiState(
      * episode list's place with a retry; a series page with no seasons and no
      * message read as a show with nothing in it.
      */
-    val contentError: String? = null,
+    val contentError: UiText? = null,
 ) {
     val isSeries get() = item?.type == ItemType.SERIES
     val isEpisode get() = item?.type == ItemType.EPISODE
@@ -170,7 +176,13 @@ class DetailViewModel(
                         contentLoaded = true
                         return@launch
                     }
-                    _state.update { it.copy(isLoading = false, error = failed(failure, "Couldn't load this title."), failure = failure) }
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            error = failed(failure, R.string.detail_title_load_failed),
+                            failure = failure,
+                        )
+                    }
                     return@launch
                 }
                 // Asked for before the viewer marked it: the mark on screen is newer.
@@ -242,7 +254,10 @@ class DetailViewModel(
         _state.update {
             it.copy(
                 seasons = seasons,
-                contentError = answer.exceptionOrNull()?.takeIf { seasons.isEmpty() }?.let { e -> why(e, "Couldn't load the seasons.") },
+                contentError =
+                    answer.exceptionOrNull()?.takeIf { seasons.isEmpty() }?.let { e ->
+                        why(e, R.string.detail_seasons_load_failed)
+                    },
             )
         }
         if (fetched == null && seasons.isEmpty()) return
@@ -369,8 +384,8 @@ class DetailViewModel(
 
     private fun why(
         error: Throwable?,
-        what: String,
-    ) = failed(ServerFailure.of(error), what)
+        @StringRes what: Int,
+    ) = failed(ServerFailure.of(error), uiText(what))
 
     /** The content error's Try Again: the seasons if there are none, else the selected season. */
     fun retryContent() {
@@ -416,7 +431,7 @@ class DetailViewModel(
         // A full reload while this was in flight owns the state now.
         if (generation != loadGeneration) return
         if (episodes == null) {
-            val why = why(answer.exceptionOrNull(), "Couldn't load the episodes.")
+            val why = why(answer.exceptionOrNull(), R.string.detail_episodes_load_failed)
             // Not an empty season. A failed refresh of the season on screen
             // keeps its list; another season's list must not stay under this
             // season's tab, so that one empties.
@@ -465,7 +480,11 @@ class DetailViewModel(
                     episodes = EpisodeListState.withPlayed(it.episodes, item.id, now),
                 )
             }
-            if (failure != null) sayFailed("mark it as ${if (newState) "watched" else "unwatched"}", failure)
+            if (failure !=
+                null
+            ) {
+                sayFailed(if (newState) R.string.detail_mark_watched_failed else R.string.detail_mark_unwatched_failed, failure)
+            }
         }
     }
 
@@ -485,7 +504,7 @@ class DetailViewModel(
             runCatchingCancellable {
                 if (played) client.markPlayed(seasonId) else client.markUnplayed(seasonId)
             }.onFailure {
-                sayFailed("mark the season as ${if (played) "watched" else "unwatched"}", it)
+                sayFailed(if (played) R.string.detail_mark_season_watched_failed else R.string.detail_mark_season_unwatched_failed, it)
                 return@launch
             }
             refreshAfterSeasonChange(item.id, seriesId)
@@ -529,7 +548,7 @@ class DetailViewModel(
                 client.requireJellyfin().run { if (makeFavorite) markFavorite(item.id) else removeFavorite(item.id) }
             }.onFailure {
                 // The heart did not change; say why, or the tap looks ignored.
-                sayFailed(if (makeFavorite) "add it to Favorites" else "remove it from Favorites", it)
+                sayFailed(if (makeFavorite) R.string.detail_add_favorite_failed else R.string.detail_remove_favorite_failed, it)
                 return@launch
             }
             runCatchingCancellable { client.getItem(item.id) }.getOrNull()?.let { fresh ->
@@ -553,21 +572,21 @@ class DetailViewModel(
     suspend fun playTarget(): ItemContextActions.PlayTarget? {
         playTargetId()?.let { return ItemContextActions.PlayTarget(it, fromBeginning = false) }
         val item = _state.value.item ?: return null
-        return ItemContextActions.playTarget(client, item, ::say)
+        return ItemContextActions.playTarget(client, item) { say(it.words) }
     }
 
-    private fun say(error: String) = _state.update { it.copy(error = error) }
+    private fun say(error: UiText) = _state.update { it.copy(error = error) }
 
     private fun sayFailed(
-        what: String,
+        @StringRes what: Int,
         failure: Throwable,
-    ) = say(ServerFailure.of(failure).after("Couldn't $what."))
+    ) = say(ServerFailure.of(failure).after(what))
 
     /** First local trailer item id for the Trailer button. Null, with an error to show, when there is none. */
     suspend fun firstLocalTrailerId(): String? =
         runCatchingCancellable { client.getLocalTrailers(itemId).firstOrNull()?.id }
-            .onSuccess { if (it == null) say("The trailer is no longer on your server.") }
-            .onFailure { sayFailed("play the trailer", it) }
+            .onSuccess { if (it == null) say(uiText(R.string.detail_trailer_gone)) }
+            .onFailure { sayFailed(R.string.detail_play_trailer_failed, it) }
             .getOrNull()
 
     /** Re-fetch after returning from the player so progress/watched state refreshes. */
@@ -598,8 +617,8 @@ class DetailViewModel(
         val item = _state.value.item ?: return null
         val seriesId = if (item.type == ItemType.SERIES) item.id else item.seriesId ?: return null
         return runCatchingCancellable { client.getRandomItem(seriesId, listOf(ItemType.EPISODE)) }
-            .onSuccess { if (it == null) say("There's nothing to shuffle here.") }
-            .onFailure { sayFailed("start Shuffle", it) }
+            .onSuccess { if (it == null) say(uiText(R.string.common_nothing_to_shuffle)) }
+            .onFailure { sayFailed(R.string.common_start_shuffle_failed, it) }
             .getOrNull()
     }
 
@@ -607,7 +626,7 @@ class DetailViewModel(
         val item = _state.value.item ?: return
         viewModelScope.launch {
             runCatchingCancellable { client.requireJellyfin().refreshMetadata(item.id) }.onFailure {
-                sayFailed("refresh the metadata", it)
+                sayFailed(R.string.detail_refresh_metadata_failed, it)
                 return@launch
             }
             delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
@@ -622,7 +641,7 @@ class DetailViewModel(
         viewModelScope.launch {
             runCatchingCancellable { client.requireJellyfin().deleteItem(item.id) }
                 .onSuccess { _state.update { it.copy(deleted = true) } }
-                .onFailure { sayFailed("delete it", it) }
+                .onFailure { sayFailed(R.string.detail_delete_failed, it) }
         }
     }
 

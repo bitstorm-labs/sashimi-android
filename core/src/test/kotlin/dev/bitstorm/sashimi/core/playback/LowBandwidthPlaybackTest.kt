@@ -196,13 +196,12 @@ class PlaybackRecoveryPlanTest {
     }
 
     @Test
-    fun `notices and the exhausted message are human readable`() {
+    fun `notices are human readable`() {
         assertEquals(
             "Lowering quality for your connection · 480p · 1 Mbps",
             PlaybackRecoveryPlan.notice(RecoveryDecision.StepDown(QualityOption.P480)),
         )
         assertNull(PlaybackRecoveryPlan.notice(RecoveryDecision.GiveUp))
-        PlaybackFailure.entries.forEach { assertFalse(PlaybackRecoveryPlan.exhaustedMessage(it).contains("ERROR_CODE")) }
     }
 
     @Test

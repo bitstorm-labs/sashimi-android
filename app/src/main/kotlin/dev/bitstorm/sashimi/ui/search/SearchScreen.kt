@@ -54,6 +54,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberServerImages
 
 /**
@@ -131,7 +132,7 @@ fun SearchScreen(
             state.isStillEmpty(hasMore = seerrRow != null) ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             state.error != null ->
-                CannotLoad(state.error.orEmpty(), vm::retry)
+                CannotLoad(state.error?.asString().orEmpty(), vm::retry)
             state.titles.isEmpty() && seerrRow != null ->
                 Column(Modifier.padding(top = 8.dp)) {
                     Text(

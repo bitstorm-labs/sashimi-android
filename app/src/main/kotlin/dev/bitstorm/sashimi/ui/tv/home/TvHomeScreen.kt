@@ -19,6 +19,7 @@ import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.wrapped.rowYears
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.channels.KeepChannelsCurrent
+import dev.bitstorm.sashimi.ui.components.words
 import dev.bitstorm.sashimi.ui.home.HomeViewModel
 import dev.bitstorm.sashimi.ui.home.RemovalNotice
 import dev.bitstorm.sashimi.ui.requests.HomeRequestsViewModel
@@ -123,7 +124,10 @@ fun TvHomeScreen(
             onPlay = { card ->
                 open {
                     ItemContextActions
-                        .playTarget(ServiceLocator.client, card.item) { TvToast.show(context, it, isFailure = true) }
+                        .playTarget(
+                            ServiceLocator.client,
+                            card.item,
+                        ) { TvToast.show(context, it.words.resolve(context.resources), isFailure = true) }
                         ?.let { { onPlay(it.itemId, it.fromBeginning) } }
                 }
             },

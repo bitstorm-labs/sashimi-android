@@ -110,6 +110,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccentUnderWhite
 import dev.bitstorm.sashimi.ui.theme.SashimiCaution
 import dev.bitstorm.sashimi.ui.theme.SashimiSuccess
 import dev.bitstorm.sashimi.ui.theme.SashimiWarning
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.findActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -285,7 +286,7 @@ fun PlayerScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(err, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+                Text(err.asString(), color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
                 if (!inPip) {
                     Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         if (state.errorRetryable) Button(onClick = vm::retryPlayback) { Text("Retry") }

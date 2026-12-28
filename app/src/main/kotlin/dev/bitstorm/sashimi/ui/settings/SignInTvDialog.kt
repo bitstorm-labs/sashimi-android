@@ -53,6 +53,8 @@ import dev.bitstorm.sashimi.core.quickconnect.QuickConnectApprovalState
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectPhase
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.words
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -122,7 +124,7 @@ fun SignInTvDialog(
                 when (val phase = state.phase) {
                     QuickConnectPhase.Approved -> ResultLine(Icons.Filled.CheckCircle, "TV signed in", ApprovedGreen)
                     is QuickConnectPhase.Failed ->
-                        ResultLine(Icons.Filled.Error, phase.message, MaterialTheme.colorScheme.error)
+                        ResultLine(Icons.Filled.Error, phase.failure.words.asString(), MaterialTheme.colorScheme.error)
                     QuickConnectPhase.Entering, QuickConnectPhase.Approving -> Unit
                 }
             }

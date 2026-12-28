@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -93,7 +94,7 @@ private fun ChannelHomeCard(
     onClick: () -> Unit,
 ) {
     val now = rememberNow(CARD_CLOCK_MS)
-    val spoken = card.spoken(now, use24Hour)
+    val spoken = card.spoken(now, use24Hour, LocalContext.current.resources)
     Column(
         Modifier
             .width(CardWidth)

@@ -49,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
 import dev.bitstorm.sashimi.core.channels.GuideJump
 import dev.bitstorm.sashimi.core.channels.GuidePage
@@ -74,6 +76,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import java.time.Instant
 
@@ -142,7 +146,7 @@ internal fun Guide(
             val failure = state.failure
             when {
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-                failure != null -> CannotLoad(failure.after("Couldn't load the guide."), onRetry)
+                failure != null -> CannotLoad(failure.after(R.string.channels_guide_load_failed).asString(), onRetry)
                 else ->
                     Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Your server has no channels.", color = SashimiTextSecondary) }
             }
@@ -203,7 +207,7 @@ private fun ChannelWeek(
     LazyRow(state = place, horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
         items(page.ahead, key = { it.start.toEpochMilli() }) { programme ->
             val isOn = programme.isOnAt(time)
-            val spoken = programme.spoken(row.channel, time, use24Hour)
+            val spoken = programme.spoken(row.channel, time, use24Hour, LocalContext.current.resources)
             Column(
                 Modifier
                     .width(230.dp)

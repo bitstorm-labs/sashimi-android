@@ -39,6 +39,7 @@ import dev.bitstorm.sashimi.ui.player.ChannelUi
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
+import dev.bitstorm.sashimi.ui.util.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -233,7 +234,7 @@ class TvChannelPlayerTest {
     @Test
     fun `off the air has its own buttons, and the other channels are still there`() {
         channel = channel?.copy(showsBar = false)
-        state = state.copy(error = "This channel is off the air right now.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("This channel is off the air right now."), errorRetryable = true)
         show()
         assertEquals("Retry", tv.focusedText())
         tv.screenshot("channel-off-air")

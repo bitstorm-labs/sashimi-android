@@ -68,6 +68,8 @@ import dev.bitstorm.sashimi.ui.components.PosterGrid
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -101,7 +103,7 @@ fun LibraryBrowseScreen(
     }
     val isYouTube = YouTubeLibrary.matches(libraryName)
     val context = LocalContext.current.applicationContext
-    val say: (String) -> Unit = { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    val say: (UiText) -> Unit = { Toast.makeText(context, it.resolve(context.resources), Toast.LENGTH_LONG).show() }
 
     // Without the search field: what a grid has.
     var page by remember { mutableStateOf(DpSize.Zero) }
@@ -188,7 +190,7 @@ fun LibraryBrowseScreen(
                     state.isLoading && state.items.isEmpty() || state.awaitsGroups ->
                         Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                     state.error != null && state.items.isEmpty() ->
-                        CannotLoad(state.error.orEmpty(), vm::retry)
+                        CannotLoad(state.error?.asString().orEmpty(), vm::retry)
                     displayed.isEmpty() ->
                         EmptyState(
                             searchText = state.searchText,

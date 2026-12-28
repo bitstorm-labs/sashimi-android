@@ -42,6 +42,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvSidePanel
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -71,7 +73,7 @@ internal fun TvPlexCode(
     connect: ConnectPlex = connectPlexWithCode,
 ) {
     var pin by rememberSaveable(stateSaver = PinSaver) { mutableStateOf<PlexPin?>(null) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by rememberSaveable { mutableStateOf<UiText?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     val isOpen = remember { AtomicBoolean(true) }
     val currentOnDone by rememberUpdatedState(onDone)
@@ -91,7 +93,7 @@ internal fun TvPlexCode(
     }
     TvPlexCodePanel(
         pin?.code,
-        error,
+        error?.asString(),
         onRetry = {
             pin = null
             error = null

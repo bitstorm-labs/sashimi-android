@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.ServerFailure
@@ -43,6 +44,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
 import dev.bitstorm.sashimi.ui.tv.detail.MORE_KEY
@@ -128,8 +130,7 @@ internal fun TvListDetail(
             CircularProgressIndicator(middle, color = SashimiAccent)
         } else {
             // Which of the two, the server doesn't say.
-            val gone = "It was deleted, or is no longer shared with you."
-            TvCannotLoad(failure, "this list", state.isLoading, actions.onRetry, actions.onBack, gone)
+            TvCannotLoad(failure, TvPage.LIST, state.isLoading, actions.onRetry, actions.onBack, R.string.lists_deleted_or_unshared)
         }
         return@Box
     }

@@ -13,9 +13,8 @@ sealed interface AdminLoad<out T> {
         val data: T,
     ) : AdminLoad<T>
 
-    data class Failed(
-        val message: String,
-    ) : AdminLoad<Nothing>
+    /** The screens say only that the server can't be reached. */
+    data object Failed : AdminLoad<Nothing>
 
     data object Forbidden : AdminLoad<Nothing>
 }
@@ -66,10 +65,8 @@ class AdminDashboardSource(
                         throw e
                     } catch (e: JellyfinError.Forbidden) {
                         AdminLoad.Forbidden
-                    } catch (e: JellyfinError) {
-                        AdminLoad.Failed(e.userMessage)
                     } catch (e: Exception) {
-                        AdminLoad.Failed("Could not reach the server.")
+                        AdminLoad.Failed
                     }
                 emit(load)
                 if (load is AdminLoad.Forbidden) return@flow

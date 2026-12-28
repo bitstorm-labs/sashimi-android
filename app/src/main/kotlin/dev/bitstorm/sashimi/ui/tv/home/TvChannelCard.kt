@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -41,7 +42,7 @@ internal fun TvChannelCard(
     modifier: Modifier = Modifier,
 ) {
     val now = rememberNow(CARD_CLOCK_MS)
-    val spoken = card.spoken(now, use24Hour)
+    val spoken = card.spoken(now, use24Hour, LocalContext.current.resources)
     TvCard(
         onClick = onClick,
         artSize = WideSize,

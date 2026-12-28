@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -102,11 +103,12 @@ internal fun WithTvReminders(
         reminders.dismiss()
         if (watches) onWatch(reminder.channelId)
     }
+    val resources = LocalContext.current.resources
     val question = remember(asked) { asked?.let { ReminderQuestion { watches -> answer(it, watches) } } }
     Box(Modifier.fillMaxSize().onPreviewKeyEvent { question?.onKey(it) == true }) {
         page()
-        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), it.statusSpoken(now), reminders::passed) } }
-        if (asked != null && question != null) Asking(asked, asked.status(now), asked.statusSpoken(now), question)
+        due?.takeIf { isPlaying }?.let { key(it) { Passing(it, it.status(now), it.statusSpoken(now, resources), reminders::passed) } }
+        if (asked != null && question != null) Asking(asked, asked.status(now), asked.statusSpoken(now, resources), question)
     }
 }
 

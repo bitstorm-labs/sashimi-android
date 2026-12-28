@@ -2,6 +2,7 @@ package dev.bitstorm.sashimi.ui.lists
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.MissingTitleDetails
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistEntry
@@ -16,6 +17,8 @@ import dev.bitstorm.sashimi.core.seerr.SeerrSession
 import dev.bitstorm.sashimi.core.util.ResumeRefreshGate
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -35,7 +38,7 @@ import kotlinx.coroutines.sync.withPermit
 
 data class WatchlistUiState(
     val isLoading: Boolean = true,
-    val error: String? = null,
+    val error: UiText? = null,
     val view: WatchlistView? = null,
     /** On-server entries' library items, keyed by normalized id. */
     val items: Map<String, BaseItemDto> = emptyMap(),
@@ -49,13 +52,13 @@ data class WatchlistUiState(
 class WatchlistViewModel(
     private val service: WatchlistService = ServiceLocator.watchlist,
     private val seerr: SeerrSession = ServiceLocator.seerr,
-    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    private val linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val _state = MutableStateFlow(WatchlistUiState())
     val state: StateFlow<WatchlistUiState> = _state.asStateFlow()
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 2)
-    val messages: SharedFlow<String> = _messages.asSharedFlow()
+    private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
+    val messages: SharedFlow<UiText> = _messages.asSharedFlow()
 
     private val resumeGate = ResumeRefreshGate()
 
@@ -220,7 +223,7 @@ class WatchlistViewModel(
                 }
                 _messages.say(
                     watchlistErrorMessage(e),
-                    lateWatchlistMessage("Couldn't remove “${entry.title}” from your Watchlist.", e),
+                    lateWatchlistMessage(uiText(R.string.lists_watchlist_remove_failed_named, entry.title), e),
                     linker::notice,
                 )
             }
@@ -239,7 +242,11 @@ class WatchlistViewModel(
             if (loadJob?.isActive == true) load()
             result.onFailure { e ->
                 _state.update { s -> s.copy(view = s.view?.copy(cardDismissed = false)) }
-                _messages.say(watchlistErrorMessage(e), lateWatchlistMessage("Couldn't hide the Watchlist's Plex card.", e), linker::notice)
+                _messages.say(
+                    watchlistErrorMessage(e),
+                    lateWatchlistMessage(uiText(R.string.lists_watchlist_card_hide_failed), e),
+                    linker::notice,
+                )
             }
         }
     }

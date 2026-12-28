@@ -75,6 +75,7 @@ import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
 import dev.bitstorm.sashimi.ui.tv.components.TvContinueWatchingCard
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.components.TvTryAgain
 import dev.bitstorm.sashimi.ui.tv.components.playKey
@@ -86,6 +87,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvNoBringIntoView
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedCard
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.wrapped.wrappedHomeTitle
 
 /** The first row starts just under the hero's faded edge. */
@@ -168,7 +170,7 @@ private fun Rows(
     if (allRows.none { it.isUsable }) {
         if (failure != null) {
             // In place of the phone's offline library, which a TV has no downloads for.
-            TvCannotLoad(failure, "your library", isLoading, onRetry, onBack = null)
+            TvCannotLoad(failure, TvPage.HOME, isLoading, onRetry, onBack = null)
         } else {
             EmptyHome(isLoading || allRows.isNotEmpty())
         }
@@ -391,7 +393,7 @@ private fun HomeRow(
     )
     Spacer(Modifier.height(if (row.isWide) 20.dp else 17.dp))
     if (row.notice != null) {
-        RowNotice(row.notice, isLoading, onRetry, focusRequester)
+        RowNotice(row.notice.asString(), isLoading, onRetry, focusRequester)
         return@Column
     }
     val focus = focusRequester ?: remember { FocusRequester() }

@@ -48,6 +48,8 @@ import dev.bitstorm.sashimi.ui.plex.plexAccountText
 import dev.bitstorm.sashimi.ui.plex.plexSignOutText
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -55,15 +57,15 @@ import kotlinx.coroutines.isActive
 
 /** Settings › Plex: the Watchlist's Plex link, a second way to the same link as the Watchlist card. */
 class PlexSettingViewModel(
-    private val linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    private val linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) : ViewModel() {
     private val status = WatchlistPlexStatus(ServiceLocator.watchlist, linker, viewModelScope)
     val setting: StateFlow<PlexSetting?> = status.setting
 
-    private val _message = MutableStateFlow<String?>(null)
+    private val _message = MutableStateFlow<UiText?>(null)
 
     /** A Disconnect that didn't go through. */
-    val message: StateFlow<String?> = _message.asStateFlow()
+    val message: StateFlow<UiText?> = _message.asStateFlow()
 
     /** Each time Settings shows: the server or user may have changed since. */
     fun refresh() {
@@ -98,7 +100,7 @@ internal fun PlexAccountState(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Signed in as ${account.username}", style = MaterialTheme.typography.bodyLarge)
         Text(plexAccountText(hasWatchlist), style = MaterialTheme.typography.bodySmall, color = SashimiTextSecondary)
-        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        message?.let { Text(it.asString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         if (isSigningOut) {
             Row(
                 Modifier.padding(vertical = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
@@ -193,7 +195,7 @@ fun PlexSettingSection(
                 style = MaterialTheme.typography.bodySmall,
                 color = SashimiTextSecondary,
             )
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+            message?.let { Text(it.asString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 when (current) {
                     PlexSetting.Loading -> Unit

@@ -58,6 +58,7 @@ import dev.bitstorm.sashimi.ui.components.isYouTubeItem
 import dev.bitstorm.sashimi.ui.theme.SashimiLink
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.delay
 import java.time.Instant
@@ -214,7 +215,7 @@ private fun Facts(
         Formatting.shortAirDate(item.premiereDate)?.let { Fact(it) }
     } else {
         item.productionYear?.let { Fact("$it") }
-        item.runTimeTicks?.let { Fact(Formatting.runtime(it)) }
+        item.runTimeTicks?.let { Fact(Formatting.runtime(it).asString()) }
     }
 }
 

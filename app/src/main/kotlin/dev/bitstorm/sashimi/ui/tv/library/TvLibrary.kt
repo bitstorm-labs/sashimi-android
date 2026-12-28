@@ -56,6 +56,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
 import dev.bitstorm.sashimi.ui.tv.components.TvCardMenu
+import dev.bitstorm.sashimi.ui.tv.components.TvPage
 import dev.bitstorm.sashimi.ui.tv.components.TvPosterCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
@@ -275,7 +276,7 @@ internal fun TvLibrary(
                         }.focusGroup(),
                 ) {
                     TvPageFocus(isElsewhere = { openPill != null }) {
-                        TvCannotLoad(failure, "this library", isTrying = state.isLoading, onRetry = {
+                        TvCannotLoad(failure, TvPage.LIBRARY, isTrying = state.isLoading, onRetry = {
                             retried = failure
                             actions.onRetry()
                         }, onBack = null)

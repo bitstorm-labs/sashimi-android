@@ -51,6 +51,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +63,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.lists.Watchlist
@@ -85,6 +88,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /**
@@ -118,7 +122,8 @@ fun WatchlistScreen(
         vm.onScreenResumed()
         onPauseOrDispose { vm.onScreenPaused() }
     }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
 
     val onTap: (WatchlistEntry) -> Unit = { entry ->
         when (val tap = Watchlist.tapAction(entry)) {
@@ -137,7 +142,7 @@ fun WatchlistScreen(
                 state.gone -> CenteredMessage("Your server no longer has a Watchlist.")
                 view == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 view == null ->
-                    CannotLoad(state.error ?: "Couldn't load your Watchlist.", vm::load)
+                    CannotLoad(state.error?.asString() ?: stringResource(R.string.lists_watchlist_load_failed), vm::load)
                 removing -> RemoveTitles(view, state, isCompact, vm, onDone = { removing = false })
                 else ->
                     WatchlistGrid(

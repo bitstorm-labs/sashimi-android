@@ -14,6 +14,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.UserItemDataDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.ServerFailure
 import kotlinx.coroutines.test.runTest
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -218,7 +219,7 @@ class ItemContextActionsTest {
     // MARK: - Play target
 
     /** What Play says when there is nothing to start. */
-    private val said = mutableListOf<String>()
+    private val said = mutableListOf<PlayProblem>()
 
     @Test
     fun `a movie or episode plays itself without a server call`() =
@@ -281,9 +282,9 @@ class ItemContextActionsTest {
 
             assertEquals(
                 listOf(
-                    "Couldn't start playing. It's no longer on your server.",
-                    "Couldn't start playing. Your server had a problem. Try again later.",
-                    "Couldn't find an episode to play.",
+                    PlayProblem.Server(ServerFailure.GONE),
+                    PlayProblem.Server(ServerFailure.ERROR),
+                    PlayProblem.NoEpisode,
                 ),
                 said,
             )
@@ -304,7 +305,7 @@ class ItemContextActionsTest {
 
             assertNull(ItemContextActions.playTarget(client, item(ItemType.SERIES, id = "s1"), said::add))
             assertEquals(setOf("/Shows/NextUp"), asked)
-            assertEquals(listOf("Couldn't start playing. Check your server and try again."), said)
+            assertEquals(listOf(PlayProblem.Server(ServerFailure.UNREACHABLE)), said)
         }
 
     @Test
@@ -314,7 +315,7 @@ class ItemContextActionsTest {
 
             val message = ItemContextActions.perform(client(), MARK_WATCHED, item(ItemType.MOVIE))
 
-            assertEquals("Couldn't mark i1 as watched. Your server had a problem. Try again later.", message)
+            assertEquals(ItemActionFailure(MARK_WATCHED, "i1", ServerFailure.ERROR), message)
         }
 
     @Test

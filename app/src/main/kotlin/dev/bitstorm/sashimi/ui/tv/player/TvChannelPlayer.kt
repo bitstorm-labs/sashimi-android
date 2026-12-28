@@ -75,6 +75,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.announced
 import dev.bitstorm.sashimi.ui.tv.focus.ignoreHeldOk
 import dev.bitstorm.sashimi.ui.tv.focus.notSpoken
 import dev.bitstorm.sashimi.ui.tv.focus.requestFocusWhenPlaced
+import dev.bitstorm.sashimi.ui.util.asString
 
 private val UpKeys = setOf(Key.DirectionUp, Key.ChannelUp)
 private val DownKeys = setOf(Key.DirectionDown, Key.ChannelDown)
@@ -244,7 +245,7 @@ internal fun TvChannelPlayer(
         if (showsOptions) Options(options) { showsOptions = false }
         state.notice?.takeIf { !hasError }?.let { Notice(it) }
         state.error?.let {
-            Box(Modifier.fillMaxSize().ignoreHeldOk()) { PlayerError(it, state.errorRetryable, actions.onRetry, actions.onExit) }
+            Box(Modifier.fillMaxSize().ignoreHeldOk()) { PlayerError(it.asString(), state.errorRetryable, actions.onRetry, actions.onExit) }
         }
     }
 }

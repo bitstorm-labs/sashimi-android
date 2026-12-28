@@ -44,6 +44,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.downloads.QualityDialog
 import dev.bitstorm.sashimi.ui.downloads.rememberNotificationPermissionGate
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -98,7 +99,7 @@ fun ContextMenuBox(
     val player = LocalItemPlayer.current
     val editors = LocalItemEditors.current
     val appContext = LocalContext.current.applicationContext
-    val say: (String) -> Unit = { Toast.makeText(appContext, it, Toast.LENGTH_LONG).show() }
+    val say: (UiText) -> Unit = { Toast.makeText(appContext, it.resolve(appContext.resources), Toast.LENGTH_LONG).show() }
 
     Box(
         modifier =
@@ -144,7 +145,7 @@ fun ContextMenuBox(
                             ItemContextAction.PLAY ->
                                 page.launchWhileOpen {
                                     ItemContextActions
-                                        .playTarget(ServiceLocator.client, item, say)
+                                        .playTarget(ServiceLocator.client, item) { say(it.words) }
                                         ?.let { player?.invoke(it.itemId, it.fromBeginning) }
                                 }
                             ItemContextAction.DOWNLOAD -> downloading = true
@@ -221,11 +222,11 @@ internal suspend fun runServerAction(
     action: ItemContextAction,
     item: BaseItemDto,
     onAction: () -> Unit,
-    say: (String) -> Unit,
+    say: (UiText) -> Unit,
 ) {
     val failure = ItemContextActions.perform(ServiceLocator.client, action, item)
     if (failure != null) {
-        withContext(Dispatchers.Main) { say(failure) }
+        withContext(Dispatchers.Main) { say(failure.words) }
     } else if (action == ItemContextAction.REFRESH_METADATA) {
         delay(ItemContextActions.METADATA_REFRESH_WAIT_MS)
     }

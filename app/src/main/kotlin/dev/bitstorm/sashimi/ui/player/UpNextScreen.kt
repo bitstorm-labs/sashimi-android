@@ -104,6 +104,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiOnAccent
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The system's "remove animations" / animator-duration-scale 0. */
@@ -346,7 +347,11 @@ private fun episodeNumber(ep: BaseItemDto): String? {
 /** Runtime · TMDb rating, as the detail page shows it. */
 @Composable
 private fun MetaLine(ep: BaseItemDto) {
-    val runtime = ep.runTimeTicks?.takeIf { it > 0 }?.let(Formatting::runtime)
+    val runtime =
+        ep.runTimeTicks
+            ?.takeIf { it > 0 }
+            ?.let(Formatting::runtime)
+            ?.asString()
     val rating = ep.communityRating?.takeIf { it > 0 && LocalShowReviewRatings.current }
     if (runtime == null && rating == null) return
     Row(

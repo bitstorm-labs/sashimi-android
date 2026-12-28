@@ -1,7 +1,9 @@
 package dev.bitstorm.sashimi.ui.edit
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.admin.AdminGate
 import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
@@ -11,6 +13,8 @@ import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.after
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +38,7 @@ data class EditArtworkState(
     val offers: ArtworkOffers? = null,
     /** The server is putting one in, or taking one away. */
     val isBusy: Boolean = false,
-    val notice: String? = null,
+    val notice: UiText? = null,
     /** Somebody else has signed in: this page is nobody's any more. */
     val isOver: Boolean = false,
 )
@@ -90,7 +94,7 @@ class EditArtworkViewModel(
     fun use(offer: OfferedArtwork) {
         val kind = _state.value.offers?.kind ?: return
         val url = offer.url ?: return
-        change("Couldn't use that picture.") {
+        change(R.string.edit_use_picture_failed) {
             client.useArtwork(itemId, kind, url)
             closeOffers()
         }
@@ -98,7 +102,7 @@ class EditArtworkViewModel(
 
     /** The server goes by its place alone, and another may be there by now: it is looked up again first. */
     fun delete(image: ItemArtwork) =
-        change("Couldn't delete the picture.") {
+        change(R.string.edit_delete_picture_failed) {
             client
                 .getArtwork(itemId)
                 .firstOrNull { it.type == image.type && it.tag == image.tag }
@@ -106,7 +110,7 @@ class EditArtworkViewModel(
         }
 
     private fun change(
-        failed: String,
+        @StringRes failed: Int,
         work: suspend () -> Unit,
     ) {
         if (_state.value.isBusy) return

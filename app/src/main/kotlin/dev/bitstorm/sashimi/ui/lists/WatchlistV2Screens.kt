@@ -59,6 +59,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -90,6 +91,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 /** "✓ Added": a title already on the Watchlist. */
@@ -111,7 +113,8 @@ fun WatchlistAddScreen(
     val snackbar = remember { SnackbarHostState() }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     LifecycleResumeEffect(vm) {
         vm.onScreenResumed()
@@ -144,7 +147,7 @@ fun WatchlistAddScreen(
                         state.error != null ->
                             item {
                                 Column(Modifier.padding(top = 16.dp)) {
-                                    Text(state.error.orEmpty(), color = SashimiTextTertiary)
+                                    Text(state.error?.asString().orEmpty(), color = SashimiTextTertiary)
                                     TextButton(onClick = vm::retry) { Text("Try Again", color = SashimiAccent) }
                                 }
                             }
@@ -273,7 +276,8 @@ fun WatchlistTitleScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var picking by remember { mutableStateOf<SeerrSeasonPlan?>(null) }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
     LaunchedEffect(state.libraryItemId) { state.libraryItemId?.let(onOpenLibraryItem) }
     LifecycleResumeEffect(vm) {
         vm.refreshRequest()
@@ -298,7 +302,7 @@ fun WatchlistTitleScreen(
             TitleDetailsState.Unavailable -> Text("Details aren't available.", color = SashimiTextTertiary)
             is TitleDetailsState.Failed ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(d.message, color = SashimiTextTertiary, modifier = Modifier.weight(1f))
+                    Text(d.message.asString(), color = SashimiTextTertiary, modifier = Modifier.weight(1f))
                     // The Watchlist's own Try Again asks for both.
                     if (!state.canCheckAgain) TextButton(onClick = vm::load) { Text("Try Again", color = SashimiAccent) }
                 }

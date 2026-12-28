@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.edit.EditedPerson
 import dev.bitstorm.sashimi.core.edit.ItemEdit
 import dev.bitstorm.sashimi.core.edit.LockableField
@@ -69,6 +70,8 @@ import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.after
+import dev.bitstorm.sashimi.ui.util.asString
 
 @Composable
 fun EditMetadataScreen(
@@ -97,10 +100,11 @@ internal fun EditMetadataPage(
     onNoticeShown: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.notice) {
         state.notice?.let {
-            snackbar.showSnackbar(it)
+            snackbar.showSnackbar(it.resolve(context.resources))
             onNoticeShown()
         }
     }
@@ -157,7 +161,7 @@ internal fun EditMetadataPage(
         ) {
             val edit = state.edit
             when {
-                state.failure != null -> CannotLoad(state.failure.after("Couldn't load the metadata."), onRetry)
+                state.failure != null -> CannotLoad(state.failure.after(R.string.edit_metadata_load_failed).asString(), onRetry)
                 edit == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 else -> Fields(edit, state.before, if (state.isSaving) ({}) else onChange) { isTyping = it }
             }

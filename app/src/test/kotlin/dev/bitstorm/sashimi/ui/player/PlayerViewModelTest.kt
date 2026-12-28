@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.server.LocalNetwork
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.core.settings.AppSettings
+import dev.bitstorm.sashimi.english
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1299,6 +1300,7 @@ class PlayerViewModelTest {
                 val vm = viewModel()
                 until("it says so") { vm.state.value.error != null }
                 vm.state.value.error
+                    ?.english()
             }
         assertEquals(
             mapOf(
@@ -1806,7 +1808,12 @@ class PlayerViewModelTest {
 
         val state = vm.state.value
         assertFalse(state.isLoading)
-        assertTrue(state.error.orEmpty().isNotEmpty())
+        assertTrue(
+            state.error
+                ?.english()
+                .orEmpty()
+                .isNotEmpty(),
+        )
         assertEquals(Player.STATE_IDLE, vm.player.playbackState)
         val spent = negotiations.size
         assertTrue("recovered at least once first: $spent", spent > 1)

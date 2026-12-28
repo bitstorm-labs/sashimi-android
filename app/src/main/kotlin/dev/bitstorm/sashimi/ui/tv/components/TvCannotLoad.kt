@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.components
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,32 +13,47 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvButtonStyle
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.announced
+import dev.bitstorm.sashimi.ui.util.hintRes
+
+/** What couldn't be shown, with its title for each way of failing. */
+internal enum class TvPage(
+    @param:StringRes val gone: Int,
+    @param:StringRes val failed: Int,
+) {
+    TITLE(R.string.common_tv_title_gone, R.string.common_tv_title_failed),
+    LIBRARY(R.string.common_tv_library_gone, R.string.common_tv_library_failed),
+    HOME(R.string.common_tv_home_gone, R.string.common_tv_home_failed),
+    GUIDE(R.string.common_tv_guide_gone, R.string.common_tv_guide_failed),
+    LIST(R.string.common_tv_list_gone, R.string.common_tv_list_failed),
+}
 
 /**
- * A page in place of [what] ("this title"), saying why it can't be shown. Try Again keeps
+ * A page in place of [page], saying why it can't be shown. Try Again keeps
  * the focus while [isTrying], and does nothing then.
  */
 @Composable
 internal fun TvCannotLoad(
     failure: ServerFailure,
-    what: String,
+    page: TvPage,
     isTrying: Boolean,
     onRetry: () -> Unit,
     /** Null where there is nowhere to go back to. */
     onBack: (() -> Unit)?,
-    gone: String = ServerFailure.GONE.hint,
+    @StringRes goneText: Int = ServerFailure.GONE.hintRes,
 ) {
-    val (title, text) = words(failure, what, gone)
+    val (title, text) = words(failure, page, goneText)
     Column(
         Modifier.fillMaxSize(),
         Arrangement.spacedBy(14.dp, Alignment.CenterVertically),
@@ -49,7 +65,7 @@ internal fun TvCannotLoad(
         TvFirstFocus(first)
         Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(14.dp)) {
             TvTryAgain(isTrying, onRetry, Modifier.focusRequester(first), TvButtonStyle.Submit)
-            if (onBack != null) TvButton("Back", onBack, style = TvButtonStyle.Submit)
+            if (onBack != null) TvButton(stringResource(R.string.common_back), onBack, style = TvButtonStyle.Submit)
         }
     }
 }
@@ -62,24 +78,25 @@ internal fun TvTryAgain(
     modifier: Modifier,
     style: TvButtonStyle,
 ) = TvButton(
-    if (isTrying) "Trying…" else "Try Again",
+    stringResource(if (isTrying) R.string.common_trying else R.string.common_try_again),
     onClick = { if (!isTrying) onRetry() },
     modifier.announced(),
     style = style,
 )
 
+@Composable
 private fun words(
     failure: ServerFailure,
-    what: String,
-    gone: String,
+    page: TvPage,
+    @StringRes goneText: Int,
 ): Pair<String, String> =
     when (failure) {
         ServerFailure.UNREACHABLE ->
-            "Can't reach your server" to "Check that it's running and that this TV is on the right network."
+            stringResource(R.string.common_tv_unreachable_title) to stringResource(R.string.common_tv_unreachable_text)
         ServerFailure.GONE ->
-            "Can't find $what" to gone
+            stringResource(page.gone) to stringResource(goneText)
         ServerFailure.NOT_ALLOWED ->
-            "Couldn't load $what" to "Your account isn't allowed to see it."
+            stringResource(page.failed) to stringResource(R.string.common_failure_not_allowed_page)
         ServerFailure.ERROR ->
-            "Couldn't load $what" to failure.hint
+            stringResource(page.failed) to stringResource(failure.hintRes)
     }

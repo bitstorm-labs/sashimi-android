@@ -12,10 +12,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bitstorm.sashimi.core.lists.LinkPrompt
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
 
 /**
  * The Watchlist's Plex questions and notices, hosted once over the whole app:
@@ -32,12 +34,16 @@ internal fun WatchlistLinkPrompts(
     /** Who is signed in: what was said to one is taken off the screen for the next. */
     account: String?,
     modifier: Modifier = Modifier,
-    linker: WatchlistPlexLinker = ServiceLocator.watchlistLinker,
+    linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
 ) {
+    val context = LocalContext.current
     val prompt by linker.prompt.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val busy by rememberUpdatedState(isBusy)
-    LaunchedEffect(linker, account) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(
+        linker,
+        account,
+    ) { linker.notices(snapshotFlow { busy }).collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
 
     // One that is up already goes, rather than staying over the film.
     LaunchedEffect(isBusy) { if (isBusy) snackbar.currentSnackbarData?.dismiss() }

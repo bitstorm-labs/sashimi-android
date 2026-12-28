@@ -7,6 +7,7 @@ import dev.bitstorm.sashimi.ui.home.HomeUiState
 import dev.bitstorm.sashimi.ui.home.ListRowData
 import dev.bitstorm.sashimi.ui.home.RecentlyAddedData
 import dev.bitstorm.sashimi.ui.tv.components.TvCardItem
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.wrapped.WRAPPED_ROW_TITLE
 
 /** A row on the TV Home. [cards] is null while it loads. */
@@ -18,7 +19,7 @@ data class TvHomeRow(
     /** A YouTube library, whose cards are round. */
     val isCircular: Boolean = false,
     /** Why there is nothing in it, with Try Again: only Continue Watching says so. */
-    val notice: String? = null,
+    val notice: UiText? = null,
     /** What was requested, in place of [cards]. */
     val requests: List<TvHomeRequest> = emptyList(),
     /** The years of Wrapped, in place of [cards]. */

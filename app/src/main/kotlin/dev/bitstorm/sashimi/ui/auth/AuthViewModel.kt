@@ -2,9 +2,11 @@ package dev.bitstorm.sashimi.ui.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.network.JellyfinClient
+import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.normalizeServerUrl
-import dev.bitstorm.sashimi.core.network.signInFailureMessage
+import dev.bitstorm.sashimi.core.network.signInFailure
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignIn
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInService
@@ -15,7 +17,11 @@ import dev.bitstorm.sashimi.core.server.LocalServerSearch
 import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.session.LogoutReason
 import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.core.session.SessionError
 import dev.bitstorm.sashimi.core.session.SessionManager
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
+import dev.bitstorm.sashimi.ui.util.words
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +37,7 @@ data class AuthUiState(
     val password: String = "",
     val showLogin: Boolean = false,
     val isConnecting: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: UiText? = null,
     val normalizedUrl: String? = null,
     /** The server at [normalizedUrl] accepts Quick Connect, and this form offers it. */
     val quickConnectOffered: Boolean = false,
@@ -194,7 +200,7 @@ class AuthViewModel(
         val raw = _state.value.serverUrl
         val normalized = normalizeServerUrl(raw)
         if (normalized == null) {
-            _state.update { it.copy(errorMessage = "Invalid server URL") }
+            _state.update { it.copy(errorMessage = uiText(R.string.auth_invalid_server_url)) }
             return
         }
         _state.update { it.copy(isConnecting = true, errorMessage = null) }
@@ -220,9 +226,7 @@ class AuthViewModel(
                     _state.update {
                         it.copy(
                             isConnecting = false,
-                            errorMessage =
-                                signInFailureMessage(e)
-                                    ?: "Connection failed: ${e.message ?: "unknown error"}",
+                            errorMessage = signInFailure(e)?.words ?: uiText(R.string.auth_connection_failed, why(e)),
                         )
                     }
                 }
@@ -254,12 +258,18 @@ class AuthViewModel(
                     _state.update {
                         it.copy(
                             isConnecting = false,
-                            errorMessage =
-                                signInFailureMessage(e)
-                                    ?: "Sign in failed: ${e.message ?: "unknown error"}",
+                            errorMessage = signInFailure(e)?.words ?: uiText(R.string.auth_sign_in_failed, why(e)),
                         )
                     }
                 }
             }
     }
+
+    /** Why, after "Connection failed:": the app's words for its own failures, else the exception's. */
+    private fun why(error: Exception): UiText =
+        when (error) {
+            is JellyfinError -> error.words
+            is SessionError -> error.words
+            else -> error.message?.let(UiText::Raw) ?: uiText(R.string.auth_unknown_error)
+        }
 }

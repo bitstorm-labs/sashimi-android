@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- How many seasons a show has. -->
+    <plurals name="detail_seasons">
+        <item quantity="one">%1$d Season</item>
+        <item quantity="other">%1$d Seasons</item>
+    </plurals>
+    <string name="detail_title_load_failed">Couldn\'t load this title.</string>
+    <string name="detail_seasons_load_failed">Couldn\'t load the seasons.</string>
+    <string name="detail_episodes_load_failed">Couldn\'t load the episodes.</string>
+    <string name="detail_mark_watched_failed">Couldn\'t mark it as watched.</string>
+    <string name="detail_mark_unwatched_failed">Couldn\'t mark it as unwatched.</string>
+    <string name="detail_mark_season_watched_failed">Couldn\'t mark the season as watched.</string>
+    <string name="detail_mark_season_unwatched_failed">Couldn\'t mark the season as unwatched.</string>
+    <string name="detail_add_favorite_failed">Couldn\'t add it to Favorites.</string>
+    <string name="detail_remove_favorite_failed">Couldn\'t remove it from Favorites.</string>
+    <string name="detail_trailer_gone">The trailer is no longer on your server.</string>
+    <string name="detail_play_trailer_failed">Couldn\'t play the trailer.</string>
+    <string name="detail_refresh_metadata_failed">Couldn\'t refresh the metadata.</string>
+    <string name="detail_delete_failed">Couldn\'t delete it.</string>
+</resources>

@@ -2,4 +2,163 @@
 <resources>
     <!-- Two whole sentences in one message: what failed, then what to do. Japanese takes no space. -->
     <string name="common_two_sentences">%1$s %2$s</string>
+
+    <!-- Words many screens use. Use these for exactly this wording; any other wording gets its own key. -->
+    <!-- Button: give up, close without doing it. -->
+    <string name="common_cancel">Cancel</string>
+    <!-- Button: acknowledge a dialog. -->
+    <string name="common_ok">OK</string>
+    <!-- Button: finished editing. -->
+    <string name="common_done">Done</string>
+    <!-- Button: run what failed once more. -->
+    <string name="common_retry">Retry</string>
+    <!-- Button: run what failed once more. -->
+    <string name="common_try_again">Try Again</string>
+    <!-- On that button while it runs. -->
+    <string name="common_trying">Trying…</string>
+    <!-- A sentence after the one that says what failed. -->
+    <string name="common_try_again_sentence">Try again.</string>
+    <!-- Button: go to the previous page. -->
+    <string name="common_back">Back</string>
+    <!-- Verb, a button: close this. -->
+    <string name="common_close">Close</string>
+    <!-- Verb, a button. -->
+    <string name="common_save">Save</string>
+    <!-- On a button or line while the change is sent. -->
+    <string name="common_saving">Saving…</string>
+    <!-- Verb, a button. -->
+    <string name="common_delete">Delete</string>
+    <!-- Verb, a button: take out of a list. -->
+    <string name="common_remove">Remove</string>
+    <!-- Verb, a button. -->
+    <string name="common_add">Add</string>
+    <!-- Verb, a button. -->
+    <string name="common_edit">Edit</string>
+    <!-- Verb, a button: play this title. -->
+    <string name="common_play">Play</string>
+    <!-- Verb, a button: go on playing from where it stopped. -->
+    <string name="common_resume">Resume</string>
+    <!-- Verb, a button: play in random order. -->
+    <string name="common_shuffle">Shuffle</string>
+    <!-- Verb, a button: stop a playing stream or a task. -->
+    <string name="common_stop">Stop</string>
+    <!-- Verb, a button: send a message. -->
+    <string name="common_send">Send</string>
+    <!-- Verb, a button: read it again. -->
+    <string name="common_refresh">Refresh</string>
+    <!-- Verb, a button. -->
+    <string name="common_continue">Continue</string>
+    <!-- Verb, a button: throw away unsaved changes. -->
+    <string name="common_discard">Discard</string>
+    <!-- Button: put off an offer. -->
+    <string name="common_not_now">Not now</string>
+    <!-- Button: there is more (more actions, more text). -->
+    <string name="common_more">More</string>
+    <!-- Noun: the app\'s settings. -->
+    <string name="common_settings">Settings</string>
+    <!-- Verb or the name of the search page. -->
+    <string name="common_search">Search</string>
+    <!-- Verb, a button. -->
+    <string name="common_sign_in">Sign In</string>
+    <!-- Verb, a button. -->
+    <string name="common_sign_out">Sign Out</string>
+
+    <!-- What to do about a failed request: a whole sentence, after the one that says what failed. -->
+    <string name="common_failure_unreachable_hint">Check your server and try again.</string>
+    <string name="common_failure_gone_hint">It\'s no longer on your server.</string>
+    <string name="common_failure_not_allowed_hint">Your account isn\'t allowed to do that.</string>
+    <string name="common_failure_error_hint">Your server had a problem. Try again later.</string>
+    <!-- In place of a page that couldn\'t be loaded. -->
+    <string name="common_failure_unreachable_page">Couldn\'t reach your server. Check that it\'s running, then try again.</string>
+    <!-- Follows the sentence saying what couldn\'t be loaded. -->
+    <string name="common_failure_not_allowed_page">Your account isn\'t allowed to see it.</string>
+    <!-- Title and text of a TV page in place of what couldn\'t be loaded. -->
+    <string name="common_tv_unreachable_title">Can\'t reach your server</string>
+    <string name="common_tv_unreachable_text">Check that it\'s running and that this TV is on the right network.</string>
+
+    <!-- A request to a Jellyfin server failed. -->
+    <string name="common_jellyfin_not_configured">Not connected to a server. Please sign in.</string>
+    <string name="common_jellyfin_invalid_response">The server returned an unexpected response. Try again.</string>
+    <string name="common_jellyfin_invalid_credentials">Incorrect username or password.</string>
+    <string name="common_jellyfin_session_expired">Session expired. Please sign in again.</string>
+    <string name="common_jellyfin_decoding">Could not load content. Try again.</string>
+    <string name="common_jellyfin_not_found">Content not found. It may have been removed.</string>
+    <string name="common_jellyfin_server_issues">Server is having issues. Try again later.</string>
+    <string name="common_jellyfin_network">No internet connection. Check your network.</string>
+    <string name="common_something_went_wrong">Something went wrong. Please try again.</string>
+
+    <!-- Signing in to a server failed. -->
+    <string name="common_sign_in_unreachable">Can\'t reach a server at that address. Check the address and that you\'re on the same network.</string>
+    <string name="common_sign_in_refused">The server refused the connection. Check the port, and that Jellyfin is running.</string>
+    <!-- "http://" and "https://" stay as they are. -->
+    <string name="common_sign_in_certificate">The server\'s security certificate was rejected. Check whether the address should start with http:// or https://.</string>
+    <!-- %1$d is how many seconds the app waited. -->
+    <plurals name="common_sign_in_timed_out">
+        <item quantity="one">The server didn\'t answer within %1$d second. It may be down or busy. Try again.</item>
+        <item quantity="other">The server didn\'t answer within %1$d seconds. It may be down or busy. Try again.</item>
+    </plurals>
+    <string name="common_sign_in_wrong_credentials">Wrong username or password.</string>
+    <string name="common_sign_in_not_allowed">The server didn\'t allow this sign-in. The account may be restricted or disabled. Ask the server\'s administrator.</string>
+    <string name="common_session_storage_failed">Could not save credentials securely. Please try signing in again.</string>
+    <string name="common_session_duplicate_server">That server and user are already added.</string>
+
+    <!-- A length of time, short: %1$d hours, %2$d minutes. "1h 23m". -->
+    <string name="common_runtime_hours_minutes">%1$dh %2$dm</string>
+    <!-- A length of time, short: %1$d minutes. -->
+    <string name="common_runtime_minutes">%1$d min</string>
+    <!-- Time left to watch, short: %1$d hours, %2$d minutes. -->
+    <string name="common_remaining_hours_minutes">%1$dh %2$dm left</string>
+    <!-- Time left to watch, short: %1$d minutes. -->
+    <string name="common_remaining_minutes">%1$dm left</string>
+    <!-- Read out by a screen reader. -->
+    <string name="common_remaining_under_a_minute">Less than a minute left</string>
+    <!-- Read out by a screen reader: a length of time. -->
+    <plurals name="common_spoken_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="common_spoken_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="common_spoken_seconds">
+        <item quantity="one">%1$d second</item>
+        <item quantity="other">%1$d seconds</item>
+    </plurals>
+    <!-- Two parts of a spoken length of time: "1 hour" and "5 minutes". -->
+    <string name="common_spoken_two">%1$s %2$s</string>
+    <!-- Three parts: hours, minutes, seconds. -->
+    <string name="common_spoken_three">%1$s %2$s %3$s</string>
+    <!-- Time left to watch, read out. %1$d is hours. -->
+    <plurals name="common_spoken_left_hours">
+        <item quantity="one">%1$d hour left</item>
+        <item quantity="other">%1$d hours left</item>
+    </plurals>
+    <!-- Time left to watch, read out. %1$d is minutes. -->
+    <plurals name="common_spoken_left_minutes">
+        <item quantity="one">%1$d minute left</item>
+        <item quantity="other">%1$d minutes left</item>
+    </plurals>
+    <!-- Time left to watch, read out. %1$s is a number of hours ("1 hour"), %2$s of minutes ("5 minutes"). -->
+    <string name="common_spoken_left_hours_minutes">%1$s %2$s left</string>
+    <!-- %1$s is a time of day, "9:41 PM" or "21:41": when playing now would end. -->
+    <string name="common_ends_at">Ends at %1$s</string>
+    <!-- A sound layout the app has no name for: %1$d is the number of channels. -->
+    <string name="common_sound_channels">%1$dch</string>
+
+    <!-- A sentence; why follows it. -->
+    <string name="common_start_playing_failed">Couldn\'t start playing.</string>
+    <string name="common_start_shuffle_failed">Couldn\'t start Shuffle.</string>
+    <string name="common_nothing_to_shuffle">There\'s nothing to shuffle here.</string>
+    <!-- Title of a TV page in place of what couldn\'t be loaded. -->
+    <string name="common_tv_title_gone">Can\'t find this title</string>
+    <string name="common_tv_title_failed">Couldn\'t load this title</string>
+    <string name="common_tv_library_gone">Can\'t find this library</string>
+    <string name="common_tv_library_failed">Couldn\'t load this library</string>
+    <string name="common_tv_home_gone">Can\'t find your library</string>
+    <string name="common_tv_home_failed">Couldn\'t load your library</string>
+    <string name="common_tv_guide_gone">Can\'t find the guide</string>
+    <string name="common_tv_guide_failed">Couldn\'t load the guide</string>
+    <string name="common_tv_list_gone">Can\'t find this list</string>
+    <string name="common_tv_list_failed">Couldn\'t load this list</string>
 </resources>

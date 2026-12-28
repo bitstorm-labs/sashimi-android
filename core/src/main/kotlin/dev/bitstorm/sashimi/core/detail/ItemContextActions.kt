@@ -31,6 +31,22 @@ enum class ItemContextAction(
     enum class Group { PLAYBACK, STATE, DOWNLOAD, ADMIN }
 }
 
+/** Why Play found nothing to start. */
+sealed interface PlayProblem {
+    data object NoEpisode : PlayProblem
+
+    data class Server(
+        val failure: ServerFailure,
+    ) : PlayProblem
+}
+
+/** A menu entry the server refused or could not be reached for. */
+data class ItemActionFailure(
+    val action: ItemContextAction,
+    val itemName: String,
+    val failure: ServerFailure,
+)
+
 /**
  * What a poster's long-press menu offers and the server calls behind it. Pure
  * and Compose-free so the rules are unit-tested and a TV layout can reuse them.
@@ -89,11 +105,11 @@ object ItemContextActions {
     suspend fun playTarget(
         client: MediaServerClient,
         item: BaseItemDto,
-        say: (String) -> Unit,
+        say: (PlayProblem) -> Unit,
     ): PlayTarget? =
         runCatchingCancellable { findPlayTarget(client, item) }
-            .onSuccess { if (it == null) say("Couldn't find an episode to play.") }
-            .onFailure { say(ServerFailure.of(it).after("Couldn't start playing.")) }
+            .onSuccess { if (it == null) say(PlayProblem.NoEpisode) }
+            .onFailure { say(PlayProblem.Server(ServerFailure.of(it))) }
             .getOrNull()
 
     private suspend fun findPlayTarget(
@@ -121,7 +137,7 @@ object ItemContextActions {
 
     /**
      * Runs one of the menu's server entries (watched, unwatched, reset,
-     * favorite, refresh) and returns null on success, or the sentence to show
+     * favorite, refresh) and returns null on success, or what failed
      * when the server refused or could not be reached. The menu used to drop
      * the failure, and the item looked changed until the next reload.
      */
@@ -129,7 +145,7 @@ object ItemContextActions {
         client: MediaServerClient,
         action: ItemContextAction,
         item: BaseItemDto,
-    ): String? {
+    ): ItemActionFailure? {
         val result =
             runCatchingCancellable {
                 when (action) {
@@ -145,19 +161,7 @@ object ItemContextActions {
                 }
             }
         if (result.isSuccess) return null
-        val what =
-            when (action) {
-                ItemContextAction.MARK_WATCHED -> "mark ${item.name} as watched"
-                ItemContextAction.MARK_UNWATCHED -> "mark ${item.name} as unwatched"
-                ItemContextAction.RESET_PROGRESS -> "reset progress on ${item.name}"
-                ItemContextAction.ADD_FAVORITE -> "add ${item.name} to Favorites"
-                ItemContextAction.REMOVE_FAVORITE -> "remove ${item.name} from Favorites"
-                ItemContextAction.REFRESH_METADATA -> "refresh ${item.name}"
-                ItemContextAction.PLAY, ItemContextAction.DOWNLOAD,
-                ItemContextAction.EDIT_METADATA, ItemContextAction.EDIT_ARTWORK,
-                -> "do that"
-            }
-        return ServerFailure.of(result.exceptionOrNull()).after("Couldn't $what.")
+        return ItemActionFailure(action, item.name, ServerFailure.of(result.exceptionOrNull()))
     }
 
     /** Clears the resume position only; played state and favorite stay as they are. */

@@ -53,6 +53,7 @@ import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
 import dev.bitstorm.sashimi.ui.tv.wrapped.TvWrappedStory
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -362,7 +363,7 @@ class TvHomeTest {
 
     @Test
     fun `Continue Watching that fails to load says so, and Try Again hands focus to its cards`() {
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = UiText.Raw("Couldn't load it."))
         rows = listOf(failed, row("Movies", "A"))
         show()
         tv.text("Couldn't load it.").assertExists()
@@ -383,7 +384,7 @@ class TvHomeTest {
     @Test
     fun `moving on from Try Again leaves the next row on the card it was left on`() {
         val films = (1..12).map { "Film $it" }.toTypedArray()
-        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = "Couldn't load it.")
+        val failed = TvHomeRow("cw", "Continue Watching", emptyList(), isContinueWatching = true, notice = UiText.Raw("Couldn't load it."))
         rows = listOf(failed, row("Movies", *films))
         show()
         tv.press(KEYCODE_DPAD_DOWN)
@@ -949,7 +950,7 @@ class TvHomeTest {
 
     @Test
     fun `requests don't hide that the server can't be reached`() {
-        rows = homeRows(HomeUiState(error = "down"))
+        rows = homeRows(HomeUiState(error = UiText.Raw("down")))
         failure = ServerFailure.UNREACHABLE
         show()
         tv.text("Can't reach your server").assertExists()

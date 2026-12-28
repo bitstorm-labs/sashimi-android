@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="admin_stream_stopped">Stopped the stream.</string>
+    <!-- %1$s is a user\'s name. -->
+    <string name="admin_stream_stopped_for">Stopped %1$s\'s stream.</string>
+    <string name="admin_message_sent">Message sent to the viewer.</string>
+    <!-- %1$s is a user\'s name. -->
+    <string name="admin_message_sent_to">Message sent to %1$s.</string>
+    <!-- %1$s is a whole sentence saying why. -->
+    <string name="admin_action_failed">Couldn\'t do that: %1$s</string>
+</resources>

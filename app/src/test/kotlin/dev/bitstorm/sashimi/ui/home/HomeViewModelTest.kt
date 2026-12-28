@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.home
 
+import android.app.Application
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
@@ -13,6 +14,8 @@ import dev.bitstorm.sashimi.core.model.JellyfinLibrary
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.session.SessionIdentity
 import dev.bitstorm.sashimi.core.shuffle.TvShuffleMode
+import dev.bitstorm.sashimi.english
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -31,10 +34,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import kotlin.coroutines.CoroutineContext
 
 /** Home: outage or empty account, newest load wins (#316), refresh on return, session and network changes, removals. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class HomeViewModelTest {
     @get:Rule val rule = ViewModelRule()
 
@@ -44,7 +52,7 @@ class HomeViewModelTest {
 
     private val hides = ContinueWatchingHides(InMemoryHiddenSeriesStore())
 
-    private val saidElsewhere = mutableListOf<String>()
+    private val saidElsewhere = mutableListOf<UiText>()
 
     /** Whose rows are in use, and everyone's as stored. */
     private var account = "alice"
@@ -180,7 +188,11 @@ class HomeViewModelTest {
             server.fail(viewsPath, 500)
             val vm = loaded()
             assertEquals(ServerFailure.ERROR, vm.state.value.failure)
-            assertEquals("Couldn't load your library. Your server had a problem. Try again later.", vm.state.value.error)
+            assertEquals(
+                "Couldn't load your library. Your server had a problem. Try again later.",
+                vm.state.value.error
+                    ?.english(),
+            )
         }
 
     /** As some proxies answer for a server that is down. */
@@ -190,7 +202,11 @@ class HomeViewModelTest {
             server.fail(viewsPath, 404)
             val vm = loaded()
             assertEquals(ServerFailure.UNREACHABLE, vm.state.value.failure)
-            assertEquals("Couldn't reach your server. Check that it's running, then try again.", vm.state.value.error)
+            assertEquals(
+                "Couldn't reach your server. Check that it's running, then try again.",
+                vm.state.value.error
+                    ?.english(),
+            )
         }
 
     @Test
@@ -458,7 +474,7 @@ class HomeViewModelTest {
             held.release()
             advanceUntilIdle()
 
-            assertEquals(listOf("Couldn't remove “m1” from Continue Watching. Try again."), saidElsewhere)
+            assertEquals(listOf("Couldn't remove “m1” from Continue Watching. Try again."), saidElsewhere.map { it.english() })
         }
 
     @Test
@@ -473,7 +489,7 @@ class HomeViewModelTest {
             vm.undoRemoval(ContinueWatchingHides.Receipt(item, 500, null, ContinueWatchingHides.scopeKey(server.client)))
             advanceUntilIdle()
 
-            assertEquals(listOf("Couldn't put “m1” back in Continue Watching. Try again."), saidElsewhere)
+            assertEquals(listOf("Couldn't put “m1” back in Continue Watching. Try again."), saidElsewhere.map { it.english() })
         }
 
     private fun HomeViewModel.lists() = listRows.value.keys
@@ -628,12 +644,12 @@ class HomeViewModelTest {
         rule.test {
             home("films")
             val vm = loaded()
-            val said = mutableListOf<String>()
+            val said = mutableListOf<UiText>()
             assertNull(vm.shuffleItem(films, TvShuffleMode.DEFAULT, said::add))
             server.fail(itemsPath, 503)
             assertNull(vm.shuffleItem(films, TvShuffleMode.DEFAULT, said::add))
-            assertEquals("There's nothing to shuffle here.", said.first())
-            assertTrue(said.last(), said.last().startsWith("Couldn't start Shuffle."))
+            assertEquals("There's nothing to shuffle here.", said.first().english())
+            assertTrue(said.last().english(), said.last().english().startsWith("Couldn't start Shuffle."))
         }
 
     @Test

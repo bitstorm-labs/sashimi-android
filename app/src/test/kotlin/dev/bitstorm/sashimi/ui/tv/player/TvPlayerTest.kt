@@ -67,6 +67,7 @@ import dev.bitstorm.sashimi.core.playback.UpNext
 import dev.bitstorm.sashimi.core.playback.VideoViewMode
 import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.ui.player.EpisodeButtons
 import dev.bitstorm.sashimi.ui.player.PlayerUiState
 import dev.bitstorm.sashimi.ui.player.UpNextScreen
@@ -77,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.WithServerMessages
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.Formatting
+import dev.bitstorm.sashimi.ui.util.UiText
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -597,7 +599,7 @@ class TvPlayerTest {
         show()
         assertActs(listOf("play next"), listOf("play next"), emptyList()) { state = state.copy(upNext = upNext) }
         assertActs(listOf("retry"), listOf("retry"), emptyList()) {
-            state = state.copy(upNext = null, error = "The connection dropped.", errorRetryable = true)
+            state = state.copy(upNext = null, error = UiText.Raw("The connection dropped."), errorRetryable = true)
         }
     }
 
@@ -801,7 +803,7 @@ class TvPlayerTest {
 
     @Test
     fun `an error offers Retry, and Back leaves`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         assertFocused("Retry")
         tv.press(KEYCODE_DPAD_CENTER)
@@ -811,7 +813,7 @@ class TvPlayerTest {
 
     @Test
     fun `after an error is over the remote works the player again`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         state = state.copy(error = null)
         tv.compose.waitForIdle()
@@ -911,11 +913,11 @@ class TvPlayerTest {
 
     @Test
     fun `on an error, Play retries`() {
-        state = state.copy(error = "The connection dropped.", errorRetryable = true)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = true)
         show()
         assertTrue(takes(KEYCODE_MEDIA_PLAY_PAUSE))
         assertEquals(listOf("retry"), done)
-        state = state.copy(error = "The connection dropped.", errorRetryable = false)
+        state = state.copy(error = UiText.Raw("The connection dropped."), errorRetryable = false)
         tv.compose.waitForIdle()
         assertTrue("nothing to retry, and still not for the player underneath", takes(KEYCODE_MEDIA_PLAY))
         assertEquals(listOf("retry"), done)
@@ -1103,7 +1105,7 @@ class TvPlayerTest {
         val scrubbed = tv.focusedState()
         tv.press(KEYCODE_DPAD_CENTER)
         val target = done.single().removePrefix("seek ").toLong()
-        assertEquals(Formatting.spoken(target / 1_000), scrubbed)
+        assertEquals(Formatting.spoken(target / 1_000).english(), scrubbed)
 
         tv.press(KEYCODE_BACK)
         state = state.copy(skipSegment = intro)
@@ -1145,7 +1147,7 @@ class TvPlayerTest {
         tv.compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.Focused, true)).performSemanticsAction(SemanticsActions.OnClick)
         tv.compose.waitForIdle()
         assertTrue("it moved", positionMs > 21 * MINUTE_MS)
-        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000)}", tv.focusedState())
+        assertEquals("Playing, ${Formatting.spoken(positionMs / 1_000).english()}", tv.focusedState())
     }
 
     @Test
@@ -1169,7 +1171,7 @@ class TvPlayerTest {
         state = state.copy(notice = "Lowering quality for your connection")
         tv.compose.waitForIdle()
         assertEquals(listOf("Lowering quality for your connection"), tv.announced())
-        state = state.copy(notice = null, error = "This video can't be played.")
+        state = state.copy(notice = null, error = UiText.Raw("This video can't be played."))
         tv.compose.waitForIdle()
         assertEquals(listOf("This video can't be played."), tv.announced())
     }

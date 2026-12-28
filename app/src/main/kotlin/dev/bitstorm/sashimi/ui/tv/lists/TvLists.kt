@@ -78,6 +78,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.tv.focus.isHighlighted
 import dev.bitstorm.sashimi.ui.tv.focus.tvClickable
 import dev.bitstorm.sashimi.ui.tv.focus.tvFocusRing
+import dev.bitstorm.sashimi.ui.util.asString
 
 /** The Lists page on a TV: the phone's view model, with a layout for a remote. */
 @Composable
@@ -128,7 +129,7 @@ internal fun TvLists(
     onCreate: (name: String, isPublic: Boolean) -> Unit,
     onRetry: () -> Unit,
 ) = Box(Modifier.fillMaxSize().background(SashimiBackground)) {
-    val error = state.error
+    val error = state.error?.asString()
     // A refresh that fails keeps what is already on the page.
     val hasLists = state.watchlist != null || state.mine.isNotEmpty() || state.others.isNotEmpty()
     if (state.isLoading || (error != null && !hasLists)) {

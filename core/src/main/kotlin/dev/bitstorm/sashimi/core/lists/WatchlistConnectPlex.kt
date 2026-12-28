@@ -40,7 +40,7 @@ sealed interface ConnectPlexOutcome {
  */
 class WatchlistConnectPlex(
     private val signIn: PlexPinSignIn,
-    private val linker: WatchlistPlexLinker,
+    private val linker: WatchlistPlexLinker<*>,
     /** The Plex account the whole app shares: linking uses it, and a sign-in made here becomes it. Null keeps the two apart. */
     private val accounts: PlexAccountStore? = null,
 ) {

@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.bitstorm.sashimi.ui.components.CannotLoad
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * The Lists page (shared lists, 2026-10-27): "Your lists" with a New List
@@ -58,7 +60,8 @@ fun ListsScreen(
         vm.onScreenResumed()
         onPauseOrDispose { vm.onScreenPaused() }
     }
-    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    val context = LocalContext.current
+    LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it.resolve(context.resources)) } }
 
     Box(modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -73,7 +76,7 @@ fun ListsScreen(
                     state.isLoading ->
                         Box(Modifier.fillMaxWidth().height(240.dp), Alignment.Center) { CircularProgressIndicator() }
                     state.error != null ->
-                        CannotLoad(state.error.orEmpty(), vm::load, Modifier.fillMaxWidth())
+                        CannotLoad(state.error?.asString().orEmpty(), vm::load, Modifier.fillMaxWidth())
                     else -> {
                         Section("Your lists") {
                             state.watchlist?.let { slot -> WatchlistCard(slot, cardWidth, onOpenWatchlist) }

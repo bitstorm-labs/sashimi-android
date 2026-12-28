@@ -46,8 +46,8 @@ class WatchlistPlexStatusTest {
         assertEquals(PlexSetting.Unknown, PlexSetting.of(WatchlistRead.Failed(JellyfinError.NetworkError(java.io.IOException("offline")))))
     }
 
-    private fun TestScope.status(): Pair<WatchlistPlexStatus, WatchlistPlexLinker> {
-        val linker = WatchlistPlexLinker(service, backgroundScope, isAdmin = { true })
+    private fun TestScope.status(): Pair<WatchlistPlexStatus, WatchlistPlexLinker<String>> {
+        val linker = WatchlistPlexLinker(service, backgroundScope, isAdmin = { true }, linkedNotice = "linked")
         return WatchlistPlexStatus(service, linker, backgroundScope) to linker
     }
 

@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.Formatting
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
 private val ProgressTrack = Color(0xFF404040)
@@ -100,7 +101,7 @@ fun ContinueWatchingCard(
                     val total = item.runTimeTicks
                     if (total != null) {
                         Text(
-                            text = Formatting.remaining(total, item.userData?.playbackPositionTicks ?: 0L),
+                            text = Formatting.remaining(total, item.userData?.playbackPositionTicks ?: 0L).asString(),
                             color = SashimiTextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,

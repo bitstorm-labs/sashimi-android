@@ -1,11 +1,13 @@
 package dev.bitstorm.sashimi.ui.detail
 
+import android.app.Application
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.english
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -20,6 +22,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.IOException
 
 /**
@@ -28,6 +33,8 @@ import java.io.IOException
  * changes taken back when the server refuses them.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class DetailViewModelTest {
     @get:Rule val rule = ViewModelRule()
 
@@ -100,7 +107,7 @@ class DetailViewModelTest {
                     server.fail(item, status)
                     val state = loaded("m1").state.value
                     assertFalse(state.isLoading)
-                    state.failure to state.error
+                    state.failure to state.error?.english()
                 }
             assertEquals(
                 listOf(
@@ -139,6 +146,7 @@ class DetailViewModelTest {
                 vm.consumeError()
                 assertNull(press())
                 return vm.state.value.error
+                    ?.english()
             }
             server.fail("/Users/$user/Items/s1/LocalTrailers")
             server.fail("/Items", 503)
@@ -153,7 +161,11 @@ class DetailViewModelTest {
             show()
             server.fail("/Shows/s1/Seasons")
             val vm = loaded("s1")
-            assertEquals("Couldn't load the seasons. Your server had a problem. Try again later.", vm.state.value.contentError)
+            assertEquals(
+                "Couldn't load the seasons. Your server had a problem. Try again later.",
+                vm.state.value.contentError
+                    ?.english(),
+            )
             assertEquals(emptyList<Any>(), vm.state.value.seasons)
 
             show()
@@ -172,14 +184,22 @@ class DetailViewModelTest {
             server.fail("/Shows/s1/Episodes", 403)
             val vm = loaded("s1")
 
-            assertEquals("Couldn't load the episodes. Your account isn't allowed to see it.", vm.state.value.contentError)
+            assertEquals(
+                "Couldn't load the episodes. Your account isn't allowed to see it.",
+                vm.state.value.contentError
+                    ?.english(),
+            )
             assertEquals(emptyList<Any>(), vm.state.value.episodes)
             assertFalse(vm.state.value.isLoadingEpisodes)
 
             server.fail("/Shows/s1/Episodes", 404)
             vm.retryContent()
             advanceUntilIdle()
-            assertEquals("Couldn't load the episodes. It's no longer on your server.", vm.state.value.contentError)
+            assertEquals(
+                "Couldn't load the episodes. It's no longer on your server.",
+                vm.state.value.contentError
+                    ?.english(),
+            )
         }
 
     @Test
@@ -409,7 +429,11 @@ class DetailViewModelTest {
             assertTrue(vm.state.value.isWatched)
             advanceUntilIdle()
             assertFalse(vm.state.value.isWatched)
-            assertEquals("Couldn't mark it as watched. Your account isn't allowed to do that.", vm.state.value.error)
+            assertEquals(
+                "Couldn't mark it as watched. Your account isn't allowed to do that.",
+                vm.state.value.error
+                    ?.english(),
+            )
 
             server.json("POST /Users/$user/PlayedItems/m1", "{}")
             vm.toggleWatched()

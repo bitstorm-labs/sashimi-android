@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.search
 
+import android.app.Application
 import dev.bitstorm.sashimi.HeldServer
 import dev.bitstorm.sashimi.StubJellyfin
 import dev.bitstorm.sashimi.ViewModelRule
@@ -9,6 +10,7 @@ import dev.bitstorm.sashimi.core.search.RecentSearchStore
 import dev.bitstorm.sashimi.core.search.ServerSearch
 import dev.bitstorm.sashimi.core.seerr.SeerrSearch
 import dev.bitstorm.sashimi.core.session.ServerConfig
+import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.signedOutSeerr
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -22,9 +24,14 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** One search over every saved server. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class SearchServersTest {
     @get:Rule val rule = ViewModelRule()
 
@@ -297,7 +304,11 @@ class SearchServersTest {
             val vm = viewModel()
             search(vm, "mo")
             advanceUntilIdle()
-            assertEquals("Couldn't reach any of your servers. Check that they're running, then try again.", vm.state.value.error)
+            assertEquals(
+                "Couldn't reach any of your servers. Check that they're running, then try again.",
+                vm.state.value.error
+                    ?.english(),
+            )
             assertNull(vm.state.value.missing)
         }
 

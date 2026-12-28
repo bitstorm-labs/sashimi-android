@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.channels
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -79,7 +80,8 @@ internal fun minutesLeft(
 internal fun timeLeftSpoken(
     until: Instant,
     now: Instant,
-): String = "${Formatting.spoken(minutesLeft(until, now) * SECONDS_PER_MINUTE)} left"
+    resources: Resources,
+): String = Formatting.leftSpoken(minutesLeft(until, now).toLong()).resolve(resources)
 
 /** "S2 E5 · Pilot · 2019 · ★ 8.1 · TV-14 · 45 min", without what the server doesn't know. */
 internal fun ChannelCard.facts(): String {
@@ -109,12 +111,13 @@ internal fun ChannelCard.schedule(
 internal fun ChannelCard.spoken(
     now: Instant,
     use24Hour: Boolean,
+    resources: Resources,
 ): String {
     val on: Programme? = current
     if (on == null) return "${channel.name}, off the air. ${schedule(now, use24Hour)}"
     return listOfNotNull(
         "${channel.name}, now ${on.title}",
-        timeLeftSpoken(on.end, now),
+        timeLeftSpoken(on.end, now, resources),
         next?.let { "Next: ${it.title}" },
     ).joinToString(". ")
 }

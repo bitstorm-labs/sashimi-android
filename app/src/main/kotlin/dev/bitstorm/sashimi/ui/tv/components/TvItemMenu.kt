@@ -13,6 +13,7 @@ import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.labelAndIcon
 import dev.bitstorm.sashimi.ui.components.runServerAction
+import dev.bitstorm.sashimi.ui.components.words
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -38,13 +39,18 @@ fun rememberTvItemMenu(
             if (action == ItemContextAction.PLAY) {
                 open {
                     ItemContextActions
-                        .playTarget(ServiceLocator.client, item) { TvToast.show(context, it, isFailure = true) }
+                        .playTarget(
+                            ServiceLocator.client,
+                            item,
+                        ) { TvToast.show(context, it.words.resolve(context.resources), isFailure = true) }
                         ?.let { { onPlay(it.itemId, it.fromBeginning) } }
                 }
             } else {
                 val person = TvToast.person
                 ServiceLocator.appScope.launch(Dispatchers.Main) {
-                    runServerAction(action, item, { onChanged(item) }) { TvToast.show(context, it, isFailure = true, person = person) }
+                    runServerAction(action, item, {
+                        onChanged(item)
+                    }) { TvToast.show(context, it.resolve(context.resources), isFailure = true, person = person) }
                 }
             }
         }

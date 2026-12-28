@@ -35,6 +35,7 @@ import dev.bitstorm.sashimi.core.network.isUnencryptedServerUrl
 import dev.bitstorm.sashimi.core.quickconnect.QuickConnectSignInPhase
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
+import dev.bitstorm.sashimi.ui.util.asString
 
 /**
  * Two-step connect flow (URL → credentials), the Compose port of MobileAuthView.
@@ -148,7 +149,7 @@ fun AuthScreen(
                 TextButton(onClick = viewModel::dismissError) { Text("OK") }
             },
             title = { Text("Error") },
-            text = { Text(message) },
+            text = { Text(message.asString()) },
         )
     }
 }

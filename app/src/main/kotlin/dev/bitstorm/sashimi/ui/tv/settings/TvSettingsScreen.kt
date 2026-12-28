@@ -45,6 +45,7 @@ import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
 import dev.bitstorm.sashimi.ui.settings.hasUnfinishedDownloads
 import dev.bitstorm.sashimi.ui.settings.serverRowDetail
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
 
 /** The phone's settings that mean something on a TV: no Downloads, Sign In a TV or web links. */
@@ -192,7 +193,8 @@ internal fun plexAccountRow(
     val linkedAs = (watchlist as? PlexSetting.Connected)?.username
     val isSigningOut by vm.isSigningOut.collectAsStateWithLifecycle()
     val impact = vm.impact(watchlist)
-    val row = plexAccountRow(current, message, watchlist != null, impact, hasUnfinished(impact.serverIds)) { vm.signOut(linkedAs) }
+    val row =
+        plexAccountRow(current, message?.asString(), watchlist != null, impact, hasUnfinished(impact.serverIds)) { vm.signOut(linkedAs) }
     return if (isSigningOut) TvSettingRow.Info(row.label, SIGNING_OUT_OF_PLEX) else row
 }
 

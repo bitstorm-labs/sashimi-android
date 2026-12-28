@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistEntry
@@ -77,6 +79,8 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvCard
 import dev.bitstorm.sashimi.ui.tv.focus.TvDialog
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import kotlinx.coroutines.flow.Flow
 
@@ -130,9 +134,9 @@ internal const val STAYED_MILLIS = 250L
 
 /** What a view model has to say, in passing: what went wrong, nearly always. */
 @Composable
-internal fun TvToasts(messages: Flow<String>) {
+internal fun TvToasts(messages: Flow<UiText>) {
     val context = LocalContext.current
-    LaunchedEffect(messages) { messages.collect { TvToast.show(context, it, isFailure = true) } }
+    LaunchedEffect(messages) { messages.collect { TvToast.show(context, it.resolve(context.resources), isFailure = true) } }
 }
 
 /** The title in the spotlight, and what has been found out about the ones looked at. */
@@ -172,7 +176,12 @@ internal fun TvWatchlist(
             state.gone ->
                 Text("Your server no longer has a Watchlist.", Modifier.align(Alignment.Center), SashimiTextSecondary, fontSize = 16.sp)
             state.isLoading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = SashimiAccent)
-            else -> CouldNotLoad(state.error ?: "Couldn't load your Watchlist.", actions.onRetry, Modifier.align(Alignment.Center))
+            else ->
+                CouldNotLoad(
+                    state.error?.asString() ?: stringResource(R.string.lists_watchlist_load_failed),
+                    actions.onRetry,
+                    Modifier.align(Alignment.Center),
+                )
         }
         return@Box
     }
