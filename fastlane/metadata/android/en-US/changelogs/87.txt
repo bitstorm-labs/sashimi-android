@@ -1,0 +1,4 @@
+• New: play on a TV with Chromecast. Tap the Cast button in the player and pick a TV on the same Wi-Fi. Your phone becomes the remote.
+• Lock the phone or keep browsing while the TV plays. Stop casting to go on watching on the phone.
+• Not yet tried on a real Chromecast. Please tell us how it goes on yours.
+• Fixed: missing posters of downloaded shows.
