@@ -33,7 +33,7 @@ class TvPlayerRulesTest {
 
         fun facts(speed: Float) =
             tvPlayerFacts(playing.copy(speed = speed, videoWidth = 1920, videoHeight = 800), film, 0, 3_600_000, true, now, ZoneOffset.UTC)
-        assertEquals(listOf("2025", "1080p", "Finishes at 21:00"), facts(1f))
+        assertEquals("the size is said under the clock", listOf("2025", "Finishes at 21:00"), facts(1f))
         assertEquals("Finishes at 20:30", facts(2f).last())
         val unknownLength = tvPlayerFacts(playing, film, 0, 0, true, now, ZoneOffset.UTC)
         assertEquals(listOf("2025"), unknownLength)
