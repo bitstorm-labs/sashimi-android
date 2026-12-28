@@ -1,0 +1,4 @@
+• New languages: Spanish, German, French, Portuguese (Brazil) and Japanese. Tell us if something reads wrong.
+• New: the player shows what is really playing, such as 4K, HDR and 5.1.
+• Fixed: Keep next episodes no longer deletes episodes you downloaded yourself.
+• Fixed: labels at the bottom cut off with large text.
