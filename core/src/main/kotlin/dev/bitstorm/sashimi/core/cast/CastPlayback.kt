@@ -97,6 +97,8 @@ data class CastState(
     val upNext: UpNextState? = null,
     /** The subtitle asked for isn't in the picture. */
     val lacksSubtitle: Boolean = false,
+    /** Counts the jumps, for whoever reckons the position on from the last one. */
+    val jumps: Int = 0,
 )
 
 /** Why the TV doesn't play it, or no longer. */
@@ -226,6 +228,13 @@ class CastPlayback(
             if (now() < until && kotlin.math.abs(said - target) > SEEK_SLACK_MS) return target
             seek = null
             return said
+        }
+
+    /** Of the TV, from 0 to 1. */
+    var volume: Float
+        get() = tv?.volume ?: 0f
+        set(value) {
+            tv?.volume = value.coerceIn(0f, 1f)
         }
 
     // MARK: - Beginning
@@ -637,6 +646,7 @@ class CastPlayback(
         seek = target to now() + SEEK_MS
         lastMs = target
         tv?.seekTo(target)
+        _state.update { it?.copy(jumps = it.jumps + 1) }
     }
 
     fun skipBy(deltaMs: Long) = seekTo(ResumeTimeline.skipTargetMs(positionMs, deltaMs, _state.value?.durationMs ?: 0))

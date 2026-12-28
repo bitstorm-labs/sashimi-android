@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import dev.bitstorm.sashimi.cast.CastService
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.herotrailer.DetailAmbience
 import dev.bitstorm.sashimi.ui.shell.MainScreen
@@ -93,6 +94,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ServiceLocator.remotePresence.setForeground(true)
+        if (ServiceLocator.casting?.playback?.state?.value != null) CastService.start(this)
     }
 
     override fun onResume() {
@@ -126,6 +128,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun stashDeepLink(intent: Intent?) {
+        if (intent?.action == CastService.ACTION_CONTROLS) ServiceLocator.wantsCastControls.value = true
         val data = intent?.data ?: return
         if (data.scheme == "sashimi") ServiceLocator.setPendingDeepLink(data.toString())
     }

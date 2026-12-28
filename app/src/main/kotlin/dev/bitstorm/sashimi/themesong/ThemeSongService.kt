@@ -89,6 +89,8 @@ class ThemeSongService(
     private val clientFor: (serverId: String?) -> MediaServerClient?,
     private val settings: AppSettings,
     appScope: CoroutineScope,
+    /** A film on the TV, with this device as its remote. */
+    private val isCasting: () -> Boolean = { false },
 ) {
     private val appContext = context.applicationContext
 
@@ -178,7 +180,7 @@ class ThemeSongService(
         compactWidth.value = isCompact
     }
 
-    private fun settingOn(): Boolean = ThemeSongPolicy.settingOn(settings.themeSongsEnabled.value, compactWidth.value)
+    private fun settingOn(): Boolean = !isCasting() && ThemeSongPolicy.settingOn(settings.themeSongsEnabled.value, compactWidth.value)
 
     init {
         // Turning the setting off mid-play stops what is already playing.

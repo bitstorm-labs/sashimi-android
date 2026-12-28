@@ -2,12 +2,22 @@ package dev.bitstorm.sashimi.di
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.edit
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import dev.bitstorm.sashimi.BuildConfig
+import dev.bitstorm.sashimi.cast.CastService
+import dev.bitstorm.sashimi.cast.Casting
+import dev.bitstorm.sashimi.cast.GoogleCastDevices
 import dev.bitstorm.sashimi.core.admin.AdminGate
+import dev.bitstorm.sashimi.core.cast.CastDevices
+import dev.bitstorm.sashimi.core.cast.CastLedger
+import dev.bitstorm.sashimi.core.cast.CastPlayback
+import dev.bitstorm.sashimi.core.cast.CastRelay
+import dev.bitstorm.sashimi.core.cast.PrefsCastLedger
+import dev.bitstorm.sashimi.core.cast.endLastCast
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.channels.ReminderAlarm
@@ -45,6 +55,7 @@ import dev.bitstorm.sashimi.core.plex.PlexTrouble
 import dev.bitstorm.sashimi.core.plex.PlexTvClient
 import dev.bitstorm.sashimi.core.plex.SavedPlexServers
 import dev.bitstorm.sashimi.core.plugins.ServerPlugins
+import dev.bitstorm.sashimi.core.remote.RemoteCommand
 import dev.bitstorm.sashimi.core.remote.RemoteControlConnection
 import dev.bitstorm.sashimi.core.remote.RemoteControlPresence
 import dev.bitstorm.sashimi.core.remote.RemoteMessageBoard
@@ -109,6 +120,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * Minimal hand-rolled DI. M1 has no need for a framework; a single process-wide
@@ -283,6 +295,15 @@ object ServiceLocator {
 
     lateinit var playbackEngine: PlaybackEngine
         private set
+
+    /** Playing on a TV with Chromecast. Null where that can't be: on a TV itself, and without Play services. */
+    var casting: Casting? = null
+        private set
+
+    /** The notification was tapped: the controls are wanted, once. */
+    val wantsCastControls = MutableStateFlow(false)
+
+    private fun isCasting(): Boolean = casting?.playback?.state?.value != null
 
     lateinit var networkMonitor: NetworkMonitor
         private set
@@ -518,7 +539,7 @@ object ServiceLocator {
                 appSettings.maxBitrate.value == 0 && offers { adaptiveQuality }
             }
         }
-        themeSongs = ThemeSongService(app, serverClients::clientFor, appSettings, appScope)
+        themeSongs = ThemeSongService(app, serverClients::clientFor, appSettings, appScope, ::isCasting)
 
         heroTrailers =
             HeroTrailerController(
@@ -531,6 +552,7 @@ object ServiceLocator {
                 themeIsPlaying = themeSongs.isPlaying,
                 themeEnding = themeSongs.endingNaturally,
                 appScope = appScope,
+                isCasting = ::isCasting,
             )
         downloadFileManager = DownloadFileManager(app)
         // Read from the store, not the session: the migration runs on the first
@@ -558,6 +580,7 @@ object ServiceLocator {
                 deletesWatched = appSettings.deleteDownloadsAfterWatching,
             )
         startKeepNextEpisodes(app)
+        startCasting(app)
     }
 
     /**
@@ -573,6 +596,66 @@ object ServiceLocator {
                 wrapped.clear()
                 wrappedHomeRow.accountChanged()
                 if (auth && offers { this.wrapped }) wrapped.refresh(force = true)
+            }
+        }
+    }
+
+    private fun startCasting(app: Context) {
+        val isTv =
+            dev.bitstorm.sashimi.ui.util
+                .isTelevision(app)
+        val devices = if (isTv) null else GoogleCastDevices.ifAvailable(app)
+        val ledger = PrefsCastLedger(app)
+        if (devices != null) startCasting(app, devices, ledger)
+        appScope.launch {
+            session.isRestoring.first { !it }
+            endLastCast(ledger, serverClients::dedicated, playbackEngine::withClient)
+        }
+    }
+
+    @VisibleForTesting
+    internal fun startCasting(
+        app: Context,
+        devices: CastDevices,
+        ledger: CastLedger,
+    ) {
+        val playback =
+            CastPlayback(
+                devices = devices,
+                startRelay = { tv -> CastRelay.start(tv, localNetworks()) },
+                isStillAt = { tv, url ->
+                    localNetworks().firstOrNull { it.contains(tv) }?.address?.hostAddress == url.toHttpUrlOrNull()?.host
+                },
+                engineFor = playbackEngine::withClient,
+                settings = appSettings,
+                trackMemory = trackMemory,
+                ledger = ledger,
+                presence = remotePresence,
+                keepNext = keepNextSync,
+                hides = continueWatchingHides,
+                scope = appScope + Dispatchers.Main.immediate,
+                now = SystemClock::elapsedRealtime,
+            )
+        casting = Casting(devices, playback)
+        appScope.launch(Dispatchers.Main.immediate) {
+            // The notification, and what keeps this device awake to hand the TV its video.
+            playback.state
+                .map { it != null }
+                .distinctUntilChanged()
+                .filter { it }
+                .collect { CastService.start(app) }
+        }
+        appScope.launch(Dispatchers.Main.immediate) {
+            // Stop on the server's dashboard. The socket is the active server's.
+            remoteControl.commands.filter { it == RemoteCommand.Stop }.collect {
+                if (playback.state.value?.serverId == session.activeServerId.value) playback.stop(bringsBack = false)
+            }
+        }
+        appScope.launch(Dispatchers.Main.immediate) {
+            combine(session.isAuthenticated, session.servers, session.isRestoring) { isSignedIn, servers, isRestoring ->
+                if (isRestoring) null else servers.map { it.id }.takeIf { isSignedIn }.orEmpty()
+            }.filterNotNull().collect { servers ->
+                playback.state.value?.let { if (it.serverId !in servers) playback.stop(bringsBack = false) }
             }
         }
     }

@@ -189,6 +189,17 @@ data class PlayerRoute(
     }
 }
 
+/** The controls of what plays on a TV. */
+@Serializable
+object CastRoute
+
+/** Opens them instead of a player, which has nothing left to play. */
+internal fun NavController.openCast() =
+    navigate(CastRoute) {
+        popUpTo<PlayerRoute> { inclusive = true }
+        launchSingleTop = true
+    }
+
 /** Opens the player instead of the one that is open: under the new one, that would go on playing. */
 internal fun NavController.play(route: PlayerRoute) = navigate(route) { popUpTo<PlayerRoute> { inclusive = true } }
 
