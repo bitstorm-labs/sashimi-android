@@ -22,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -94,7 +95,12 @@ internal fun RatingsAndMedia(
             }
         }
         if (critic != null) {
-            Text("🍅 $critic%", color = SashimiTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "🍅 ${stringResource(R.string.downloads_percent, critic)}",
+                color = SashimiTextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
         }
         if (!state.isSeries) {
             state.mediaInfo?.let { info ->
@@ -131,7 +137,7 @@ internal fun StatusBadge(badge: SeriesStatusBadge) {
             SeriesStatusBadge.Kind.UPCOMING -> StatusUpcoming
         }
     Text(
-        badge.label,
+        stringResource(badge.kind.labelRes),
         color = color,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,

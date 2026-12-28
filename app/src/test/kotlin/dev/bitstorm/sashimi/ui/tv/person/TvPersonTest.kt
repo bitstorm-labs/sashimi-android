@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.home.SideMenuItem
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
@@ -31,6 +32,7 @@ import dev.bitstorm.sashimi.ui.tv.TvComposeRule
 import dev.bitstorm.sashimi.ui.tv.shell.TvAccount
 import dev.bitstorm.sashimi.ui.tv.shell.TvComingSoon
 import dev.bitstorm.sashimi.ui.tv.shell.TvSections
+import dev.bitstorm.sashimi.ui.util.uiText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -193,7 +195,7 @@ class TvPersonTest {
 
     @Test
     fun `a failure can be tried again, and ends on the titles`() {
-        show(FilmographyState.Failed("Check your server connection and try again."))
+        show(FilmographyState.Failed(uiText(R.string.detail_person_check_connection)))
         assertEquals("Try Again", tv.focusedText())
         tv.press(KEYCODE_DPAD_CENTER)
         assertEquals(1, retries)

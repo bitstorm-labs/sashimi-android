@@ -181,7 +181,15 @@ class PlexScreensTest {
     @Test
     fun `the TV's menus leave out what Plex can't do, for its owner too`() {
         val film = film()
-        val card = tvItemMenuRows(film, isAdmin = true, onRemove = null, capabilities = plex.client.capabilities) {}.map { it.label }
+        val card =
+            tvItemMenuRows(
+                ApplicationProvider.getApplicationContext<android.content.Context>().resources,
+                film,
+                isAdmin = true,
+                onRemove = null,
+                capabilities = plex.client.capabilities,
+            ) {
+            }.map { it.label }
         assertEquals(
             emptyList<String>(),
             card.filter { label ->
@@ -192,9 +200,25 @@ class PlexScreensTest {
             },
         )
         assertTrue(card.isNotEmpty())
-        val more = tvMoreRows(film, isAdmin = true, onRequestMissing = null, capabilities = plex.client.capabilities) {}.map { it.label }
+        val more =
+            tvMoreRows(
+                ApplicationProvider.getApplicationContext<android.content.Context>().resources,
+                film,
+                isAdmin = true,
+                onRequestMissing = null,
+                capabilities = plex.client.capabilities,
+            ) {
+            }.map { it.label }
         assertEquals("only the file's own details", 1, more.size)
-        val jellyfin = tvMoreRows(film, isAdmin = true, onRequestMissing = null, capabilities = ServerCapabilities.JELLYFIN) {}
+        val jellyfin =
+            tvMoreRows(
+                ApplicationProvider.getApplicationContext<android.content.Context>().resources,
+                film,
+                isAdmin = true,
+                onRequestMissing = null,
+                capabilities = ServerCapabilities.JELLYFIN,
+            ) {
+            }
         assertTrue("and Jellyfin's owner still has the rest: ${jellyfin.map { it.label }}", jellyfin.size > 2)
     }
 

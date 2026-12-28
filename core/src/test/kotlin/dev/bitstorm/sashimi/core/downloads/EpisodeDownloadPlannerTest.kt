@@ -100,7 +100,5 @@ class EpisodeDownloadPlannerTest {
     fun `labels match the approved mockup`() {
         val tapped = ep("x", season = 2, number = 3).copy(name = "Shooter Ready")
         assertEquals("S2 E3 · Shooter Ready", EpisodeDownloadPlanner.menuTitle(tapped))
-        assertEquals("Season 2", EpisodeDownloadPlanner.seasonLabel(tapped))
-        assertEquals("Specials", EpisodeDownloadPlanner.seasonLabel(ep("y", season = 0)))
     }
 }

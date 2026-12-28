@@ -89,6 +89,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -106,11 +107,9 @@ import dev.bitstorm.sashimi.core.detail.SeasonPage
 import dev.bitstorm.sashimi.core.detail.SeasonPageButton
 import dev.bitstorm.sashimi.core.detail.SeasonPlayTarget
 import dev.bitstorm.sashimi.core.detail.SeasonTabTap
-import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadAction
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadPlanner
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
-import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
 import dev.bitstorm.sashimi.core.downloads.key
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
 import dev.bitstorm.sashimi.core.model.BackdropFade
@@ -120,7 +119,6 @@ import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.network.ServerFailure
 import dev.bitstorm.sashimi.core.person.CastOrdering
-import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.seerr.SeerrTarget
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
@@ -135,9 +133,12 @@ import dev.bitstorm.sashimi.ui.components.SpotlightBottomFade
 import dev.bitstorm.sashimi.ui.components.SpotlightTopScrim
 import dev.bitstorm.sashimi.ui.components.SpotlightWashes
 import dev.bitstorm.sashimi.ui.components.isYouTube
+import dev.bitstorm.sashimi.ui.downloads.keepNextTitle
+import dev.bitstorm.sashimi.ui.downloads.labelRes
 import dev.bitstorm.sashimi.ui.lists.sayOn
 import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
+import dev.bitstorm.sashimi.ui.person.roleLine
 import dev.bitstorm.sashimi.ui.requests.rememberMissingSeasons
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -180,7 +181,7 @@ fun DetailScreen(
     onPlay: (playItemId: String, startFromBeginning: Boolean) -> Unit,
     onPlayTrailer: (trailerItemId: String) -> Unit,
     onOpenPerson: (PersonRoute) -> Unit,
-    /** A Seerr title's request page ("Request Missing Seasons" on a library show). */
+    /** A Seerr title's request page (stringResource(R.string.detail_request_missing_seasons) on a library show). */
     onOpenSeerrTarget: (SeerrTarget) -> Unit = {},
     /** Pins the screen to one saved server; null = the active server. See [DetailRoute.serverId]. */
     serverId: String? = null,
@@ -357,9 +358,14 @@ private fun ServerUnavailable(onBack: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("Unable to Open Title", color = SashimiTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                "The saved session for this server is unavailable. Reconnect it in Settings, then try again.",
+                stringResource(R.string.detail_unable_to_open_title),
+                color = SashimiTextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(R.string.detail_session_unavailable),
                 color = SashimiTextSecondary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),
@@ -734,24 +740,37 @@ private fun ActionButtons(
                 DetailRowButton.PLAY ->
                     Button(onClick = { onPlay(false) }) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(playButtonLabel(state, item), maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+                        Text(
+                            playButtonLabel(state, item).asString(),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
                     }
                 // A series starts its next episode over.
                 DetailRowButton.START_OVER ->
                     FilledTonalIconButton(onClick = { onPlay(true) }) {
-                        Icon(Icons.Filled.Replay, contentDescription = "Start Over", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Filled.Replay,
+                            contentDescription = stringResource(R.string.detail_start_over),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 // Only when a local trailer exists, played inline.
                 DetailRowButton.TRAILER ->
                     FilledTonalIconButton(onClick = onTrailer) {
-                        Icon(Icons.Filled.Movie, contentDescription = "Trailer", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Filled.Movie,
+                            contentDescription = stringResource(R.string.detail_trailer),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 // A plain toggle for this item only.
                 DetailRowButton.WATCHED ->
                     FilledTonalIconButton(onClick = vm::toggleWatched) {
                         Icon(
                             if (state.isWatched) Icons.Filled.CheckCircle else Icons.Outlined.CheckCircle,
-                            contentDescription = "Watched",
+                            contentDescription = stringResource(R.string.detail_watched),
                             tint = if (state.isWatched) SashimiAccent else SashimiTextSecondary,
                             modifier = Modifier.size(20.dp),
                         )
@@ -770,14 +789,18 @@ private fun ActionButtons(
                     FilledTonalIconButton(onClick = {
                         scope.launch { vm.randomEpisode()?.let { onOpenDetail(it.id, libraryName) } }
                     }) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle", modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Filled.Shuffle,
+                            contentDescription = stringResource(R.string.common_shuffle),
+                            modifier = Modifier.size(20.dp),
+                        )
                     }
                 // Right before More, never inside it (owner decision, 2026-10-27).
                 DetailRowButton.ADD_TO_LIST ->
                     FilledTonalIconButton(onClick = { addingToList = true }) {
                         Icon(
                             Icons.AutoMirrored.Filled.PlaylistAdd,
-                            contentDescription = "Add to List",
+                            contentDescription = stringResource(R.string.detail_add_to_list),
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -813,12 +836,12 @@ private fun DetailActionOverflow(
     if (entries.isEmpty() && requestMissing == null) return
 
     FilledTonalIconButton(onClick = { open = true }) {
-        Icon(Icons.Filled.MoreVert, contentDescription = "More", modifier = Modifier.size(20.dp))
+        Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.common_more), modifier = Modifier.size(20.dp))
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         if (requestMissing != null) {
             DropdownMenuItem(
-                text = { Text("Request Missing Seasons") },
+                text = { Text(stringResource(R.string.detail_request_missing_seasons)) },
                 leadingIcon = { Icon(Icons.Filled.MoveToInbox, contentDescription = null) },
                 onClick = {
                     open = false
@@ -831,16 +854,24 @@ private fun DetailActionOverflow(
             val isFavorite = item.userData?.isFavorite == true
             val (label, icon) =
                 when (entry) {
-                    DetailMenuItem.GO_TO_SERIES -> "Go to Series" to Icons.Filled.Tv
-                    DetailMenuItem.GO_TO_SEASON -> DetailActions.goToSeasonLabel(item) to Icons.Filled.VideoLibrary
+                    DetailMenuItem.GO_TO_SERIES -> stringResource(R.string.detail_go_to_series) to Icons.Filled.Tv
+                    DetailMenuItem.GO_TO_SEASON -> goToSeasonWords(item).asString() to Icons.Filled.VideoLibrary
                     DetailMenuItem.FAVORITE ->
-                        (if (isFavorite) "Remove from Favorites" else "Add to Favorites") to
+                        (
+                            if (isFavorite) {
+                                stringResource(
+                                    R.string.detail_remove_from_favorites,
+                                )
+                            } else {
+                                stringResource(R.string.detail_add_to_favorites)
+                            }
+                        ) to
                             (if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder)
-                    DetailMenuItem.FILE_INFO -> "File Info" to Icons.Filled.Info
-                    DetailMenuItem.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
-                    DetailMenuItem.EDIT_ARTWORK -> "Edit Artwork" to Icons.Filled.Image
-                    DetailMenuItem.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
-                    DetailMenuItem.DELETE -> "Delete" to Icons.Filled.Delete
+                    DetailMenuItem.FILE_INFO -> stringResource(R.string.detail_file_info) to Icons.Filled.Info
+                    DetailMenuItem.EDIT_METADATA -> stringResource(R.string.detail_edit_metadata) to Icons.Filled.Edit
+                    DetailMenuItem.EDIT_ARTWORK -> stringResource(R.string.detail_edit_artwork) to Icons.Filled.Image
+                    DetailMenuItem.REFRESH_METADATA -> stringResource(R.string.detail_refresh_metadata) to Icons.Filled.Refresh
+                    DetailMenuItem.DELETE -> stringResource(R.string.common_delete) to Icons.Filled.Delete
                 }
             DropdownMenuItem(
                 text = { Text(label) },
@@ -865,23 +896,23 @@ private fun DetailActionOverflow(
     if (showFileInfo) {
         AlertDialog(
             onDismissRequest = { showFileInfo = false },
-            confirmButton = { TextButton(onClick = { showFileInfo = false }) { Text("OK") } },
-            title = { Text("File Info") },
-            text = { Text(state.mediaInfo?.path ?: item.path ?: "Path not available") },
+            confirmButton = { TextButton(onClick = { showFileInfo = false }) { Text(stringResource(R.string.common_ok)) } },
+            title = { Text(stringResource(R.string.detail_file_info)) },
+            text = { Text(state.mediaInfo?.path ?: item.path ?: stringResource(R.string.detail_path_unavailable)) },
         )
     }
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Item") },
-            text = { Text("Are you sure you want to delete this item? This cannot be undone.") },
+            title = { Text(stringResource(R.string.detail_delete_item_title)) },
+            text = { Text(stringResource(R.string.detail_delete_item_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
                     vm.deleteItem()
-                }) { Text("Delete", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_delete), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -905,7 +936,11 @@ private fun OverviewSection(item: BaseItemDto) {
                 androidx.compose.foundation.layout
                     .PaddingValues(0.dp),
         ) {
-            Text(if (expanded) "Show Less" else "Show More", color = SashimiLink, fontSize = 13.sp)
+            Text(
+                stringResource(if (expanded) R.string.detail_show_less else R.string.detail_show_more),
+                color = SashimiLink,
+                fontSize = 13.sp,
+            )
         }
     }
 }
@@ -946,7 +981,7 @@ private fun SeasonsSection(
         } else if (state.episodes.isNotEmpty()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (state.isEpisode) "More Episodes" else "Episodes",
+                    stringResource(if (state.isEpisode) R.string.detail_more_episodes_heading else R.string.detail_episodes_heading),
                     color = SashimiTextPrimary,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.Bold,
@@ -1004,13 +1039,15 @@ private fun BulkDownloadMenu(
     var customCount by remember { mutableStateOf("") }
 
     /** Season and series actions both choose from a fresh server list (#186). */
+    val loadFailed = stringResource(R.string.detail_episodes_load_retry)
+
     fun stageFresh(select: (List<BaseItemDto>) -> List<BaseItemDto>) {
         scope.launch {
             loading = true
             val fresh = vm.bulkCandidates(BulkDownloadAction.SEASON)
             loading = false
             if (fresh == null) {
-                flow.failed("Couldn't load the episodes. Check your connection and try again.")
+                flow.failed(loadFailed)
             } else {
                 flow.stage(select(fresh))
             }
@@ -1024,7 +1061,7 @@ private fun BulkDownloadMenu(
             val fresh = vm.bulkCandidates(action)
             loading = false
             if (fresh == null) {
-                flow.failed("Couldn't load the episodes. Check your connection and try again.")
+                flow.failed(loadFailed)
             } else {
                 flow.stage(BulkDownloadPlanner.select(action, fresh, manager.downloads.value, server.downloadServerId))
             }
@@ -1038,12 +1075,17 @@ private fun BulkDownloadMenu(
     } else if (seasonOnly) {
         FilledTonalButton(onClick = { menuOpen = true }) {
             Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(BulkDownloadAction.SEASON.label, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+            Text(
+                stringResource(BulkDownloadAction.SEASON.labelRes),
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 6.dp),
+            )
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
         }
     } else {
         IconButton(onClick = { menuOpen = true }) {
-            Icon(Icons.Filled.Download, contentDescription = "Download episodes", tint = SashimiAccent)
+            Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.detail_download_episodes), tint = SashimiAccent)
         }
     }
     DropdownMenu(
@@ -1055,7 +1097,7 @@ private fun BulkDownloadMenu(
     ) {
         if (keepNextOpen && seriesId != null && episodes.isNotEmpty()) {
             DropdownMenuItem(
-                text = { Text("Keep Next Episodes Downloaded", fontWeight = FontWeight.SemiBold) },
+                text = { Text(stringResource(R.string.downloads_keep_next), fontWeight = FontWeight.SemiBold) },
                 onClick = { keepNextOpen = false },
             )
             HorizontalDivider()
@@ -1065,28 +1107,34 @@ private fun BulkDownloadMenu(
             }
             return@DropdownMenu
         }
-        DropdownMenuItem(text = { Text(BulkDownloadAction.SEASON.label) }, onClick = { choose(BulkDownloadAction.SEASON) })
         DropdownMenuItem(
-            text = { Text(BulkDownloadAction.SEASON_UNWATCHED.label) },
+            text = { Text(stringResource(BulkDownloadAction.SEASON.labelRes)) },
+            onClick = { choose(BulkDownloadAction.SEASON) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(BulkDownloadAction.SEASON_UNWATCHED.labelRes)) },
             onClick = { choose(BulkDownloadAction.SEASON_UNWATCHED) },
         )
-        DropdownMenuItem(text = { Text("Custom…") }, onClick = {
+        DropdownMenuItem(text = { Text(stringResource(R.string.detail_download_custom)) }, onClick = {
             menuOpen = false
             showCustom = true
         })
         if (seasonOnly) return@DropdownMenu
         HorizontalDivider()
         DropdownMenuItem(
-            text = { Text(BulkDownloadAction.SERIES_UNWATCHED.label) },
+            text = { Text(stringResource(BulkDownloadAction.SERIES_UNWATCHED.labelRes)) },
             onClick = { choose(BulkDownloadAction.SERIES_UNWATCHED) },
         )
-        DropdownMenuItem(text = { Text(BulkDownloadAction.SERIES.label) }, onClick = { choose(BulkDownloadAction.SERIES) })
+        DropdownMenuItem(
+            text = { Text(stringResource(BulkDownloadAction.SERIES.labelRes)) },
+            onClick = { choose(BulkDownloadAction.SERIES) },
+        )
         if (seriesId != null && episodes.isNotEmpty() && server.client.capabilities.keepNextEpisodes) {
             val keeping =
                 dev.bitstorm.sashimi.ui.downloads
                     .keepNextCount(flow, seriesId)
             DropdownMenuItem(
-                text = { Text(KeepNextEpisodesOption.menuTitle(keeping)) },
+                text = { Text(keepNextTitle(keeping).asString()) },
                 leadingIcon = { Icon(Icons.Filled.Autorenew, contentDescription = null) },
                 onClick = { keepNextOpen = true },
             )
@@ -1096,10 +1144,10 @@ private fun BulkDownloadMenu(
     if (showCustom) {
         AlertDialog(
             onDismissRequest = { showCustom = false },
-            title = { Text("Download Unwatched Episodes") },
+            title = { Text(stringResource(R.string.detail_download_unwatched_title)) },
             text = {
                 Column {
-                    Text("How many unwatched episodes would you like to download?", color = SashimiTextSecondary)
+                    Text(stringResource(R.string.detail_download_unwatched_question), color = SashimiTextSecondary)
                     androidx.compose.material3.OutlinedTextField(
                         value = customCount,
                         onValueChange = { customCount = it.filter(Char::isDigit) },
@@ -1124,9 +1172,9 @@ private fun BulkDownloadMenu(
                                 ).take(n)
                         }
                     }
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.common_ok)) }
             },
-            dismissButton = { TextButton(onClick = { showCustom = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showCustom = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
@@ -1147,17 +1195,23 @@ private fun SeasonTab(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val openSeason = stringResource(R.string.detail_open_season)
     Box(
         modifier =
             Modifier
                 .heightIn(min = 32.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(if (selected) SashimiAccent else SashimiCard)
-                .combinedClickable(role = Role.Tab, onLongClickLabel = "Open season", onLongClick = onLongClick, onClick = onClick)
+                .combinedClickable(role = Role.Tab, onLongClickLabel = openSeason, onLongClick = onLongClick, onClick = onClick)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(season.name, color = if (selected) Color.Black else Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(
+            seasonTitle(season).asString(),
+            color = if (selected) Color.Black else Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
@@ -1196,7 +1250,12 @@ private fun SeasonContent(
                         // Also without its episodes, still loading or failed: Play then asks the server for one.
                         Button(onClick = { onPlay(target?.fromBeginning == true) }) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text(target?.label ?: "Play", maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 4.dp))
+                            Text(
+                                target?.words?.asString() ?: stringResource(R.string.common_play),
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
                         }
                     SeasonPageButton.MARK_SEASON ->
                         SeasonWatchedButton(season = season, episodes = episodes, onConfirm = vm::setSeasonPlayed)
@@ -1208,7 +1267,12 @@ private fun SeasonContent(
                         season.seriesId?.let { seriesId ->
                             FilledTonalButton(onClick = { onOpenDetail(seriesId, libraryName) }) {
                                 Icon(Icons.Filled.Tv, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Series", maxLines = 1, softWrap = false, modifier = Modifier.padding(start = 6.dp))
+                                Text(
+                                    stringResource(R.string.detail_series),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                )
                             }
                         }
                 }
@@ -1274,7 +1338,7 @@ private fun SeasonBody(
         Column(Modifier.fillMaxWidth(if (isCompact) 1f else WIDE_TEXT_FRACTION), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    season.seriesName ?: season.name,
+                    season.seriesName ?: seasonTitle(season).asString(),
                     color = SashimiTextPrimary,
                     fontSize = if (isCompact) 22.sp else 28.sp,
                     fontWeight = FontWeight.Bold,
@@ -1282,7 +1346,7 @@ private fun SeasonBody(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (episodes.isEmpty()) season.name else SeasonPage.subtitle(season, episodes),
+                    if (episodes.isEmpty()) seasonTitle(season).asString() else seasonSummary(season, episodes).asString(),
                     color = SashimiTextSecondary,
                     fontSize = 14.sp,
                 )
@@ -1290,7 +1354,7 @@ private fun SeasonBody(
             }
             actions()
         }
-        Text("Episodes", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.detail_episodes_heading), color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         val contentError = state.contentError
         if (state.isLoadingEpisodes && episodes.isEmpty()) {
             Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { CircularProgressIndicator() }
@@ -1342,7 +1406,7 @@ private fun EpisodeRow(
             if (episode.userData?.played == true) {
                 Icon(
                     Icons.Filled.CheckCircle,
-                    contentDescription = "Watched",
+                    contentDescription = stringResource(R.string.detail_watched),
                     tint = WatchedGreen,
                     modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(14.dp),
                 )
@@ -1392,7 +1456,12 @@ private fun CastSection(item: BaseItemDto) {
     val hasCrew = people.any { !CastOrdering.isCast(it) }
     val openPerson = LocalOpenPerson.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(if (hasCrew) "Cast & Crew" else "Cast", color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(if (hasCrew) R.string.detail_cast_and_crew else R.string.detail_cast),
+            color = SashimiTextPrimary,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+        )
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1407,6 +1476,7 @@ private fun CastCard(
     person: PersonInfo,
     onClick: (() -> Unit)?,
 ) {
+    val showFilmography = stringResource(R.string.detail_show_filmography)
     Column(
         modifier =
             Modifier
@@ -1416,7 +1486,7 @@ private fun CastCard(
                     if (onClick == null) {
                         Modifier
                     } else {
-                        Modifier.clickable(role = Role.Button, onClickLabel = "Show filmography", onClick = onClick)
+                        Modifier.clickable(role = Role.Button, onClickLabel = showFilmography, onClick = onClick)
                     },
                 ),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1440,7 +1510,7 @@ private fun CastCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp),
         )
-        person.displayRole?.let {
+        person.roleLine?.asString()?.let {
             Text(it, color = SashimiTextTertiary, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -1462,7 +1532,7 @@ private fun SimilarSection(
     if (similar.isEmpty()) return
     val onActiveServer = LocalItemServer.current.client === ServiceLocator.client
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(SimilarTitles.TITLE, color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.detail_more_like_this), color = SashimiTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(similar, key = { it.id }) { title ->
                 // A similar title may sit in another library, so no libraryName.

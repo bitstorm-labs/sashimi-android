@@ -13,7 +13,6 @@ import dev.bitstorm.sashimi.core.util.runCatchingCancellable
  * row: the series page carries it.
  */
 object SimilarTitles {
-    const val TITLE = "More Like This"
     const val LIMIT = 12
 
     fun appliesTo(item: BaseItemDto): Boolean = item.type == ItemType.MOVIE || item.type == ItemType.SERIES

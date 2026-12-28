@@ -248,7 +248,7 @@ class DownloadTransferTest {
             download()
 
             val message = repository.get(key)!!.errorMessage.orEmpty()
-            assertTrue(message, message.contains("Reconnect"))
+            assertEquals(DownloadError.Reason.SIGNED_OUT.stored, message)
         }
 
     @Test
@@ -638,7 +638,7 @@ class DownloadTransferTest {
                 .awaitRecovery()
 
             assertEquals(DownloadStatus.FAILED, repository.get(gone)!!.downloadStatus)
-            assertEquals(DownloadManager.MISSING_FILE_MESSAGE, repository.get(gone)!!.errorMessage)
+            assertEquals(DownloadError.Reason.MISSING_FILE.stored, repository.get(gone)!!.errorMessage)
             assertEquals(DownloadStatus.COMPLETED, repository.get(kept)!!.downloadStatus)
             assertEquals(10L, files.localFile(kept, "video.mp4")?.length())
         }

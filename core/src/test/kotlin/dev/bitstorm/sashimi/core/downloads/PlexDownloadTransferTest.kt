@@ -262,7 +262,7 @@ class PlexDownloadTransferTest {
             change()
             insert(DownloadQuality.ORIGINAL)
             assertEquals(Result.failure(), download(failures = 0))
-            fails(reason.message)
+            fails(DownloadError.PlexRefused(reason).stored)
         }
         assertTrue(plex.sent(FILE).isEmpty())
     }
@@ -276,14 +276,14 @@ class PlexDownloadTransferTest {
         assertFalse("nor is there anything to wait for", check())
         plex.now += 60 * 60_000
         check()
-        fails(PlexDownloadRefusal.OWNER_FORBIDS.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.OWNER_FORBIDS).stored)
         assertEquals(1, plex.sent(sections).size)
         assertEquals("no worker is left", emptyList<WorkInfo>(), work())
 
         // At once after another no: the owner may have changed it a moment ago.
         insert(DownloadQuality.ORIGINAL)
         download()
-        fails(PlexDownloadRefusal.OWNER_FORBIDS.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.OWNER_FORBIDS).stored)
         plex.fixture(sections, "sections")
         plex.answer(FILE, MockResponse().setBody("the film"))
         manager.retry(key)
@@ -304,7 +304,7 @@ class PlexDownloadTransferTest {
         episodes.drop(1).forEach { plex.film(it.itemId) }
         episodes.forEach { insert(DownloadQuality.ORIGINAL, it) }
         episodes.forEach { download(it) }
-        episodes.forEach { assertEquals(PlexDownloadRefusal.NEEDS_PLEX_PASS.message, row(it)!!.errorMessage) }
+        episodes.forEach { assertEquals(DownloadError.PlexRefused(PlexDownloadRefusal.NEEDS_PLEX_PASS).stored, row(it)!!.errorMessage) }
         assertEquals(1, asked.get())
 
         plex.now += 10_000
@@ -324,7 +324,7 @@ class PlexDownloadTransferTest {
         assertEquals(Result.retry(), download(failures = 0))
         assertEquals(DownloadStatus.PREPARING, row()!!.downloadStatus)
         assertEquals(Result.failure(), download(failures = 3))
-        fails("Couldn't reach Plex.")
+        fails(DownloadError.Reason.PLEX_UNREACHABLE.stored)
 
         pass = { PlexPass.ACTIVE }
         plex.now += 5 * 60_000
@@ -338,7 +338,7 @@ class PlexDownloadTransferTest {
         assertEquals(Result.retry(), download(failures = 0))
         assertEquals("what came is kept", 64L, files.partialFile(key).length())
         download(failures = 3)
-        fails("Couldn't reach Plex.")
+        fails(DownloadError.Reason.PLEX_UNREACHABLE.stored)
     }
 
     @Test
@@ -346,7 +346,7 @@ class PlexDownloadTransferTest {
         insert(DownloadQuality.ORIGINAL)
         plex.status(FILE, 401)
         download(failures = 0)
-        fails(DownloadManager.SIGNED_OUT_MESSAGE)
+        fails(DownloadError.Reason.SIGNED_OUT.stored)
     }
 
     // What the server prepares
@@ -358,7 +358,10 @@ class PlexDownloadTransferTest {
 
         val waiting = row()!!
         assertEquals(DownloadStatus.QUEUED, waiting.downloadStatus)
-        assertEquals("The server is preparing the video…", ActiveDownloadText.of(waiting, manager.live.value[key], wait = null).status)
+        assertEquals(
+            ActiveDownloadText.Status.PreparingOnServer,
+            ActiveDownloadText.of(waiting, manager.live.value[key], wait = null).status,
+        )
         assertTrue("there is more to wait for", check())
         assertEquals("no worker runs meanwhile", emptyList<WorkInfo>(), work())
 
@@ -389,7 +392,7 @@ class PlexDownloadTransferTest {
 
     private fun wake() =
         TestListenableWorkerBuilder<DownloadWakeWorker>(context)
-            .setWorkerFactory(DownloadWorkerFactory { manager })
+            .setWorkerFactory(DownloadWorkerFactory(TestNotificationWords) { manager })
             .build()
             .let { runBlocking { withTimeout(30_000) { it.doWork() } } }
 
@@ -500,7 +503,7 @@ class PlexDownloadTransferTest {
             assertTrue(check())
             assertNull("the server is left alone", entries.of(key))
             val said = ActiveDownloadText.of(row()!!, manager.live.value[key], wait = null).status
-            assertEquals("The server couldn't prepare the video. Trying again soon.", said)
+            assertEquals(ActiveDownloadText.Status.PreparingAgain, said)
             now += minutes * 60_000 - 1
             check()
             assertNull("$minutes minutes aren't over", entries.of(key))
@@ -510,7 +513,7 @@ class PlexDownloadTransferTest {
         }
         plex.statuses[5] = "error"
         check()
-        fails(PlexDownloadRefusal.NOT_PREPARED.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.NOT_PREPARED).stored)
         until { deleted(5) }
         until { store.load() == PlexDownloadRecord() }
     }
@@ -545,7 +548,7 @@ class PlexDownloadTransferTest {
         plex.statuses[5] = "available"
         plex.status("/downloadQueue/7/item/5/media", 404)
         download()
-        fails(PlexDownloadRefusal.NOT_PREPARED.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.NOT_PREPARED).stored)
     }
 
     @Test
@@ -567,7 +570,7 @@ class PlexDownloadTransferTest {
         assertTrue(check())
         now += 60 * 60_000L
         check()
-        fails(PlexDownloadRefusal.TOOK_TOO_LONG.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.TOOK_TOO_LONG).stored)
         until { deleted(1) }
         until { store.load() == PlexDownloadRecord() }
 
@@ -597,7 +600,7 @@ class PlexDownloadTransferTest {
         assertTrue("asked again only after five minutes", check())
         plex.now += 5 * 60_000
         check()
-        fails(PlexDownloadRefusal.NEEDS_PLEX_PASS.message)
+        fails(DownloadError.PlexRefused(PlexDownloadRefusal.NEEDS_PLEX_PASS).stored)
         until { deleted(1) }
     }
 
@@ -626,7 +629,7 @@ class PlexDownloadTransferTest {
         setOnline(true)
         assertEquals(DownloadStatus.QUEUED, row()!!.downloadStatus)
         check()
-        fails("This video wasn't ready after 12 hours, and the server can't be reached.")
+        fails(DownloadError.Reason.NOT_READY_UNREACHABLE.stored)
     }
 
     private fun setOnline(isOnline: Boolean) {
@@ -642,7 +645,7 @@ class PlexDownloadTransferTest {
         insert(DownloadQuality.ORIGINAL)
         pass = { throw PlexError.NotSignedIn }
         download(failures = 0)
-        fails("Sign in with Plex first.")
+        fails(DownloadError.Reason.PLEX_NOT_SIGNED_IN.stored)
     }
 
     @Test
@@ -722,7 +725,10 @@ class PlexDownloadTransferTest {
         }
         assertEquals(3, plex.sent("/downloadQueue/7/add").size)
         assertEquals(DownloadStatus.QUEUED, row(keys[3])!!.downloadStatus)
-        assertEquals("Queued", ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], wait = null).status)
+        assertEquals(
+            ActiveDownloadText.Status.Queued,
+            ActiveDownloadText.of(row(keys[3])!!, manager.live.value[keys[3]], wait = null).status,
+        )
 
         // The one without a place knows it needs one: the server isn't asked about it all the time.
         plex.forget()

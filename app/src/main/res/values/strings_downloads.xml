@@ -1,0 +1,217 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The download menus and buttons. -->
+    <!-- Verb, a button: save to this device. -->
+    <string name="downloads_download">Download</string>
+    <!-- State of a download: waiting for its turn. -->
+    <string name="downloads_queued">Queued</string>
+    <!-- State: the title is on this device. -->
+    <string name="downloads_downloaded">Downloaded</string>
+    <!-- Read by TalkBack: a button. -->
+    <string name="downloads_retry_download">Retry download</string>
+    <string name="downloads_remove_title">Remove Download?</string>
+    <string name="downloads_remove_text">This will remove the downloaded file from your device.</string>
+    <string name="downloads_cancel_title">Cancel Download?</string>
+    <string name="downloads_cancel_text">What has downloaded so far will be deleted.</string>
+    <string name="downloads_cancel_download">Cancel Download</string>
+    <string name="downloads_keep_downloading">Keep Downloading</string>
+    <string name="downloads_remove_download">Remove Download</string>
+    <string name="downloads_retry_download_menu">Retry Download</string>
+    <!-- Menu entry: download only this episode. -->
+    <string name="downloads_this_episode">This episode</string>
+    <!-- Menu entry: download this episode and some after it. -->
+    <string name="downloads_this_and_next">This and the next…</string>
+    <!-- Menu entry: download those. %1$d is the season number. -->
+    <string name="downloads_unwatched_in_season">Unwatched in Season %1$d</string>
+    <!-- Menu entry: download the unwatched specials. -->
+    <string name="downloads_unwatched_in_specials">Unwatched in Specials</string>
+    <!-- Menu entry: download those. -->
+    <string name="downloads_unwatched_in_series">Unwatched in series</string>
+
+    <!-- Quality of a download. -->
+    <string name="downloads_quality_title">Download Quality</string>
+    <!-- The file as it is on the server. -->
+    <string name="downloads_quality_original">Original</string>
+    <string name="downloads_quality_high">High (1080p)</string>
+    <string name="downloads_quality_medium">Medium (720p)</string>
+    <string name="downloads_quality_low">Low (480p)</string>
+    <string name="downloads_quality_original_detail">Largest file size</string>
+    <string name="downloads_quality_high_detail">Up to 20 Mbps</string>
+    <string name="downloads_quality_medium_detail">Up to 8 Mbps</string>
+    <string name="downloads_quality_low_detail">Up to 4 Mbps</string>
+    <!-- %1$s is a quality ("High (1080p)"), %2$s what it means ("Up to 20 Mbps"). -->
+    <string name="downloads_quality_line">%1$s — %2$s</string>
+    <string name="downloads_quality_original_unavailable">Original isn\'t available — this file\'s format can\'t play offline on this device.</string>
+    <string name="downloads_subtitles_title">Subtitles</string>
+    <string name="downloads_subtitles_text">A download can include one of the subtitles inside this video. Plex remembers your choice.</string>
+    <!-- A subtitle track that has no name. -->
+    <string name="downloads_subtitle_unnamed">Subtitle</string>
+    <string name="downloads_no_subtitles">No Subtitles</string>
+
+    <!-- Several episodes at once. -->
+    <string name="downloads_bulk_season">Download Season</string>
+    <string name="downloads_bulk_season_unwatched">Download Unwatched in Season</string>
+    <!-- Button: download the unwatched episodes of the whole show. -->
+    <string name="downloads_bulk_series_unwatched">Download Unwatched</string>
+    <string name="downloads_bulk_series">Download Series</string>
+    <!-- %1$d is how many episodes. -->
+    <plurals name="downloads_bulk_confirm_title">
+        <item quantity="one">Download %1$d episode?</item>
+        <item quantity="other">Download %1$d episodes?</item>
+    </plurals>
+    <!-- %1$s is the chosen quality, "High (1080p)". -->
+    <string name="downloads_bulk_confirm_text">%1$s. Episodes already downloaded or queued are skipped.</string>
+    <string name="downloads_nothing_title">Nothing to Download</string>
+    <string name="downloads_nothing_text">Every episode is already downloaded or queued.</string>
+    <!-- Choice: keep no next episodes downloaded. -->
+    <string name="downloads_off">Off</string>
+    <!-- Read by TalkBack: this choice is the current one. -->
+    <string name="downloads_selected">Selected</string>
+    <string name="downloads_next_one">Next episode</string>
+    <!-- %1$d is how many episodes. -->
+    <plurals name="downloads_next_count">
+        <item quantity="one">Next %1$d episode</item>
+        <item quantity="other">Next %1$d episodes</item>
+    </plurals>
+    <string name="downloads_keep_next">Keep Next Episodes Downloaded</string>
+    <!-- %1$d is how many episodes are kept. -->
+    <string name="downloads_keep_next_count">Keep Next Episodes Downloaded: %1$d</string>
+    <string name="downloads_keeping_one">Keeping the next episode downloaded</string>
+    <!-- %1$d is how many episodes. -->
+    <plurals name="downloads_keeping_count">
+        <item quantity="one">Keeping the next %1$d episode downloaded</item>
+        <item quantity="other">Keeping the next %1$d episodes downloaded</item>
+    </plurals>
+    <!-- %1$s is the name of a title. -->
+    <string name="downloads_deleted_one">Deleted %1$s after watching</string>
+    <!-- %1$d is how many downloads. -->
+    <plurals name="downloads_deleted_count">
+        <item quantity="one">Deleted %1$d download after watching</item>
+        <item quantity="other">Deleted %1$d downloads after watching</item>
+    </plurals>
+
+    <!-- The Downloads page. -->
+    <!-- Heading: downloads now running or waiting. -->
+    <string name="downloads_active">Active</string>
+    <!-- Heading: finished downloads. -->
+    <string name="downloads_completed">Completed</string>
+    <!-- Heading: downloads that failed. -->
+    <string name="downloads_failed">Failed</string>
+    <string name="downloads_retry_all">Retry All</string>
+    <string name="downloads_delete_all">Delete All Downloads</string>
+    <string name="downloads_delete_all_title">Delete All Downloads?</string>
+    <string name="downloads_delete_all_text">This will remove all downloaded files from your device. This cannot be undone.</string>
+    <string name="downloads_delete_all_confirm">Delete All</string>
+    <!-- %1$s is the name of a title. -->
+    <string name="downloads_remove_named">This will remove \"%1$s\" from your device.</string>
+    <string name="downloads_empty_title">No Downloads</string>
+    <string name="downloads_empty_text">Download movies and episodes while online to watch them offline.</string>
+    <!-- %1$s is a size, "12.4 GB": free space on the device. -->
+    <string name="downloads_available">%1$s available</string>
+    <!-- %1$d is how many downloads, %2$s their size together. -->
+    <plurals name="downloads_items_size">
+        <item quantity="one">%1$d item · %2$s</item>
+        <item quantity="other">%1$d items · %2$s</item>
+    </plurals>
+    <!-- %1$d is how many episodes, %2$s their size together. -->
+    <plurals name="downloads_group_summary">
+        <item quantity="one">%1$d episode · %2$s</item>
+        <item quantity="other">%1$d episodes · %2$s</item>
+    </plurals>
+    <!-- Heading: episodes without a season number. -->
+    <string name="downloads_other_episodes">Other Episodes</string>
+    <!-- In place of a show's name that is not known. -->
+    <string name="downloads_unknown_show">Unknown</string>
+    <string name="downloads_server_gone">Server no longer saved</string>
+    <!-- Read by TalkBack: what a tap does, hide the episodes. -->
+    <string name="downloads_fold">Fold</string>
+    <!-- Read by TalkBack: what a tap does, show the episodes. -->
+    <string name="downloads_unfold">Unfold</string>
+    <!-- Read by TalkBack: the episodes are hidden. -->
+    <string name="downloads_folded">Folded</string>
+    <!-- Read by TalkBack: the episodes are shown. -->
+    <string name="downloads_unfolded">Unfolded</string>
+    <string name="downloads_waits_for_wifi">Pictures and subtitles wait for Wi-Fi</string>
+    <string name="downloads_low_quality">Low quality file</string>
+    <string name="downloads_low_quality_redownload">Low quality file · Re-download</string>
+    <!-- %1$d is how many downloads. -->
+    <plurals name="downloads_low_quality_notice">
+        <item quantity="one">%1$d download was saved at very low quality by an earlier version.</item>
+        <item quantity="other">%1$d downloads were saved at very low quality by an earlier version.</item>
+    </plurals>
+    <string name="downloads_redownload_all">Re-download All</string>
+    <!-- Read by TalkBack. %1$s is the name of a tab, %2$d how many downloads run. -->
+    <string name="downloads_in_progress">%1$s, %2$d in progress</string>
+    <string name="downloads_you_are_offline">You\'re offline. Showing downloaded content.</string>
+    <!-- Heading. -->
+    <string name="downloads_continue_watching">Continue Watching</string>
+    <!-- Heading. -->
+    <string name="downloads_movies">Movies</string>
+    <!-- Heading. -->
+    <string name="downloads_tv_shows">TV Shows</string>
+
+    <!-- What a running download is doing. -->
+    <string name="downloads_preparing_on_server">The server is preparing the video…</string>
+    <string name="downloads_preparing_again">The server couldn\'t prepare the video. Trying again soon.</string>
+    <string name="downloads_retrying">Retrying…</string>
+    <string name="downloads_preparing">Preparing…</string>
+    <string name="downloads_note_restarting">Restarting from the beginning: converted downloads can\'t resume.</string>
+    <string name="downloads_note_retrying">Retrying after the connection dropped.</string>
+    <string name="downloads_waiting_network">Waiting for network</string>
+    <string name="downloads_waiting_wifi">Waiting for Wi-Fi</string>
+    <!-- A percentage. -->
+    <string name="downloads_percent">%1$d%%</string>
+    <!-- Sizes: %1$s has arrived of %2$s. -->
+    <string name="downloads_of_total">%1$s of %2$s</string>
+    <!-- Sizes: %1$s has arrived of about %2$s (an estimate). -->
+    <string name="downloads_of_estimate">%1$s of ~%2$s</string>
+    <!-- A speed: %1$s is a size, per second. -->
+    <string name="downloads_rate">%1$s/s</string>
+    <!-- Two independent facts on one line. -->
+    <string name="downloads_joined">%1$s · %2$s</string>
+    <string name="downloads_left_under_a_minute">less than a minute left</string>
+    <!-- %1$d is minutes. -->
+    <string name="downloads_left_minutes">about %1$d min left</string>
+    <!-- %1$d is hours. -->
+    <string name="downloads_left_hours">about %1$d h left</string>
+    <!-- %1$d is hours, %2$d minutes. -->
+    <string name="downloads_left_hours_minutes">about %1$d h %2$d min left</string>
+    <!-- Time left to watch, short: %1$d is minutes. -->
+    <string name="downloads_minutes_watch_left">%1$dm left</string>
+
+    <!-- The download notification. -->
+    <!-- The kind of notification, in the system's settings. -->
+    <string name="downloads_channel_name">Downloads</string>
+    <string name="downloads_notification_preparing">Preparing download…</string>
+
+    <!-- Why a download failed. -->
+    <string name="downloads_error_signed_out">This download\'s server is signed out. Reconnect it in Settings, then retry.</string>
+    <string name="downloads_error_forbidden">This account isn\'t allowed to download from this server. Ask the server\'s admin to allow downloads.</string>
+    <string name="downloads_error_not_saved">Couldn\'t save the download. Check free space and try again.</string>
+    <string name="downloads_error_empty_file">The server sent an empty file. Try again, or pick another quality.</string>
+    <string name="downloads_error_unusable_id">This title can\'t be downloaded: the server gave it an unexpected id.</string>
+    <string name="downloads_error_missing_file">The downloaded file is missing from this device. Retry to download it again.</string>
+    <string name="downloads_error_no_space">Not enough disk space.</string>
+    <string name="downloads_error_empty_response">Empty response</string>
+    <string name="downloads_error_no_url">Could not build download URL</string>
+    <string name="downloads_error_not_signed_in">Not signed in</string>
+    <string name="downloads_error_failed">Download failed</string>
+    <string name="downloads_error_not_ready_unreachable">This video wasn\'t ready after 12 hours, and the server can\'t be reached.</string>
+    <string name="downloads_error_plex_not_signed_in">Sign in with Plex first.</string>
+    <string name="downloads_error_plex_unreachable">Couldn\'t reach Plex.</string>
+    <string name="downloads_error_plex_unreadable">Plex sent a response Sashimi couldn\'t read.</string>
+    <string name="downloads_error_plex_unsupported">Plex doesn\'t support this.</string>
+    <string name="downloads_error_plex_owner_forbids">The server\'s owner doesn\'t allow downloads from this library.</string>
+    <string name="downloads_error_plex_needs_pass">Downloading from Plex needs a Plex Pass.</string>
+    <string name="downloads_error_plex_unclear">This Plex server didn\'t say whether downloads are allowed.</string>
+    <string name="downloads_error_plex_several_files">This title is split over several files, so it can\'t be downloaded.</string>
+    <string name="downloads_error_plex_sent_elsewhere">This Plex server sends its files from another address, so they can\'t be downloaded.</string>
+    <string name="downloads_error_plex_not_secure">This Plex server has no secure connection, and downloads need one.</string>
+    <string name="downloads_error_plex_too_long">The server took too long to prepare this video.</string>
+    <string name="downloads_error_plex_not_prepared">The server couldn\'t prepare this video.</string>
+    <string name="downloads_error_plex_no_video">The server didn\'t send a video.</string>
+    <!-- %1$d is an HTTP status code. -->
+    <string name="downloads_error_server">Server error %1$d</string>
+    <!-- %1$d is an HTTP status code. -->
+    <string name="downloads_error_plex_status">Plex answered with status %1$d.</string>
+</resources>

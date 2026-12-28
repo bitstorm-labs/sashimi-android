@@ -32,7 +32,7 @@ class SeasonPageTest {
         val target = SeasonPage.playTarget(eps)!!
         assertEquals("e6", target.episode.id)
         assertFalse(target.fromBeginning)
-        assertEquals("Play S2·E6", target.label)
+        assertFalse(target.resume)
     }
 
     @Test
@@ -40,7 +40,7 @@ class SeasonPageTest {
         val eps = listOf(ep(1, played = true), ep(2, position = 1_000), ep(3))
         val target = SeasonPage.playTarget(eps)!!
         assertEquals("e2", target.episode.id)
-        assertEquals("Resume S2·E2", target.label)
+        assertTrue(target.resume)
         assertFalse(target.fromBeginning)
     }
 
@@ -49,7 +49,7 @@ class SeasonPageTest {
         val eps = (1..3).map { ep(it, played = true) }
         val target = SeasonPage.playTarget(eps)!!
         assertEquals("e1", target.episode.id)
-        assertEquals("Play S2·E1", target.label)
+        assertFalse(target.resume)
         assertTrue(target.fromBeginning)
     }
 
@@ -59,19 +59,11 @@ class SeasonPageTest {
     }
 
     @Test
-    fun `subtitle counts episodes and watched`() {
-        val eps = (1..5).map { ep(it, played = true) } + (6..8).map { ep(it) }
-        assertEquals("Season 2 · 8 episodes · 5 of 8 watched", SeasonPage.subtitle(season, eps))
-        assertEquals("Season 2 · 1 episode · 0 of 1 watched", SeasonPage.subtitle(season, listOf(ep(1))))
-    }
-
-    @Test
     fun `Mark Season Watched flips to Unwatched once every episode is watched`() {
         val partly = listOf(ep(1, played = true), ep(2))
         assertEquals(SeasonWatchedAction.MARK_WATCHED, SeasonPage.watchedAction(season, partly))
-        assertEquals("Mark Season Watched", SeasonPage.watchedAction(season, partly).label)
         val all = listOf(ep(1, played = true), ep(2, played = true))
-        assertEquals("Mark Season Unwatched", SeasonPage.watchedAction(season, all).label)
+        assertEquals(SeasonWatchedAction.MARK_UNWATCHED, SeasonPage.watchedAction(season, all))
     }
 
     @Test

@@ -20,7 +20,7 @@ internal class JellyfinDownloadSource(
         val quality = row.downloadQuality
         val spec =
             DownloadUrlBuilder.requestFor(client, row.itemId, quality)
-                ?: throw DownloadNotPossible(if (client.isConfigured) "Could not build download URL" else "Not signed in")
+                ?: throw DownloadNotPossible(if (client.isConfigured) DownloadError.Reason.NO_URL else DownloadError.Reason.NOT_SIGNED_IN)
         return DownloadStep.Fetch(
             // Always mp4: the tiers transcode to it, and Original is only admitted
             // for mp4/m4v/mov sources (DeviceMediaCompatibility), never mkv.
@@ -55,8 +55,8 @@ internal class JellyfinDownloadSource(
     }
 
     override suspend fun failure(e: Exception): DownloadFailure {
-        val message = e.message ?: "Download failed"
-        return if (e is IOException) DownloadFailure.Passing(message) else DownloadFailure.Lasting(message)
+        val error = (e as? DownloadNotPossible)?.error ?: e.message?.let(DownloadError::Said) ?: DownloadError.Reason.FAILED
+        return if (e is IOException) DownloadFailure.Passing(error) else DownloadFailure.Lasting(error)
     }
 
     override suspend fun savePicture(

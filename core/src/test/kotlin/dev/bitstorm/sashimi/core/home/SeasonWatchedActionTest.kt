@@ -76,9 +76,7 @@ class SeasonWatchedActionTest {
     }
 
     @Test
-    fun `labels and played values match the action`() {
-        assertEquals("Mark Season Watched", SeasonWatchedAction.MARK_WATCHED.label)
-        assertEquals("Mark Season Unwatched", SeasonWatchedAction.MARK_UNWATCHED.label)
+    fun `played values match the action`() {
         assertTrue(SeasonWatchedAction.MARK_WATCHED.markPlayed)
         assertFalse(SeasonWatchedAction.MARK_UNWATCHED.markPlayed)
     }

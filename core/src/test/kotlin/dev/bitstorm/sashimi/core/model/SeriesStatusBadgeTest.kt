@@ -16,7 +16,7 @@ class SeriesStatusBadgeTest {
     @Test
     fun `continuing series is a Continuing badge`() {
         assertEquals(
-            SeriesStatusBadge(SeriesStatusBadge.Kind.CONTINUING, "Continuing"),
+            SeriesStatusBadge(SeriesStatusBadge.Kind.CONTINUING),
             SeriesStatusBadge.from(item(ItemType.SERIES, "Continuing")),
         )
     }
@@ -24,15 +24,15 @@ class SeriesStatusBadgeTest {
     @Test
     fun `ended series is an Ended badge`() {
         assertEquals(
-            SeriesStatusBadge(SeriesStatusBadge.Kind.ENDED, "Ended"),
+            SeriesStatusBadge(SeriesStatusBadge.Kind.ENDED),
             SeriesStatusBadge.from(item(ItemType.SERIES, "Ended")),
         )
     }
 
     @Test
-    fun `unreleased series is labelled Upcoming`() {
+    fun `unreleased series is an Upcoming badge`() {
         assertEquals(
-            SeriesStatusBadge(SeriesStatusBadge.Kind.UPCOMING, "Upcoming"),
+            SeriesStatusBadge(SeriesStatusBadge.Kind.UPCOMING),
             SeriesStatusBadge.from(item(ItemType.SERIES, "Unreleased")),
         )
     }
@@ -56,7 +56,7 @@ class SeriesStatusBadgeTest {
         for (type in listOf(ItemType.EPISODE, ItemType.SEASON)) {
             assertEquals(
                 "$type",
-                SeriesStatusBadge(SeriesStatusBadge.Kind.ENDED, "Ended"),
+                SeriesStatusBadge(SeriesStatusBadge.Kind.ENDED),
                 SeriesStatusBadge.from(item(type, status = null), seriesStatus = "Ended"),
             )
         }

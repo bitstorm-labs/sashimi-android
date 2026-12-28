@@ -45,12 +45,6 @@ class DetailActionsTest {
     }
 
     @Test
-    fun `Go to Season label names the season`() {
-        assertEquals("Go to Season 2", DetailActions.goToSeasonLabel(episode))
-        assertEquals("Go to Specials", DetailActions.goToSeasonLabel(episode.copy(parentIndexNumber = 0)))
-    }
-
-    @Test
     fun `navigation never sits in the main row`() {
         for (item in listOf(episode, movie, series)) {
             val row = DetailActions.mainRow(item, online = true, hasStartOver = true)

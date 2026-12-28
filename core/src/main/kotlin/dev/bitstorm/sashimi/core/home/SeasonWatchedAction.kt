@@ -8,12 +8,11 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
  * of a season with one call: POST / DELETE `/Users/{uid}/PlayedItems/{seasonId}`.
  */
 enum class SeasonWatchedAction(
-    val label: String,
     /** The `played` value the action sets. */
     val markPlayed: Boolean,
 ) {
-    MARK_WATCHED("Mark Season Watched", markPlayed = true),
-    MARK_UNWATCHED("Mark Season Unwatched", markPlayed = false),
+    MARK_WATCHED(markPlayed = true),
+    MARK_UNWATCHED(markPlayed = false),
     ;
 
     companion object {

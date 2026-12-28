@@ -6,7 +6,6 @@ package dev.bitstorm.sashimi.core.model
  */
 data class SeriesStatusBadge(
     val kind: Kind,
-    val label: String,
 ) {
     enum class Kind { CONTINUING, ENDED, UPCOMING }
 
@@ -32,9 +31,9 @@ data class SeriesStatusBadge(
          */
         fun forStatus(status: String?): SeriesStatusBadge? =
             when (status?.trim()?.lowercase()) {
-                "continuing" -> SeriesStatusBadge(Kind.CONTINUING, "Continuing")
-                "ended" -> SeriesStatusBadge(Kind.ENDED, "Ended")
-                "unreleased" -> SeriesStatusBadge(Kind.UPCOMING, "Upcoming")
+                "continuing" -> SeriesStatusBadge(Kind.CONTINUING)
+                "ended" -> SeriesStatusBadge(Kind.ENDED)
+                "unreleased" -> SeriesStatusBadge(Kind.UPCOMING)
                 else -> null
             }
     }

@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,18 +38,19 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.person.ServerMediaResult
-import dev.bitstorm.sashimi.core.person.displayRole
 import dev.bitstorm.sashimi.core.session.ServerConfig
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.components.LocalShowQualityBadges
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.person.FilmographyState
 import dev.bitstorm.sashimi.ui.person.PersonViewModel
+import dev.bitstorm.sashimi.ui.person.roleLine
 import dev.bitstorm.sashimi.ui.person.serverName
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
@@ -65,6 +68,7 @@ import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.tv.focus.rememberTvGridState
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import dev.bitstorm.sashimi.ui.util.rememberServerImages
 
@@ -119,15 +123,26 @@ internal fun TvPerson(
         FilmographyState.Loading -> Box(inPlaceOfTitles, Alignment.Center) { CircularProgressIndicator(color = SashimiAccent) }
         FilmographyState.Offline ->
             Message(
-                "Filmography Unavailable",
-                "Connect to your Jellyfin server to see this person's other titles.",
+                stringResource(R.string.detail_person_offline_title),
+                stringResource(R.string.detail_person_offline_text),
                 onRetry,
                 inPlaceOfTitles,
             )
-        is FilmographyState.Failed -> Message("Couldn't Load Filmography", state.message, onRetry, inPlaceOfTitles)
+        is FilmographyState.Failed ->
+            Message(
+                stringResource(R.string.detail_person_failed_title),
+                state.message.asString(),
+                onRetry,
+                inPlaceOfTitles,
+            )
         is FilmographyState.Loaded ->
             if (groups.isEmpty()) {
-                Message("No Other Movies or Shows", "Nothing else on your servers credits this person.", null, inPlaceOfTitles)
+                Message(
+                    stringResource(R.string.detail_person_empty_title),
+                    stringResource(R.string.detail_person_empty_text),
+                    null,
+                    inPlaceOfTitles,
+                )
             } else {
                 Titles(groups, servers, onOpen, images, heading)
             }
@@ -140,14 +155,14 @@ private fun Heading(
     failedServers: Int,
 ) = Column(Modifier.padding(start = GridStart, top = 32.dp).width(GridWidth)) {
     Text(
-        if (severalServers) "Filmography Across Servers" else "Filmography",
+        stringResource(if (severalServers) R.string.detail_person_filmography_all else R.string.detail_person_filmography),
         fontSize = 20.sp,
         lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
     )
     if (failedServers > 0) {
         Text(
-            "$failedServers ${if (failedServers == 1) "server" else "servers"} couldn't be reached, so this list may be incomplete.",
+            pluralStringResource(R.plurals.detail_person_servers_unreached, failedServers, failedServers),
             color = SashimiTextSecondary,
             fontSize = 12.sp,
         )
@@ -180,7 +195,7 @@ private fun Portrait(person: PersonInfo) =
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            person.displayRole ?: "Cast & Crew",
+            person.roleLine?.asString() ?: stringResource(R.string.detail_cast_and_crew),
             Modifier.padding(top = 5.dp),
             color = SashimiTextSecondary,
             fontSize = 15.sp,
@@ -246,7 +261,7 @@ internal fun TvServerMenu(
 ) {
     val showsQuality = LocalShowQualityBadges.current
     TvMenu(
-        title = "Choose a Server",
+        title = stringResource(R.string.detail_person_choose_server),
         rows =
             group.sources.map { source ->
                 val quality = source.item.qualityBadge?.takeIf { showsQuality }
@@ -262,6 +277,7 @@ internal fun TvServerMenu(
 }
 
 /** "2025 · Movie", or "2025 · 2 servers" when that is a choice to make: a poster has no room for all three. */
+@Composable
 internal fun facts(
     item: BaseItemDto,
     servers: Int,
@@ -269,9 +285,9 @@ internal fun facts(
     listOfNotNull(
         item.displayYear?.toString(),
         when {
-            servers > 1 -> "$servers servers"
-            item.type == ItemType.SERIES -> "Show"
-            item.type == ItemType.MOVIE -> "Movie"
+            servers > 1 -> pluralStringResource(R.plurals.detail_person_servers, servers, servers)
+            item.type == ItemType.SERIES -> stringResource(R.string.detail_person_show)
+            item.type == ItemType.MOVIE -> stringResource(R.string.detail_person_movie)
             else -> null
         },
     ).joinToString(" · ").ifEmpty { null }
@@ -288,6 +304,11 @@ private fun Message(
     if (onRetry != null) {
         val retry = remember { FocusRequester() }
         TvFirstFocus(retry)
-        TvButton("Try Again", onRetry, Modifier.padding(top = 6.dp).focusRequester(retry), style = TvButtonStyle.Large)
+        TvButton(
+            stringResource(R.string.common_try_again),
+            onRetry,
+            Modifier.padding(top = 6.dp).focusRequester(retry),
+            style = TvButtonStyle.Large,
+        )
     }
 }

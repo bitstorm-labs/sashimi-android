@@ -14,8 +14,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadActivity
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
@@ -42,7 +44,7 @@ fun DownloadsDestinationIcon(
         Icon(icon, contentDescription = label)
         return
     }
-    val description = "$label, ${activity.activeCount} in progress"
+    val description = stringResource(R.string.downloads_in_progress, label, activity.activeCount)
     BadgedBox(badge = { Badge { Text("${activity.activeCount}") } }) {
         Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
             val progress = activity.progress

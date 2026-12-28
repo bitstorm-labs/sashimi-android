@@ -1,11 +1,14 @@
 package dev.bitstorm.sashimi.ui.tv.components
 
+import android.content.res.Resources
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.model.BaseItemDto
@@ -32,9 +35,12 @@ fun rememberTvItemMenu(
 ): TvItemMenu {
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
     val context = LocalContext.current.applicationContext
+    // Read so that the rows are in the language of the moment.
+    LocalConfiguration.current
+    val resources = LocalContext.current.resources
     val open = rememberTvSlowOpen()
     return { item, onRemove ->
-        tvItemMenuRows(item, isAdmin, onRemove, ServiceLocator.client.capabilities) { action ->
+        tvItemMenuRows(resources, item, isAdmin, onRemove, ServiceLocator.client.capabilities) { action ->
             // A change runs in the app's scope: choosing closes the menu, and it must still finish.
             if (action == ItemContextAction.PLAY) {
                 open {
@@ -58,6 +64,7 @@ fun rememberTvItemMenu(
 }
 
 internal fun tvItemMenuRows(
+    resources: Resources,
     item: BaseItemDto,
     isAdmin: Boolean,
     onRemove: (() -> Unit)?,
@@ -68,12 +75,15 @@ internal fun tvItemMenuRows(
         ItemContextActions
             .available(item, online = true, isAdmin = isAdmin, hasDownload = false, capabilities = capabilities)
             .filterNot { it == ItemContextAction.DOWNLOAD }
-    val remove = onRemove?.let { TvMenuRow("Remove from Continue Watching", Icons.Filled.RemoveCircleOutline, onClick = it) }
+    val remove =
+        onRemove?.let {
+            TvMenuRow(resources.getString(R.string.detail_menu_remove_continue_watching), Icons.Filled.RemoveCircleOutline, onClick = it)
+        }
     return listOfNotNull(remove) +
         actions.mapIndexed { index, action ->
-            val (label, icon) = action.labelAndIcon()
+            val (labelRes, icon) = action.labelAndIcon()
             TvMenuRow(
-                label = label,
+                label = resources.getString(labelRes),
                 icon = icon,
                 startsGroup = if (index == 0) remove != null else actions[index - 1].group != action.group,
                 onClick = { onAction(action) },

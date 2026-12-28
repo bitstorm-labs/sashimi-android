@@ -42,6 +42,18 @@ class DownloadedShowsTest {
             serverId = "one",
         )
 
+    // What the screen says of a group, as far as these rows need it: the app's own tests read its words.
+    private fun DownloadedGroup.title() =
+        when (this) {
+            is DownloadedShow -> title
+            is DownloadedSeason -> number?.let { if (it == 0) "Specials" else "Season $it" } ?: "Other Episodes"
+        }
+
+    private fun DownloadedGroup.summary(): String {
+        val count = if (episodes.size == 1) "1 episode" else "${episodes.size} episodes"
+        return "$count · ${DownloadProgress.formatBytes(totalBytes)}"
+    }
+
     private fun app() = ApplicationProvider.getApplicationContext<Application>()
 
     private fun folds() = DownloadFolds(PrefsDownloadFoldStore(app()))
@@ -51,8 +63,8 @@ class DownloadedShowsTest {
         map { line ->
             when (line) {
                 is DownloadedLine.Single -> line.item.name
-                is DownloadedLine.Show -> (if (line.isFolded) "+ " else "- ") + line.show.title + ", " + line.show.summary
-                is DownloadedLine.Season -> (if (line.isFolded) "  + " else "  - ") + line.season.title + ", " + line.season.summary
+                is DownloadedLine.Show -> (if (line.isFolded) "+ " else "- ") + line.show.title + ", " + line.show.summary()
+                is DownloadedLine.Season -> (if (line.isFolded) "  + " else "  - ") + line.season.title() + ", " + line.season.summary()
                 is DownloadedLine.Episode -> (if (line.isInSeason) "    " else "  ") + line.title
             }
         }
@@ -75,7 +87,7 @@ class DownloadedShowsTest {
                     else -> null
                 }
             }
-        toggle(groups.first { it.title == title && it.episodes.first().serverId == server })
+        toggle(groups.first { it.title() == title && it.episodes.first().serverId == server })
     }
 
     @Test

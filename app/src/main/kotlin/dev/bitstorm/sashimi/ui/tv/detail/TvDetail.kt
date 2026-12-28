@@ -36,17 +36,24 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.SeasonPage
-import dev.bitstorm.sashimi.core.detail.SimilarTitles
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.CastOrdering
 import dev.bitstorm.sashimi.ui.detail.DetailUiState
+import dev.bitstorm.sashimi.ui.detail.confirmRes
+import dev.bitstorm.sashimi.ui.detail.explanation
+import dev.bitstorm.sashimi.ui.detail.questionRes
+import dev.bitstorm.sashimi.ui.detail.seasonTitle
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiBackground
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -139,6 +146,9 @@ internal fun TvDetail(
     actions: TvDetailActions,
     backdrop: @Composable () -> Unit = {},
 ) {
+    // Read so that the buttons are in the language of the moment.
+    LocalConfiguration.current
+    val resources = LocalContext.current.resources
     val item = state.item
     if (item == null) {
         Box(Modifier.fillMaxSize().background(SashimiBackground), Alignment.Center) {
@@ -215,6 +225,7 @@ internal fun TvDetail(
                                     TvDetailSection.BUTTONS -> {
                                         val shown =
                                             tvDetailButtons(
+                                                resources,
                                                 state,
                                                 item,
                                                 actions,
@@ -308,7 +319,7 @@ private fun Seasons(
     focusRequester: FocusRequester,
     actions: TvDetailActions,
 ) {
-    SectionTitle("Seasons")
+    SectionTitle(stringResource(R.string.detail_seasons_heading))
     TvRow(
         items = state.seasons,
         key = { it.id },
@@ -319,7 +330,7 @@ private fun Seasons(
         startKey = state.selectedSeasonId,
     ) { season, modifier ->
         TvSeasonTab(
-            name = season.name,
+            name = seasonTitle(season).asString(),
             isSelected = season.id == state.selectedSeasonId,
             onClick = {
                 // OK on the season already showing opens its own page.
@@ -340,7 +351,7 @@ private fun Episodes(
     actions: TvDetailActions,
     onMenu: (BaseItemDto, Rect) -> Unit,
 ) {
-    SectionTitle(if (state.isEpisode) "More Episodes" else "Episodes")
+    SectionTitle(stringResource(if (state.isEpisode) R.string.detail_more_episodes_heading else R.string.detail_episodes_heading))
     // One height whatever it shows, so the rows below stay put while a season loads.
     Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(110.dp)) {
         // While a season refreshes its list stays; another season's must not stand in for it.
@@ -389,7 +400,7 @@ private fun Cast(
     actions: TvDetailActions,
 ) {
     val people = remember(item.people) { CastOrdering.sortedForDisplay(item.people.orEmpty()) }
-    SectionTitle(if (people.any { !CastOrdering.isCast(it) }) "Cast & Crew" else "Cast")
+    SectionTitle(stringResource(if (people.any { !CastOrdering.isCast(it) }) R.string.detail_cast_and_crew else R.string.detail_cast))
     TvRow(
         // Someone who acted and directed is listed once for each.
         items = people.withIndex().toList(),
@@ -409,7 +420,7 @@ private fun Similar(
     actions: TvDetailActions,
     onMenu: (BaseItemDto, Rect) -> Unit,
 ) {
-    SectionTitle(SimilarTitles.TITLE)
+    SectionTitle(stringResource(R.string.detail_more_like_this))
     TvRow(
         items = state.similar,
         key = { it.id },
@@ -444,14 +455,19 @@ private fun Prompt(
         TvCardMenu(item.name, rows, overlay.near, onClose)
     }
     Overlay.FileInfo ->
-        TvDialog("File Info", state.mediaInfo?.path ?: item.path ?: "Path not available", dismissLabel = "Close", onDismiss = onClose)
+        TvDialog(
+            stringResource(R.string.detail_file_info),
+            state.mediaInfo?.path ?: item.path ?: stringResource(R.string.detail_path_unavailable),
+            dismissLabel = stringResource(R.string.common_close),
+            onDismiss = onClose,
+        )
     Overlay.Delete ->
         TvDialog(
-            title = "Delete Item",
-            text = "Are you sure you want to delete this item? This cannot be undone.",
-            dismissLabel = "Cancel",
+            title = stringResource(R.string.detail_delete_item_title),
+            text = stringResource(R.string.detail_delete_item_text),
+            dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = onClose,
-            confirmLabel = "Delete",
+            confirmLabel = stringResource(R.string.common_delete),
             onConfirm = {
                 onClose()
                 actions.onDelete()
@@ -460,13 +476,12 @@ private fun Prompt(
     Overlay.AddToList -> actions.addToList?.invoke(item, onClose)
     Overlay.MarkSeason -> {
         val action = SeasonPage.watchedAction(item, state.episodes)
-        val verb = if (action.markPlayed) "watched" else "unwatched"
         TvDialog(
-            title = "${action.label}?",
-            text = "Every episode in ${item.name} will be marked $verb.",
-            dismissLabel = "Cancel",
+            title = stringResource(action.questionRes),
+            text = action.explanation(item).asString(),
+            dismissLabel = stringResource(R.string.common_cancel),
             onDismiss = onClose,
-            confirmLabel = if (action.markPlayed) "Mark Watched" else "Mark Unwatched",
+            confirmLabel = stringResource(action.confirmRes),
             onConfirm = {
                 onClose()
                 actions.onSetSeasonPlayed(item.id, action.markPlayed)
@@ -486,5 +501,5 @@ internal fun CouldNotLoad(
     if (focusRequester == null) TvFirstFocus(own)
     Text(message, color = SashimiTextSecondary, fontSize = 14.sp)
     Spacer(Modifier.height(10.dp))
-    TvButton("Try Again", onRetry, Modifier.focusRequester(focusRequester ?: own))
+    TvButton(stringResource(R.string.common_try_again), onRetry, Modifier.focusRequester(focusRequester ?: own))
 }

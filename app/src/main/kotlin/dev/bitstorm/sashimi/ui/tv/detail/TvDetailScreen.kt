@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.ui.tv.detail
 
+import android.content.res.Resources
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,12 +31,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
@@ -51,6 +54,7 @@ import dev.bitstorm.sashimi.herotrailer.rememberHeroTrailerOwner
 import dev.bitstorm.sashimi.themesong.ThemeSongVisitEffect
 import dev.bitstorm.sashimi.ui.components.isYouTube
 import dev.bitstorm.sashimi.ui.detail.DetailViewModel
+import dev.bitstorm.sashimi.ui.detail.goToSeasonWords
 import dev.bitstorm.sashimi.ui.detail.isOnActiveServer
 import dev.bitstorm.sashimi.ui.detail.isPosterFallback
 import dev.bitstorm.sashimi.ui.detail.personRoute
@@ -67,10 +71,12 @@ import dev.bitstorm.sashimi.ui.tv.lists.TvAddToListPanel
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
 import dev.bitstorm.sashimi.ui.util.LocalImageUrls
+import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.blurUnless
 import dev.bitstorm.sashimi.ui.util.posterScrim
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 import dev.bitstorm.sashimi.ui.util.rememberIsLowOnMemory
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /** A title's page on a TV: the phone's view model, with a layout for a remote. */
 @Composable
@@ -134,6 +140,9 @@ fun TvDetailScreen(
     val missingSeasons = rememberMissingSeasons(item, isOnActiveServer(serverId, activeServerId))
     // The card menu speaks to the active server, so another server's cards have none.
     val cardMenu = rememberTvItemMenu(onPlay = ::play, onChanged = { vm.reload() })
+    // Read so that the menu's rows are in the language of the moment.
+    LocalConfiguration.current
+    val resources = LocalContext.current.resources
     val actions =
         TvDetailActions(
             onPlay = { fromBeginning ->
@@ -157,7 +166,13 @@ fun TvDetailScreen(
             onBack = onBack,
             onDelete = vm::deleteItem,
             moreRows = { title, prompts ->
-                tvMoreRows(title, isAdmin && pinned == null, missingSeasons?.let { { onOpenSeerrTarget(it) } }, capabilities) { entry ->
+                tvMoreRows(
+                    resources,
+                    title,
+                    isAdmin && pinned == null,
+                    missingSeasons?.let { { onOpenSeerrTarget(it) } },
+                    capabilities,
+                ) { entry ->
                     when (entry) {
                         DetailMenuItem.GO_TO_SERIES -> title.seriesId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
                         DetailMenuItem.GO_TO_SEASON -> title.seasonId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
@@ -194,6 +209,7 @@ fun TvDetailScreen(
 
 /** More's rows. [onRequestMissing] is null unless aired seasons are missing and nobody has asked for them. */
 internal fun tvMoreRows(
+    resources: Resources,
     item: BaseItemDto,
     isAdmin: Boolean,
     onRequestMissing: (() -> Unit)?,
@@ -201,26 +217,35 @@ internal fun tvMoreRows(
     onEntry: (DetailMenuItem) -> Unit,
 ): List<TvMenuRow> {
     val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin, capabilities = capabilities)
-    return listOfNotNull(onRequestMissing?.let { TvMenuRow("Request Missing Seasons", Icons.Filled.MoveToInbox, onClick = it) }) +
+    return listOfNotNull(
+        onRequestMissing?.let {
+            TvMenuRow(resources.getString(R.string.detail_request_missing_seasons), Icons.Filled.MoveToInbox, onClick = it)
+        },
+    ) +
         entries.mapIndexed { index, entry ->
             val (label, icon) = entry.look(item)
+            val words = label.resolve(resources)
             val isFirstManaged = index > 0 && entry.isItemManagement && !entries[index - 1].isItemManagement
-            TvMenuRow(label, icon, startsGroup = isFirstManaged || (index == 0 && onRequestMissing != null)) { onEntry(entry) }
+            TvMenuRow(words, icon, startsGroup = isFirstManaged || (index == 0 && onRequestMissing != null)) { onEntry(entry) }
         }
 }
 
-private fun DetailMenuItem.look(item: BaseItemDto): Pair<String, ImageVector> {
+private fun DetailMenuItem.look(item: BaseItemDto): Pair<UiText, ImageVector> {
     val isFavorite = item.userData?.isFavorite == true
     return when (this) {
-        DetailMenuItem.GO_TO_SERIES -> "Go to Series" to Icons.Filled.Tv
-        DetailMenuItem.GO_TO_SEASON -> DetailActions.goToSeasonLabel(item) to Icons.Filled.VideoLibrary
+        DetailMenuItem.GO_TO_SERIES -> uiText(R.string.detail_go_to_series) to Icons.Filled.Tv
+        DetailMenuItem.GO_TO_SEASON -> goToSeasonWords(item) to Icons.Filled.VideoLibrary
         DetailMenuItem.FAVORITE ->
-            if (isFavorite) "Remove from Favorites" to Icons.Filled.Favorite else "Add to Favorites" to Icons.Filled.FavoriteBorder
-        DetailMenuItem.FILE_INFO -> "File Info" to Icons.Filled.Info
-        DetailMenuItem.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
-        DetailMenuItem.EDIT_ARTWORK -> "Edit Artwork" to Icons.Filled.Image
-        DetailMenuItem.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
-        DetailMenuItem.DELETE -> "Delete" to Icons.Filled.Delete
+            if (isFavorite) {
+                uiText(R.string.detail_remove_from_favorites) to Icons.Filled.Favorite
+            } else {
+                uiText(R.string.detail_add_to_favorites) to Icons.Filled.FavoriteBorder
+            }
+        DetailMenuItem.FILE_INFO -> uiText(R.string.detail_file_info) to Icons.Filled.Info
+        DetailMenuItem.EDIT_METADATA -> uiText(R.string.detail_edit_metadata) to Icons.Filled.Edit
+        DetailMenuItem.EDIT_ARTWORK -> uiText(R.string.detail_edit_artwork) to Icons.Filled.Image
+        DetailMenuItem.REFRESH_METADATA -> uiText(R.string.detail_refresh_metadata) to Icons.Filled.Refresh
+        DetailMenuItem.DELETE -> uiText(R.string.common_delete) to Icons.Filled.Delete
     }
 }
 

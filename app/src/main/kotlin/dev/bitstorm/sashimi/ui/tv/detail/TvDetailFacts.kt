@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +28,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.bitstorm.sashimi.R
-import dev.bitstorm.sashimi.core.detail.SeasonPage
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.SeriesStatusBadge
@@ -38,6 +38,8 @@ import dev.bitstorm.sashimi.ui.detail.DetailUiState
 import dev.bitstorm.sashimi.ui.detail.LogoImage
 import dev.bitstorm.sashimi.ui.detail.MediaBadge
 import dev.bitstorm.sashimi.ui.detail.StatusBadge
+import dev.bitstorm.sashimi.ui.detail.seasonSummary
+import dev.bitstorm.sashimi.ui.detail.seasonTitle
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.accentShade
 import dev.bitstorm.sashimi.ui.tv.focus.announced
@@ -200,7 +202,8 @@ private fun RowScope.Ratings(
     }
     (item.criticRating ?: state.seriesCriticRating)?.let {
         if (separator) Dot()
-        Rating("🍅 $it%", Modifier.semantics { contentDescription = "Rotten Tomatoes $it%" })
+        val spoken = stringResource(R.string.detail_rotten_tomatoes, it)
+        Rating("🍅 ${stringResource(R.string.downloads_percent, it)}", Modifier.semantics { contentDescription = spoken })
     }
 }
 
@@ -237,8 +240,8 @@ private fun SeasonWords(
     season: BaseItemDto,
 ) {
     Text(
-        season.seriesName ?: season.name,
-        Modifier.announced(season.seriesName, season.name),
+        season.seriesName ?: seasonTitle(season).asString(),
+        Modifier.announced(season.seriesName, seasonTitle(season).asString()),
         fontSize = 23.sp,
         lineHeight = 27.sp,
         fontWeight = FontWeight.Bold,
@@ -246,7 +249,7 @@ private fun SeasonWords(
         overflow = TextOverflow.Ellipsis,
     )
     Text(
-        if (state.episodes.isEmpty()) season.name else SeasonPage.subtitle(season, state.episodes),
+        if (state.episodes.isEmpty()) seasonTitle(season).asString() else seasonSummary(season, state.episodes).asString(),
         Modifier.padding(top = 8.dp),
         color = SashimiTextSecondary,
         fontSize = 15.sp,

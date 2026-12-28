@@ -9,16 +9,15 @@ import java.util.Locale
 /** The pictures of a title an administrator can choose. [wire] is Jellyfin's name for the kind. */
 enum class ArtworkKind(
     val wire: String,
-    val label: String,
     /** Width by height, as most of them are. */
     val aspect: Float,
 ) {
-    POSTER(ItemImages.PRIMARY, "Poster", 2f / 3),
-    STILL(ItemImages.PRIMARY, "Picture", 16f / 9),
-    BACKDROP(ItemImages.BACKDROP, "Backdrop", 16f / 9),
-    LOGO(ItemImages.LOGO, "Logo", 2.6f),
-    THUMB(ItemImages.THUMB, "Thumbnail", 16f / 9),
-    BANNER(ItemImages.BANNER, "Banner", 5.4f),
+    POSTER(ItemImages.PRIMARY, 2f / 3),
+    STILL(ItemImages.PRIMARY, 16f / 9),
+    BACKDROP(ItemImages.BACKDROP, 16f / 9),
+    LOGO(ItemImages.LOGO, 2.6f),
+    THUMB(ItemImages.THUMB, 16f / 9),
+    BANNER(ItemImages.BANNER, 5.4f),
     ;
 
     /** A title can have several of these; of the others a new one takes the old one's place. */
@@ -54,13 +53,13 @@ data class OfferedArtwork(
     @SerialName("Height") val height: Int? = null,
     @SerialName("Language") val language: String? = null,
 ) {
-    /** "TheMovieDb · 2000 × 3000 · English", of what is known. */
+    /** "TheMovieDb · 2000 × 3000 · English", of what is known, the language's name in the viewer's own. */
     val details: String
         get() =
             listOfNotNull(
                 provider,
                 if (width != null && height != null) "$width × $height" else null,
-                language?.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) },
+                language?.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()) },
             ).joinToString(" · ")
 }
 
