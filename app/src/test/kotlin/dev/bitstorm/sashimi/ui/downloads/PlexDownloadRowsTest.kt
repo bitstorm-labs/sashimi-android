@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import dev.bitstorm.sashimi.core.downloads.DownloadError
 import dev.bitstorm.sashimi.core.downloads.DownloadPhase
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
 import dev.bitstorm.sashimi.core.downloads.DownloadedItemEntity
@@ -63,7 +64,7 @@ class PlexDownloadRowsTest {
 
     @Test
     fun `one being prepared and one refused say so in full`() {
-        val refusal = PlexDownloadRefusal.OWNER_FORBIDS.message
+        val refusal = DownloadError.PlexRefused(PlexDownloadRefusal.OWNER_FORBIDS).stored
         compose.setContent {
             SashimiTheme {
                 Column(
@@ -81,7 +82,7 @@ class PlexDownloadRowsTest {
         compose.onNodeWithText("Queued").assertIsDisplayed()
         val shown = mutableListOf<TextLayoutResult>()
         compose
-            .onNodeWithText(refusal)
+            .onNodeWithText("The server's owner doesn't allow downloads from this library.")
             .fetchSemanticsNode()
             .config[SemanticsActions.GetTextLayoutResult]
             .action!!(shown)

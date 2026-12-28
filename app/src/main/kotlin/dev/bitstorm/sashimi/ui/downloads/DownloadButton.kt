@@ -25,8 +25,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
@@ -97,30 +99,34 @@ fun DownloadButton(
     if (showCancelConfirm) {
         AlertDialog(
             onDismissRequest = { showCancelConfirm = false },
-            title = { Text("Cancel Download?") },
-            text = { Text("What has downloaded so far will be deleted.") },
+            title = { Text(stringResource(R.string.downloads_cancel_title)) },
+            text = { Text(stringResource(R.string.downloads_cancel_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showCancelConfirm = false
                     manager.cancel(key)
-                }) { Text("Cancel Download", color = Color.Red) }
+                }) { Text(stringResource(R.string.downloads_cancel_download), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showCancelConfirm = false }) { Text("Keep Downloading") } },
+            dismissButton = {
+                TextButton(
+                    onClick = { showCancelConfirm = false },
+                ) { Text(stringResource(R.string.downloads_keep_downloading)) }
+            },
         )
     }
 
     if (showRemoveConfirm) {
         AlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
-            title = { Text("Remove Download?") },
-            text = { Text("This will remove the downloaded file from your device.") },
+            title = { Text(stringResource(R.string.downloads_remove_title)) },
+            text = { Text(stringResource(R.string.downloads_remove_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showRemoveConfirm = false
                     manager.delete(key)
-                }) { Text("Remove", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_remove), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showRemoveConfirm = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -132,9 +138,9 @@ internal fun DownloadButtonIcon(row: DownloadedItemEntity?) {
         // color). Purple/accent is reserved for the COMPLETED state so the
         // accent actually signals "downloaded", not "downloadable".
         null ->
-            Icon(Icons.Filled.Download, contentDescription = "Download")
+            Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.downloads_download))
         DownloadStatus.QUEUED ->
-            Icon(Icons.Filled.HourglassEmpty, contentDescription = "Queued", tint = Color.Gray)
+            Icon(Icons.Filled.HourglassEmpty, contentDescription = stringResource(R.string.downloads_queued), tint = Color.Gray)
         DownloadStatus.PREPARING ->
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
         DownloadStatus.DOWNLOADING -> {
@@ -150,9 +156,9 @@ internal fun DownloadButtonIcon(row: DownloadedItemEntity?) {
             }
         }
         DownloadStatus.COMPLETED ->
-            Icon(Icons.Filled.CheckCircle, contentDescription = "Downloaded", tint = SashimiSuccess)
+            Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.downloads_downloaded), tint = SashimiSuccess)
         DownloadStatus.FAILED ->
-            Icon(Icons.Filled.ErrorOutline, contentDescription = "Retry download", tint = Color.Red)
+            Icon(Icons.Filled.ErrorOutline, contentDescription = stringResource(R.string.downloads_retry_download), tint = Color.Red)
     }
 }
 
@@ -199,7 +205,7 @@ fun QualityDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Download Quality") },
+        title = { Text(stringResource(R.string.downloads_quality_title)) },
         text = {
             if (originalAllowed == null) {
                 CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
@@ -209,12 +215,12 @@ fun QualityDialog(
                         TextButton(onClick = {
                             if (subtitleChoices?.isAskedFor(q) == true) qualityAwaitingSubtitle = q else onPick(q)
                         }) {
-                            Text("${q.displayName} — ${q.subtitle}")
+                            Text(stringResource(R.string.downloads_quality_line, stringResource(q.nameRes), stringResource(q.detailRes)))
                         }
                     }
                     if (originalAllowed == false) {
                         Text(
-                            "Original isn't available — this file's format can't play offline on this device.",
+                            stringResource(R.string.downloads_quality_original_unavailable),
                             color = Color.Gray,
                         )
                     }
@@ -222,7 +228,7 @@ fun QualityDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -235,20 +241,21 @@ internal fun DownloadSubtitleDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Subtitles") },
+        title = { Text(stringResource(R.string.downloads_subtitles_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("A download can include one of the subtitles inside this video. Plex remembers your choice.")
+                Text(stringResource(R.string.downloads_subtitles_text))
                 subtitles.forEach { subtitle ->
                     SubtitleChoice(
-                        subtitle.displayTitle ?: subtitle.title ?: languageName(subtitle.language) ?: "Subtitle",
+                        subtitle.displayTitle ?: subtitle.title ?: languageName(subtitle.language)
+                            ?: stringResource(R.string.downloads_subtitle_unnamed),
                     ) { onPick(subtitle) }
                 }
-                SubtitleChoice("No Subtitles") { onPick(null) }
+                SubtitleChoice(stringResource(R.string.downloads_no_subtitles)) { onPick(null) }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 

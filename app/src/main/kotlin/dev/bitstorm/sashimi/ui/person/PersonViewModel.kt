@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.ui.person
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.model.PersonInfo
 import dev.bitstorm.sashimi.core.person.Filmography
 import dev.bitstorm.sashimi.core.person.PersonFilmographyError
@@ -11,6 +12,8 @@ import dev.bitstorm.sashimi.core.person.ServerMediaGroup
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
 import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.uiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +28,7 @@ sealed interface FilmographyState {
     data object Offline : FilmographyState
 
     data class Failed(
-        val message: String,
+        val message: UiText,
     ) : FilmographyState
 
     /**
@@ -94,9 +97,9 @@ class PersonViewModel(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: PersonFilmographyError) {
-                        FilmographyState.Failed(e.message ?: GENERIC_FAILURE)
+                        FilmographyState.Failed(e.words)
                     } catch (e: Exception) {
-                        FilmographyState.Failed(GENERIC_FAILURE)
+                        FilmographyState.Failed(uiText(R.string.detail_person_check_connection))
                     }
             }
     }
@@ -125,9 +128,5 @@ class PersonViewModel(
                 serverOrder = { session.servers.value.map { it.id } },
             ) as T
         }
-    }
-
-    private companion object {
-        const val GENERIC_FAILURE = "Check your server connection and try again."
     }
 }

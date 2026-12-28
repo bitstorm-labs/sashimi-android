@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.model.MediaSourceInfo
@@ -200,7 +201,12 @@ class TvDetailTest {
             onDelete = { done += "delete" },
             moreRows = { title, prompts ->
                 if (hasRealMore) {
-                    tvMoreRows(title, isAdmin = true, onRequestMissing = {}) {}
+                    tvMoreRows(
+                        ApplicationProvider.getApplicationContext<android.content.Context>().resources,
+                        title,
+                        isAdmin = true,
+                        onRequestMissing = {},
+                    ) {}
                 } else {
                     listOfNotNull(requestMissing) +
                         listOf(TvMenuRow("File Info", onClick = prompts.onFileInfo), TvMenuRow("Delete", onClick = prompts.onDelete))
@@ -552,7 +558,11 @@ class TvDetailTest {
     fun `Request Missing Seasons comes first, in a group of its own`() {
         val chosen = mutableListOf<String>()
 
-        fun rows(onRequest: (() -> Unit)?) = tvMoreRows(series, isAdmin = true, onRequest) { chosen += it.name }
+        fun rows(onRequest: (() -> Unit)?) =
+            tvMoreRows(ApplicationProvider.getApplicationContext<android.content.Context>().resources, series, isAdmin = true, onRequest) {
+                chosen +=
+                    it.name
+            }
         val without = rows(null)
         val with = rows { chosen += "request" }
         assertEquals(listOf("Request Missing Seasons") + without.map { it.label }, with.map { it.label })

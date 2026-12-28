@@ -194,7 +194,7 @@ class DownloadRecoveryTest {
                 val row = rowAfterDownloadDuringRecovery()
 
                 assertEquals(DownloadStatus.FAILED, row.downloadStatus)
-                assertEquals("Server error 500", row.errorMessage)
+                assertEquals(DownloadError.ServerError(500).stored, row.errorMessage)
                 assertEquals(1, downloadsAsked.get())
             }
         }

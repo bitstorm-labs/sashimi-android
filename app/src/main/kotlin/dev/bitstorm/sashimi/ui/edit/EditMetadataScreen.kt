@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -66,6 +67,7 @@ import dev.bitstorm.sashimi.core.edit.ItemEdit
 import dev.bitstorm.sashimi.core.edit.LockableField
 import dev.bitstorm.sashimi.ui.components.BackTopBar
 import dev.bitstorm.sashimi.ui.components.CannotLoad
+import dev.bitstorm.sashimi.ui.person.personKindRes
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
@@ -83,7 +85,7 @@ fun EditMetadataScreen(
     val context = LocalContext.current.applicationContext
     LaunchedEffect(state.isSaved) {
         if (state.isSaved) {
-            Toast.makeText(context, "Changes saved.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.detail_edit_saved), Toast.LENGTH_SHORT).show()
             onClose()
         }
     }
@@ -124,20 +126,20 @@ internal fun EditMetadataPage(
     if (asksToDiscard) {
         AlertDialog(
             onDismissRequest = { asksToDiscard = false },
-            title = { Text("Discard your changes?") },
+            title = { Text(stringResource(R.string.detail_edit_discard_title)) },
             confirmButton = {
                 TextButton({
                     asksToDiscard = false
                     onClose()
-                }) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.common_discard), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton({ asksToDiscard = false }) { Text("Keep Editing") } },
+            dismissButton = { TextButton({ asksToDiscard = false }) { Text(stringResource(R.string.detail_edit_keep_editing)) } },
         )
     }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            BackTopBar("Edit Metadata", onBack = leave) {
+            BackTopBar(stringResource(R.string.detail_edit_metadata), onBack = leave) {
                 if (state.edit != null) {
                     TextButton(
                         {
@@ -146,7 +148,7 @@ internal fun EditMetadataPage(
                             onSave()
                         },
                         enabled = state.canSave || (isTyping && !state.isSaving && state.edit.isValid(state.before)),
-                    ) { Text(if (state.isSaving) "Saving…" else "Save") }
+                    ) { Text(stringResource(if (state.isSaving) R.string.common_saving else R.string.common_save)) }
                 }
             }
         },
@@ -186,34 +188,48 @@ private fun Fields(
     val lock: (LockableField) -> FieldLock = { FieldLock(edit.isLocked(it)) { onChange { e -> e.toggleLock(it) } } }
     Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Lock this title", color = SashimiTextPrimary)
+            Text(stringResource(R.string.detail_edit_lock_title), color = SashimiTextPrimary)
             Text(
-                "A refresh leaves it alone. A lock next to a field keeps only that one.",
+                stringResource(R.string.detail_edit_lock_text),
                 color = SashimiTextTertiary,
                 style = MaterialTheme.typography.bodySmall,
             )
         }
         Switch(edit.isLocked, { on -> onChange { it.copy(isLocked = on) } })
     }
-    Field("Title", edit.name, lock(LockableField.NAME), error = "It needs a title.".takeIf { edit.isNameMissing }) { v ->
+    val needsTitle = stringResource(R.string.detail_edit_title_needed)
+    Field(
+        stringResource(R.string.detail_edit_field_title),
+        edit.name,
+        lock(LockableField.NAME),
+        error = needsTitle.takeIf { edit.isNameMissing },
+    ) { v ->
         onChange { it.copy(name = v) }
     }
-    Field("Sort title", edit.sortName, hint = "Empty: made from the title") { v -> onChange { it.copy(sortName = v) } }
-    Field("Original title", edit.originalTitle) { v -> onChange { it.copy(originalTitle = v) } }
-    Field("Tagline", edit.tagline) { v -> onChange { it.copy(tagline = v) } }
-    Field("Overview", edit.overview, lock(LockableField.OVERVIEW), lines = 4) { v -> onChange { it.copy(overview = v) } }
+    Field(
+        stringResource(R.string.detail_edit_field_sort_title),
+        edit.sortName,
+        hint = stringResource(R.string.detail_edit_sort_title_hint),
+    ) { v -> onChange { it.copy(sortName = v) } }
+    Field(stringResource(R.string.detail_edit_field_original_title), edit.originalTitle) { v -> onChange { it.copy(originalTitle = v) } }
+    Field(stringResource(R.string.detail_edit_field_tagline), edit.tagline) { v -> onChange { it.copy(tagline = v) } }
+    Field(stringResource(R.string.detail_edit_field_overview), edit.overview, lock(LockableField.OVERVIEW), lines = 4) { v ->
+        onChange {
+            it.copy(overview = v)
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Field(
-            "Year",
+            stringResource(R.string.detail_edit_field_year),
             edit.year,
             Modifier.weight(1f),
-            error = "Four digits".takeIf { edit.isYearWrong(before) },
+            error = stringResource(R.string.detail_edit_year_hint).takeIf { edit.isYearWrong(before) },
             keyboard = KeyboardType.Number,
         ) { v ->
             onChange { it.copy(year = v) }
         }
         Field(
-            "Premiere date",
+            stringResource(R.string.detail_edit_field_premiere),
             edit.premiereDate,
             Modifier.weight(1.4f),
             hint = "2014-05-01",
@@ -222,25 +238,46 @@ private fun Fields(
     }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Field(
-            "Rating",
+            stringResource(R.string.detail_edit_field_rating),
             edit.communityRating,
             Modifier.weight(1f),
             error = "From 0 to 10".takeIf { edit.isRatingWrong(before) },
             keyboard = KeyboardType.Decimal,
         ) { v -> onChange { it.copy(communityRating = v) } }
         Field(
-            "Parental rating",
+            stringResource(R.string.detail_edit_field_parental_rating),
             edit.officialRating,
             lock(LockableField.OFFICIAL_RATING),
             Modifier.weight(1.4f),
             capitals = KeyboardCapitalization.Characters,
         ) { v -> onChange { it.copy(officialRating = v) } }
     }
-    Words("Genres", "genre", edit.genres, lock(LockableField.GENRES), onTyping) { v -> onChange { it.copy(genres = v) } }
-    Words("Tags", "tag", edit.tags, lock(LockableField.TAGS), onTyping) { v -> onChange { it.copy(tags = v) } }
-    Words("Studios", "studio", edit.studios, lock(LockableField.STUDIOS), onTyping) { v -> onChange { it.copy(studios = v) } }
+    Words(
+        stringResource(R.string.detail_edit_genres),
+        stringResource(R.string.detail_edit_add_genre),
+        stringResource(R.string.detail_edit_add_the_genre),
+        edit.genres,
+        lock(LockableField.GENRES),
+        onTyping,
+    ) { v -> onChange { it.copy(genres = v) } }
+    Words(
+        stringResource(R.string.detail_edit_tags),
+        stringResource(R.string.detail_edit_add_tag),
+        stringResource(R.string.detail_edit_add_the_tag),
+        edit.tags,
+        lock(LockableField.TAGS),
+        onTyping,
+    ) { v -> onChange { it.copy(tags = v) } }
+    Words(
+        stringResource(R.string.detail_edit_studios),
+        stringResource(R.string.detail_edit_add_studio),
+        stringResource(R.string.detail_edit_add_the_studio),
+        edit.studios,
+        lock(LockableField.STUDIOS),
+        onTyping,
+    ) { v -> onChange { it.copy(studios = v) } }
     People(edit.people, lock(LockableField.CAST)) { v -> onChange { it.copy(people = v) } }
-    Heading("Provider ids")
+    Heading(stringResource(R.string.detail_edit_provider_ids))
     (PROVIDERS + edit.providerIds.keys).distinct().forEach { provider ->
         Field(provider, edit.providerIds[provider].orEmpty(), capitals = KeyboardCapitalization.None) { v ->
             onChange {
@@ -273,7 +310,8 @@ private fun LockButton(
 ) = IconButton(lock.onToggle) {
     Icon(
         if (lock.isLocked) Icons.Filled.Lock else Icons.Filled.LockOpen,
-        contentDescription = if (lock.isLocked) "Unlock $label" else "Lock $label",
+        contentDescription =
+            stringResource(if (lock.isLocked) R.string.detail_edit_unlock_field else R.string.detail_edit_lock_field, label),
         Modifier.size(20.dp),
         tint = if (lock.isLocked) SashimiAccent else SashimiTextTertiary,
     )
@@ -331,7 +369,8 @@ private fun Heading(
 @Composable
 private fun Words(
     title: String,
-    one: String,
+    placeholder: String,
+    addLabel: String,
     words: List<String>,
     lock: FieldLock,
     onTyping: (Boolean) -> Unit,
@@ -344,7 +383,13 @@ private fun Words(
                 selected = false,
                 onClick = { onChange(words - word) },
                 label = { Text(word) },
-                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Remove", Modifier.size(16.dp)) },
+                trailingIcon = {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.common_remove),
+                        Modifier.size(16.dp),
+                    )
+                },
             )
         }
     }
@@ -362,9 +407,9 @@ private fun Words(
             onTyping(it.isNotBlank())
         },
         Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused && typed.isNotEmpty()) add() },
-        placeholder = { Text("Add a $one", color = SashimiTextTertiary) },
+        placeholder = { Text(placeholder, color = SashimiTextTertiary) },
         trailingIcon = {
-            if (typed.isNotBlank()) IconButton(add) { Icon(Icons.Filled.Add, contentDescription = "Add the $one", tint = SashimiAccent) }
+            if (typed.isNotBlank()) IconButton(add) { Icon(Icons.Filled.Add, contentDescription = addLabel, tint = SashimiAccent) }
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done),
@@ -378,12 +423,13 @@ private fun People(
     lock: FieldLock,
     onChange: (List<EditedPerson>) -> Unit,
 ) = Column {
+    val edit = stringResource(R.string.common_edit)
     // The place in the list of the one that is open; one past the end is somebody new.
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    Heading("Cast and crew", lock)
+    Heading(stringResource(R.string.detail_edit_cast_heading), lock)
     people.forEachIndexed { index, person ->
         Row(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Edit", role = Role.Button) { open = index },
+            Modifier.fillMaxWidth().clickable(onClickLabel = edit, role = Role.Button) { open = index },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -392,12 +438,16 @@ private fun People(
                 Text(part, color = SashimiTextSecondary, style = MaterialTheme.typography.bodySmall)
             }
             IconButton({ onChange(people.filterIndexed { i, _ -> i != index }) }) {
-                Icon(Icons.Filled.Close, contentDescription = "Remove ${person.name}", tint = SashimiTextSecondary)
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(R.string.detail_edit_remove_person, person.name),
+                    tint = SashimiTextSecondary,
+                )
             }
         }
         HorizontalDivider()
     }
-    TextButton({ open = people.size }) { Text("Add Person", color = SashimiAccent) }
+    TextButton({ open = people.size }) { Text(stringResource(R.string.detail_edit_add_person), color = SashimiAccent) }
     open?.let { index ->
         PersonDialog(people.getOrNull(index), onDismiss = { open = null }) { person ->
             open = null
@@ -415,7 +465,8 @@ internal fun List<EditedPerson>.with(
 /** Jellyfin's kinds of people for films and shows. */
 private val KINDS = listOf("Actor", "GuestStar", "Director", "Writer", "Producer", "Composer", "Creator")
 
-private fun kindLabel(type: String) = if (type == "GuestStar") "Guest Star" else type
+@Composable
+private fun kindLabel(type: String): String = personKindRes(type)?.let { stringResource(it) } ?: type
 
 @Composable
 private fun PersonDialog(
@@ -428,7 +479,7 @@ private fun PersonDialog(
     var type by rememberSaveable { mutableStateOf(person?.type?.takeIf { it.isNotEmpty() } ?: KINDS.first()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (person == null) "Add Person" else "Edit Person") },
+        title = { Text(stringResource(if (person == null) R.string.detail_edit_add_person else R.string.detail_edit_edit_person)) },
         text = {
             PersonFields(EditedPerson(name, role, type)) {
                 name = it.name
@@ -440,9 +491,9 @@ private fun PersonDialog(
             TextButton(
                 { onDone(EditedPerson(name.trim(), role.trim(), type, person?.asSent)) },
                 enabled = name.isNotBlank(),
-            ) { Text(if (person == null) "Add" else "Done") }
+            ) { Text(stringResource(if (person == null) R.string.common_add else R.string.common_done)) }
         },
-        dismissButton = { TextButton(onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }
 
@@ -452,7 +503,9 @@ internal fun PersonFields(
     onChange: (EditedPerson) -> Unit,
 ) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     var picksType by remember { mutableStateOf(false) }
-    Field("Name", person.name, capitals = KeyboardCapitalization.Words) { onChange(person.copy(name = it)) }
+    Field(stringResource(R.string.detail_edit_field_name), person.name, capitals = KeyboardCapitalization.Words) {
+        onChange(person.copy(name = it))
+    }
     Box {
         TextButton({ picksType = true }) { Text(kindLabel(person.type), color = SashimiAccent) }
         DropdownMenu(picksType, { picksType = false }) {
@@ -464,5 +517,5 @@ internal fun PersonFields(
             }
         }
     }
-    Field("Role", person.role) { onChange(person.copy(role = it)) }
+    Field(stringResource(R.string.detail_edit_field_role), person.role) { onChange(person.copy(role = it)) }
 }

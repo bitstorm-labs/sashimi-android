@@ -35,9 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,7 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.ActiveDownloadText
+import dev.bitstorm.sashimi.core.downloads.DownloadError
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
 import dev.bitstorm.sashimi.core.downloads.DownloadProgress
 import dev.bitstorm.sashimi.core.downloads.DownloadStatus
@@ -61,6 +66,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
+import dev.bitstorm.sashimi.ui.util.asString
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -102,9 +108,9 @@ fun DownloadsScreen(
     val failed = downloads.filter { it.downloadStatus == DownloadStatus.FAILED }
 
     // Only short-circuit when there is genuinely nothing to manage. Returning on
-    // an empty row list alone hid the storage figure and "Delete All" behind the
+    // an empty row list alone hid the storage figure and stringResource(R.string.downloads_delete_all_confirm) behind the
     // empty state, which is exactly when they matter most: if rows are lost but
-    // files remain on disk, the user saw "No Downloads" with no way to reclaim
+    // files remain on disk, the user saw stringResource(R.string.downloads_empty_title) with no way to reclaim
     // the space. DownloadManager.recover now deletes such orphans, so this is
     // belt-and-braces -- but the controls should never be unreachable while the
     // app is still holding storage.
@@ -136,14 +142,14 @@ fun DownloadsScreen(
             }
 
             if (active.isNotEmpty()) {
-                item { SectionHeader("Active") }
+                item { SectionHeader(stringResource(R.string.downloads_active)) }
                 items(active, key = { it.listKey }) { row ->
                     ActiveRow(row, live[row.key], waiting, onCancel = { manager.cancel(row.key) })
                 }
             }
 
             if (completed.isNotEmpty()) {
-                item { SectionHeader("Completed") }
+                item { SectionHeader(stringResource(R.string.downloads_completed)) }
                 if (needingRedownload.isNotEmpty()) {
                     item { RedownloadNotice(needingRedownload.size, online, onRedownloadAll = { manager.redownloadAll() }) }
                 }
@@ -168,13 +174,15 @@ fun DownloadsScreen(
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            "Failed",
+                            stringResource(R.string.downloads_failed),
                             color = SashimiTextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { manager.retryAllFailed() }) { Text("Retry All", color = SashimiAccent) }
+                        TextButton(
+                            onClick = { manager.retryAllFailed() },
+                        ) { Text(stringResource(R.string.downloads_retry_all), color = SashimiAccent) }
                     }
                 }
                 items(failed, key = { it.listKey }) { row ->
@@ -184,7 +192,7 @@ fun DownloadsScreen(
 
             item {
                 TextButton(onClick = { showDeleteAll = true }, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("Delete All Downloads", color = Color.Red)
+                    Text(stringResource(R.string.downloads_delete_all), color = Color.Red)
                 }
             }
         }
@@ -193,30 +201,30 @@ fun DownloadsScreen(
     pendingRemove?.let { row ->
         AlertDialog(
             onDismissRequest = { pendingRemove = null },
-            title = { Text("Remove Download?") },
-            text = { Text("This will remove \"${row.displayTitle}\" from your device.") },
+            title = { Text(stringResource(R.string.downloads_remove_title)) },
+            text = { Text(stringResource(R.string.downloads_remove_named, row.displayTitle)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingRemove = null
                     manager.delete(row.key)
-                }) { Text("Remove", color = Color.Red) }
+                }) { Text(stringResource(R.string.common_remove), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingRemove = null }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 
     if (showDeleteAll) {
         AlertDialog(
             onDismissRequest = { showDeleteAll = false },
-            title = { Text("Delete All Downloads?") },
-            text = { Text("This will remove all downloaded files from your device. This cannot be undone.") },
+            title = { Text(stringResource(R.string.downloads_delete_all_title)) },
+            text = { Text(stringResource(R.string.downloads_delete_all_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteAll = false
                     manager.deleteAll()
-                }) { Text("Delete All", color = Color.Red) }
+                }) { Text(stringResource(R.string.downloads_delete_all_confirm), color = Color.Red) }
             },
-            dismissButton = { TextButton(onClick = { showDeleteAll = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { showDeleteAll = false }) { Text(stringResource(R.string.common_cancel)) } },
         )
     }
 }
@@ -230,14 +238,14 @@ private fun EmptyDownloads(modifier: Modifier) {
     ) {
         Icon(Icons.Filled.Download, contentDescription = null, tint = SashimiTextTertiary, modifier = Modifier.size(48.dp))
         Text(
-            "No Downloads",
+            stringResource(R.string.downloads_empty_title),
             color = SashimiTextSecondary,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 12.dp),
         )
         Text(
-            "Download movies and episodes while online to watch them offline.",
+            stringResource(R.string.downloads_empty_text),
             color = SashimiTextTertiary,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp),
@@ -252,9 +260,22 @@ private fun StorageSummary(
     completedCount: Int,
 ) {
     Column(horizontalAlignment = Alignment.End, modifier = Modifier.fillMaxWidth()) {
-        Text("${DownloadProgress.formatBytes(freeBytes)} available", color = SashimiTextSecondary, fontSize = 13.sp)
+        Text(
+            stringResource(R.string.downloads_available, DownloadProgress.formatBytes(freeBytes)),
+            color = SashimiTextSecondary,
+            fontSize = 13.sp,
+        )
         if (completedCount > 0) {
-            Text("$completedCount items · ${DownloadProgress.formatBytes(usedBytes)}", color = SashimiTextTertiary, fontSize = 12.sp)
+            Text(
+                pluralStringResource(
+                    R.plurals.downloads_items_size,
+                    completedCount,
+                    completedCount,
+                    DownloadProgress.formatBytes(usedBytes),
+                ),
+                color = SashimiTextTertiary,
+                fontSize = 12.sp,
+            )
         }
     }
 }
@@ -327,7 +348,11 @@ internal fun RowScaffold(
 
 /** A finished download plays when its row is tapped. */
 internal fun Modifier.plays(onClick: (() -> Unit)?): Modifier =
-    if (onClick == null) this else clickable(onClickLabel = "Play", role = Role.Button, onClick = onClick)
+    if (onClick == null) {
+        this
+    } else {
+        composed { clickable(onClickLabel = stringResource(R.string.common_play), role = Role.Button, onClick = onClick) }
+    }
 
 @Composable
 internal fun ActiveRow(
@@ -342,8 +367,14 @@ internal fun ActiveRow(
         poster = poster,
         subtitle = {
             val text = ActiveDownloadText.of(row, live, waiting)
-            Text(text.status, color = SashimiTextSecondary, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            text.note?.let { Text(it, color = SashimiTextTertiary, fontSize = 11.sp, maxLines = 2) }
+            Text(
+                text.status.words.asString(),
+                color = SashimiTextSecondary,
+                fontSize = 12.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            text.note?.noteWords?.let { Text(it.asString(), color = SashimiTextTertiary, fontSize = 11.sp, maxLines = 2) }
             val fraction = text.fraction
             if (fraction != null) {
                 LinearProgressIndicator(
@@ -356,7 +387,9 @@ internal fun ActiveRow(
             }
         },
         trailing = {
-            IconButton(onClick = onCancel) { Icon(Icons.Filled.Cancel, contentDescription = "Cancel", tint = SashimiTextSecondary) }
+            IconButton(onClick = onCancel) {
+                Icon(Icons.Filled.Cancel, contentDescription = stringResource(R.string.common_cancel), tint = SashimiTextSecondary)
+            }
         },
     )
 }
@@ -380,17 +413,13 @@ private fun RedownloadNotice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            if (count == 1) {
-                "1 download was saved at very low quality by an earlier version."
-            } else {
-                "$count downloads were saved at very low quality by an earlier version."
-            },
+            pluralStringResource(R.plurals.downloads_low_quality_notice, count, count),
             color = SashimiTextSecondary,
             fontSize = 12.sp,
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
         )
         TextButton(onClick = onRedownloadAll, enabled = online) {
-            Text("Re-download All", color = if (online) SashimiAccent else SashimiTextTertiary)
+            Text(stringResource(R.string.downloads_redownload_all), color = if (online) SashimiAccent else SashimiTextTertiary)
         }
     }
 }
@@ -406,12 +435,20 @@ internal fun FailedRow(
         row = row,
         poster = poster,
         subtitle = {
-            Text(row.errorMessage ?: "Download failed", color = Color.Red, fontSize = 12.sp)
+            Text(
+                (row.errorMessage?.let(DownloadError::of) ?: DownloadError.Reason.FAILED).words.asString(),
+                color = Color.Red,
+                fontSize = 12.sp,
+            )
         },
         trailing = {
             Row {
-                IconButton(onClick = onRetry) { Icon(Icons.Filled.Refresh, contentDescription = "Retry", tint = SashimiAccent) }
-                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Delete", tint = SashimiTextSecondary) }
+                IconButton(onClick = onRetry) {
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.common_retry), tint = SashimiAccent)
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.common_delete), tint = SashimiTextSecondary)
+                }
             }
         },
     )

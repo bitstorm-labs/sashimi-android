@@ -276,7 +276,7 @@ class DownloadStateMachineTest {
             assertEquals(Result.failure(), download())
 
             assertEquals(DownloadStatus.FAILED, row()!!.downloadStatus)
-            assertEquals("Server error 500", row()!!.errorMessage)
+            assertEquals(DownloadError.ServerError(500).stored, row()!!.errorMessage)
         }
 
     @Test
@@ -287,7 +287,7 @@ class DownloadStateMachineTest {
 
             assertEquals(Result.failure(), download())
 
-            assertEquals(DownloadManager.SIGNED_OUT_MESSAGE, row()!!.errorMessage)
+            assertEquals(DownloadError.Reason.SIGNED_OUT.stored, row()!!.errorMessage)
             assertTrue(requests.isEmpty())
         }
 

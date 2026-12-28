@@ -33,14 +33,14 @@ internal sealed interface DownloadStep {
 }
 
 internal sealed interface DownloadFailure {
-    /** Trouble that passes. [message] is for when it doesn't. */
+    /** Trouble that passes. [error] is for when it doesn't. */
     class Passing(
-        val message: String,
+        val error: DownloadError,
     ) : DownloadFailure
 
     /** Asking again changes nothing. */
     class Lasting(
-        val message: String,
+        val error: DownloadError,
     ) : DownloadFailure
 
     /** What was to be fetched is gone, and there is another way to it. */
@@ -58,7 +58,7 @@ internal interface DownloadSource {
     suspend fun failure(e: Exception): DownloadFailure
 
     /** For one waiting for a server that doesn't answer: what to say if that has been long enough. */
-    fun outOfPatience(key: DownloadKey): String? = null
+    fun outOfPatience(key: DownloadKey): DownloadError? = null
 
     /**
      * Best effort: a download without its pictures plays. True when it was saved or the server has none;
@@ -166,8 +166,8 @@ internal suspend fun MediaServerClient.chapters(itemId: String): List<ChapterInf
 
 /** Thrown for a client that has nothing to be asked with. */
 internal class DownloadNotPossible(
-    message: String,
-) : Exception(message)
+    val error: DownloadError,
+) : Exception(error.stored)
 
 /** This device couldn't write the file. The server has nothing to do with it. */
 internal class DownloadNotWritten(

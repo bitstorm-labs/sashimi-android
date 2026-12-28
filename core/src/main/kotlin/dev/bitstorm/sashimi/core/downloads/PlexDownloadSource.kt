@@ -114,9 +114,9 @@ internal class PlexDownloadSource(
         now: Long,
     ): Boolean = entries.underWay(key.serverId, now) < PlexDownloadEntries.MOST_UNDER_WAY
 
-    override fun outOfPatience(key: DownloadKey): String? {
+    override fun outOfPatience(key: DownloadKey): DownloadError? {
         val since = entries.waitedSince(key) ?: return null
-        return UNREACHABLE_MESSAGE.takeIf { state.nowMillis() - since >= PlexDownloadEntries.PATIENCE_MS }
+        return DownloadError.Reason.NOT_READY_UNREACHABLE.takeIf { state.nowMillis() - since >= PlexDownloadEntries.PATIENCE_MS }
     }
 
     private fun waitFor(video: PlexPreparedVideo): DownloadStep {
@@ -186,27 +186,30 @@ internal class PlexDownloadSource(
 
     override suspend fun failure(e: Exception): DownloadFailure =
         when (e) {
-            is PlexDownloadRefused -> DownloadFailure.Lasting(e.reason.message)
+            is PlexDownloadRefused -> DownloadFailure.Lasting(DownloadError.PlexRefused(e.reason))
             is PlexPreparedVideoGone -> DownloadFailure.AskAgain
-            PlexError.NotSignedIn -> DownloadFailure.Lasting(PlexError.NotSignedIn.userMessage)
+            PlexError.NotSignedIn -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_NOT_SIGNED_IN)
             PlexError.Unauthorized, PlexError.NoLongerShared ->
-                DownloadFailure.Lasting(DownloadManager.SIGNED_OUT_MESSAGE)
-            PlexError.Forbidden -> DownloadFailure.Lasting(DownloadManager.FORBIDDEN_MESSAGE)
+                DownloadFailure.Lasting(DownloadError.Reason.SIGNED_OUT)
+            PlexError.Forbidden -> DownloadFailure.Lasting(DownloadError.Reason.FORBIDDEN)
             // A hotel's sign-in page isn't Plex's answer.
             PlexError.Decoding ->
                 if (downloads.isPlexThere()) {
-                    DownloadFailure.Lasting(PlexError.Decoding.userMessage)
+                    DownloadFailure.Lasting(DownloadError.Reason.PLEX_UNREADABLE)
                 } else {
-                    DownloadFailure.Passing(PlexError.Network.userMessage)
+                    DownloadFailure.Passing(DownloadError.Reason.PLEX_UNREACHABLE)
                 }
             is PlexError.HttpStatus ->
-                if (e.code >= SERVER_TROUBLE) DownloadFailure.Passing(e.userMessage) else DownloadFailure.Lasting(e.userMessage)
-            is PlexError.Network -> DownloadFailure.Passing(e.userMessage)
-            is PlexError -> DownloadFailure.Lasting(e.userMessage)
-            is DownloadNotWritten -> DownloadFailure.Passing(DownloadManager.NOT_SAVED_MESSAGE)
+                DownloadError.PlexStatus(e.code).let {
+                    if (e.code >= SERVER_TROUBLE) DownloadFailure.Passing(it) else DownloadFailure.Lasting(it)
+                }
+            is PlexError.Network -> DownloadFailure.Passing(DownloadError.Reason.PLEX_UNREACHABLE)
+            PlexError.Unsupported -> DownloadFailure.Lasting(DownloadError.Reason.PLEX_UNSUPPORTED)
+            is PlexError -> DownloadFailure.Lasting(DownloadError.Said(e.userMessage))
+            is DownloadNotWritten -> DownloadFailure.Passing(DownloadError.Reason.NOT_SAVED)
             // Never its own message: OkHttp's can have the address in it.
-            is IOException -> DownloadFailure.Passing(PlexError.Network.userMessage)
-            else -> DownloadFailure.Lasting("Download failed")
+            is IOException -> DownloadFailure.Passing(DownloadError.Reason.PLEX_UNREACHABLE)
+            else -> DownloadFailure.Lasting(DownloadError.Reason.FAILED)
         }
 
     override suspend fun savePicture(
@@ -266,7 +269,6 @@ internal class PlexDownloadSource(
         private const val LONGEST_WAIT_MS = 120_000L
         private const val NO_ROOM_WAIT_MS = 30_000L
         private const val SERVER_TROUBLE = 500
-        const val UNREACHABLE_MESSAGE = "This video wasn't ready after 12 hours, and the server can't be reached."
         private val EXTENSIONS = setOf("mp4", "m4v", "mov", "mkv", "webm")
 
         /** A name of ours, whatever the server says. */

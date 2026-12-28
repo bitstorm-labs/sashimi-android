@@ -4,18 +4,17 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 
 /**
  * The bulk download actions on a series page (#68, parity with
- * sashimi-apple#112). Labels are shared with the Apple client word for word.
+ * sashimi-apple#112).
  */
 enum class BulkDownloadAction(
-    val label: String,
     /** True for the series-wide actions, which need every season's episodes. */
     val wholeSeries: Boolean,
     val unwatchedOnly: Boolean,
 ) {
-    SEASON("Download Season", wholeSeries = false, unwatchedOnly = false),
-    SEASON_UNWATCHED("Download Unwatched in Season", wholeSeries = false, unwatchedOnly = true),
-    SERIES_UNWATCHED("Download Unwatched", wholeSeries = true, unwatchedOnly = true),
-    SERIES("Download Series", wholeSeries = true, unwatchedOnly = false),
+    SEASON(wholeSeries = false, unwatchedOnly = false),
+    SEASON_UNWATCHED(wholeSeries = false, unwatchedOnly = true),
+    SERIES_UNWATCHED(wholeSeries = true, unwatchedOnly = true),
+    SERIES(wholeSeries = true, unwatchedOnly = false),
 }
 
 /** Which episodes a [BulkDownloadAction] queues. Pure, so the selection is unit-testable. */
@@ -60,9 +59,6 @@ object BulkDownloadPlanner {
 
     /** Whether queuing [count] episodes asks "Download N episodes?" first. */
     fun needsConfirmation(count: Int): Boolean = count > CONFIRM_THRESHOLD
-
-    /** The confirmation title (no size: there is no per-episode size estimate yet). */
-    fun confirmationTitle(count: Int): String = "Download $count episodes?"
 }
 
 /**
@@ -121,14 +117,6 @@ object EpisodeDownloadPlanner {
         downloads: List<DownloadedItemEntity>,
         serverId: String?,
     ): List<BaseItemDto> = BulkDownloadPlanner.select(BulkDownloadAction.SERIES_UNWATCHED, seriesEpisodes, downloads, serverId)
-
-    /** "Season 2", or "Specials" for season 0; null when the episode has no season number. */
-    fun seasonLabel(episode: BaseItemDto): String? =
-        when (val n = episode.parentIndexNumber) {
-            null -> null
-            0 -> "Specials"
-            else -> "Season $n"
-        }
 
     /** "S2 E3 · Shooter Ready", the menu's header. */
     fun menuTitle(episode: BaseItemDto): String {

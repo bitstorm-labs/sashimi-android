@@ -94,6 +94,7 @@ import dev.bitstorm.sashimi.ui.detail.DetailScreen
 import dev.bitstorm.sashimi.ui.downloads.DownloadsDestinationIcon
 import dev.bitstorm.sashimi.ui.downloads.DownloadsScreen
 import dev.bitstorm.sashimi.ui.downloads.OfflineHomeScreen
+import dev.bitstorm.sashimi.ui.downloads.deletedAfterWatching
 import dev.bitstorm.sashimi.ui.edit.EditArtworkScreen
 import dev.bitstorm.sashimi.ui.edit.EditMetadataScreen
 import dev.bitstorm.sashimi.ui.home.HomeScreen
@@ -262,7 +263,9 @@ private fun AppShell(
     val downloads by ServiceLocator.downloadManager.downloads.collectAsStateWithLifecycle()
     val context = LocalContext.current
     LaunchedEffect(Unit) {
-        ServiceLocator.downloadManager.deletedAfterWatching.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        ServiceLocator.downloadManager.deletedAfterWatching.collect {
+            Toast.makeText(context, deletedAfterWatching(it).resolve(context.resources), Toast.LENGTH_SHORT).show()
+        }
     }
     val destinations =
         dev.bitstorm.sashimi.core.home.PrimaryTab

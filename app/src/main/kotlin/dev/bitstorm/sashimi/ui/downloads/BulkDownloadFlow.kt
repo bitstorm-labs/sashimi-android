@@ -15,7 +15,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.downloads.BulkDownloadPlanner
 import dev.bitstorm.sashimi.core.downloads.DownloadQuality
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesOption
@@ -23,6 +26,9 @@ import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesStore
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.server.MediaServerClient
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.UiText
+import dev.bitstorm.sashimi.ui.util.asString
+import dev.bitstorm.sashimi.ui.util.uiText
 
 /**
  * The shared tail of every bulk download (series page menu, episode menu):
@@ -36,7 +42,7 @@ class BulkDownloadFlow internal constructor(
     /** The saved server the downloads come from; null = the active one. */
     private val serverId: String?,
 ) {
-    internal var notice by mutableStateOf<String?>(null)
+    internal var notice by mutableStateOf<UiText?>(null)
     internal var pending by mutableStateOf<List<BaseItemDto>?>(null)
     internal var confirmQuality by mutableStateOf<DownloadQuality?>(null)
     internal var keepNextPending by mutableStateOf<KeepNextRequest?>(null)
@@ -50,14 +56,14 @@ class BulkDownloadFlow internal constructor(
     /** Queues [selection] after the quality (and, for big batches, a confirmation). */
     fun stage(selection: List<BaseItemDto>) {
         if (selection.isEmpty()) {
-            notice = "Every episode is already downloaded or queued."
+            notice = uiText(R.string.downloads_nothing_text)
         } else {
             pending = selection
         }
     }
 
     fun failed(message: String) {
-        notice = message
+        notice = UiText.Raw(message)
     }
 
     /** The server whose keep-next setting this flow edits. */
@@ -102,9 +108,9 @@ fun BulkDownloadDialogs(
     flow.notice?.let { message ->
         AlertDialog(
             onDismissRequest = { flow.notice = null },
-            title = { Text("Nothing to Download") },
-            text = { Text(message) },
-            confirmButton = { TextButton(onClick = { flow.notice = null }) { Text("OK") } },
+            title = { Text(stringResource(R.string.downloads_nothing_title)) },
+            text = { Text(message.asString()) },
+            confirmButton = { TextButton(onClick = { flow.notice = null }) { Text(stringResource(R.string.common_ok)) } },
         )
     }
 
@@ -143,14 +149,14 @@ fun BulkDownloadDialogs(
                 flow.pending = null
                 flow.confirmQuality = null
             },
-            title = { Text(BulkDownloadPlanner.confirmationTitle(selection.size)) },
-            text = { Text("${quality.displayName}. Episodes already downloaded or queued are skipped.") },
-            confirmButton = { TextButton(onClick = { enqueue(selection, quality) }) { Text("Download") } },
+            title = { Text(pluralStringResource(R.plurals.downloads_bulk_confirm_title, selection.size, selection.size)) },
+            text = { Text(stringResource(R.string.downloads_bulk_confirm_text, stringResource(quality.nameRes))) },
+            confirmButton = { TextButton(onClick = { enqueue(selection, quality) }) { Text(stringResource(R.string.downloads_download)) } },
             dismissButton = {
                 TextButton(onClick = {
                     flow.pending = null
                     flow.confirmQuality = null
-                }) { Text("Cancel") }
+                }) { Text(stringResource(R.string.common_cancel)) }
             },
         )
     }
@@ -176,8 +182,14 @@ fun KeepNextEpisodesMenuItems(
     val current = keepNextCount(flow, seriesId)
     (KeepNextEpisodesOption.COUNTS + 0).forEach { count ->
         DropdownMenuItem(
-            text = { Text(if (count == 0) "Off" else KeepNextEpisodesOption.countTitle(count)) },
-            leadingIcon = { if (count == current) Icon(Icons.Filled.Check, contentDescription = "Selected") },
+            text = { Text(if (count == 0) stringResource(R.string.downloads_off) else nextEpisodesTitle(count).asString()) },
+            leadingIcon = {
+                if (count ==
+                    current
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.downloads_selected))
+                }
+            },
             onClick = {
                 onChosen()
                 if (count == 0 || store.setting(serverId, seriesId) != null) {
@@ -208,7 +220,7 @@ private fun applyKeepNext(
 ) {
     ServiceLocator.keepNextEpisodes.set(count, serverId, seriesId, quality)
     if (count > 0) {
-        Toast.makeText(context, KeepNextEpisodesOption.confirmation(count), Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, keepNextConfirmation(count).resolve(context.resources), Toast.LENGTH_SHORT).show()
         ServiceLocator.keepNextSync.scheduleSync(0)
     }
 }

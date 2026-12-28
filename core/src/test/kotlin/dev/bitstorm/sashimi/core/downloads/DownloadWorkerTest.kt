@@ -122,7 +122,7 @@ class DownloadWorkerTest {
         runBlocking {
             TestListenableWorkerBuilder<DownloadWorker>(context)
                 .setInputData(input)
-                .setWorkerFactory(DownloadWorkerFactory { manager })
+                .setWorkerFactory(DownloadWorkerFactory(TestNotificationWords) { manager })
                 .build()
                 .doWork()
         }
@@ -153,4 +153,12 @@ class DownloadWorkerTest {
         assertEquals(Result.success(), run(workDataOf(DownloadWorker.KEY_ITEM_ID to key.itemId)))
         assertEquals(0, server.requestCount)
     }
+}
+
+internal object TestNotificationWords : DownloadNotificationWords {
+    override fun channelName() = "channel"
+
+    override fun preparing() = "preparing"
+
+    override fun percent(percent: Int) = "$percent%"
 }

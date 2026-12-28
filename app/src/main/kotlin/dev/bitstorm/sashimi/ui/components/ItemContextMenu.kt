@@ -30,11 +30,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -124,7 +126,7 @@ fun ContextMenuBox(
 
             if (onRemoveFromContinueWatching != null) {
                 DropdownMenuItem(
-                    text = { Text("Remove from Continue Watching") },
+                    text = { Text(stringResource(R.string.detail_menu_remove_continue_watching)) },
                     leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -135,9 +137,9 @@ fun ContextMenuBox(
             }
             actions.forEachIndexed { index, action ->
                 if (index > 0 && actions[index - 1].group != action.group) HorizontalDivider()
-                val (label, icon) = action.labelAndIcon()
+                val (labelRes, icon) = action.labelAndIcon()
                 DropdownMenuItem(
-                    text = { Text(label) },
+                    text = { Text(stringResource(labelRes)) },
                     leadingIcon = { Icon(icon, contentDescription = null) },
                     onClick = {
                         expanded = false
@@ -203,18 +205,19 @@ internal fun LifecycleOwner.onReturn(work: () -> Unit) {
     }
 }
 
-internal fun ItemContextAction.labelAndIcon(): Pair<String, ImageVector> =
+/** The label as a string resource. */
+internal fun ItemContextAction.labelAndIcon(): Pair<Int, ImageVector> =
     when (this) {
-        ItemContextAction.PLAY -> "Play" to Icons.Filled.PlayArrow
-        ItemContextAction.MARK_WATCHED -> "Mark as Watched" to Icons.Filled.Visibility
-        ItemContextAction.MARK_UNWATCHED -> "Mark as Unwatched" to Icons.Filled.VisibilityOff
-        ItemContextAction.RESET_PROGRESS -> "Reset Progress" to Icons.Filled.Replay
-        ItemContextAction.ADD_FAVORITE -> "Add to Favorites" to Icons.Filled.FavoriteBorder
-        ItemContextAction.REMOVE_FAVORITE -> "Remove from Favorites" to Icons.Filled.Favorite
-        ItemContextAction.DOWNLOAD -> "Download" to Icons.Filled.Download
-        ItemContextAction.EDIT_METADATA -> "Edit Metadata" to Icons.Filled.Edit
-        ItemContextAction.EDIT_ARTWORK -> "Edit Artwork" to Icons.Filled.Image
-        ItemContextAction.REFRESH_METADATA -> "Refresh Metadata" to Icons.Filled.Refresh
+        ItemContextAction.PLAY -> R.string.common_play to Icons.Filled.PlayArrow
+        ItemContextAction.MARK_WATCHED -> R.string.detail_menu_mark_watched to Icons.Filled.Visibility
+        ItemContextAction.MARK_UNWATCHED -> R.string.detail_menu_mark_unwatched to Icons.Filled.VisibilityOff
+        ItemContextAction.RESET_PROGRESS -> R.string.detail_menu_reset_progress to Icons.Filled.Replay
+        ItemContextAction.ADD_FAVORITE -> R.string.detail_add_to_favorites to Icons.Filled.FavoriteBorder
+        ItemContextAction.REMOVE_FAVORITE -> R.string.detail_remove_from_favorites to Icons.Filled.Favorite
+        ItemContextAction.DOWNLOAD -> R.string.detail_menu_download to Icons.Filled.Download
+        ItemContextAction.EDIT_METADATA -> R.string.detail_edit_metadata to Icons.Filled.Edit
+        ItemContextAction.EDIT_ARTWORK -> R.string.detail_edit_artwork to Icons.Filled.Image
+        ItemContextAction.REFRESH_METADATA -> R.string.detail_refresh_metadata to Icons.Filled.Refresh
     }
 
 /** The server entries; a failure is shown, and [onAction] runs afterwards either way. */

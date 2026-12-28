@@ -247,7 +247,7 @@ class DownloadSettingsTest {
             for (key in listOf(jellyfin, film)) {
                 insert(key)
                 assertEquals("$kind", Result.retry(), download(key))
-                assertEquals("Waiting for Wi-Fi", says(key))
+                assertEquals(ActiveDownloadText.Status.Waiting(DownloadWait.WIFI), says(key))
             }
         }
         assertTrue(asked.isEmpty() && plex.sent.isEmpty())
@@ -277,7 +277,7 @@ class DownloadSettingsTest {
         val arrived = partial.length()
         assertTrue("$arrived", arrived in 1 until video.size)
         until { manager.waiting.value == DownloadWait.WIFI }
-        assertTrue(says(key), says(key).startsWith("Waiting for Wi-Fi"))
+        assertTrue("${says(key)}", (says(key) as? ActiveDownloadText.Status.Waiting)?.wait == DownloadWait.WIFI)
 
         use(TestNetwork.WIFI)
         assertEquals(Result.success(), download(key))
@@ -616,13 +616,13 @@ class DownloadSettingsTest {
         overMobileData.value = false
         insert(film, DownloadQuality.HIGH)
         download(film)
-        assertEquals("The server is preparing the video…", says(film))
+        assertEquals(ActiveDownloadText.Status.PreparingOnServer, says(film))
         use(TestNetwork.MOBILE)
         plex.statuses[1] = "available"
         plex.forget()
         assertTrue("it is still waited for", runBlocking { manager.checkWaiting(isEveryone = true) })
         assertTrue(plex.sent.isEmpty())
-        until { says(film) == "Waiting for Wi-Fi" }
+        until { says(film) == ActiveDownloadText.Status.Waiting(DownloadWait.WIFI) }
         use(TestNetwork.WIFI)
         until { row(film)!!.downloadStatus == DownloadStatus.PREPARING }
     }
@@ -687,7 +687,7 @@ class DownloadSettingsTest {
         until { row(jellyfin) == null }
         until { !File(root, DownloadLayout.itemPath(jellyfin)).exists() }
         until { said.isNotEmpty() }
-        assertEquals(listOf("Deleted Film after watching"), said)
+        assertEquals(listOf("Film"), said)
         assertEquals("told once", 1, stops.size)
         assertNotNull(row(film))
         assertNotNull(files.localFile(film, "video.mkv"))

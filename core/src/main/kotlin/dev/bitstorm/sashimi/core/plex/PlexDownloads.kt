@@ -19,24 +19,22 @@ import java.util.concurrent.atomic.AtomicInteger
 enum class PlexPass { ACTIVE, NONE, UNKNOWN }
 
 /** Why a title on a Plex server isn't downloaded. Asking again doesn't change it by itself. */
-enum class PlexDownloadRefusal(
-    val message: String,
-) {
-    OWNER_FORBIDS("The server's owner doesn't allow downloads from this library."),
-    NEEDS_PLEX_PASS("Downloading from Plex needs a Plex Pass."),
-    UNCLEAR("This Plex server didn't say whether downloads are allowed."),
-    SEVERAL_FILES("This title is split over several files, so it can't be downloaded."),
-    SENT_ELSEWHERE("This Plex server sends its files from another address, so they can't be downloaded."),
-    NOT_SECURE("This Plex server has no secure connection, and downloads need one."),
-    TOOK_TOO_LONG("The server took too long to prepare this video."),
-    NOT_PREPARED("The server couldn't prepare this video."),
-    NO_VIDEO("The server didn't send a video."),
+enum class PlexDownloadRefusal {
+    OWNER_FORBIDS,
+    NEEDS_PLEX_PASS,
+    UNCLEAR,
+    SEVERAL_FILES,
+    SENT_ELSEWHERE,
+    NOT_SECURE,
+    TOOK_TOO_LONG,
+    NOT_PREPARED,
+    NO_VIDEO,
 }
 
-/** Says nothing but [PlexDownloadRefusal.message]. */
+/** Names nothing but the [reason]. */
 class PlexDownloadRefused(
     val reason: PlexDownloadRefusal,
-) : Exception(reason.message)
+) : Exception(reason.name)
 
 /** One video in the server's download queue. */
 internal data class PlexQueueEntry(

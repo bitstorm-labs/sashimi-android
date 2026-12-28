@@ -10,6 +10,7 @@ import coil3.imageLoader
 import dev.bitstorm.sashimi.core.downloads.DownloadWorkerFactory
 import dev.bitstorm.sashimi.core.util.ImageCacheEpoch
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.downloads.AppDownloadNotificationWords
 import dev.bitstorm.sashimi.ui.util.imageLoaderFor
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +27,7 @@ class SashimiApplication :
         get() =
             Configuration
                 .Builder()
-                .setWorkerFactory(DownloadWorkerFactory { ServiceLocator.downloadManagerOrNull })
+                .setWorkerFactory(DownloadWorkerFactory(AppDownloadNotificationWords(this)) { ServiceLocator.downloadManagerOrNull })
                 .build()
 
     override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoaderFor(context)

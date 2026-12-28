@@ -68,41 +68,59 @@ object DownloadProgress {
     }
 
     /**
-     * The Downloads row text: "43% · 182 MB of ~420 MB · 3.1 MB/s · about 1 min left".
-     * Parts with no data are dropped; with no total at all it reads
-     * "182 MB · 3.1 MB/s".
+     * What the Downloads row tells: "43% · 182 MB of ~420 MB · 3.1 MB/s · about 1 min left".
+     * Parts with no data are null; with no total at all there is only what has arrived and the rate.
      */
-    fun label(
+    fun line(
         receivedBytes: Long,
         snapshot: Snapshot?,
         bytesPerSecond: Long?,
-    ): String =
-        buildList {
-            if (snapshot != null) {
-                add("${(snapshot.fraction * 100).toInt()}%")
-                add("${formatBytes(receivedBytes)} of ${if (snapshot.isEstimate) "~" else ""}${formatBytes(snapshot.totalBytes)}")
-            } else {
-                add(formatBytes(receivedBytes))
-            }
-            bytesPerSecond?.takeIf { it > 0 }?.let { rate ->
-                add("${formatBytes(rate)}/s")
-                if (snapshot != null) {
-                    val remaining = (snapshot.totalBytes - receivedBytes).coerceAtLeast(0)
-                    add(timeLeft(remaining / rate))
-                }
-            }
-        }.joinToString(" · ")
+    ): Line {
+        val rate = bytesPerSecond?.takeIf { it > 0 }
+        return Line(
+            receivedBytes = receivedBytes,
+            percent = snapshot?.let { (it.fraction * 100).toInt() },
+            totalBytes = snapshot?.totalBytes,
+            isEstimate = snapshot?.isEstimate == true,
+            bytesPerSecond = rate,
+            timeLeft =
+                if (rate != null && snapshot != null) {
+                    timeLeft((snapshot.totalBytes - receivedBytes).coerceAtLeast(0) / rate)
+                } else {
+                    null
+                },
+        )
+    }
 
-    fun timeLeft(seconds: Long): String =
+    data class Line(
+        val receivedBytes: Long,
+        val percent: Int?,
+        val totalBytes: Long?,
+        val isEstimate: Boolean,
+        val bytesPerSecond: Long?,
+        val timeLeft: TimeLeft?,
+    )
+
+    /** Roughly how long is left. */
+    sealed interface TimeLeft {
+        data object UnderAMinute : TimeLeft
+
+        data class Minutes(
+            val minutes: Long,
+        ) : TimeLeft
+
+        data class Hours(
+            val hours: Long,
+            val minutes: Long,
+        ) : TimeLeft
+    }
+
+    fun timeLeft(seconds: Long): TimeLeft =
         when {
-            seconds < 60 -> "less than a minute left"
-            seconds < 90 -> "about 1 min left"
-            seconds < 3600 -> "about ${(seconds + 30) / 60} min left"
-            else -> {
-                val h = seconds / 3600
-                val m = (seconds % 3600 + 30) / 60
-                if (m == 0L) "about $h h left" else "about $h h $m min left"
-            }
+            seconds < 60 -> TimeLeft.UnderAMinute
+            seconds < 90 -> TimeLeft.Minutes(1)
+            seconds < 3600 -> TimeLeft.Minutes((seconds + 30) / 60)
+            else -> TimeLeft.Hours(seconds / 3600, (seconds % 3600 + 30) / 60)
         }
 
     /** The one file size: decimal units, matching the iOS ByteCountFormatter .file style ("182 MB", "1.2 GB"). */
@@ -115,7 +133,7 @@ object DownloadProgress {
             value /= 1000
             unit++
         }
-        return String.format(Locale.US, if (value >= 100 || unit == 0) "%.0f %s" else "%.1f %s", value, units[unit])
+        return String.format(Locale.getDefault(), if (value >= 100 || unit == 0) "%.0f %s" else "%.1f %s", value, units[unit])
     }
 }
 
@@ -166,12 +184,34 @@ enum class DownloadPhase {
 
 /** What an in-flight row in the Downloads screen says, from its row and live state. Pure. */
 data class ActiveDownloadText(
-    val status: String,
-    /** A second line explaining a retry or restart; null when there is nothing to explain. */
-    val note: String?,
+    val status: Status,
+    /** A retry or restart, explained on a second line; null when there is nothing to explain. */
+    val note: DownloadPhase?,
     /** Determinate bar position, or null for an indeterminate bar (or none before the download starts). */
     val fraction: Float?,
 ) {
+    sealed interface Status {
+        data object Queued : Status
+
+        data object PreparingOnServer : Status
+
+        data object PreparingAgain : Status
+
+        data object Retrying : Status
+
+        data object Preparing : Status
+
+        /** [downloadedBytes] is what has arrived, for one that had begun. */
+        data class Waiting(
+            val wait: DownloadWait,
+            val downloadedBytes: Long? = null,
+        ) : Status
+
+        data class Transfer(
+            val line: DownloadProgress.Line,
+        ) : Status
+    }
+
     companion object {
         fun of(
             row: DownloadedItemEntity,
@@ -179,26 +219,15 @@ data class ActiveDownloadText(
             wait: DownloadWait?,
         ): ActiveDownloadText {
             val known = row.progress.takeIf { it >= 0 }?.toFloat()
-            val note =
-                when (live?.phase) {
-                    DownloadPhase.RESTARTING -> "Restarting from the beginning: converted downloads can't resume."
-                    DownloadPhase.RETRYING -> "Retrying after the connection dropped."
-                    else -> null
-                }
-            val waiting =
-                when (wait) {
-                    DownloadWait.NETWORK -> "Waiting for network"
-                    DownloadWait.WIFI -> "Waiting for Wi-Fi"
-                    null -> null
-                }
+            val note = live?.phase?.takeIf { it == DownloadPhase.RESTARTING || it == DownloadPhase.RETRYING }
             return when (row.downloadStatus) {
                 DownloadStatus.QUEUED ->
                     ActiveDownloadText(
                         when {
-                            waiting != null -> waiting
-                            live?.phase == DownloadPhase.PREPARING_ON_SERVER -> "The server is preparing the video…"
-                            live?.phase == DownloadPhase.PREPARING_AGAIN -> "The server couldn't prepare the video. Trying again soon."
-                            else -> "Queued"
+                            wait != null -> Status.Waiting(wait)
+                            live?.phase == DownloadPhase.PREPARING_ON_SERVER -> Status.PreparingOnServer
+                            live?.phase == DownloadPhase.PREPARING_AGAIN -> Status.PreparingAgain
+                            else -> Status.Queued
                         },
                         note,
                         known,
@@ -206,9 +235,9 @@ data class ActiveDownloadText(
                 DownloadStatus.PREPARING ->
                     ActiveDownloadText(
                         when {
-                            waiting != null -> waiting
-                            live?.phase == DownloadPhase.RETRYING -> "Retrying…"
-                            else -> "Preparing…"
+                            wait != null -> Status.Waiting(wait)
+                            live?.phase == DownloadPhase.RETRYING -> Status.Retrying
+                            else -> Status.Preparing
                         },
                         note,
                         known,
@@ -225,10 +254,10 @@ data class ActiveDownloadText(
                             null
                         }
                     val status =
-                        if (waiting != null) {
-                            "$waiting · ${DownloadProgress.formatBytes(row.downloadedBytes)}"
+                        if (wait != null) {
+                            Status.Waiting(wait, row.downloadedBytes)
                         } else {
-                            DownloadProgress.label(row.downloadedBytes, snapshot, live?.bytesPerSecond)
+                            Status.Transfer(DownloadProgress.line(row.downloadedBytes, snapshot, live?.bytesPerSecond))
                         }
                     ActiveDownloadText(status, note, snapshot?.fraction?.toFloat())
                 }

@@ -118,12 +118,4 @@ object DetailActions {
             ItemType.SEASON -> SeasonPage.playTarget(seasonEpisodes)?.episode?.id
             else -> item?.id
         }
-
-    /** "Go to Season 2" for an episode; Season 0 is "Go to Specials". */
-    fun goToSeasonLabel(episode: BaseItemDto): String =
-        when (val n = episode.parentIndexNumber) {
-            null -> "Go to Season"
-            0 -> "Go to Specials"
-            else -> "Go to Season $n"
-        }
 }

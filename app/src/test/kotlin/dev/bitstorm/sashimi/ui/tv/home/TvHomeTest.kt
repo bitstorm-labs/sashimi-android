@@ -24,6 +24,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ApplicationProvider
 import dev.bitstorm.sashimi.core.channels.ChannelCard
 import dev.bitstorm.sashimi.core.channels.Programme
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
@@ -160,6 +161,7 @@ class TvHomeTest {
                     onRetry = { retries++ },
                     menuRows = { row, card ->
                         tvItemMenuRows(
+                            ApplicationProvider.getApplicationContext<android.content.Context>().resources,
                             card.item,
                             isAdmin = true,
                             onRemove = if (row.isContinueWatching) ({ remove(card) }) else null,

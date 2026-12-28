@@ -60,25 +60,28 @@ class DownloadProgressTest {
     }
 
     @Test
-    fun `the row label`() {
+    fun `the row line`() {
         val s = DownloadProgress.snapshot(182_000_000, -1, 420_000_000)
         assertEquals(
-            "43% · 182 MB of ~420 MB · 3.1 MB/s · about 1 min left",
-            DownloadProgress.label(182_000_000, s, 3_100_000),
+            DownloadProgress.Line(182_000_000, 43, 420_000_000, true, 3_100_000, DownloadProgress.TimeLeft.Minutes(1)),
+            DownloadProgress.line(182_000_000, s, 3_100_000),
         )
-        assertEquals("182 MB · 3.1 MB/s", DownloadProgress.label(182_000_000, null, 3_100_000))
         assertEquals(
-            "50% · 500 MB of 1.0 GB",
-            DownloadProgress.label(500_000_000, DownloadProgress.snapshot(500_000_000, 1_000_000_000, null), null),
+            DownloadProgress.Line(182_000_000, null, null, false, 3_100_000, null),
+            DownloadProgress.line(182_000_000, null, 3_100_000),
+        )
+        assertEquals(
+            DownloadProgress.Line(500_000_000, 50, 1_000_000_000, false, null, null),
+            DownloadProgress.line(500_000_000, DownloadProgress.snapshot(500_000_000, 1_000_000_000, null), null),
         )
     }
 
     @Test
-    fun `time left wording`() {
-        assertEquals("less than a minute left", DownloadProgress.timeLeft(30))
-        assertEquals("about 1 min left", DownloadProgress.timeLeft(77))
-        assertEquals("about 12 min left", DownloadProgress.timeLeft(12 * 60 + 10))
-        assertEquals("about 1 h 5 min left", DownloadProgress.timeLeft(3600 + 5 * 60))
+    fun `time left`() {
+        assertEquals(DownloadProgress.TimeLeft.UnderAMinute, DownloadProgress.timeLeft(30))
+        assertEquals(DownloadProgress.TimeLeft.Minutes(1), DownloadProgress.timeLeft(77))
+        assertEquals(DownloadProgress.TimeLeft.Minutes(12), DownloadProgress.timeLeft(12 * 60 + 10))
+        assertEquals(DownloadProgress.TimeLeft.Hours(1, 5), DownloadProgress.timeLeft(3600 + 5 * 60))
     }
 
     @Test
@@ -108,21 +111,29 @@ class DownloadProgressTest {
 
     @Test
     fun `active row text for every in-flight state`() {
-        assertEquals("Queued", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = null).status)
-        assertEquals("Waiting for network", ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = DownloadWait.NETWORK).status)
-        assertEquals("Preparing…", ActiveDownloadText.of(row(DownloadStatus.PREPARING), null, wait = null).status)
+        assertEquals(ActiveDownloadText.Status.Queued, ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = null).status)
+        assertEquals(
+            ActiveDownloadText.Status.Waiting(DownloadWait.NETWORK),
+            ActiveDownloadText.of(row(DownloadStatus.QUEUED), null, wait = DownloadWait.NETWORK).status,
+        )
+        assertEquals(ActiveDownloadText.Status.Preparing, ActiveDownloadText.of(row(DownloadStatus.PREPARING), null, wait = null).status)
         val retrying = ActiveDownloadText.of(row(DownloadStatus.PREPARING), LiveTransfer(phase = DownloadPhase.RETRYING), wait = null)
-        assertEquals("Retrying…", retrying.status)
-        assertTrue(retrying.note!!.contains("Retrying"))
+        assertEquals(ActiveDownloadText.Status.Retrying, retrying.status)
+        assertEquals(DownloadPhase.RETRYING, retrying.note)
         val downloading =
             ActiveDownloadText.of(
                 row(DownloadStatus.DOWNLOADING, progress = 0.43, downloaded = 182_000_000, total = 420_000_000),
                 LiveTransfer(bytesPerSecond = 3_100_000, phase = DownloadPhase.RESTARTING),
                 wait = null,
             )
-        assertEquals("43% · 182 MB of ~420 MB · 3.1 MB/s · about 1 min left", downloading.status)
+        assertEquals(
+            ActiveDownloadText.Status.Transfer(
+                DownloadProgress.Line(182_000_000, 43, 420_000_000, true, 3_100_000, DownloadProgress.TimeLeft.Minutes(1)),
+            ),
+            downloading.status,
+        )
         assertEquals(0.43f, downloading.fraction!!, 1e-6f)
-        assertTrue(downloading.note!!.contains("can't resume"))
+        assertEquals(DownloadPhase.RESTARTING, downloading.note)
         // Original has a real size: no "~".
         val original =
             ActiveDownloadText.of(
@@ -130,6 +141,9 @@ class DownloadProgressTest {
                 null,
                 wait = null,
             )
-        assertEquals("50% · 500 MB of 1.0 GB", original.status)
+        assertEquals(
+            ActiveDownloadText.Status.Transfer(DownloadProgress.Line(500_000_000, 50, 1_000_000_000, false, null, null)),
+            original.status,
+        )
     }
 }
