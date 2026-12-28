@@ -61,7 +61,18 @@ class RelayRoute(
         return client.build().also { last = way to it }
     }
 
-    private fun way(here: InetAddress): Way {
+    /**
+     * Some Android 11 devices refuse to say what a network is (b/163342798). Whether there is a VPN is then
+     * unknown, so nothing is asked.
+     */
+    private fun way(here: InetAddress): Way =
+        try {
+            knownWay(here)
+        } catch (e: SecurityException) {
+            throw IOException("Android would not say what the network is", e)
+        }
+
+    private fun knownWay(here: InetAddress): Way {
         val usual = manager.activeNetwork
 
         @Suppress("DEPRECATION")

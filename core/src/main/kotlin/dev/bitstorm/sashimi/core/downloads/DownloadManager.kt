@@ -178,6 +178,12 @@ class DownloadManager(
     /** Saved in the order the player says it, and never while a watched download is being deleted. */
     private val savingPositions = Mutex()
 
+    /**
+     * One transfer per download at a time; see [cancel]. Like everything the launches below use, it
+     * has to be declared above them: they can run before the constructor has finished.
+     */
+    private val transferLocks = ConcurrentHashMap<DownloadKey, Mutex>()
+
     /** Done once [recover] has ended, however it ended; [performDownload] waits for it. */
     private val recovery: Job = scope.launch { recover() }
 
@@ -478,9 +484,6 @@ class DownloadManager(
             fileManager.partialFile(key).delete()
         }
     }
-
-    /** One transfer per download at a time; see [cancel]. */
-    private val transferLocks = ConcurrentHashMap<DownloadKey, Mutex>()
 
     private fun transferLock(key: DownloadKey): Mutex = transferLocks.getOrPut(key) { Mutex() }
 

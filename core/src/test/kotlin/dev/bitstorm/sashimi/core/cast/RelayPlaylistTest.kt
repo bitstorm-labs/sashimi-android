@@ -15,6 +15,11 @@ class RelayPlaylistTest {
         }
 
     @Test
+    fun `a byte order mark in front of the list is not part of it`() {
+        assertEquals("#EXTM3U\n", rewrite("\uFEFF#EXTM3U"))
+    }
+
+    @Test
     fun `a list of streams keeps what the TV chooses by`() {
         val text =
             """

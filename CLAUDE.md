@@ -38,7 +38,7 @@ export ANDROID_HOME=~/Library/Android/sdk
 ./gradlew ktlintFormat            # autofix formatting
 ./gradlew ktlintCheck             # CI runs this
 ./gradlew :core:test :app:testDebugUnitTest   # the whole test suite
-./gradlew :app:lintRelease        # CI runs this — see below
+./gradlew :core:lintRelease :app:lintRelease   # CI runs both — see below
 ./gradlew :app:assembleRelease    # minified (R8) — CI runs this
 ./gradlew :app:bundleRelease      # the AAB Play actually ships
 ```
@@ -82,7 +82,7 @@ but the `startForeground()` call happens inside **WorkManager's own**
 `SystemForegroundService`. Consequences:
 
 - The manifest must declare the type via `tools:node="merge"` onto that service,
-  not onto one of ours.
+  not onto one of ours. It is `:core`'s manifest, beside the worker (`CoreManifestTest`).
 - `runCatching` around `setForeground()` cannot catch the failure — it is thrown
   in another component.
 - Android Lint's `ForegroundServiceType` check **cannot see this**; it only
@@ -237,7 +237,7 @@ close the rest by hand.
 
 ### CI shape
 
-- `build` — ktlint, `:core:test`, `lintRelease`, `assembleDebug`, `assembleRelease`
+- `build` — ktlint, `:core:test`, `lintRelease` (`:core` and `:app`), `assembleDebug`, `assembleRelease`
 - `release` — tags only (`v*`), `needs: build`. Builds the AAB + signed APK,
   publishes a GitHub Release, deploys to the Play internal track via fastlane
   (skipped if `PLAY_STORE_JSON_KEY` is unset). A release is a version-bump PR

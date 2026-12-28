@@ -82,7 +82,7 @@ internal object RelayPlaylist {
         base: HttpUrl,
         addressOf: (HttpUrl, RelayKind) -> String,
     ): String {
-        val lines = text.removePrefix("﻿").lineSequence().map { it.trim() }
+        val lines = text.removePrefix("\uFEFF").lineSequence().map { it.trim() }
         if (lines.firstOrNull() != "#EXTM3U") throw UnusablePlaylist()
 
         fun replace(
