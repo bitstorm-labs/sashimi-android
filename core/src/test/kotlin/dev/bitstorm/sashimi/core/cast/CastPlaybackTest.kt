@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -55,10 +55,10 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class)
 class CastPlaybackTest {
     private val here = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
-    private val asked: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    private val asked: MutableList<String> = CopyOnWriteArrayList()
 
     /** Bodies of what the server was told, by the end of the path. */
-    private val told: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
+    private val told: MutableList<Pair<String, String>> = CopyOnWriteArrayList()
     private var isConverting = true
     private var segments = ""
     private var savedMs = 0L

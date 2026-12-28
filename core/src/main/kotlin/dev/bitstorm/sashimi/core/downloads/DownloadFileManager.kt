@@ -213,10 +213,8 @@ class DownloadFileManager(
         file.delete()
     }
 
-    private fun directorySize(dir: File): Long {
-        if (!dir.exists()) return 0
-        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-    }
+    /** Not `walkTopDown`, which can throw when a directory is deleted meanwhile. */
+    private fun directorySize(file: File): Long = if (file.isFile) file.length() else file.listFiles()?.sumOf(::directorySize) ?: 0L
 
     /**
      * Free space available to the app, using the API 26+ allocatable-bytes API
