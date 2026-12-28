@@ -18,7 +18,7 @@
     <string name="requests_status_on_server">No servidor</string>
     <string name="requests_requested_today">Solicitado hoje</string>
     <string name="requests_requested_yesterday">Solicitado ontem</string>
-    <string name="requests_requested_on">%1$s solicitado</string>
+    <string name="requests_requested_on">Solicitado: %1$s</string>
     <string name="requests_requested">Solicitado</string>
     <string name="requests_approved_today">Aprovado hoje</string>
     <string name="requests_approved_yesterday">Aprovado ontem</string>
@@ -69,7 +69,7 @@
     <string name="requests_scope_everyone">Todos</string>
     <string name="requests_scope_mine">Minhas</string>
     <string name="requests_scope_described_everyone">Solicitações de: Todos</string>
-    <string name="requests_scope_described_mine">Solicitações de: Minhas</string>
+    <string name="requests_scope_described_mine">Solicitações: Minhas</string>
     <string name="requests_row_recent">Solicitações recentes</string>
     <string name="requests_row_yours">Suas solicitações</string>
     <string name="requests_row_trending">Em alta</string>
@@ -99,14 +99,14 @@
         <item quantity="other">%1$d disponíveis</item>
     </plurals>
     <plurals name="requests_quota_movies_left">
-        <item quantity="one">Resta %1$d de %2$d solicitação de filme</item>
-        <item quantity="many">Restam %1$d de %2$d solicitações de filmes</item>
-        <item quantity="other">Restam %1$d de %2$d solicitações de filmes</item>
+        <item quantity="one">Solicitações de filmes restantes: %1$d de %2$d</item>
+        <item quantity="many">Solicitações de filmes restantes: %1$d de %2$d</item>
+        <item quantity="other">Solicitações de filmes restantes: %1$d de %2$d</item>
     </plurals>
     <plurals name="requests_quota_seasons_left">
-        <item quantity="one">Resta %1$d de %2$d solicitação de temporada</item>
-        <item quantity="many">Restam %1$d de %2$d solicitações de temporadas</item>
-        <item quantity="other">Restam %1$d de %2$d solicitações de temporadas</item>
+        <item quantity="one">Solicitações de temporadas restantes: %1$d de %2$d</item>
+        <item quantity="many">Solicitações de temporadas restantes: %1$d de %2$d</item>
+        <item quantity="other">Solicitações de temporadas restantes: %1$d de %2$d</item>
     </plurals>
     <plurals name="requests_quota_movies_used">
         <item quantity="one">Você usou toda a sua cota de %1$d solicitação de filme</item>
@@ -161,7 +161,7 @@
     <string name="requests_title_load_failed">Não foi possível carregar este título.</string>
     <string name="requests_sign_in_first">Entre em %1$s em Ajustes › Solicitações.</string>
     <string name="requests_bad_saved_address">O endereço salvo do servidor de solicitações (%1$s) não parece correto. Verifique-o e entre novamente.</string>
-    <string name="requests_confirm_first">Confirme o servidor de pedidos antes de entrar.</string>
+    <string name="requests_confirm_first">Confirme o servidor de solicitações antes de entrar.</string>
     <string name="requests_server_changed">O servidor de solicitações mudou. Verifique-o e entre novamente.</string>
     <string name="requests_could_not_save">Não foi possível salvar o login neste dispositivo. Tente novamente.</string>
     <string name="requests_plex_start_failed">Não foi possível iniciar o login no Plex.</string>

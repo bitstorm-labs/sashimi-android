@@ -142,7 +142,7 @@
     <string name="player_guide_times">%1$s · %2$s – %3$s</string>
     <string name="player_guide_times_spoken">%1$s, de %2$s a %3$s</string>
     <string name="player_guide_new_spoken">nuevo</string>
-    <string name="player_guide_from">De %1$s, %2$s</string>
+    <string name="player_guide_from">Desde %1$s, %2$s</string>
     <string name="player_guide_from_now">ahora</string>
     <string name="player_guide_earlier_on">Antes en %1$s</string>
     <string name="player_guide_later_on">Más tarde en %1$s</string>

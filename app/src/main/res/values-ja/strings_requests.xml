@@ -18,21 +18,21 @@
     <string name="requests_status_on_server">サーバにあります</string>
     <string name="requests_requested_today">今日リクエスト</string>
     <string name="requests_requested_yesterday">昨日リクエスト</string>
-    <string name="requests_requested_on">%1$sをリクエストしました</string>
+    <string name="requests_requested_on">リクエスト: %1$s</string>
     <string name="requests_requested">リクエスト済み</string>
     <string name="requests_approved_today">今日承認</string>
     <string name="requests_approved_yesterday">昨日承認</string>
-    <string name="requests_approved_on">%1$sに承認</string>
+    <string name="requests_approved_on">承認: %1$s</string>
     <string name="requests_approved">承認済み</string>
     <string name="requests_arrived_today">今日到着</string>
     <string name="requests_arrived_yesterday">昨日到着</string>
-    <string name="requests_arrived_on">%1$sに到着</string>
+    <string name="requests_arrived_on">到着: %1$s</string>
     <string name="requests_arrived">到着</string>
     <string name="requests_downloading">%1$s · %2$d%%ダウンロード済み</string>
     <string name="requests_send_failed">承認されましたが、ダウンロードに送信できませんでした</string>
     <string name="requests_requested_today_by">今日%1$sがリクエスト</string>
     <string name="requests_requested_yesterday_by">昨日%1$sがリクエスト</string>
-    <string name="requests_requested_on_by">%1$sに%2$sがリクエスト</string>
+    <string name="requests_requested_on_by">%2$sがリクエスト: %1$s</string>
     <string name="requests_requested_by">%1$sがリクエスト</string>
     <string name="requests_kind_movie">映画</string>
     <string name="requests_kind_series">シリーズ</string>
@@ -69,13 +69,13 @@
     <string name="requests_scope_described_everyone">リクエスト元: 全員</string>
     <string name="requests_scope_described_mine">リクエスト元: 自分</string>
     <string name="requests_row_recent">最近のリクエスト</string>
-    <string name="requests_row_yours">あなたのリクエスト</string>
+    <string name="requests_row_yours">自分のリクエスト</string>
     <string name="requests_row_trending">トレンド</string>
     <string name="requests_row_popular_movies">人気の映画</string>
     <string name="requests_row_upcoming_movies">公開予定の映画</string>
     <string name="requests_row_popular_series">人気のシリーズ</string>
     <string name="requests_row_upcoming_series">公開予定のシリーズ</string>
-    <string name="requests_row_watchlist">あなたのウォッチリスト</string>
+    <string name="requests_row_watchlist">ウォッチリスト</string>
     <plurals name="requests_count_total">
         <item quantity="other">リクエスト%1$d件</item>
     </plurals>
@@ -114,7 +114,7 @@
     </plurals>
     <string name="requests_not_aired">未放送</string>
     <string name="requests_partly_on_server">一部サーバにあります</string>
-    <string name="requests_in_4k">4Kで</string>
+    <string name="requests_in_4k">4K</string>
     <string name="requests_season_two_notes">%1$s · %2$s</string>
     <string name="requests_all_missing_seasons">未取得のシーズンすべて</string>
     <string name="requests_series_continuing">放送中</string>
@@ -126,7 +126,7 @@
     <string name="requests_title_covered">すべてのシーズンがサーバにあるか、リクエスト済みです</string>
     <string name="requests_error_address">サーバのアドレスではないようです。</string>
     <string name="requests_error_unauthorized">Seerrが許可しませんでした。</string>
-    <string name="requests_error_credentials">そのメールアドレスとパスワードでは使用できませんでした。</string>
+    <string name="requests_error_credentials">そのメールアドレスとパスワードではサインインできませんでした。</string>
     <string name="requests_error_no_session">サーバにサインインしましたが、セッションが開始されませんでした。サーバのアドレスを確認してください。</string>
     <string name="requests_error_nothing_picked">シーズンを1つ以上選択してください。</string>
     <string name="requests_error_status">リクエストサーバがエラー（%1$d）を返しました。</string>
@@ -134,10 +134,10 @@
     <string name="requests_error_unreachable">リクエストサーバに接続できませんでした。</string>
     <string name="requests_error_redirected">リクエストサーバがこのアプリを別のアドレスに転送しました。サーバのアドレスを確認してください。</string>
     <string name="requests_error_plex_unreachable">plex.tvに接続できませんでした。</string>
-    <string name="requests_title_load_failed">このタイトルを読み込めませんでした。</string>
+    <string name="requests_title_load_failed">この作品を読み込めませんでした。</string>
     <string name="requests_sign_in_first">「設定 › リクエスト」で%1$sにサインインしてください。</string>
     <string name="requests_bad_saved_address">保存されているリクエストサーバのアドレス（%1$s）が正しくないようです。確認して、もう一度サインインしてください。</string>
-    <string name="requests_confirm_first">サインインする前にリクエストサーバーを確認してください。</string>
+    <string name="requests_confirm_first">サインインする前にリクエストサーバを確認してください。</string>
     <string name="requests_server_changed">リクエストサーバが変更されました。確認して、もう一度サインインしてください。</string>
     <string name="requests_could_not_save">このデバイスにサインイン情報を保存できませんでした。もう一度お試しください。</string>
     <string name="requests_plex_start_failed">Plexのサインインを開始できませんでした。</string>
@@ -146,7 +146,7 @@
     <string name="requests_address_needed">先にサーバのアドレスを入力してください。</string>
     <string name="requests_unencrypted">このサーバはhttp://を使用しているため、パスワード、Plexのサインイン情報、リクエストは暗号化されずに送信されます。</string>
     <string name="requests_title">リクエスト</string>
-    <string name="requests_tab_discover">Discover</string>
+    <string name="requests_tab_discover">見つける</string>
     <string name="requests_search_app">%1$sを検索</string>
     <string name="requests_search_app_for">%1$sで映画や番組を検索</string>
     <string name="requests_find_to_request">リクエストする映画や番組を検索</string>

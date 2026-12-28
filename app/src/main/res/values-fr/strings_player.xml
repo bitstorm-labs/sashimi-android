@@ -27,16 +27,16 @@
     <string name="player_menu_quality">Qualité</string>
     <string name="player_menu_view_mode">Mode d’affichage</string>
     <string name="player_menu_audio">Audio</string>
-    <string name="player_view_mode_normal">Normale</string>
+    <string name="player_view_mode_normal">Normal</string>
     <string name="player_view_mode_zoom">Zoom</string>
     <string name="player_view_mode_stretch">Étirer</string>
-    <string name="player_view_mode_heading">Mode d’affichage : %1$s</string>
-    <string name="player_view_mode_default">Par défaut : %1$s</string>
+    <string name="player_view_mode_heading">Mode d’affichage\u00A0: %1$s</string>
+    <string name="player_view_mode_default">Par défaut\u00A0: %1$s</string>
     <string name="player_view_mode_use_for_all">Utiliser pour toutes les vidéos</string>
     <string name="player_low_bandwidth">Faible bande passante</string>
     <string name="player_quality_auto">Auto</string>
     <string name="player_quality_auto_at">Auto · %1$s</string>
-    <string name="player_quality_now">Maintenant : %1$s</string>
+    <string name="player_quality_now">Maintenant\u00A0: %1$s</string>
     <string name="player_track_audio_numbered">Audio %1$d</string>
     <string name="player_track_subtitle_numbered">Sous-titre %1$d</string>
     <string name="player_track_subtitles_off">Désactivé</string>
@@ -86,7 +86,7 @@
     <string name="player_notice_other_server">Ce téléchargement vient d’un autre serveur.</string>
     <string name="player_notice_no_server">Pour changer la qualité, connectez-vous au serveur d’où vient ce téléchargement.</string>
     <string name="player_notice_switching">Passage à %1$s…</string>
-    <string name="player_notice_quality">Qualité : %1$s</string>
+    <string name="player_notice_quality">Qualité\u00A0: %1$s</string>
     <string name="player_notice_no_other_channel">Aucune autre chaîne n’émet pour le moment.</string>
     <string name="player_notice_channel_off_air">%1$s est hors antenne pour le moment.</string>
     <string name="player_notice_channel_change_failed">Impossible de changer de chaîne. Réessayez.</string>
@@ -109,8 +109,8 @@
     <string name="player_channel_tag_now">MAINTENANT</string>
     <string name="player_channel_tag_new">NOUVEAU</string>
     <string name="player_channel_tag_next">SUIVANT</string>
-    <string name="player_channel_next">Ensuite : %1$s</string>
-    <string name="player_channel_next_at">Ensuite : %1$s · %2$s</string>
+    <string name="player_channel_next">Ensuite\u00A0: %1$s</string>
+    <string name="player_channel_next_at">Ensuite\u00A0: %1$s · %2$s</string>
     <string name="player_channel_up_next_on">À suivre sur %1$s</string>
     <string name="player_channel_starts_at">Commence à %1$s</string>
     <string name="player_channel_tv_hints">"▲▼ chaînes     ◀▶ guide     OK infos     maintenir OK options"</string>
@@ -121,7 +121,7 @@
     <string name="player_tv_options">Options</string>
     <string name="player_tv_finishes_at">Se termine à %1$s</string>
     <string name="player_card_back_at">Retour à %1$s</string>
-    <string name="player_card_back_later">Revenir plus tard</string>
+    <string name="player_card_back_later">De retour plus tard</string>
     <string name="player_card_minutes_left">%1$d min restantes</string>
     <string name="player_card_off_air_spoken">%1$s, hors antenne. %2$s</string>
     <string name="player_card_now_spoken">%1$s, en ce moment %2$s</string>
@@ -142,8 +142,8 @@
     <string name="player_guide_times">%1$s · %2$s – %3$s</string>
     <string name="player_guide_times_spoken">%1$s, de %2$s à %3$s</string>
     <string name="player_guide_new_spoken">nouveau</string>
-    <string name="player_guide_from">De %1$s, %2$s</string>
-    <string name="player_guide_from_now">à l’instant</string>
+    <string name="player_guide_from">À partir de %1$s, %2$s</string>
+    <string name="player_guide_from_now">en ce moment</string>
     <string name="player_guide_earlier_on">Plus tôt sur %1$s</string>
     <string name="player_guide_later_on">Plus tard sur %1$s</string>
     <string name="player_reminder_set_action">Me le rappeler</string>
@@ -165,5 +165,5 @@
     <string name="player_reminder_not_now">Pas maintenant</string>
     <string name="player_notification_channel">Rappels SashimiTV</string>
     <string name="player_notification_starts">Commence à %1$s sur %2$s.</string>
-    <string name="player_remote_server_switched">Passage à « %1$s »</string>
+    <string name="player_remote_server_switched">Passage à «\u00A0%1$s\u00A0»</string>
 </resources>

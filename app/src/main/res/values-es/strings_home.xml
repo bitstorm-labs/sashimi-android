@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_library_load_failed">No se pudo cargar tu biblioteca.</string>
-    <string name="home_continue_watching_load_failed">No se pudo cargar Continuar viendo.</string>
+    <string name="home_continue_watching_load_failed">No se pudo cargar “Continuar viendo”.</string>
     <string name="home_library_failed_unexpectedly">Algo salió mal al cargar tu biblioteca.</string>
-    <string name="home_remove_continue_failed_named">No se pudo quitar “%1$s” de Continuar viendo. Inténtalo de nuevo.</string>
-    <string name="home_restore_continue_failed_named">No se pudo devolver “%1$s” a Continuar viendo. Inténtalo de nuevo.</string>
+    <string name="home_remove_continue_failed_named">No se pudo quitar “%1$s” de “Continuar viendo”. Inténtalo de nuevo.</string>
+    <string name="home_restore_continue_failed_named">No se pudo devolver “%1$s” a “Continuar viendo”. Inténtalo de nuevo.</string>
     <string name="home_recently_added_load_failed">No se pudieron cargar estos títulos.</string>
     <string name="home_continue_watching">Continuar viendo</string>
-    <string name="home_recently_added">%1$s añadidos recientemente</string>
+    <string name="home_recently_added">Añadido recientemente: %1$s</string>
     <string name="home_list">Lista</string>
     <string name="home_requests">Solicitudes</string>
     <string name="home_lists">Listas</string>
@@ -17,9 +17,9 @@
     <string name="home_libraries">Bibliotecas</string>
     <string name="home_tab">Inicio</string>
     <string name="home_wrapped_failed">No se pudo abrir tu Wrapped de %1$d. Inténtalo de nuevo.</string>
-    <string name="home_removed_from_continue">Quitado de Continuar viendo</string>
+    <string name="home_removed_from_continue">Quitado de “Continuar viendo”</string>
     <string name="home_undo">Deshacer</string>
-    <string name="home_remove_continue_failed">No se pudo quitar de Continuar viendo. Inténtalo de nuevo.</string>
+    <string name="home_remove_continue_failed">No se pudo quitar de “Continuar viendo”. Inténtalo de nuevo.</string>
     <string name="home_restore_continue_failed">No se pudo restaurar. Inténtalo de nuevo.</string>
     <string name="home_nothing_started">Empieza a ver algo para verlo aquí.</string>
     <string name="home_switch_server">Cambiar de servidor</string>

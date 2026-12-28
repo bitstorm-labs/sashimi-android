@@ -7,7 +7,7 @@
     <string name="requests_status_ready">Prête</string>
     <string name="requests_status_declined">Refusée</string>
     <string name="requests_status_failed">Échec</string>
-    <string name="requests_status_completed">Terminé</string>
+    <string name="requests_status_completed">Terminée</string>
     <string name="requests_status_unknown">Inconnu</string>
     <string name="requests_status_available">Disponible</string>
     <string name="requests_status_partially_available">Partiellement disponible</string>
@@ -18,24 +18,24 @@
     <string name="requests_status_on_server">Sur le serveur</string>
     <string name="requests_requested_today">Demandée aujourd’hui</string>
     <string name="requests_requested_yesterday">Demandée hier</string>
-    <string name="requests_requested_on">%1$s demandé</string>
+    <string name="requests_requested_on">Demandée\u00A0: %1$s</string>
     <string name="requests_requested">Demandée</string>
     <string name="requests_approved_today">Approuvée aujourd’hui</string>
     <string name="requests_approved_yesterday">Approuvée hier</string>
-    <string name="requests_approved_on">Approuvée %1$s</string>
+    <string name="requests_approved_on">Approuvée\u00A0: %1$s</string>
     <string name="requests_approved">Approuvée</string>
     <string name="requests_arrived_today">Arrivée aujourd’hui</string>
     <string name="requests_arrived_yesterday">Arrivée hier</string>
-    <string name="requests_arrived_on">Arrivée %1$s</string>
+    <string name="requests_arrived_on">Arrivée\u00A0: %1$s</string>
     <string name="requests_arrived">Arrivée</string>
-    <string name="requests_downloading">%1$s · %2$d%% téléchargé</string>
+    <string name="requests_downloading">%1$s · %2$d\u00A0%% téléchargé</string>
     <string name="requests_send_failed">Approuvée, mais l’envoi pour téléchargement a échoué</string>
     <string name="requests_requested_today_by">Demandée aujourd’hui par %1$s</string>
     <string name="requests_requested_yesterday_by">Demandée hier par %1$s</string>
-    <string name="requests_requested_on_by">Demandée %1$s par %2$s</string>
+    <string name="requests_requested_on_by">Demandée par %2$s\u00A0: %1$s</string>
     <string name="requests_requested_by">Demandée par %1$s</string>
     <string name="requests_kind_movie">Film</string>
-    <string name="requests_kind_series">Séries</string>
+    <string name="requests_kind_series">Série</string>
     <string name="requests_kind_series_seasons">Série · %1$s</string>
     <string name="requests_span_one">S%1$d</string>
     <string name="requests_span_range">S%1$d–%2$d</string>
@@ -53,10 +53,10 @@
     <string name="requests_action_decline">Refuser</string>
     <string name="requests_action_cancel">Annuler la demande</string>
     <string name="requests_action_delete">Supprimer la demande</string>
-    <string name="requests_confirm_approve">Approuver ?</string>
-    <string name="requests_confirm_decline">Refuser ?</string>
-    <string name="requests_confirm_cancel">Annuler la demande ?</string>
-    <string name="requests_confirm_delete">Supprimer la demande ?</string>
+    <string name="requests_confirm_approve">Approuver\u00A0?</string>
+    <string name="requests_confirm_decline">Refuser\u00A0?</string>
+    <string name="requests_confirm_cancel">Annuler la demande\u00A0?</string>
+    <string name="requests_confirm_delete">Supprimer la demande\u00A0?</string>
     <string name="requests_confirm_text">%1$s, demandé par %2$s.</string>
     <string name="requests_keep">Conserver</string>
     <string name="requests_open">Ouvrir</string>
@@ -67,9 +67,9 @@
     <string name="requests_filter_available">Disponible</string>
     <string name="requests_filter_failed">Échec</string>
     <string name="requests_scope_everyone">Tout le monde</string>
-    <string name="requests_scope_mine">Les miens</string>
-    <string name="requests_scope_described_everyone">Demandes de : tout le monde</string>
-    <string name="requests_scope_described_mine">Demandes de : moi</string>
+    <string name="requests_scope_mine">Les miennes</string>
+    <string name="requests_scope_described_everyone">Demandes de\u00A0: tout le monde</string>
+    <string name="requests_scope_described_mine">Demandes de\u00A0: moi</string>
     <string name="requests_row_recent">Demandes récentes</string>
     <string name="requests_row_yours">Vos demandes</string>
     <string name="requests_row_trending">Tendances</string>
@@ -99,14 +99,14 @@
         <item quantity="other">%1$d disponibles</item>
     </plurals>
     <plurals name="requests_quota_movies_left">
-        <item quantity="one">%1$d demande de film restante sur %2$d</item>
-        <item quantity="many">%1$d demandes de films restantes sur %2$d</item>
-        <item quantity="other">%1$d demandes de films restantes sur %2$d</item>
+        <item quantity="one">Demandes de films restantes\u00A0: %1$d sur %2$d</item>
+        <item quantity="many">Demandes de films restantes\u00A0: %1$d sur %2$d</item>
+        <item quantity="other">Demandes de films restantes\u00A0: %1$d sur %2$d</item>
     </plurals>
     <plurals name="requests_quota_seasons_left">
-        <item quantity="one">%1$d demande de saison restante sur %2$d</item>
-        <item quantity="many">%1$d demandes de saisons restantes sur %2$d</item>
-        <item quantity="other">%1$d demandes de saisons restantes sur %2$d</item>
+        <item quantity="one">Demandes de saisons restantes\u00A0: %1$d sur %2$d</item>
+        <item quantity="many">Demandes de saisons restantes\u00A0: %1$d sur %2$d</item>
+        <item quantity="other">Demandes de saisons restantes\u00A0: %1$d sur %2$d</item>
     </plurals>
     <plurals name="requests_quota_movies_used">
         <item quantity="one">Vous avez utilisé votre %1$d demande de film</item>
@@ -119,7 +119,7 @@
         <item quantity="other">Vous avez utilisé vos %1$d demandes de saisons</item>
     </plurals>
     <plurals name="requests_quota_resets">
-        <item quantity="one">réinitialisation tous les %1$d jour</item>
+        <item quantity="one">réinitialisation après %1$d jour</item>
         <item quantity="many">réinitialisation tous les %1$d jours</item>
         <item quantity="other">réinitialisation tous les %1$d jours</item>
     </plurals>
@@ -180,13 +180,13 @@
     <string name="requests_sign_in_again">Se reconnecter</string>
     <string name="requests_open_settings">Ouvrir les Réglages</string>
     <string name="requests_unreachable_app">Impossible de joindre %1$s.</string>
-    <string name="requests_no_results_for">Aucun résultat pour « %1$s ».</string>
-    <string name="requests_no_results_quoted">Aucun résultat pour « %1$s »</string>
+    <string name="requests_no_results_for">Aucun résultat pour «\u00A0%1$s\u00A0».</string>
+    <string name="requests_no_results_quoted">Aucun résultat pour «\u00A0%1$s\u00A0»</string>
     <string name="requests_nothing_to_discover">Rien à découvrir pour le moment.</string>
     <string name="requests_none_here">Aucune demande ici.</string>
     <string name="requests_from_app">de %1$s</string>
     <string name="requests_not_in_library_from">Pas dans votre bibliothèque · de %1$s</string>
-    <string name="requests_sign_in_to_requests">Se connecter à Demandes</string>
+    <string name="requests_sign_in_to_requests">Se connecter à «\u00A0Demandes\u00A0»</string>
     <string name="requests_request">Demander</string>
     <string name="requests_requesting">Demande en cours…</string>
     <string name="requests_request_seasons">Demander des saisons</string>
@@ -197,7 +197,7 @@
     <string name="requests_add_to_list">Ajouter à une liste</string>
     <string name="requests_cast">Distribution</string>
     <string name="requests_with_cast">Avec %1$s</string>
-    <string name="requests_sign_in_question">Se connecter à ce serveur ?</string>
+    <string name="requests_sign_in_question">Se connecter à ce serveur\u00A0?</string>
     <string name="requests_sign_in_question_text">Votre serveur Jellyfin a défini %1$s comme serveur de demandes. Vos informations de connexion y seront envoyées. Continuez uniquement si vous lui faites confiance.</string>
     <string name="requests_intro">Demandez des films et des séries depuis %1$s. Connectez-vous avec votre propre compte pour que les approbations et les limites s’appliquent comme sur le site web.</string>
     <string name="requests_signed_in_as">Connecté en tant que %1$s</string>

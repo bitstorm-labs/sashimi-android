@@ -4,9 +4,9 @@
     <string name="downloads_queued">En attente</string>
     <string name="downloads_downloaded">Téléchargé</string>
     <string name="downloads_retry_download">Réessayer le téléchargement</string>
-    <string name="downloads_remove_title">Supprimer le téléchargement ?</string>
+    <string name="downloads_remove_title">Supprimer le téléchargement\u00A0?</string>
     <string name="downloads_remove_text">Le fichier téléchargé sera supprimé de votre appareil.</string>
-    <string name="downloads_cancel_title">Annuler le téléchargement ?</string>
+    <string name="downloads_cancel_title">Annuler le téléchargement\u00A0?</string>
     <string name="downloads_cancel_text">Ce qui a déjà été téléchargé sera supprimé.</string>
     <string name="downloads_cancel_download">Annuler le téléchargement</string>
     <string name="downloads_keep_downloading">Continuer le téléchargement</string>
@@ -27,7 +27,7 @@
     <string name="downloads_quality_medium_detail">Jusqu’à 8 Mbps</string>
     <string name="downloads_quality_low_detail">Jusqu’à 4 Mbps</string>
     <string name="downloads_quality_line">%1$s — %2$s</string>
-    <string name="downloads_quality_original_unavailable">L’original n’est pas disponible : le format de ce fichier ne peut pas être lu hors ligne sur cet appareil.</string>
+    <string name="downloads_quality_original_unavailable">L’original n’est pas disponible\u00A0: le format de ce fichier ne peut pas être lu hors ligne sur cet appareil.</string>
     <string name="downloads_subtitles_title">Sous-titres</string>
     <string name="downloads_subtitles_text">Un téléchargement peut inclure l’un des sous-titres de cette vidéo. Plex mémorise votre choix.</string>
     <string name="downloads_subtitle_unnamed">Sous-titre</string>
@@ -37,9 +37,9 @@
     <string name="downloads_bulk_series_unwatched">Télécharger les non vus</string>
     <string name="downloads_bulk_series">Télécharger la série</string>
     <plurals name="downloads_bulk_confirm_title">
-        <item quantity="one">Télécharger %1$d épisode ?</item>
-        <item quantity="many">Télécharger %1$d épisodes ?</item>
-        <item quantity="other">Télécharger %1$d épisodes ?</item>
+        <item quantity="one">Télécharger %1$d épisode\u00A0?</item>
+        <item quantity="many">Télécharger %1$d épisodes\u00A0?</item>
+        <item quantity="other">Télécharger %1$d épisodes\u00A0?</item>
     </plurals>
     <string name="downloads_bulk_confirm_text">%1$s. Les épisodes déjà téléchargés ou en attente sont ignorés.</string>
     <string name="downloads_nothing_title">Rien à télécharger</string>
@@ -53,7 +53,7 @@
         <item quantity="other">%1$d prochains épisodes</item>
     </plurals>
     <string name="downloads_keep_next">Garder les prochains épisodes téléchargés</string>
-    <string name="downloads_keep_next_count">Garder les prochains épisodes téléchargés : %1$d</string>
+    <string name="downloads_keep_next_count">Garder les prochains épisodes téléchargés\u00A0: %1$d</string>
     <string name="downloads_keeping_one">Le prochain épisode reste téléchargé</string>
     <plurals name="downloads_keeping_count">
         <item quantity="one">%1$d prochain épisode reste téléchargé</item>
@@ -66,18 +66,18 @@
         <item quantity="many">%1$d téléchargements supprimés après visionnage</item>
         <item quantity="other">%1$d téléchargements supprimés après visionnage</item>
     </plurals>
-    <string name="downloads_active">Actif</string>
-    <string name="downloads_completed">Terminé</string>
-    <string name="downloads_failed">Échec</string>
+    <string name="downloads_active">Actifs</string>
+    <string name="downloads_completed">Terminés</string>
+    <string name="downloads_failed">Échecs</string>
     <string name="downloads_retry_all">Tout réessayer</string>
     <string name="downloads_delete_all">Supprimer tous les téléchargements</string>
-    <string name="downloads_delete_all_title">Supprimer tous les téléchargements ?</string>
+    <string name="downloads_delete_all_title">Supprimer tous les téléchargements\u00A0?</string>
     <string name="downloads_delete_all_text">Tous les fichiers téléchargés seront supprimés de votre appareil. Cette action est irréversible.</string>
     <string name="downloads_delete_all_confirm">Tout supprimer</string>
-    <string name="downloads_remove_named">« %1$s » sera supprimé de votre appareil.</string>
+    <string name="downloads_remove_named">«\u00A0%1$s\u00A0» sera supprimé de votre appareil.</string>
     <string name="downloads_empty_title">Aucun téléchargement</string>
     <string name="downloads_empty_text">Téléchargez des films et des épisodes quand vous êtes en ligne pour les regarder hors ligne.</string>
-    <string name="downloads_available">%1$s disponible</string>
+    <string name="downloads_available">%1$s disponibles</string>
     <plurals name="downloads_items_size">
         <item quantity="one">%1$d élément · %2$s</item>
         <item quantity="many">%1$d éléments · %2$s</item>
@@ -113,19 +113,19 @@
     <string name="downloads_preparing_again">Le serveur n’a pas pu préparer la vidéo. Nouvelle tentative bientôt.</string>
     <string name="downloads_retrying">Nouvelle tentative…</string>
     <string name="downloads_preparing">Préparation…</string>
-    <string name="downloads_note_restarting">Reprise depuis le début : les téléchargements convertis ne peuvent pas reprendre où ils en étaient.</string>
+    <string name="downloads_note_restarting">Reprise depuis le début\u00A0: les téléchargements convertis ne peuvent pas reprendre où ils en étaient.</string>
     <string name="downloads_note_retrying">Nouvelle tentative après une coupure de connexion.</string>
     <string name="downloads_waiting_network">En attente du réseau</string>
     <string name="downloads_waiting_wifi">En attente du Wi-Fi</string>
-    <string name="downloads_percent">%1$d%%</string>
+    <string name="downloads_percent">%1$d\u00A0%%</string>
     <string name="downloads_of_total">%1$s sur %2$s</string>
     <string name="downloads_of_estimate">%1$s sur ~%2$s</string>
     <string name="downloads_rate">%1$s/s</string>
     <string name="downloads_joined">%1$s · %2$s</string>
     <string name="downloads_left_under_a_minute">moins d’une minute restante</string>
-    <string name="downloads_left_minutes">environ %1$d min restantes</string>
-    <string name="downloads_left_hours">environ %1$d h restantes</string>
-    <string name="downloads_left_hours_minutes">environ %1$d h %2$d min restantes</string>
+    <string name="downloads_left_minutes">il reste environ %1$d min</string>
+    <string name="downloads_left_hours">il reste environ %1$d h</string>
+    <string name="downloads_left_hours_minutes">il reste environ %1$d h %2$d min</string>
     <string name="downloads_minutes_watch_left">%1$dm restantes</string>
     <string name="downloads_channel_name">Téléchargements</string>
     <string name="downloads_notification_preparing">Préparation du téléchargement…</string>
@@ -133,7 +133,7 @@
     <string name="downloads_error_forbidden">Ce compte n’est pas autorisé à télécharger depuis ce serveur. Demandez à l’administrateur du serveur d’autoriser les téléchargements.</string>
     <string name="downloads_error_not_saved">Impossible d’enregistrer le téléchargement. Vérifiez l’espace libre et réessayez.</string>
     <string name="downloads_error_empty_file">Le serveur a envoyé un fichier vide. Réessayez ou choisissez une autre qualité.</string>
-    <string name="downloads_error_unusable_id">Ce titre ne peut pas être téléchargé : le serveur lui a donné un identifiant inattendu.</string>
+    <string name="downloads_error_unusable_id">Ce titre ne peut pas être téléchargé\u00A0: le serveur lui a donné un identifiant inattendu.</string>
     <string name="downloads_error_missing_file">Le fichier téléchargé est absent de cet appareil. Réessayez pour le télécharger à nouveau.</string>
     <string name="downloads_error_no_space">Espace disque insuffisant.</string>
     <string name="downloads_error_empty_response">Réponse vide</string>
@@ -149,7 +149,7 @@
     <string name="downloads_error_plex_needs_pass">Un Plex Pass est nécessaire pour télécharger depuis Plex.</string>
     <string name="downloads_error_plex_unclear">Ce serveur Plex n’a pas indiqué si les téléchargements sont autorisés.</string>
     <string name="downloads_error_plex_several_files">Ce titre est réparti sur plusieurs fichiers et ne peut donc pas être téléchargé.</string>
-    <string name="downloads_error_plex_sent_elsewhere">Ce serveur Plex envoie ses fichiers depuis une autre adresse ; ils ne peuvent donc pas être téléchargés.</string>
+    <string name="downloads_error_plex_sent_elsewhere">Ce serveur Plex envoie ses fichiers depuis une autre adresse\u00A0; ils ne peuvent donc pas être téléchargés.</string>
     <string name="downloads_error_plex_not_secure">Ce serveur Plex n’a pas de connexion sécurisée, et les téléchargements en ont besoin.</string>
     <string name="downloads_error_plex_too_long">Le serveur a mis trop de temps à préparer cette vidéo.</string>
     <string name="downloads_error_plex_not_prepared">Le serveur n’a pas pu préparer cette vidéo.</string>

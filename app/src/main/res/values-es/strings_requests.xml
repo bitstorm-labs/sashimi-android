@@ -18,7 +18,7 @@
     <string name="requests_status_on_server">En el servidor</string>
     <string name="requests_requested_today">Solicitada hoy</string>
     <string name="requests_requested_yesterday">Solicitada ayer</string>
-    <string name="requests_requested_on">%1$s solicitado</string>
+    <string name="requests_requested_on">Solicitada: %1$s</string>
     <string name="requests_requested">Solicitada</string>
     <string name="requests_approved_today">Aprobada hoy</string>
     <string name="requests_approved_yesterday">Aprobada ayer</string>
@@ -99,22 +99,22 @@
         <item quantity="other">%1$d disponibles</item>
     </plurals>
     <plurals name="requests_quota_movies_left">
-        <item quantity="one">Queda %1$d de %2$d solicitud de película</item>
-        <item quantity="many">Quedan %1$d de %2$d solicitudes de películas</item>
-        <item quantity="other">Quedan %1$d de %2$d solicitudes de películas</item>
+        <item quantity="one">Solicitudes de películas restantes: %1$d de %2$d</item>
+        <item quantity="many">Solicitudes de películas restantes: %1$d de %2$d</item>
+        <item quantity="other">Solicitudes de películas restantes: %1$d de %2$d</item>
     </plurals>
     <plurals name="requests_quota_seasons_left">
-        <item quantity="one">Queda %1$d de %2$d solicitud de temporada</item>
-        <item quantity="many">Quedan %1$d de %2$d solicitudes de temporadas</item>
-        <item quantity="other">Quedan %1$d de %2$d solicitudes de temporadas</item>
+        <item quantity="one">Solicitudes de temporadas restantes: %1$d de %2$d</item>
+        <item quantity="many">Solicitudes de temporadas restantes: %1$d de %2$d</item>
+        <item quantity="other">Solicitudes de temporadas restantes: %1$d de %2$d</item>
     </plurals>
     <plurals name="requests_quota_movies_used">
-        <item quantity="one">Has usado tu %1$d solicitud de película</item>
+        <item quantity="one">Has usado tu única solicitud de película</item>
         <item quantity="many">Has usado tus %1$d solicitudes de películas</item>
         <item quantity="other">Has usado tus %1$d solicitudes de películas</item>
     </plurals>
     <plurals name="requests_quota_seasons_used">
-        <item quantity="one">Has usado tu %1$d solicitud de temporada</item>
+        <item quantity="one">Has usado tu única solicitud de temporada</item>
         <item quantity="many">Has usado tus %1$d solicitudes de temporadas</item>
         <item quantity="other">Has usado tus %1$d solicitudes de temporadas</item>
     </plurals>

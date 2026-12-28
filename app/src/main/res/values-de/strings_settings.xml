@@ -129,7 +129,7 @@
     <string name="settings_add_server">Server hinzufügen</string>
     <string name="settings_sign_in_tv">Fernseher anmelden</string>
     <string name="settings_wrapped_header">WRAPPED</string>
-    <string name="settings_your_wrapped">Dein %1$d Wrapped</string>
+    <string name="settings_your_wrapped">Dein Wrapped %1$d</string>
     <string name="settings_admin_header">ADMIN</string>
     <string name="settings_plugins_header">SERVER-PLUGINS</string>
     <string name="settings_server_plugins">Server-Plugins</string>
@@ -149,8 +149,8 @@
     <string name="settings_theme_songs">Titelmusik abspielen</string>
     <string name="settings_theme_songs_detail">Spielt die Titelmusik einer Serie, während du ihre Seite ansiehst.</string>
     <string name="settings_trailers">Trailer auf Detailseiten abspielen</string>
-    <string name="settings_trailers_detail_mobile">Spielt den Trailer eines Titels hinter seiner Seite. Nie über mobile Daten.</string>
-    <string name="settings_trailers_detail">Spielt den Trailer eines Titels hinter seiner Seite.</string>
+    <string name="settings_trailers_detail_mobile">Spielt den Trailer eines Titels im Hintergrund seiner Seite ab. Nie über mobile Daten.</string>
+    <string name="settings_trailers_detail">Spielt den Trailer eines Titels im Hintergrund seiner Seite ab.</string>
     <string name="settings_24_hour">24-Stunden-Zeit</string>
     <string name="settings_downloads_header">DOWNLOADS</string>
     <string name="settings_about_header">INFO</string>
@@ -225,7 +225,7 @@
     <string name="settings_sign_in_account">Mit einem %1$s-Konto anmelden</string>
     <string name="settings_sign_in_account_detail">Mit E-Mail oder Benutzername und Passwort.</string>
     <string name="settings_plex_hint_code">Mit einem Code, auf deinem Handy oder Computer.</string>
-    <string name="settings_plex_hint_account">Als %1$s, wie Sashimi bei Plex angemeldet ist.</string>
+    <string name="settings_plex_hint_account">Als %1$s, mit dem Plex-Konto, bei dem Sashimi angemeldet ist.</string>
     <string name="settings_requests_intro_expired">Deine Anmeldung bei %1$s ist abgelaufen. Melde dich erneut an.</string>
     <string name="settings_requests_intro_refused">Dein Server hat eine unsichere Adresse (http) für Anfragen vorgeschlagen, daher wurde sie nicht verwendet.</string>
     <string name="settings_requests_intro">Frage Filme und Serien bei %1$s an. Melde dich mit deinem eigenen Konto an, damit Genehmigungen und Limits wie auf der Website gelten.</string>

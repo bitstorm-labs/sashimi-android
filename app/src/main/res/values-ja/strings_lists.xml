@@ -47,7 +47,7 @@
     <string name="lists_two_facts">%1$s · %2$s</string>
     <string name="lists_shared_list">共有リスト</string>
     <string name="lists_could_not_load">読み込めませんでした</string>
-    <string name="lists_your_list">あなたのリスト</string>
+    <string name="lists_your_list">自分のリスト</string>
     <string name="lists_by_owner">%1$sのリスト</string>
     <plurals name="lists_new_count">
         <item quantity="other">新着%1$d</item>
@@ -83,12 +83,12 @@
     <string name="lists_empty_own">まだ何もありません。映画や番組で「リストに追加」を使ってください。</string>
     <string name="lists_empty">このリストは空です。</string>
     <string name="lists_page_title">リスト</string>
-    <string name="lists_yours">あなたのリスト</string>
+    <string name="lists_yours">自分のリスト</string>
     <string name="lists_from_others">他の人から</string>
     <string name="lists_none_shared">共有されているリストはまだありません。</string>
     <string name="lists_create">作成</string>
     <string name="lists_meta_subscribed">%1$s · 登録済み</string>
-    <string name="lists_row_yours">あなたのリスト: %1$s</string>
+    <string name="lists_row_yours">自分のリスト: %1$s</string>
     <string name="lists_row_from">%1$sから: %2$s</string>
     <string name="lists_sync_explained">ウォッチリストをこのPlexアカウントとも同期しますか？そのために、JellyfinサーバがPlexのサインイン情報を保持します。</string>
     <string name="lists_sync">同期</string>
@@ -99,7 +99,7 @@
     <string name="lists_switch_title">Plexアカウントを切り替えますか？</string>
     <string name="lists_watchlist_gone">サーバにウォッチリストがなくなりました。</string>
     <string name="lists_watchlist_empty_can_add">まだ何もありません。「＋ 追加」か、映画や番組の「リストに追加」を使ってください。</string>
-    <string name="lists_watchlist_private_yours">あなたのリスト · 非公開: 自分だけが閲覧できます</string>
+    <string name="lists_watchlist_private_yours">自分のリスト · 非公開: 自分だけが閲覧できます</string>
     <string name="lists_plex_stopped">Plexとの同期が停止しました。再接続すると再開します。</string>
     <string name="lists_plex_synced">✓ Plexと同期済み</string>
     <string name="lists_private_synced">非公開: 自分だけが閲覧できます · Plexと同期済み</string>
@@ -138,11 +138,11 @@
     <string name="lists_code_waiting">待機中… この画面は自動的に進みます。</string>
     <string name="lists_code_getting">コードを取得中…</string>
     <string name="lists_code_spoken">スマートフォンまたはコンピュータで、plex.tv/linkを開いて%1$sを入力してください。%2$s</string>
-    <string name="lists_code_go_to">スマートフォンまたはコンピュータで、次にアクセスしてください</string>
-    <string name="lists_code_and_enter">を開いて入力</string>
+    <string name="lists_code_go_to">スマートフォンまたはコンピュータで次のページを開き</string>
+    <string name="lists_code_and_enter">次のコードを入力</string>
     <plurals name="lists_fact_seasons">
         <item quantity="other">%1$dシーズン</item>
     </plurals>
-    <string name="lists_fact_show">表示</string>
+    <string name="lists_fact_show">番組</string>
     <string name="lists_fact_movie">映画</string>
 </resources>

@@ -23,7 +23,7 @@
     <string name="admin_reason_converting">Wird konvertiert</string>
     <string name="admin_reason_plays_as_is">Wird unverändert abgespielt</string>
     <string name="admin_where_local">Lokal</string>
-    <string name="admin_where_remote">Fernbedienung</string>
+    <string name="admin_where_remote">Extern</string>
     <string name="admin_movie">Film</string>
     <string name="admin_movie_of_year">Film · %1$s</string>
     <string name="admin_percent">%1$d%%</string>
@@ -41,7 +41,7 @@
     <string name="admin_fact_bitrate">Bitrate</string>
     <string name="admin_fact_source_video">Quell-Video</string>
     <string name="admin_fact_source_audio">Quell-Audio</string>
-    <string name="admin_fact_sending">Gesendet</string>
+    <string name="admin_fact_sending">Übertragung</string>
     <string name="admin_fact_sent_as">Gesendet als</string>
     <string name="admin_fact_hardware">Hardware</string>
     <string name="admin_fact_position">Position</string>

@@ -16,7 +16,7 @@
     <string name="settings_plugin_continue_watching_lost_malfunctioned">Jellyfinが読み込めなかったため、「視聴中の番組」はアプリ独自の順序になります</string>
     <string name="settings_plugin_continue_watching_lost_deleted">次の再起動後は、「視聴中の番組」はアプリ独自の順序になります</string>
     <string name="settings_plugin_channels_title">チャンネル</string>
-    <string name="settings_plugin_channels_purpose">SashimiTVのチャンネルとガイド</string>
+    <string name="settings_plugin_channels_purpose">SashimiTVのチャンネルと番組表</string>
     <string name="settings_plugin_channels_lost_until_installed">インストールするまで、SashimiTVのチャンネルは表示されません</string>
     <string name="settings_plugin_channels_lost_restart">Jellyfinが再起動するまで、SashimiTVのチャンネルは表示されません</string>
     <string name="settings_plugin_channels_lost_disabled">無効になっている間は、SashimiTVのチャンネルは表示されません</string>
@@ -125,7 +125,7 @@
     <string name="settings_add_server">サーバを追加</string>
     <string name="settings_sign_in_tv">テレビにサインイン</string>
     <string name="settings_wrapped_header">WRAPPED</string>
-    <string name="settings_your_wrapped">あなたの%1$d Wrapped</string>
+    <string name="settings_your_wrapped">%1$d年のWrapped</string>
     <string name="settings_admin_header">管理</string>
     <string name="settings_plugins_header">サーバプラグイン</string>
     <string name="settings_server_plugins">サーバプラグイン</string>
@@ -183,10 +183,10 @@
     <string name="settings_active_server">使用中のサーバ</string>
     <string name="settings_remove_server">サーバを削除</string>
     <string name="settings_tv_code_intro">テレビに表示されているコードを入力してください。</string>
-    <string name="settings_tv_signs_in">テレビを%2$sの%1$sとしてサインインします。</string>
-    <string name="settings_tv_signs_in_you">テレビを%1$sにあなたとしてサインインします。</string>
-    <string name="settings_tv_signs_in_this_server">テレビをこのサーバの%1$sとしてサインインします。</string>
-    <string name="settings_tv_signs_in_you_this_server">テレビをこのサーバにあなたとしてサインインします。</string>
+    <string name="settings_tv_signs_in">テレビで、%1$sとして%2$sにサインインします。</string>
+    <string name="settings_tv_signs_in_you">テレビで、このアカウントを使って%1$sにサインインします。</string>
+    <string name="settings_tv_signs_in_this_server">テレビで、%1$sとしてこのサーバにサインインします。</string>
+    <string name="settings_tv_signs_in_you_this_server">テレビで、このアカウントを使ってこのサーバにサインインします。</string>
     <string name="settings_tv_signed_in">テレビにサインインしました</string>
     <string name="settings_approve">承認</string>
     <string name="settings_tv_code">テレビのコード</string>

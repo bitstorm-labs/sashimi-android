@@ -25,7 +25,7 @@
     <string name="cast_trouble_network">%1$s est sur un autre réseau. Connectez cet appareil au même réseau Wi-Fi.</string>
     <string name="cast_trouble_server">Impossible d’obtenir ce contenu du serveur pour le lire sur %1$s.</string>
     <string name="cast_trouble_not_converted">Le serveur n’a pas converti cette vidéo, elle ne peut donc pas être lue sur %1$s.</string>
-    <string name="cast_trouble_mobile_data">Pas de lecture sur %1$s : votre VPN utilise les données mobiles. Connectez-le en Wi-Fi ou activez Télécharger avec les données mobiles dans les Réglages.</string>
+    <string name="cast_trouble_mobile_data">Pas de lecture sur %1$s\u00A0: votre VPN utilise les données mobiles. Connectez-le en Wi-Fi ou activez «\u00A0Télécharger avec les données mobiles\u00A0» dans les Réglages.</string>
     <string name="cast_trouble_tv">%1$s n’a pas pu lire ce contenu.</string>
     <string name="cast_trouble_stopped">Arrêté sur %1$s.</string>
     <string name="player_sound_mono">Mono</string>

@@ -64,7 +64,7 @@
         <item quantity="other">%1$d titres</item>
     </plurals>
     <string name="library_rated">noté %1$s</string>
-    <string name="library_no_results">Aucun résultat pour « %1$s »</string>
+    <string name="library_no_results">Aucun résultat pour «\u00A0%1$s\u00A0»</string>
     <string name="library_nothing_unwatched">Rien ne correspond au filtre Non vu.</string>
     <string name="library_nothing_unwatched_genre">Rien ne correspond au filtre Non vu + %1$s.</string>
     <string name="library_nothing_watched">Rien ne correspond au filtre Vu.</string>
@@ -77,12 +77,12 @@
     <string name="library_alphabet_index">Index alphabétique</string>
     <string name="library_numbers_and_symbols">Chiffres et symboles</string>
     <string name="library_letter">Lettre %1$s</string>
-    <string name="library_sort_spoken">Tri : %1$s</string>
-    <string name="library_filter_spoken">Filtre : %1$s</string>
-    <string name="library_view_spoken">Affichage : %1$s</string>
-    <string name="library_view_grouped_decade">Affichage : %1$s, groupé par décennie</string>
-    <string name="library_view_grouped_genre">Affichage : %1$s, groupé par genre</string>
-    <string name="library_view_grouped_parental_rating">Affichage : %1$s, groupé par classification par âge</string>
-    <string name="library_view_grouped_studio">Affichage : %1$s, groupé par studio</string>
+    <string name="library_sort_spoken">Tri\u00A0: %1$s</string>
+    <string name="library_filter_spoken">Filtre\u00A0: %1$s</string>
+    <string name="library_view_spoken">Affichage\u00A0: %1$s</string>
+    <string name="library_view_grouped_decade">Affichage\u00A0: %1$s, groupé par décennie</string>
+    <string name="library_view_grouped_genre">Affichage\u00A0: %1$s, groupé par genre</string>
+    <string name="library_view_grouped_parental_rating">Affichage\u00A0: %1$s, groupé par classification par âge</string>
+    <string name="library_view_grouped_studio">Affichage\u00A0: %1$s, groupé par studio</string>
     <string name="library_more_options">Plus d’options</string>
 </resources>

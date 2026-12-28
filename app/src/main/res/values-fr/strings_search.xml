@@ -5,19 +5,19 @@
     <string name="search_placeholder">Films, séries et plus</string>
     <string name="search_prompt">Recherchez des films, des séries et plus encore.</string>
     <string name="search_nothing_in_library">Rien dans votre bibliothèque</string>
-    <string name="search_nothing_in_library_for">Rien dans votre bibliothèque pour « %1$s »</string>
-    <string name="search_no_results_for">Aucun résultat pour « %1$s »</string>
-    <string name="search_tv_nothing_in_library_for">Rien dans votre bibliothèque pour « %1$s »</string>
-    <string name="search_tv_no_results_for">Aucun résultat pour « %1$s »</string>
+    <string name="search_nothing_in_library_for">Rien dans votre bibliothèque pour «\u00A0%1$s\u00A0»</string>
+    <string name="search_no_results_for">Aucun résultat pour «\u00A0%1$s\u00A0»</string>
+    <string name="search_tv_nothing_in_library_for">Rien dans votre bibliothèque pour «\u00A0%1$s\u00A0»</string>
+    <string name="search_tv_no_results_for">Aucun résultat pour «\u00A0%1$s\u00A0»</string>
     <plurals name="search_results">
         <item quantity="one">%1$d résultat</item>
         <item quantity="many">%1$d résultats</item>
         <item quantity="other">%1$d résultats</item>
     </plurals>
     <plurals name="search_results_for">
-        <item quantity="one">%1$d résultat pour « %2$s »</item>
-        <item quantity="many">%1$d résultats pour « %2$s »</item>
-        <item quantity="other">%1$d résultats pour « %2$s »</item>
+        <item quantity="one">%1$d résultat pour «\u00A0%2$s\u00A0»</item>
+        <item quantity="many">%1$d résultats pour «\u00A0%2$s\u00A0»</item>
+        <item quantity="other">%1$d résultats pour «\u00A0%2$s\u00A0»</item>
     </plurals>
     <plurals name="search_servers">
         <item quantity="one">%1$d serveur</item>
@@ -43,7 +43,7 @@
     <string name="search_recent_caps">RÉCENT</string>
     <string name="search_clear">Effacer</string>
     <string name="search_kind_movie">Film</string>
-    <string name="search_kind_series">Séries</string>
+    <string name="search_kind_series">Série</string>
     <string name="search_kind_episode">Épisode</string>
     <string name="search_kind_collection">Collection</string>
     <string name="search_row_movies">Films</string>

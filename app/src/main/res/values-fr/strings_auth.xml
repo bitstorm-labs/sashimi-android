@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="auth_invalid_server_url">URL de serveur non valide</string>
-    <string name="auth_connection_failed">Échec de la connexion : %1$s</string>
-    <string name="auth_sign_in_failed">Échec de la connexion : %1$s</string>
+    <string name="auth_connection_failed">Échec de la connexion\u00A0: %1$s</string>
+    <string name="auth_sign_in_failed">Échec de la connexion\u00A0: %1$s</string>
     <string name="auth_unknown_error">erreur inconnue</string>
     <string name="auth_quick_connect_code_expired">Code expiré</string>
     <string name="auth_quick_connect_turned_off">Quick Connect est désactivé sur ce serveur.</string>
@@ -13,8 +13,8 @@
     <string name="auth_use_another_account">Utiliser un autre compte</string>
     <string name="auth_check_again">Vérifier à nouveau</string>
     <string name="auth_another_plex_account">Un autre compte Plex</string>
-    <string name="auth_add_for_account">Les ajouter aussi pour %1$s</string>
-    <string name="auth_tv_add_for_account">Les ajouter aussi pour %1$s</string>
+    <string name="auth_add_for_account">L’ajouter aussi pour %1$s</string>
+    <string name="auth_tv_add_for_account">L’ajouter aussi pour %1$s</string>
     <string name="auth_use_another_plex_account">Utiliser un autre compte Plex</string>
     <string name="auth_open_plex_page">Ouvrir la page Plex</string>
     <string name="auth_waiting_for_plex">En attente de Plex…</string>
@@ -45,8 +45,8 @@
     <string name="auth_use_quick_connect">Utiliser Quick Connect</string>
     <string name="auth_use_different_server">Utiliser un autre serveur</string>
     <string name="auth_sign_in_to">Se connecter à %1$s</string>
-    <string name="auth_quick_connect_help">Sur un appareil déjà connecté, ouvrez Jellyfin › Profil › Quick Connect (dans Sashimi : Réglages › Connecter un téléviseur) et saisissez ce code.</string>
-    <string name="auth_tv_quick_connect_help">Sur votre téléphone ou ordinateur, ouvrez Jellyfin › Profil › Quick Connect et saisissez ce code.\nDans l’app Sashimi sur téléphone : Réglages › Connecter un téléviseur.</string>
+    <string name="auth_quick_connect_help">Sur un appareil déjà connecté, ouvrez Jellyfin › Profil › Quick Connect (dans Sashimi\u00A0: Réglages › Connecter un téléviseur) et saisissez ce code.</string>
+    <string name="auth_tv_quick_connect_help">Sur votre téléphone ou ordinateur, ouvrez Jellyfin › Profil › Quick Connect et saisissez ce code.\nDans l’app Sashimi sur téléphone\u00A0: Réglages › Connecter un téléviseur.</string>
     <string name="auth_get_new_code">Obtenir un nouveau code</string>
     <string name="auth_waiting_for_approval">En attente d’approbation…</string>
     <string name="auth_signing_in">Connexion…</string>

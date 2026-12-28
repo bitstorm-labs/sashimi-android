@@ -44,8 +44,8 @@
     <string name="plex_all_added">Todos os servidores desta conta Plex já foram adicionados.</string>
     <string name="plex_all_added_open">Todos os servidores desta conta Plex já foram adicionados. Selecione um para abri-lo.</string>
     <string name="plex_left_out_title">Nem todos os servidores foram adicionados</string>
-    <string name="plex_left_out_one">Não foi possível acessar %1$s. Verifique se está ligado e adicione-o com Adicionar servidor em Ajustes.</string>
-    <string name="plex_left_out_many">Não foi possível acessar %1$s. Verifique se estão ligados e adicione-os com Adicionar servidor em Ajustes.</string>
+    <string name="plex_left_out_one">Não foi possível acessar %1$s. Verifique se está ligado e adicione-o com “Adicionar servidor” em Ajustes.</string>
+    <string name="plex_left_out_many">Não foi possível acessar %1$s. Verifique se estão ligados e adicione-os com “Adicionar servidor” em Ajustes.</string>
     <string name="plex_names_and">%1$s e %2$s</string>
     <string name="plex_names_comma">%1$s, %2$s</string>
     <string name="plex_other_account">Você entrou no Plex como %1$s, mas “%2$s” usa a conta %3$s.</string>

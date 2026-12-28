@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wrapped_hide">Masquer Wrapped</string>
-    <string name="wrapped_open">Ouvrir votre %1$d Wrapped</string>
+    <string name="wrapped_open">Ouvrir votre Wrapped %1$d</string>
     <string name="wrapped_options">Options de Wrapped</string>
     <string name="wrapped_see_your_year">Voir votre année sur Sashimi</string>
     <string name="wrapped_home_title">Votre %1$d, en résumé</string>
@@ -13,7 +13,7 @@
     <string name="wrapped_movie_of_year_lead">Votre film de l’année</string>
     <string name="wrapped_top_genre_lead">Votre genre principal</string>
     <string name="wrapped_biggest_day">Meilleur jour</string>
-    <string name="wrapped_longest_streak">Plus longue série</string>
+    <string name="wrapped_longest_streak">Plus de jours d’affilée</string>
     <string name="wrapped_share">Partager</string>
     <string name="wrapped_share_failed">Impossible de partager votre année</string>
     <string name="wrapped_paused">En pause</string>

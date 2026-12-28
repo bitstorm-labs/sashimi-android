@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="admin_stream_stopped">Transmissão parada.</string>
-    <string name="admin_stream_stopped_for">A transmissão de %1$s foi parada.</string>
+    <string name="admin_stream_stopped">Transmissão interrompida.</string>
+    <string name="admin_stream_stopped_for">A transmissão de %1$s foi interrompida.</string>
     <string name="admin_message_sent">Mensagem enviada ao espectador.</string>
     <string name="admin_message_sent_to">Mensagem enviada para %1$s.</string>
     <string name="admin_action_failed">Não foi possível fazer isso: %1$s</string>
@@ -9,7 +9,7 @@
     <string name="admin_time_minutes">%1$d min</string>
     <string name="admin_time_hours">%1$d h</string>
     <string name="admin_time_days">%1$d d</string>
-    <string name="admin_scan_never_run">Nunca executado</string>
+    <string name="admin_scan_never_run">Nunca executada</string>
     <string name="admin_scan_just_now">%1$s · agora mesmo</string>
     <string name="admin_scan_ago">%1$s · há %2$s</string>
     <string name="admin_mode_direct_play">Reprodução direta</string>
@@ -41,7 +41,7 @@
     <string name="admin_fact_bitrate">Taxa de bits</string>
     <string name="admin_fact_source_video">Vídeo de origem</string>
     <string name="admin_fact_source_audio">Áudio de origem</string>
-    <string name="admin_fact_sending">Enviando</string>
+    <string name="admin_fact_sending">Envio</string>
     <string name="admin_fact_sent_as">Enviado como</string>
     <string name="admin_fact_hardware">Hardware</string>
     <string name="admin_fact_position">Posição</string>
@@ -50,7 +50,7 @@
     <string name="admin_fact_remote_control">Controle remoto</string>
     <string name="admin_fact_yes">Sim</string>
     <string name="admin_fact_not_supported">Não compatível com este app</string>
-    <string name="admin_hardware_off">Desativado</string>
+    <string name="admin_hardware_off">Desativada</string>
     <string name="admin_storage_cache">Transcodificação e cache</string>
     <string name="admin_task_failed">%1$s com falha</string>
     <string name="admin_sign_in_failed_one">Falha de login de “%1$s”</string>
@@ -60,11 +60,11 @@
     <string name="admin_library_scan">Verificação da biblioteca</string>
     <string name="admin_hardware_transcoding">Transcodificação por hardware</string>
     <string name="admin_hardware_transcoding_named">Transcodificação por hardware (%1$s)</string>
-    <string name="admin_hardware_ready">Pronto</string>
+    <string name="admin_hardware_ready">Pronta</string>
     <string name="admin_why_container">Contêiner não compatível</string>
     <string name="admin_why_video_format">Formato de vídeo não compatível</string>
     <string name="admin_why_audio_format">Formato de áudio não compatível</string>
-    <string name="admin_why_subtitles">Legendas incorporadas</string>
+    <string name="admin_why_subtitles">Legendas gravadas no vídeo</string>
     <string name="admin_why_external_audio">Faixa de áudio externa</string>
     <string name="admin_why_extra_audio">Faixa de áudio extra não compatível</string>
     <string name="admin_why_video_profile">Perfil de vídeo não compatível</string>
@@ -86,7 +86,7 @@
     <string name="admin_why_unknown_audio">Fluxo de áudio desconhecido</string>
     <string name="admin_why_direct_play_error">Falha na reprodução direta</string>
     <string name="admin_why_codec_tag">Tag de codec de vídeo não compatível</string>
-    <string name="admin_why_stream_count">Transmissões demais</string>
+    <string name="admin_why_stream_count">Faixas demais</string>
     <plurals name="admin_count_streaming">
         <item quantity="one">%1$d transmitindo</item>
         <item quantity="many">%1$d transmitindo</item>
@@ -125,10 +125,10 @@
     <string name="admin_now_playing">Reproduzindo agora</string>
     <string name="admin_needs_attention">Requer atenção</string>
     <string name="admin_stop_stream_title">Parar esta transmissão?</string>
-    <string name="admin_stop_stream_text">A reprodução de %1$s será parada para %2$s em %3$s.</string>
-    <string name="admin_stop_stream_text_no_device">A reprodução de %1$s será parada para %2$s no dispositivo em uso.</string>
-    <string name="admin_stop_stream_text_no_viewer">A reprodução de %1$s será parada para este espectador em %2$s.</string>
-    <string name="admin_stop_stream_text_no_names">A reprodução de %1$s será parada para este espectador no dispositivo em uso.</string>
+    <string name="admin_stop_stream_text">A reprodução de %1$s será interrompida para %2$s em %3$s.</string>
+    <string name="admin_stop_stream_text_no_device">A reprodução de %1$s será interrompida para %2$s no dispositivo em uso.</string>
+    <string name="admin_stop_stream_text_no_viewer">A reprodução de %1$s será interrompida para este espectador em %2$s.</string>
+    <string name="admin_stop_stream_text_no_names">A reprodução de %1$s será interrompida para este espectador no dispositivo em uso.</string>
     <string name="admin_unreachable_last_update">Não foi possível acessar o servidor. Exibindo a última atualização.</string>
     <string name="admin_stream_actions">Ações da transmissão</string>
     <string name="admin_details">Detalhes</string>
@@ -140,8 +140,8 @@
     <string name="admin_unknown_viewer">Espectador desconhecido</string>
     <string name="admin_playing">Reproduzindo</string>
     <string name="admin_stop_stream">Parar transmissão</string>
-    <string name="admin_stops_on">%1$s será parado em %2$s.</string>
-    <string name="admin_stops_on_their_device">%1$s será parado no dispositivo em uso.</string>
+    <string name="admin_stops_on">%1$s será interrompido em %2$s.</string>
+    <string name="admin_stops_on_their_device">%1$s será interrompido no dispositivo em uso.</string>
     <string name="admin_to_on">Para %1$s em %2$s</string>
     <string name="admin_to_on_their_device">Para %1$s no dispositivo em uso</string>
     <string name="admin_to_viewer_on">Para o espectador em %1$s</string>

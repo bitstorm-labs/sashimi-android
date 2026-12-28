@@ -4,7 +4,7 @@
     <string name="admin_stream_stopped_for">Flux de %1$s arrêté.</string>
     <string name="admin_message_sent">Message envoyé au spectateur.</string>
     <string name="admin_message_sent_to">Message envoyé à %1$s.</string>
-    <string name="admin_action_failed">Action impossible : %1$s</string>
+    <string name="admin_action_failed">Action impossible\u00A0: %1$s</string>
     <string name="admin_time_now">à l’instant</string>
     <string name="admin_time_minutes">%1$d min</string>
     <string name="admin_time_hours">%1$d h</string>
@@ -26,7 +26,7 @@
     <string name="admin_where_remote">À distance</string>
     <string name="admin_movie">Film</string>
     <string name="admin_movie_of_year">Film · %1$s</string>
-    <string name="admin_percent">%1$d%%</string>
+    <string name="admin_percent">%1$d\u00A0%%</string>
     <string name="admin_nothing_playing">Aucune lecture en cours</string>
     <string name="admin_nobody_watching">Personne ne regarde</string>
     <string name="admin_count_out">%1$s sortant</string>
@@ -53,14 +53,14 @@
     <string name="admin_hardware_off">Désactivé</string>
     <string name="admin_storage_cache">Transcodage et cache</string>
     <string name="admin_task_failed">%1$s en échec</string>
-    <string name="admin_sign_in_failed_one">Échec de connexion pour « %1$s »</string>
-    <string name="admin_storage_label_full">%1$s plein à %2$d%%</string>
-    <string name="admin_storage_percent_full">%1$d%% plein</string>
+    <string name="admin_sign_in_failed_one">Échec de connexion pour «\u00A0%1$s\u00A0»</string>
+    <string name="admin_storage_label_full">%1$s plein à %2$d\u00A0%%</string>
+    <string name="admin_storage_percent_full">%1$d\u00A0%% plein</string>
     <string name="admin_storage_free_of">%1$s libres sur %2$s</string>
     <string name="admin_library_scan">Analyse de la bibliothèque</string>
     <string name="admin_hardware_transcoding">Transcodage matériel</string>
     <string name="admin_hardware_transcoding_named">Transcodage matériel (%1$s)</string>
-    <string name="admin_hardware_ready">Prête</string>
+    <string name="admin_hardware_ready">Prêt</string>
     <string name="admin_why_container">Conteneur non pris en charge</string>
     <string name="admin_why_video_format">Format vidéo non pris en charge</string>
     <string name="admin_why_audio_format">Format audio non pris en charge</string>
@@ -78,7 +78,7 @@
     <string name="admin_why_audio_channels">Trop de canaux audio</string>
     <string name="admin_why_audio_profile">Profil audio non pris en charge</string>
     <string name="admin_why_sample_rate">Fréquence d’échantillonnage non prise en charge</string>
-    <string name="admin_why_audio_bit_depth">Profondeur audio non prise en charge</string>
+    <string name="admin_why_audio_bit_depth">Profondeur de bits audio non prise en charge</string>
     <string name="admin_why_bitrate_cap">Plafond de débit</string>
     <string name="admin_why_video_bitrate">Débit vidéo trop élevé</string>
     <string name="admin_why_audio_bitrate">Débit audio trop élevé</string>
@@ -98,9 +98,9 @@
         <item quantity="other">%1$d en conversion</item>
     </plurals>
     <plurals name="admin_sign_ins_failed">
-        <item quantity="one">%1$d échec de connexion pour « %2$s »</item>
-        <item quantity="many">%1$d échecs de connexion pour « %2$s »</item>
-        <item quantity="other">%1$d échecs de connexion pour « %2$s »</item>
+        <item quantity="one">%1$d échec de connexion pour «\u00A0%2$s\u00A0»</item>
+        <item quantity="many">%1$d échecs de connexion pour «\u00A0%2$s\u00A0»</item>
+        <item quantity="other">%1$d échecs de connexion pour «\u00A0%2$s\u00A0»</item>
     </plurals>
     <plurals name="admin_hardware_in_use">
         <item quantity="one">Utilisé · %1$d flux</item>
@@ -118,13 +118,13 @@
     <string name="admin_scheduled_tasks">Tâches planifiées</string>
     <string name="admin_no_failed_tasks">Aucune tâche en échec</string>
     <string name="admin_storage">Stockage</string>
-    <string name="admin_storage_percent_and_free">%1$d%% · %2$s libres</string>
+    <string name="admin_storage_percent_and_free">%1$d\u00A0%% · %2$s libres</string>
     <string name="admin_activity">Activité</string>
     <string name="admin_no_activity">Aucune activité pour le moment</string>
     <string name="admin_dashboard">Tableau de bord</string>
     <string name="admin_now_playing">En cours de lecture</string>
     <string name="admin_needs_attention">Nécessite votre attention</string>
-    <string name="admin_stop_stream_title">Arrêter ce flux ?</string>
+    <string name="admin_stop_stream_title">Arrêter ce flux\u00A0?</string>
     <string name="admin_stop_stream_text">La lecture de %1$s s’arrête pour %2$s sur %3$s.</string>
     <string name="admin_stop_stream_text_no_device">La lecture de %1$s s’arrête pour %2$s sur son appareil.</string>
     <string name="admin_stop_stream_text_no_viewer">La lecture de %1$s s’arrête pour ce spectateur sur %2$s.</string>
@@ -146,8 +146,8 @@
     <string name="admin_to_on_their_device">À %1$s sur son appareil</string>
     <string name="admin_to_viewer_on">Au spectateur sur %1$s</string>
     <string name="admin_to_viewer_on_their_device">Au spectateur sur son appareil</string>
-    <string name="admin_no_commands">%1$s n’accepte pas les commandes : impossible d’arrêter le flux ou d’envoyer un message d’ici.</string>
-    <string name="admin_no_commands_this_app">Cette app n’accepte pas les commandes : impossible d’arrêter le flux ou d’envoyer un message d’ici.</string>
+    <string name="admin_no_commands">%1$s n’accepte pas les commandes\u00A0: impossible d’arrêter le flux ou d’envoyer un message d’ici.</string>
+    <string name="admin_no_commands_this_app">Cette app n’accepte pas les commandes\u00A0: impossible d’arrêter le flux ou d’envoyer un message d’ici.</string>
     <string name="admin_stream_ended">Ce flux est terminé.</string>
     <string name="admin_message">Message</string>
     <string name="admin_shown_ten_seconds">Affiché par-dessus le film pendant dix secondes.</string>

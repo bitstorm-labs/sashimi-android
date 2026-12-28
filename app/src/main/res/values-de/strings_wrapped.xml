@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="wrapped_hide">Wrapped ausblenden</string>
-    <string name="wrapped_open">Dein %1$d Wrapped öffnen</string>
+    <string name="wrapped_open">Dein Wrapped %1$d öffnen</string>
     <string name="wrapped_options">Wrapped-Optionen</string>
     <string name="wrapped_see_your_year">Dein Jahr auf Sashimi ansehen</string>
-    <string name="wrapped_home_title">Dein %1$d, wrapped</string>
-    <string name="wrapped_intro">Dein %1$d,\nwrapped</string>
+    <string name="wrapped_home_title">Dein %1$d im Rückblick</string>
+    <string name="wrapped_intro">Dein %1$d\nim Rückblick</string>
     <string name="wrapped_your_year">Dein %1$d</string>
     <string name="wrapped_you_watched_for">Deine Sehzeit</string>
     <string name="wrapped_you_watched">Du hast gesehen</string>
@@ -13,7 +13,7 @@
     <string name="wrapped_movie_of_year_lead">Dein Film des Jahres</string>
     <string name="wrapped_top_genre_lead">Dein Top-Genre</string>
     <string name="wrapped_biggest_day">Stärkster Tag</string>
-    <string name="wrapped_longest_streak">Längste Serie</string>
+    <string name="wrapped_longest_streak">Meiste Tage in Folge</string>
     <string name="wrapped_share">Teilen</string>
     <string name="wrapped_share_failed">Dein Jahr konnte nicht geteilt werden</string>
     <string name="wrapped_paused">Pausiert</string>
@@ -23,8 +23,8 @@
         <item quantity="other">%1$s Stunden</item>
     </plurals>
     <plurals name="wrapped_days_of_watching">
-        <item quantity="one">Das ist %1$s Tag Schauen</item>
-        <item quantity="other">Das sind %1$s Tage Schauen</item>
+        <item quantity="one">Das entspricht %1$s Tag Wiedergabe</item>
+        <item quantity="other">Das entspricht %1$s Tagen Wiedergabe</item>
     </plurals>
     <string name="wrapped_short_hours">%1$s Std.</string>
     <plurals name="wrapped_episodes">

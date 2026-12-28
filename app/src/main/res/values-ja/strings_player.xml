@@ -2,7 +2,7 @@
 <resources>
     <string name="player_tv_paused_at">一時停止中、%1$s</string>
     <string name="player_tv_playing_at">再生中、%1$s</string>
-    <string name="player_title_load_failed">このタイトルを読み込めませんでした。</string>
+    <string name="player_title_load_failed">この作品を読み込めませんでした。</string>
     <string name="player_title_play_failed">この作品を再生できませんでした。</string>
     <string name="player_channel_tune_failed">このチャンネルを選局できませんでした。</string>
     <string name="player_download_load_failed">ダウンロードを読み込めませんでした。</string>
@@ -109,13 +109,13 @@
     <string name="player_tv_options">オプション</string>
     <string name="player_tv_finishes_at">%1$sに終了</string>
     <string name="player_card_back_at">%1$sに再開</string>
-    <string name="player_card_back_later">後ほどもう一度</string>
+    <string name="player_card_back_later">後ほど再開</string>
     <string name="player_card_minutes_left">残り%1$d分</string>
     <string name="player_card_off_air_spoken">%1$s、放送していません。%2$s</string>
     <string name="player_card_now_spoken">%1$s、現在%2$s</string>
     <string name="player_card_live">ライブ</string>
-    <string name="player_card_off_air">放送終了</string>
-    <string name="player_guide">ガイド</string>
+    <string name="player_card_off_air">放送休止中</string>
+    <string name="player_guide">番組表</string>
     <string name="player_guide_watch">視聴</string>
     <string name="player_guide_details">詳細</string>
     <string name="player_guide_no_channels">サーバにチャンネルがありません。</string>
@@ -131,7 +131,7 @@
     <string name="player_guide_times_spoken">%1$s、%2$sから%3$sまで</string>
     <string name="player_guide_new_spoken">新着</string>
     <string name="player_guide_from">%1$sから、%2$s</string>
-    <string name="player_guide_from_now">今</string>
+    <string name="player_guide_from_now">放送中</string>
     <string name="player_guide_earlier_on">%1$sの前の時間帯</string>
     <string name="player_guide_later_on">%1$sの後の時間帯</string>
     <string name="player_reminder_set_action">リマインドする</string>
@@ -152,6 +152,6 @@
     <string name="player_dismiss">閉じる</string>
     <string name="player_reminder_not_now">今はしない</string>
     <string name="player_notification_channel">SashimiTVのリマインダー</string>
-    <string name="player_notification_starts">%2$sの%1$sに開始します。</string>
+    <string name="player_notification_starts">%2$sで%1$sに開始します。</string>
     <string name="player_remote_server_switched">「%1$s」に切り替えました</string>
 </resources>

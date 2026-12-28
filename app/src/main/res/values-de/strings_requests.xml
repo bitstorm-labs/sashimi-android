@@ -18,7 +18,7 @@
     <string name="requests_status_on_server">Auf dem Server</string>
     <string name="requests_requested_today">Heute angefragt</string>
     <string name="requests_requested_yesterday">Gestern angefragt</string>
-    <string name="requests_requested_on">%1$s angefragt</string>
+    <string name="requests_requested_on">Angefragt: %1$s</string>
     <string name="requests_requested">Angefragt</string>
     <string name="requests_approved_today">Heute genehmigt</string>
     <string name="requests_approved_yesterday">Gestern genehmigt</string>
@@ -50,11 +50,11 @@
     <string name="requests_user_unnamed">Seerr-Benutzer</string>
     <string name="requests_action_approve">Genehmigen</string>
     <string name="requests_action_decline">Ablehnen</string>
-    <string name="requests_action_cancel">Anfrage abbrechen</string>
+    <string name="requests_action_cancel">Anfrage zurückziehen</string>
     <string name="requests_action_delete">Anfrage löschen</string>
     <string name="requests_confirm_approve">Genehmigen?</string>
     <string name="requests_confirm_decline">Ablehnen?</string>
-    <string name="requests_confirm_cancel">Anfrage abbrechen?</string>
+    <string name="requests_confirm_cancel">Anfrage zurückziehen?</string>
     <string name="requests_confirm_delete">Anfrage löschen?</string>
     <string name="requests_confirm_text">%1$s, angefragt von %2$s.</string>
     <string name="requests_keep">Behalten</string>
@@ -102,16 +102,16 @@
         <item quantity="other">Noch %1$d von %2$d Staffelanfragen übrig</item>
     </plurals>
     <plurals name="requests_quota_movies_used">
-        <item quantity="one">Du hast deine %1$d Filmanfrage aufgebraucht</item>
+        <item quantity="one">Du hast deine einzige Filmanfrage aufgebraucht</item>
         <item quantity="other">Du hast alle %1$d Filmanfragen aufgebraucht</item>
     </plurals>
     <plurals name="requests_quota_seasons_used">
-        <item quantity="one">Du hast deine %1$d Staffelanfrage aufgebraucht</item>
+        <item quantity="one">Du hast deine einzige Staffelanfrage aufgebraucht</item>
         <item quantity="other">Du hast alle %1$d Staffelanfragen aufgebraucht</item>
     </plurals>
     <plurals name="requests_quota_resets">
-        <item quantity="one">wird über %1$d Tag zurückgesetzt</item>
-        <item quantity="other">wird über %1$d Tage zurückgesetzt</item>
+        <item quantity="one">Limit wird nach %1$d Tag zurückgesetzt</item>
+        <item quantity="other">Limit wird alle %1$d Tage zurückgesetzt</item>
     </plurals>
     <string name="requests_quota_with_window">%1$s · %2$s</string>
     <plurals name="requests_request_count">
@@ -151,7 +151,7 @@
     <string name="requests_bad_saved_address">Deine gespeicherte Adresse des Anfrageservers (%1$s) scheint nicht zu stimmen. Prüfe sie und melde dich erneut an.</string>
     <string name="requests_confirm_first">Bestätige den Anfrageserver, bevor du dich anmeldest.</string>
     <string name="requests_server_changed">Der Anfrageserver hat sich geändert. Prüfe ihn und melde dich erneut an.</string>
-    <string name="requests_could_not_save">Die Anmeldung konnte auf diesem Gerät nicht gesichert werden. Versuche es erneut.</string>
+    <string name="requests_could_not_save">Die Anmeldung konnte auf diesem Gerät nicht gespeichert werden. Versuche es erneut.</string>
     <string name="requests_plex_start_failed">Plex-Anmeldung konnte nicht gestartet werden.</string>
     <string name="requests_plex_code_expired">Der Plex-Code ist abgelaufen. Versuche es erneut.</string>
     <string name="requests_plex_no_access">Dieses Plex-Konto hat keinen Zugriff auf %1$s.</string>
@@ -174,7 +174,7 @@
     <string name="requests_none_here">Hier gibt es keine Anfragen.</string>
     <string name="requests_from_app">von %1$s</string>
     <string name="requests_not_in_library_from">Nicht in deiner Mediathek · von %1$s</string>
-    <string name="requests_sign_in_to_requests">Bei Anfragen anmelden</string>
+    <string name="requests_sign_in_to_requests">Bei „Anfragen“ anmelden</string>
     <string name="requests_request">Anfragen</string>
     <string name="requests_requesting">Wird angefragt…</string>
     <string name="requests_request_seasons">Staffeln anfragen</string>

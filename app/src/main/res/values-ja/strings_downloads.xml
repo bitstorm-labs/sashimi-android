@@ -58,7 +58,7 @@
     <plurals name="downloads_deleted_count">
         <item quantity="other">視聴後に%1$d件のダウンロードを削除しました</item>
     </plurals>
-    <string name="downloads_active">アクティブ</string>
+    <string name="downloads_active">進行中</string>
     <string name="downloads_completed">完了</string>
     <string name="downloads_failed">失敗</string>
     <string name="downloads_retry_all">すべて再試行</string>
@@ -69,7 +69,7 @@
     <string name="downloads_remove_named">「%1$s」がデバイスから削除されます。</string>
     <string name="downloads_empty_title">ダウンロードなし</string>
     <string name="downloads_empty_text">オンラインのうちに映画やエピソードをダウンロードすると、オフラインで視聴できます。</string>
-    <string name="downloads_available">%1$sを利用できます</string>
+    <string name="downloads_available">空き容量%1$s</string>
     <plurals name="downloads_items_size">
         <item quantity="other">%1$d件 · %2$s</item>
     </plurals>
@@ -78,7 +78,7 @@
     </plurals>
     <string name="downloads_other_episodes">その他のエピソード</string>
     <string name="downloads_unknown_show">不明</string>
-    <string name="downloads_server_gone">サーバは保存されていません</string>
+    <string name="downloads_server_gone">保存されていないサーバ</string>
     <string name="downloads_fold">折りたたむ</string>
     <string name="downloads_unfold">展開する</string>
     <string name="downloads_folded">折りたたみ中</string>
@@ -131,18 +131,18 @@
     <string name="downloads_error_plex_unreachable">Plexに接続できませんでした。</string>
     <string name="downloads_error_plex_unreadable">SashimiがPlexの応答を読み取れませんでした。</string>
     <string name="downloads_error_plex_unsupported">Plexはこれに対応していません。</string>
-    <string name="downloads_error_plex_owner_forbids">サーバーの所有者が、このライブラリからのダウンロードを許可していません。</string>
+    <string name="downloads_error_plex_owner_forbids">サーバの所有者が、このライブラリからのダウンロードを許可していません。</string>
     <string name="downloads_error_plex_needs_pass">Plexからダウンロードするには、Plex Passが必要です。</string>
-    <string name="downloads_error_plex_unclear">このPlexサーバーは、ダウンロードが許可されているかどうかを返しませんでした。</string>
-    <string name="downloads_error_plex_several_files">このタイトルは複数のファイルに分かれているため、ダウンロードできません。</string>
-    <string name="downloads_error_plex_sent_elsewhere">このPlexサーバーは別のアドレスからファイルを送信するため、ダウンロードできません。</string>
-    <string name="downloads_error_plex_not_secure">このPlexサーバーには安全な接続がありません。ダウンロードには安全な接続が必要です。</string>
-    <string name="downloads_error_plex_too_long">サーバーでのこのビデオの準備に時間がかかりすぎました。</string>
-    <string name="downloads_error_plex_not_prepared">サーバーはこのビデオを準備できませんでした。</string>
+    <string name="downloads_error_plex_unclear">このPlexサーバは、ダウンロードが許可されているかどうかを返しませんでした。</string>
+    <string name="downloads_error_plex_several_files">この作品は複数のファイルに分かれているため、ダウンロードできません。</string>
+    <string name="downloads_error_plex_sent_elsewhere">このPlexサーバは別のアドレスからファイルを送信するため、ダウンロードできません。</string>
+    <string name="downloads_error_plex_not_secure">このPlexサーバには安全な接続がありません。ダウンロードには安全な接続が必要です。</string>
+    <string name="downloads_error_plex_too_long">サーバでのこのビデオの準備に時間がかかりすぎました。</string>
+    <string name="downloads_error_plex_not_prepared">サーバはこのビデオを準備できませんでした。</string>
     <string name="downloads_error_plex_unauthorized">Plexはこのサインインを受け付けなくなりました。もう一度サインインしてください。</string>
-    <string name="downloads_error_plex_not_shared">このPlexサーバーは、あなたのアカウントと共有されなくなりました。</string>
+    <string name="downloads_error_plex_not_shared">このPlexサーバは、このアカウントと共有されなくなりました。</string>
     <string name="downloads_error_plex_decision">Plexはこの作品を再生できません（判定%1$s）。</string>
-    <string name="downloads_error_plex_no_video">サーバから動画が送られてきませんでした。</string>
+    <string name="downloads_error_plex_no_video">サーバからビデオが送られてきませんでした。</string>
     <string name="downloads_error_server">サーバエラー %1$d</string>
     <string name="downloads_error_plex_status">Plexがステータス%1$dで応答しました。</string>
 </resources>

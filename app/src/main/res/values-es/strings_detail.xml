@@ -89,7 +89,7 @@
     <string name="detail_menu_mark_unwatched">Marcar como no visto</string>
     <string name="detail_menu_reset_progress">Restablecer progreso</string>
     <string name="detail_menu_download">Descargar</string>
-    <string name="detail_menu_remove_continue_watching">Quitar de Continuar viendo</string>
+    <string name="detail_menu_remove_continue_watching">Quitar de “Continuar viendo”</string>
     <string name="detail_person_filmography">Filmografía</string>
     <string name="detail_person_filmography_all">Filmografía en todos los servidores</string>
     <string name="detail_person_offline_title">Filmografía no disponible</string>
@@ -105,7 +105,7 @@
     </plurals>
     <string name="detail_person_empty_title">Sin otras películas ni series</string>
     <string name="detail_person_empty_text">No hay nada más en tus servidores en lo que participe esta persona.</string>
-    <string name="detail_person_show">Mostrar</string>
+    <string name="detail_person_show">Serie</string>
     <string name="detail_person_movie">Película</string>
     <plurals name="detail_person_servers">
         <item quantity="one">%1$d servidor</item>
@@ -150,7 +150,7 @@
     <string name="detail_edit_add_the_tag">Añadir la etiqueta</string>
     <string name="detail_edit_add_studio">Añadir un estudio</string>
     <string name="detail_edit_add_the_studio">Añadir el estudio</string>
-    <string name="detail_edit_provider_ids">Ids de proveedores</string>
+    <string name="detail_edit_provider_ids">IDs de proveedores</string>
     <string name="detail_edit_lock_field">Bloquear %1$s</string>
     <string name="detail_edit_unlock_field">Desbloquear %1$s</string>
     <string name="detail_edit_cast_heading">Reparto y equipo</string>

@@ -15,7 +15,7 @@
     <string name="lists_added_to_watchlist">Zur Merkliste hinzugefügt</string>
     <string name="lists_already_on_watchlist">Bereits in der Merkliste</string>
     <string name="lists_added_to">Zu %1$s hinzugefügt</string>
-    <string name="lists_already_on">Bereits auf %1$s</string>
+    <string name="lists_already_on">Bereits in %1$s</string>
     <string name="lists_add_failed_named">„%1$s“ konnte nicht hinzugefügt werden.</string>
     <string name="lists_plex_disconnect_failed">Plex konnte nicht von deiner Merkliste getrennt werden.</string>
     <string name="lists_watchlist_add_failed_named">„%1$s“ konnte nicht zu deiner Merkliste hinzugefügt werden.</string>
@@ -57,8 +57,8 @@
     <string name="lists_subscribed_tick">✓ Abonniert</string>
     <string name="lists_new_list">Neue Liste</string>
     <string name="lists_name">Name</string>
-    <string name="lists_public_note">Alle auf dem Server können ihn finden und abonnieren.</string>
-    <string name="lists_private_note">Nur du kannst es sehen.</string>
+    <string name="lists_public_note">Alle auf dem Server können sie finden und abonnieren.</string>
+    <string name="lists_private_note">Nur du kannst sie sehen.</string>
     <string name="lists_rename_list">Liste umbenennen</string>
     <string name="lists_rename">Umbenennen</string>
     <string name="lists_details">Details</string>
@@ -80,8 +80,8 @@
     <string name="lists_delete_explained">Sie verschwindet bei allen, die sie abonniert haben. Die Filme und Serien bleiben in deiner Mediathek.</string>
     <string name="lists_move_up">Nach oben</string>
     <string name="lists_move_down">Nach unten</string>
-    <string name="lists_move_earlier">Früher verschieben</string>
-    <string name="lists_move_later">Später verschieben</string>
+    <string name="lists_move_earlier">Nach vorn verschieben</string>
+    <string name="lists_move_later">Nach hinten verschieben</string>
     <string name="lists_remove_from_list">Aus Liste entfernen</string>
     <string name="lists_empty_own">Hier ist noch nichts. Nutze „Zur Liste hinzufügen“ bei einem Film oder einer Serie.</string>
     <string name="lists_empty">Diese Liste ist leer.</string>

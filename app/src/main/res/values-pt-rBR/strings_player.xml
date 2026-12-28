@@ -121,11 +121,11 @@
     <string name="player_tv_options">Opções</string>
     <string name="player_tv_finishes_at">Termina às %1$s</string>
     <string name="player_card_back_at">Volta às %1$s</string>
-    <string name="player_card_back_later">Volte depois</string>
+    <string name="player_card_back_later">Volta mais tarde</string>
     <string name="player_card_minutes_left">%1$d min restantes</string>
     <string name="player_card_off_air_spoken">%1$s, fora do ar. %2$s</string>
     <string name="player_card_now_spoken">%1$s, agora %2$s</string>
-    <string name="player_card_live">LIVE</string>
+    <string name="player_card_live">AO VIVO</string>
     <string name="player_card_off_air">FORA DO AR</string>
     <string name="player_guide">Guia</string>
     <string name="player_guide_watch">Assistir</string>
@@ -142,7 +142,7 @@
     <string name="player_guide_times">%1$s · %2$s – %3$s</string>
     <string name="player_guide_times_spoken">%1$s, das %2$s às %3$s</string>
     <string name="player_guide_new_spoken">novo</string>
-    <string name="player_guide_from">De %1$s, %2$s</string>
+    <string name="player_guide_from">A partir de %1$s, %2$s</string>
     <string name="player_guide_from_now">agora</string>
     <string name="player_guide_earlier_on">Antes em %1$s</string>
     <string name="player_guide_later_on">Mais tarde em %1$s</string>

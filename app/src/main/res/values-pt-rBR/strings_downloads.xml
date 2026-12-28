@@ -66,9 +66,9 @@
         <item quantity="many">%1$d downloads excluídos após assistir</item>
         <item quantity="other">%1$d downloads excluídos após assistir</item>
     </plurals>
-    <string name="downloads_active">Ativo</string>
-    <string name="downloads_completed">Concluído</string>
-    <string name="downloads_failed">Falhou</string>
+    <string name="downloads_active">Ativos</string>
+    <string name="downloads_completed">Concluídos</string>
+    <string name="downloads_failed">Com falha</string>
     <string name="downloads_retry_all">Tentar tudo novamente</string>
     <string name="downloads_delete_all">Excluir todos os downloads</string>
     <string name="downloads_delete_all_title">Excluir todos os downloads?</string>
@@ -77,7 +77,7 @@
     <string name="downloads_remove_named">Isso removerá \"%1$s\" do seu dispositivo.</string>
     <string name="downloads_empty_title">Nenhum download</string>
     <string name="downloads_empty_text">Baixe filmes e episódios enquanto estiver online para assistir offline.</string>
-    <string name="downloads_available">%1$s disponível</string>
+    <string name="downloads_available">%1$s disponíveis</string>
     <plurals name="downloads_items_size">
         <item quantity="one">%1$d item · %2$s</item>
         <item quantity="many">%1$d itens · %2$s</item>

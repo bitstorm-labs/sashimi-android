@@ -117,7 +117,7 @@
     <string name="detail_person_kind_producer">Produktion</string>
     <string name="detail_person_kind_composer">Musik</string>
     <string name="detail_person_kind_creator">Idee</string>
-    <string name="detail_edit_saved">Änderungen gesichert.</string>
+    <string name="detail_edit_saved">Änderungen gespeichert.</string>
     <string name="detail_edit_discard_title">Änderungen verwerfen?</string>
     <string name="detail_edit_keep_editing">Weiter bearbeiten</string>
     <string name="detail_edit_lock_title">Diesen Titel sperren</string>

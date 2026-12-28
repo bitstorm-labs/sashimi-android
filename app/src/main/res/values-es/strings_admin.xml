@@ -8,7 +8,7 @@
     <string name="admin_time_now">ahora</string>
     <string name="admin_time_minutes">%1$d min</string>
     <string name="admin_time_hours">%1$d h</string>
-    <string name="admin_time_days">hace %1$d d</string>
+    <string name="admin_time_days">%1$d d</string>
     <string name="admin_scan_never_run">Nunca ejecutado</string>
     <string name="admin_scan_just_now">%1$s · ahora mismo</string>
     <string name="admin_scan_ago">%1$s · hace %2$s</string>
@@ -50,9 +50,9 @@
     <string name="admin_fact_remote_control">Control remoto</string>
     <string name="admin_fact_yes">Sí</string>
     <string name="admin_fact_not_supported">Esta app no lo admite</string>
-    <string name="admin_hardware_off">Desactivado</string>
+    <string name="admin_hardware_off">Desactivada</string>
     <string name="admin_storage_cache">Transcodificación y caché</string>
-    <string name="admin_task_failed">%1$s fallaron</string>
+    <string name="admin_task_failed">Falló: %1$s</string>
     <string name="admin_sign_in_failed_one">Inicio de sesión fallido de “%1$s”</string>
     <string name="admin_storage_label_full">%1$s %2$d%% lleno</string>
     <string name="admin_storage_percent_full">%1$d%% lleno</string>
@@ -86,7 +86,7 @@
     <string name="admin_why_unknown_audio">Pista de audio desconocida</string>
     <string name="admin_why_direct_play_error">Falló la reproducción directa</string>
     <string name="admin_why_codec_tag">Etiqueta de códec de vídeo no compatible</string>
-    <string name="admin_why_stream_count">Demasiadas transmisiones</string>
+    <string name="admin_why_stream_count">Demasiadas pistas</string>
     <plurals name="admin_count_streaming">
         <item quantity="one">%1$d transmitiendo</item>
         <item quantity="many">%1$d transmitiendo</item>

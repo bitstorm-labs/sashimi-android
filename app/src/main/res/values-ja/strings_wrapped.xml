@@ -4,7 +4,7 @@
     <string name="wrapped_open">%1$d年のWrappedを開く</string>
     <string name="wrapped_options">Wrappedのオプション</string>
     <string name="wrapped_see_your_year">Sashimiでのあなたの1年を見る</string>
-    <string name="wrapped_home_title">あなたの%1$dのまとめ</string>
+    <string name="wrapped_home_title">%1$d年のまとめ</string>
     <string name="wrapped_intro">%1$d年の\nまとめ</string>
     <string name="wrapped_your_year">あなたの%1$d年</string>
     <string name="wrapped_you_watched_for">視聴時間</string>
@@ -41,8 +41,8 @@
     <plurals name="wrapped_day_count">
         <item quantity="other">%1$s日</item>
     </plurals>
-    <string name="wrapped_hour_am">午前%1$d時</string>
-    <string name="wrapped_hour_pm">午後%1$d時</string>
+    <string name="wrapped_hour_am">%2$d時</string>
+    <string name="wrapped_hour_pm">%2$d時</string>
     <string name="wrapped_early_bird_lead">あなたのタイプは</string>
     <string name="wrapped_early_bird">早起き</string>
     <string name="wrapped_daytime_lead">あなたのタイプは</string>
@@ -59,9 +59,9 @@
     <string name="wrapped_peak_hour">よく視聴していた時間帯は %1$sごろ</string>
     <string name="wrapped_show_of_year">今年の番組</string>
     <string name="wrapped_movie_of_year">今年の映画</string>
-    <string name="wrapped_stat_watched">視聴済み</string>
+    <string name="wrapped_stat_watched">視聴時間</string>
     <string name="wrapped_stat_episodes">エピソード</string>
     <string name="wrapped_stat_movies">映画</string>
     <string name="wrapped_stat_top_genre">トップジャンル</string>
-    <string name="wrapped_stat_viewer">視聴者</string>
+    <string name="wrapped_stat_viewer">視聴タイプ</string>
 </resources>

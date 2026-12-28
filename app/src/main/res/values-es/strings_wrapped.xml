@@ -4,8 +4,8 @@
     <string name="wrapped_open">Abre tu Wrapped de %1$d</string>
     <string name="wrapped_options">Opciones de Wrapped</string>
     <string name="wrapped_see_your_year">Ve tu año en Sashimi</string>
-    <string name="wrapped_home_title">Tu %1$d, wrapped</string>
-    <string name="wrapped_intro">Tu %1$d,\nwrapped</string>
+    <string name="wrapped_home_title">Tu %1$d, en resumen</string>
+    <string name="wrapped_intro">Tu %1$d,\nen resumen</string>
     <string name="wrapped_your_year">Tu %1$d</string>
     <string name="wrapped_you_watched_for">Viste durante</string>
     <string name="wrapped_you_watched">Viste</string>
@@ -24,9 +24,9 @@
         <item quantity="other">%1$s horas</item>
     </plurals>
     <plurals name="wrapped_days_of_watching">
-        <item quantity="one">Eso es %1$s día viendo</item>
-        <item quantity="many">Eso son %1$s días viendo</item>
-        <item quantity="other">Eso son %1$s días viendo</item>
+        <item quantity="one">Equivale a %1$s día de visualización</item>
+        <item quantity="many">Equivale a %1$s días de visualización</item>
+        <item quantity="other">Equivale a %1$s días de visualización</item>
     </plurals>
     <string name="wrapped_short_hours">%1$s h</string>
     <plurals name="wrapped_episodes">

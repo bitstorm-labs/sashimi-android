@@ -25,7 +25,7 @@
     <string name="cast_trouble_network">%1$s está em outra rede. Conecte este dispositivo ao mesmo Wi-Fi.</string>
     <string name="cast_trouble_server">Não foi possível obter isto do servidor para reproduzir em %1$s.</string>
     <string name="cast_trouble_not_converted">O servidor não converteu este vídeo, por isso não é possível reproduzi-lo em %1$s.</string>
-    <string name="cast_trouble_mobile_data">Não é possível reproduzir em %1$s: sua VPN está usando dados móveis. Conecte-a por Wi-Fi ou ative Baixar usando dados móveis em Ajustes.</string>
+    <string name="cast_trouble_mobile_data">Não é possível reproduzir em %1$s: sua VPN está usando dados móveis. Conecte-a por Wi-Fi ou ative “Baixar usando dados móveis” em Ajustes.</string>
     <string name="cast_trouble_tv">%1$s não conseguiu reproduzir isto.</string>
     <string name="cast_trouble_stopped">Parado em %1$s.</string>
     <string name="player_sound_mono">Mono</string>

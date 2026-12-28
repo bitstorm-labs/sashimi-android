@@ -86,7 +86,7 @@
     <string name="lists_move_earlier">Mover para antes</string>
     <string name="lists_move_later">Mover para depois</string>
     <string name="lists_remove_from_list">Remover da lista</string>
-    <string name="lists_empty_own">Nada aqui ainda. Use Adicionar à lista em um filme ou série.</string>
+    <string name="lists_empty_own">Nada aqui ainda. Use “Adicionar à lista” em um filme ou série.</string>
     <string name="lists_empty">Esta lista está vazia.</string>
     <string name="lists_page_title">Listas</string>
     <string name="lists_yours">Suas listas</string>
@@ -104,7 +104,7 @@
     <string name="lists_sync_title">Sincronizar sua lista para assistir?</string>
     <string name="lists_switch_title">Trocar de conta Plex?</string>
     <string name="lists_watchlist_gone">Seu servidor não tem mais uma lista para assistir.</string>
-    <string name="lists_watchlist_empty_can_add">Nada aqui ainda. Use ＋ Adicionar, ou Adicionar à lista em um filme ou série.</string>
+    <string name="lists_watchlist_empty_can_add">Nada aqui ainda. Use “＋ Adicionar”, ou “Adicionar à lista” em um filme ou série.</string>
     <string name="lists_watchlist_private_yours">Sua lista · Privada: somente você pode ver</string>
     <string name="lists_plex_stopped">O Plex parou de sincronizar. Reconecte para retomar.</string>
     <string name="lists_plex_synced">✓ Sincronizada com o Plex</string>
@@ -138,7 +138,7 @@
     <string name="lists_remove_named">Remover %1$s</string>
     <string name="lists_remove_from_watchlist">Remover da lista para assistir</string>
     <string name="lists_nothing_here">Nada aqui ainda.</string>
-    <string name="lists_nothing_here_add">Nada aqui ainda. Adicionar encontra filmes e séries para colocar aqui.</string>
+    <string name="lists_nothing_here_add">Nada aqui ainda. “Adicionar” encontra filmes e séries para colocar aqui.</string>
     <string name="lists_find_to_add">Encontre filmes e séries, no seu servidor ou não</string>
     <string name="lists_more_options">Mais opções</string>
     <string name="lists_code_waiting">Aguardando… esta tela continua sozinha.</string>

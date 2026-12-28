@@ -80,9 +80,9 @@
     <string name="library_sort_spoken">Ordenar: %1$s</string>
     <string name="library_filter_spoken">Filtrar: %1$s</string>
     <string name="library_view_spoken">Exibição: %1$s</string>
-    <string name="library_view_grouped_decade">Exibição: %1$s, agrupado por década</string>
-    <string name="library_view_grouped_genre">Exibição: %1$s, agrupado por gênero</string>
-    <string name="library_view_grouped_parental_rating">Exibição: %1$s, agrupado por classificação indicativa</string>
-    <string name="library_view_grouped_studio">Exibição: %1$s, agrupado por estúdio</string>
+    <string name="library_view_grouped_decade">Exibição: %1$s, agrupada por década</string>
+    <string name="library_view_grouped_genre">Exibição: %1$s, agrupada por gênero</string>
+    <string name="library_view_grouped_parental_rating">Exibição: %1$s, agrupada por classificação indicativa</string>
+    <string name="library_view_grouped_studio">Exibição: %1$s, agrupada por estúdio</string>
     <string name="library_more_options">Mais opções</string>
 </resources>

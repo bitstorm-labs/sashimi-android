@@ -93,8 +93,8 @@
     <string name="downloads_low_quality">Datei in niedriger Qualität</string>
     <string name="downloads_low_quality_redownload">Datei in niedriger Qualität · Erneut herunterladen</string>
     <plurals name="downloads_low_quality_notice">
-        <item quantity="one">%1$d Download wurde von einer früheren Version in sehr niedriger Qualität gesichert.</item>
-        <item quantity="other">%1$d Downloads wurden von einer früheren Version in sehr niedriger Qualität gesichert.</item>
+        <item quantity="one">%1$d Download wurde von einer früheren Version in sehr niedriger Qualität gespeichert.</item>
+        <item quantity="other">%1$d Downloads wurden von einer früheren Version in sehr niedriger Qualität gespeichert.</item>
     </plurals>
     <string name="downloads_redownload_all">Alle erneut herunterladen</string>
     <string name="downloads_in_progress">%1$s, %2$d laufend</string>
@@ -124,7 +124,7 @@
     <string name="downloads_notification_preparing">Download wird vorbereitet…</string>
     <string name="downloads_error_signed_out">Du bist beim Server dieses Downloads abgemeldet. Verbinde ihn in den Einstellungen neu und versuche es erneut.</string>
     <string name="downloads_error_forbidden">Dieses Konto darf von diesem Server nicht herunterladen. Bitte den Server-Admin, Downloads zu erlauben.</string>
-    <string name="downloads_error_not_saved">Der Download konnte nicht gesichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
+    <string name="downloads_error_not_saved">Der Download konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.</string>
     <string name="downloads_error_empty_file">Der Server hat eine leere Datei gesendet. Versuche es erneut oder wähle eine andere Qualität.</string>
     <string name="downloads_error_unusable_id">Dieser Titel kann nicht heruntergeladen werden: Der Server hat ihm eine unerwartete ID gegeben.</string>
     <string name="downloads_error_missing_file">Die heruntergeladene Datei fehlt auf diesem Gerät. Versuche es erneut, um sie wieder herunterzuladen.</string>

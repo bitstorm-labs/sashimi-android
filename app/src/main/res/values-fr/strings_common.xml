@@ -93,7 +93,7 @@
     </plurals>
     <string name="common_spoken_left_hours_minutes">%1$s %2$s restantes</string>
     <string name="common_ends_at">Fin à %1$s</string>
-    <string name="common_sound_channels">%1$d can.</string>
+    <string name="common_sound_channels">%1$d canaux</string>
     <string name="common_start_playing_failed">Impossible de démarrer la lecture.</string>
     <string name="common_start_shuffle_failed">Impossible de démarrer la lecture aléatoire.</string>
     <string name="common_nothing_to_shuffle">Il n’y a rien à lire en aléatoire ici.</string>

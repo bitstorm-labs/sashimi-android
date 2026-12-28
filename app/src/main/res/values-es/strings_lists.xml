@@ -59,7 +59,7 @@
     <string name="lists_subscribed_tick">✓ Suscrito</string>
     <string name="lists_new_list">Lista nueva</string>
     <string name="lists_name">Nombre</string>
-    <string name="lists_public_note">Todos los usuarios del servidor pueden encontrarlo y suscribirse.</string>
+    <string name="lists_public_note">Todos los usuarios del servidor pueden encontrarla y suscribirse.</string>
     <string name="lists_private_note">Solo tú puedes verla.</string>
     <string name="lists_rename_list">Renombrar lista</string>
     <string name="lists_rename">Renombrar</string>
@@ -86,7 +86,7 @@
     <string name="lists_move_earlier">Mover antes</string>
     <string name="lists_move_later">Mover después</string>
     <string name="lists_remove_from_list">Quitar de la lista</string>
-    <string name="lists_empty_own">Aún no hay nada aquí. Usa Añadir a la lista en una película o serie.</string>
+    <string name="lists_empty_own">Aún no hay nada aquí. Usa “Añadir a la lista” en una película o serie.</string>
     <string name="lists_empty">Esta lista está vacía.</string>
     <string name="lists_page_title">Listas</string>
     <string name="lists_yours">Tus listas</string>
@@ -104,7 +104,7 @@
     <string name="lists_sync_title">¿Sincronizar tu lista de seguimiento?</string>
     <string name="lists_switch_title">¿Cambiar de cuenta de Plex?</string>
     <string name="lists_watchlist_gone">Tu servidor ya no tiene una lista de seguimiento.</string>
-    <string name="lists_watchlist_empty_can_add">Aún no hay nada aquí. Usa ＋ Añadir, o Añadir a la lista en una película o serie.</string>
+    <string name="lists_watchlist_empty_can_add">Aún no hay nada aquí. Usa “＋ Añadir”, o “Añadir a la lista” en una película o serie.</string>
     <string name="lists_watchlist_private_yours">Tu lista · Privada: solo tú puedes verla</string>
     <string name="lists_plex_stopped">Plex dejó de sincronizar. Vuelve a conectarlo para reanudar.</string>
     <string name="lists_plex_synced">✓ Sincronizada con Plex</string>
@@ -138,7 +138,7 @@
     <string name="lists_remove_named">Quitar %1$s</string>
     <string name="lists_remove_from_watchlist">Quitar de la lista de seguimiento</string>
     <string name="lists_nothing_here">Aún no hay nada aquí.</string>
-    <string name="lists_nothing_here_add">Aún no hay nada aquí. Añadir busca películas y series para ponerlas aquí.</string>
+    <string name="lists_nothing_here_add">Aún no hay nada aquí. “Añadir” busca películas y series para ponerlas aquí.</string>
     <string name="lists_find_to_add">Busca películas y series, estén o no en tu servidor</string>
     <string name="lists_more_options">Más opciones</string>
     <string name="lists_code_waiting">Esperando… esta pantalla continúa sola.</string>
@@ -151,6 +151,6 @@
         <item quantity="many">%1$d temporadas</item>
         <item quantity="other">%1$d temporadas</item>
     </plurals>
-    <string name="lists_fact_show">Mostrar</string>
+    <string name="lists_fact_show">Serie</string>
     <string name="lists_fact_movie">Película</string>
 </resources>

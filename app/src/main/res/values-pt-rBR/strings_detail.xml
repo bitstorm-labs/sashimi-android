@@ -89,7 +89,7 @@
     <string name="detail_menu_mark_unwatched">Marcar como não assistido</string>
     <string name="detail_menu_reset_progress">Zerar progresso</string>
     <string name="detail_menu_download">Baixar</string>
-    <string name="detail_menu_remove_continue_watching">Remover de Continuar assistindo</string>
+    <string name="detail_menu_remove_continue_watching">Remover de “Continuar assistindo”</string>
     <string name="detail_person_filmography">Filmografia</string>
     <string name="detail_person_filmography_all">Filmografia em todos os servidores</string>
     <string name="detail_person_offline_title">Filmografia indisponível</string>
@@ -137,7 +137,7 @@
     <string name="detail_edit_field_year">Ano</string>
     <string name="detail_edit_year_hint">Quatro dígitos</string>
     <string name="detail_edit_field_premiere">Data de estreia</string>
-    <string name="detail_edit_field_rating">Classificação</string>
+    <string name="detail_edit_field_rating">Avaliação</string>
     <string name="detail_edit_field_parental_rating">Classificação indicativa</string>
     <string name="detail_edit_field_name">Nome</string>
     <string name="detail_edit_field_role">Papel</string>

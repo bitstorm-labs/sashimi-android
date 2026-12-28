@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="home_library_load_failed">Impossible de charger votre bibliothèque.</string>
-    <string name="home_continue_watching_load_failed">Impossible de charger Reprendre la lecture.</string>
+    <string name="home_continue_watching_load_failed">Impossible de charger «\u00A0Reprendre la lecture\u00A0».</string>
     <string name="home_library_failed_unexpectedly">Une erreur s’est produite lors du chargement de votre bibliothèque.</string>
-    <string name="home_remove_continue_failed_named">Impossible de retirer « %1$s » de Reprendre la lecture. Réessayez.</string>
-    <string name="home_restore_continue_failed_named">Impossible de remettre « %1$s » dans Reprendre la lecture. Réessayez.</string>
+    <string name="home_remove_continue_failed_named">Impossible de retirer «\u00A0%1$s\u00A0» de «\u00A0Reprendre la lecture\u00A0». Réessayez.</string>
+    <string name="home_restore_continue_failed_named">Impossible de remettre «\u00A0%1$s\u00A0» dans «\u00A0Reprendre la lecture\u00A0». Réessayez.</string>
     <string name="home_recently_added_load_failed">Impossible de charger ces titres.</string>
     <string name="home_continue_watching">Reprendre la lecture</string>
-    <string name="home_recently_added">%1$s ajoutés récemment</string>
+    <string name="home_recently_added">Ajouts récents\u00A0: %1$s</string>
     <string name="home_list">Liste</string>
     <string name="home_requests">Demandes</string>
     <string name="home_lists">Listes</string>
@@ -16,10 +16,10 @@
     <string name="home_downloads">Téléchargements</string>
     <string name="home_libraries">Bibliothèques</string>
     <string name="home_tab">Accueil</string>
-    <string name="home_wrapped_failed">Impossible d’ouvrir votre %1$d Wrapped. Réessayez.</string>
-    <string name="home_removed_from_continue">Retiré de Reprendre la lecture</string>
+    <string name="home_wrapped_failed">Impossible d’ouvrir votre Wrapped %1$d. Réessayez.</string>
+    <string name="home_removed_from_continue">Retiré de «\u00A0Reprendre la lecture\u00A0»</string>
     <string name="home_undo">Annuler</string>
-    <string name="home_remove_continue_failed">Impossible de le retirer de Reprendre la lecture. Réessayez.</string>
+    <string name="home_remove_continue_failed">Impossible de le retirer de «\u00A0Reprendre la lecture\u00A0». Réessayez.</string>
     <string name="home_restore_continue_failed">Impossible de le remettre. Réessayez.</string>
     <string name="home_nothing_started">Regardez quelque chose pour le voir ici.</string>
     <string name="home_switch_server">Changer de serveur</string>
@@ -33,7 +33,7 @@
     <string name="home_hide_wrapped">Masquer Wrapped</string>
     <string name="home_channel_off_air">%1$s est hors antenne pour le moment.</string>
     <string name="home_live">DIRECT</string>
-    <string name="home_menu_always_shown">Toujours affichés : Accueil, Réglages</string>
+    <string name="home_menu_always_shown">Toujours affichés\u00A0: Accueil, Réglages</string>
     <string name="home_menu_only_search">Accessible uniquement depuis la recherche</string>
     <string name="home_version_beta">%1$s (bêta %2$s)</string>
     <string name="home_dot_join">%1$s · %2$s</string>

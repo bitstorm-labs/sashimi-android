@@ -6,12 +6,12 @@
     <string name="common_done">Fertig</string>
     <string name="common_retry">Erneut versuchen</string>
     <string name="common_try_again">Erneut versuchen</string>
-    <string name="common_trying">Versuche…</string>
+    <string name="common_trying">Neuer Versuch…</string>
     <string name="common_try_again_sentence">Versuche es erneut.</string>
     <string name="common_back">Zurück</string>
     <string name="common_close">Schließen</string>
-    <string name="common_save">Sichern</string>
-    <string name="common_saving">Wird gesichert …</string>
+    <string name="common_save">Speichern</string>
+    <string name="common_saving">Wird gespeichert…</string>
     <string name="common_delete">Löschen</string>
     <string name="common_remove">Entfernen</string>
     <string name="common_add">Hinzufügen</string>

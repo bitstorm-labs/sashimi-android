@@ -16,7 +16,7 @@
     <string name="home_downloads">Downloads</string>
     <string name="home_libraries">Mediatheken</string>
     <string name="home_tab">Home</string>
-    <string name="home_wrapped_failed">Dein %1$d Wrapped konnte nicht geöffnet werden. Versuche es erneut.</string>
+    <string name="home_wrapped_failed">Dein Wrapped %1$d konnte nicht geöffnet werden. Versuche es erneut.</string>
     <string name="home_removed_from_continue">Aus „Weiterschauen“ entfernt</string>
     <string name="home_undo">Rückgängig</string>
     <string name="home_remove_continue_failed">Konnte nicht aus „Weiterschauen“ entfernt werden. Versuche es erneut.</string>

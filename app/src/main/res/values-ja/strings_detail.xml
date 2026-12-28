@@ -3,7 +3,7 @@
     <plurals name="detail_seasons">
         <item quantity="other">全%1$dシーズン</item>
     </plurals>
-    <string name="detail_title_load_failed">このタイトルを読み込めませんでした。</string>
+    <string name="detail_title_load_failed">この作品を読み込めませんでした。</string>
     <string name="detail_seasons_load_failed">シーズンを読み込めませんでした。</string>
     <string name="detail_episodes_load_failed">エピソードを読み込めませんでした。</string>
     <string name="detail_mark_watched_failed">視聴済みにできませんでした。</string>
@@ -97,7 +97,7 @@
     </plurals>
     <string name="detail_person_empty_title">他の映画や番組はありません</string>
     <string name="detail_person_empty_text">サーバには、この人物が参加している作品はほかにありません。</string>
-    <string name="detail_person_show">表示</string>
+    <string name="detail_person_show">番組</string>
     <string name="detail_person_movie">映画</string>
     <plurals name="detail_person_servers">
         <item quantity="other">%1$d台のサーバ</item>
@@ -182,7 +182,7 @@
     <string name="detail_art_none">なし</string>
     <string name="detail_art_all_languages">すべての言語</string>
     <string name="detail_art_nothing_found">見つかりませんでした。</string>
-    <string name="detail_art_deleted_for_everyone">サーバから削除され、すべてのユーザーに反映されます。</string>
+    <string name="detail_art_deleted_for_everyone">サーバから削除され、すべてのユーザに反映されます。</string>
     <string name="detail_art_replaces">サーバにある現在の画像と置き換わります。</string>
     <string name="detail_art_use">使用</string>
 </resources>

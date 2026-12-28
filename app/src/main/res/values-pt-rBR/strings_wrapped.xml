@@ -4,8 +4,8 @@
     <string name="wrapped_open">Abrir seu Wrapped de %1$d</string>
     <string name="wrapped_options">Opções do Wrapped</string>
     <string name="wrapped_see_your_year">Veja seu ano no Sashimi</string>
-    <string name="wrapped_home_title">Seu %1$d, wrapped</string>
-    <string name="wrapped_intro">Seu %1$d,\nwrapped</string>
+    <string name="wrapped_home_title">Seu %1$d, em resumo</string>
+    <string name="wrapped_intro">Seu %1$d,\nem resumo</string>
     <string name="wrapped_your_year">Seu %1$d</string>
     <string name="wrapped_you_watched_for">Você assistiu por</string>
     <string name="wrapped_you_watched">Você assistiu</string>
@@ -72,7 +72,7 @@
         <item quantity="many">Suas %1$d séries favoritas</item>
         <item quantity="other">Suas %1$d séries favoritas</item>
     </plurals>
-    <string name="wrapped_peak_hour">Você assistiu principalmente por volta de %1$s</string>
+    <string name="wrapped_peak_hour">Você assistiu principalmente por volta das\u00A0%1$s</string>
     <string name="wrapped_show_of_year">Série do ano</string>
     <string name="wrapped_movie_of_year">Filme do ano</string>
     <string name="wrapped_stat_watched">Assistido</string>
