@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -90,8 +92,10 @@ fun GuideScreen(
     modifier: Modifier = Modifier,
     /** Null where the side menu leads here. */
     onBack: (() -> Unit)? = null,
+    onManage: () -> Unit = {},
 ) {
     val vm = rememberGuide()
+    val mayManage by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
     val state by vm.guide.state.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val tick = rememberNow(CARD_CLOCK_MS)
@@ -108,6 +112,7 @@ fun GuideScreen(
         reminders = rememberReminderUi(ServiceLocator.reminders, before = rememberNotificationPermissionGate()),
         onBack = onBack,
         modifier = modifier,
+        onManage = onManage.takeIf { mayManage },
     )
 }
 
@@ -127,24 +132,29 @@ internal fun Guide(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     reminders: ReminderUi = ReminderUi(),
+    /** Null for who can't change the channels. */
+    onManage: (() -> Unit)? = null,
 ) {
     var showsReminders by remember { mutableStateOf(false) }
-    val remindersButton = @Composable {
+    val buttons = @Composable {
         if (reminders.all.isNotEmpty()) {
             TextButton({ showsReminders = true }) {
                 Text(stringResource(R.string.player_reminders_count, reminders.all.size), color = SashimiLink)
             }
+        }
+        if (onManage != null) {
+            IconButton(onManage) { Icon(Icons.Filled.Edit, stringResource(R.string.channels_manage), tint = SashimiTextPrimary) }
         }
     }
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
     val guideWord = stringResource(R.string.player_guide)
     Column(modifier.fillMaxSize()) {
         if (onBack != null) {
-            BackTopBar(title = guideWord, onBack = onBack, actions = { remindersButton() })
+            BackTopBar(title = guideWord, onBack = onBack, actions = { buttons() })
         } else {
             Row(Modifier.fillMaxWidth().padding(16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Text(guideWord, color = SashimiTextPrimary, style = MaterialTheme.typography.headlineMedium)
-                remindersButton()
+                Row(verticalAlignment = Alignment.CenterVertically) { buttons() }
             }
         }
         if (state.rows.isEmpty()) {
@@ -153,8 +163,9 @@ internal fun Guide(
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 failure != null -> CannotLoad(failure.after(R.string.channels_guide_load_failed).asString(), onRetry)
                 else ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.player_guide_no_channels), color = SashimiTextSecondary)
+                        if (onManage != null) TextButton(onManage) { Text(stringResource(R.string.channels_manage), color = SashimiLink) }
                     }
             }
             return@Column

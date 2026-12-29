@@ -61,6 +61,11 @@ class GuideViewModel(
         viewModelScope.launch { guide.load() }
     }
 
+    /** For as long as the guide is in sight: again whenever somebody changes the channels in the app. */
+    suspend fun keepUpWithChanges() {
+        ServiceLocator.channelManagement.changes.collect { guide.load() }
+    }
+
     /** For its picture and story. Without them there is still the guide's own word on it. */
     suspend fun item(id: String): BaseItemDto? = runCatchingCancellable { client.getItem(id) }.getOrNull()
 }
@@ -72,6 +77,7 @@ internal fun rememberGuide(): GuideViewModel {
     val vm: GuideViewModel = viewModel(key = "guide-$account")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.guide.keepCurrent() } }
+    LaunchedEffect(vm) { vm.keepUpWithChanges() }
     return vm
 }
 

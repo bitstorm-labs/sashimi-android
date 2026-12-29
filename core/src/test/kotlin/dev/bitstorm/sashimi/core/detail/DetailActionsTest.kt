@@ -45,6 +45,20 @@ class DetailActionsTest {
     }
 
     @Test
+    fun `Add to Channel is for who manages the channels, and for what one can air`() {
+        fun menu(
+            item: BaseItemDto,
+            online: Boolean = true,
+        ) = DetailActions.moreMenu(item, online, managesChannels = true)
+        for (item in listOf(movie, series, episode.copy(seriesId = "show"))) {
+            assertTrue(DetailMenuItem.ADD_TO_CHANNEL in menu(item))
+            assertFalse(DetailMenuItem.ADD_TO_CHANNEL in DetailActions.moreMenu(item, online = true, isAdmin = true))
+        }
+        assertFalse(DetailMenuItem.ADD_TO_CHANNEL in menu(movie, online = false))
+        assertFalse(DetailMenuItem.ADD_TO_CHANNEL in menu(movie.copy(type = ItemType.PLAYLIST)))
+    }
+
+    @Test
     fun `navigation never sits in the main row`() {
         for (item in listOf(episode, movie, series)) {
             val row = DetailActions.mainRow(item, online = true, hasStartOver = true)

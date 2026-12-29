@@ -2,4 +2,47 @@
 <resources>
     <string name="channels_reminder_starts_in_spoken">Empieza en %1$s en el canal %2$s</string>
     <string name="channels_guide_load_failed">No se pudo cargar la guía.</string>
+    <string name="channels_manage">Gestionar canales</string>
+    <string name="channels_add_title">Añadir al canal</string>
+    <string name="channels_new">Canal nuevo</string>
+    <string name="channels_new_ellipsis">Canal nuevo…</string>
+    <string name="channels_name">Nombre del canal</string>
+    <string name="channels_logo">Logotipo</string>
+    <string name="channels_no_logo">Sin logotipo</string>
+    <string name="channels_starts_with">Empieza con</string>
+    <string name="channels_rules_elsewhere">Las franjas del día, las épocas del año y las reglas de género se editan en el panel de Jellyfin.</string>
+    <string name="channels_rules_later">Las franjas del día, las épocas del año y las reglas de género se pueden añadir más tarde en el panel de Jellyfin.</string>
+    <string name="channels_which_daypart">¿En qué parte del día debe emitirse %1$s?</string>
+    <string name="channels_added_here">Series añadidas aquí</string>
+    <string name="channels_nothing_added">Aún no se ha añadido nada.</string>
+    <string name="channels_by_rule">Se emite por una regla</string>
+    <string name="channels_pick_daypart">Programado · elige una franja del día</string>
+    <string name="channels_all_day">Todo el día</string>
+    <string name="channels_seasonal">De temporada</string>
+    <string name="channels_via_rule">(mediante una regla)</string>
+    <string name="channels_via_named">(mediante %1$s)</string>
+    <string name="channels_also_airs">También se emite: %1$s. Edita las reglas en el panel de Jellyfin.</string>
+    <string name="channels_scheduled_summary">Programado · %1$s · %2$s</string>
+    <string name="channels_remove_title">Quitar %1$s</string>
+    <string name="channels_delete">Eliminar canal</string>
+    <string name="channels_delete_named">¿Eliminar %1$s?</string>
+    <string name="channels_delete_text">El canal y su guía se eliminan de todos los dispositivos. Los títulos permanecen en tu biblioteca.</string>
+    <string name="channels_off_air_title">¿Sacar %1$s de emisión?</string>
+    <string name="channels_off_air_text">%1$s es el último título de %2$s y nada más lo alimenta, así que el canal dejará de emitir.</string>
+    <string name="channels_change_failed">No se pudo actualizar el canal.</string>
+    <string name="channels_load_failed">No se pudieron cargar los canales.</string>
+    <string name="channels_not_accepted">El servidor no aceptó ese cambio.</string>
+    <string name="channels_not_admin">Solo los administradores del servidor pueden gestionar canales.</string>
+    <string name="channels_plugin_too_old">El plugin Channels de este servidor aún no puede gestionar canales. Actualiza el plugin e inténtalo de nuevo.</string>
+    <string name="channels_gone">Ese canal o título ya no existe, o procede de una regla definida en el panel.</string>
+    <plurals name="channels_titles_added">
+        <item quantity="one">%1$d título añadido</item>
+        <item quantity="many">%1$d títulos añadidos</item>
+        <item quantity="other">%1$d títulos añadidos</item>
+    </plurals>
+    <plurals name="channels_dayparts">
+        <item quantity="one">%1$d franja del día</item>
+        <item quantity="many">%1$d franjas del día</item>
+        <item quantity="other">%1$d franjas del día</item>
+    </plurals>
 </resources>

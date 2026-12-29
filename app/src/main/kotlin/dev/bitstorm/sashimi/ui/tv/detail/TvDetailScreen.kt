@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddToQueue
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -39,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.channels.ChannelTitle
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.herotrailer.HeroTrailerPolicy
@@ -62,6 +64,7 @@ import dev.bitstorm.sashimi.ui.nav.DetailRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.requests.rememberMissingSeasons
+import dev.bitstorm.sashimi.ui.tv.channels.TvChannelsPanel
 import dev.bitstorm.sashimi.ui.tv.components.TvServerUnavailable
 import dev.bitstorm.sashimi.ui.tv.components.TvToast
 import dev.bitstorm.sashimi.ui.tv.components.rememberTvItemMenu
@@ -104,6 +107,7 @@ fun TvDetailScreen(
     val preferredAudio by ServiceLocator.appSettings.preferredAudioLanguage.collectAsStateWithLifecycle()
     val use24Hour by ServiceLocator.appSettings.use24HourTime.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    val mayManageChannels by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
     val open = rememberTvSlowOpen()
     val context = LocalContext.current
 
@@ -172,10 +176,12 @@ fun TvDetailScreen(
                     isAdmin && pinned == null,
                     missingSeasons?.let { { onOpenSeerrTarget(it) } },
                     capabilities,
+                    managesChannels = mayManageChannels && pinned == null,
                 ) { entry ->
                     when (entry) {
                         DetailMenuItem.GO_TO_SERIES -> title.seriesId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
                         DetailMenuItem.GO_TO_SEASON -> title.seasonId?.let { onOpen(DetailRoute(it, route.libraryName, serverId)) }
+                        DetailMenuItem.ADD_TO_CHANNEL -> prompts.onAddToChannel()
                         DetailMenuItem.FAVORITE -> vm.toggleFavorite()
                         DetailMenuItem.FILE_INFO -> prompts.onFileInfo()
                         // Typing is for a phone: this page has no editor, and the menu no such entry.
@@ -186,6 +192,7 @@ fun TvDetailScreen(
                 }
             },
             cardRows = { card -> if (pinned == null) cardMenu(card, null) else emptyList() },
+            addToChannel = { title, onDone -> ChannelTitle.of(title)?.let { TvChannelsPanel(it, onDone) } },
             // The lists are the active server's.
             addToList =
                 if (pinned == null &&
@@ -214,9 +221,10 @@ internal fun tvMoreRows(
     isAdmin: Boolean,
     onRequestMissing: (() -> Unit)?,
     capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
+    managesChannels: Boolean = false,
     onEntry: (DetailMenuItem) -> Unit,
 ): List<TvMenuRow> {
-    val entries = DetailActions.moreMenu(item, online = true, isAdmin = isAdmin, capabilities = capabilities)
+    val entries = DetailActions.moreMenu(item, online = true, isAdmin, capabilities = capabilities, managesChannels = managesChannels)
     return listOfNotNull(
         onRequestMissing?.let {
             TvMenuRow(resources.getString(R.string.detail_request_missing_seasons), Icons.Filled.MoveToInbox, onClick = it)
@@ -235,6 +243,7 @@ private fun DetailMenuItem.look(item: BaseItemDto): Pair<UiText, ImageVector> {
     return when (this) {
         DetailMenuItem.GO_TO_SERIES -> uiText(R.string.detail_go_to_series) to Icons.Filled.Tv
         DetailMenuItem.GO_TO_SEASON -> goToSeasonWords(item) to Icons.Filled.VideoLibrary
+        DetailMenuItem.ADD_TO_CHANNEL -> uiText(R.string.channels_add_title) to Icons.Filled.AddToQueue
         DetailMenuItem.FAVORITE ->
             if (isFavorite) {
                 uiText(R.string.detail_remove_from_favorites) to Icons.Filled.Favorite

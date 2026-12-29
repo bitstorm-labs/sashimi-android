@@ -47,9 +47,9 @@ class PlexCapabilitiesTest {
     fun `the menu behind them`() {
         assertEquals(
             listOf(DetailMenuItem.GO_TO_SERIES, DetailMenuItem.GO_TO_SEASON, DetailMenuItem.FILE_INFO),
-            DetailActions.moreMenu(episode, online = true, isAdmin = true, hasEditor = true, capabilities = plex),
+            DetailActions.moreMenu(episode, online = true, isAdmin = true, hasEditor = true, capabilities = plex, managesChannels = true),
         )
-        val jellyfin = DetailActions.moreMenu(episode, online = true, isAdmin = true, hasEditor = true)
+        val jellyfin = DetailActions.moreMenu(episode, online = true, isAdmin = true, hasEditor = true, managesChannels = true)
         assertEquals(DetailMenuItem.entries, jellyfin)
     }
 

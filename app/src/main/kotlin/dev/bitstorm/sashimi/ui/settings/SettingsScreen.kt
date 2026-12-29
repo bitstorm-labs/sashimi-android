@@ -158,6 +158,7 @@ fun SettingsScreen(
     onOpenRowOrder: () -> Unit,
     /** Opens the admin dashboard; the row only exists for an administrator. */
     onOpenServerDashboard: () -> Unit,
+    onOpenManageChannels: () -> Unit,
     onOpenServerPlugins: () -> Unit,
     /** Settings › Requests: the Seerr server and sign-in. */
     onOpenRequestsSettings: () -> Unit,
@@ -174,6 +175,7 @@ fun SettingsScreen(
 
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
     val isAdmin by ServiceLocator.adminGate.isAdmin.collectAsStateWithLifecycle()
+    val managesChannels by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
     val authenticated by session.isAuthenticated.collectAsStateWithLifecycle()
     // A gate read that failed at launch (offline) is retried when Settings opens.
     LaunchedEffect(authenticated) {
@@ -249,6 +251,7 @@ fun SettingsScreen(
             if (isAdmin) {
                 item { SectionHeader(stringResource(R.string.settings_admin_header)) }
                 item { NavRow(stringResource(R.string.admin_dashboard), onClick = onOpenServerDashboard) }
+                if (managesChannels) item { NavRow(stringResource(R.string.channels_manage), onClick = onOpenManageChannels) }
             }
 
             if (plugins != null) {

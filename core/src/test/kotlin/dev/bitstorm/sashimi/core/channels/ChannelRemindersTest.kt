@@ -270,6 +270,17 @@ class ChannelRemindersTest {
     }
 
     /** The device's clock is [minutes] ahead, and an answer of the server's has given that away. */
+    @Test
+    fun `a channel that is deleted takes its reminders along, whoever set them`() {
+        reminders("alice").set("aa-1", 30)
+        val reminders = reminders("bob")
+        reminders.set("aa-1", 30)
+        reminders.set("b", 60)
+        reminders.forgetChannel("AA1")
+        assertEquals(listOf("Film b 60"), reminders.titles())
+        assertEquals(emptyList<String>(), reminders("alice").titles())
+    }
+
     private fun deviceIsAhead(minutes: Long) {
         time = Noon.plusMinutes(minutes)
         clock.setBy(listOf(ChannelGuide("a", "Late Films", programmes = listOf(Programme("on", Noon, Noon.plusMinutes(9), 60.0)))))

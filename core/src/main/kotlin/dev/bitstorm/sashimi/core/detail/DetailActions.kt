@@ -1,5 +1,6 @@
 package dev.bitstorm.sashimi.core.detail
 
+import dev.bitstorm.sashimi.core.channels.ChannelTitle
 import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.server.ServerCapabilities
@@ -11,6 +12,7 @@ enum class DetailRowButton { PLAY, START_OVER, SHUFFLE, TRAILER, WATCHED, DOWNLO
 enum class DetailMenuItem {
     GO_TO_SERIES,
     GO_TO_SEASON,
+    ADD_TO_CHANNEL,
     FAVORITE,
     FILE_INFO,
     EDIT_METADATA,
@@ -71,7 +73,8 @@ object DetailActions {
         }
 
     /**
-     * The More menu: Go to Series / Go to Season for an episode, then the
+     * The More menu: Go to Series / Go to Season for an episode, Add to Channel
+     * for who may do that ([managesChannels], of the item's server), then the
      * item management block. Everything in it is a server call, so it is
      * empty (and the More button hidden) offline.
      *
@@ -88,11 +91,13 @@ object DetailActions {
         hasEditor: Boolean = false,
         /** Of the item's server. */
         capabilities: ServerCapabilities = ServerCapabilities.JELLYFIN,
+        managesChannels: Boolean = false,
     ): List<DetailMenuItem> =
         buildList {
             if (!online) return@buildList
             if (item.type == ItemType.EPISODE && item.seriesId != null) add(DetailMenuItem.GO_TO_SERIES)
             if (item.type == ItemType.EPISODE && item.seasonId != null) add(DetailMenuItem.GO_TO_SEASON)
+            if (managesChannels && online && capabilities.channels && ChannelTitle.of(item) != null) add(DetailMenuItem.ADD_TO_CHANNEL)
             if (capabilities.favorites) add(DetailMenuItem.FAVORITE)
             add(DetailMenuItem.FILE_INFO)
             if (isAdmin && hasEditor && capabilities.editItem && item.type in EDITABLE) {

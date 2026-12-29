@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material3.CircularProgressIndicator
@@ -106,6 +107,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.tv.TvMargins
 import dev.bitstorm.sashimi.ui.tv.components.TvCannotLoad
 import dev.bitstorm.sashimi.ui.tv.components.TvPage
+import dev.bitstorm.sashimi.ui.tv.focus.TvButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvInteractionSource
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
@@ -144,6 +146,8 @@ internal class TvGuideActions(
     val onRetry: () -> Unit = {},
     val loadItem: suspend (itemId: String) -> BaseItemDto? = { null },
     val reminders: ReminderUi = ReminderUi(),
+    /** Opens the channels, to change them; null for who may not. The panel calls `onDone` to close. */
+    val manage: (@Composable (onDone: () -> Unit) -> Unit)? = null,
 )
 
 /** The week's guide: a section of its own, or over a channel being watched ([onClose]). */
@@ -158,6 +162,7 @@ internal fun TvGuideScreen(
     val vm = rememberGuide()
     val state by vm.guide.state.collectAsStateWithLifecycle()
     val tick = rememberNow(CARD_CLOCK_MS)
+    val mayManage by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
     TvGuide(
         state = state,
         time = remember(tick, state) { vm.guide.time() },
@@ -172,6 +177,8 @@ internal fun TvGuideScreen(
                 vm::load,
                 vm::item,
                 rememberReminderUi(ServiceLocator.reminders),
+                // Not over a channel somebody is watching.
+                manage = if (mayManage && onClose == null) ({ onDone -> TvChannelsPanel(onDone = onDone) }) else null,
             ),
         startsAt = startsAt,
         onClose = onClose,
@@ -195,6 +202,7 @@ internal fun TvGuide(
 ) {
     var picked by remember { mutableStateOf<PickedProgramme?>(null) }
     var showsReminders by remember { mutableStateOf(false) }
+    var isManaging by remember { mutableStateOf(false) }
     val isOverPicture = onClose != null
     if (onClose != null) {
         BackHandler(onBack = onClose)
@@ -229,24 +237,32 @@ internal fun TvGuide(
                         actions,
                         startsAt,
                         sides,
-                        isPaused = picked != null || showsReminders,
+                        isPaused = picked != null || showsReminders || isManaging,
                         onReminders = { showsReminders = true },
+                        onManage = actions.manage?.let { { isManaging = true } },
                     ) { picked = it }
                 failure != null ->
                     TvCannotLoad(failure, TvPage.GUIDE, isTrying = state.isLoading, actions.onRetry, onBack = onClose)
                 state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 else ->
-                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
                         Text(
                             stringResource(R.string.player_guide_no_channels),
                             Modifier.announced(),
                             color = SashimiTextSecondary,
                             fontSize = 16.sp,
                         )
+                        if (actions.manage != null) {
+                            val button = remember { FocusRequester() }
+                            TvFirstFocus(button)
+                            LaunchedEffect(isManaging) { if (!isManaging) button.requestFocusWhenPlaced() }
+                            TvButton(stringResource(R.string.channels_manage), { isManaging = true }, Modifier.focusRequester(button))
+                        }
                     }
             }
         }
         picked?.let { ProgrammePanel(it, use24Hour, actions.loadItem, actions.reminders) { picked = null } }
+        if (isManaging) actions.manage?.invoke { isManaging = false }
         if (showsReminders) TvRemindersPanel(actions.reminders, use24Hour) { showsReminders = false }
     }
 }
@@ -264,6 +280,7 @@ private fun Week(
     /** Something has been opened over it. */
     isPaused: Boolean,
     onReminders: () -> Unit,
+    onManage: (() -> Unit)?,
     onPick: (PickedProgramme) -> Unit,
 ) {
     val resources = LocalContext.current.resources
@@ -285,6 +302,7 @@ private fun Week(
     val target = remember { FocusRequester() }
     val page = remember { FocusRequester() }
     val remindersButton = remember { FocusRequester() }
+    val manageButton = remember { FocusRequester() }
     // Where the viewer was when something opened over the guide.
     var cameFrom by remember { mutableStateOf<FocusRequester?>(null) }
     val list = rememberLazyListState(startRow.coerceAtLeast(0))
@@ -340,6 +358,13 @@ private fun Week(
                 Chip(shown, spoken, Modifier.focusRequester(remindersButton), Icons.Filled.Notifications) {
                     cameFrom = remindersButton
                     onReminders()
+                }
+            }
+            if (onManage != null) {
+                // Only its icon: with the days and the reminders there is no room for the words in every language.
+                Chip(null, stringResource(R.string.channels_manage), Modifier.focusRequester(manageButton), Icons.Filled.Edit) {
+                    cameFrom = manageButton
+                    onManage()
                 }
             }
         }
@@ -427,7 +452,8 @@ private fun Jumps(
 
 @Composable
 private fun Chip(
-    text: String,
+    /** Null for only the [icon]. */
+    text: String?,
     spoken: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
@@ -451,7 +477,9 @@ private fun Chip(
         Alignment.CenterVertically,
     ) {
         icon?.let { Icon(it, contentDescription = null, Modifier.size(13.dp), tint = Color.White) }
-        Text(text, Modifier.notSpoken(), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        if (text != null) {
+            Text(text, Modifier.notSpoken(), color = Color.White, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 

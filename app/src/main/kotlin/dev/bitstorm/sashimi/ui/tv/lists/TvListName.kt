@@ -49,6 +49,8 @@ internal fun TvListNamePanel(
     current: String = "",
     asksWhoSees: Boolean = true,
     isBusy: Boolean = false,
+    label: String = stringResource(R.string.lists_name),
+    longest: Int = Int.MAX_VALUE,
 ) = TvSidePanel(onDismiss) {
     var name by rememberSaveable { mutableStateOf(current) }
     var isPublic by rememberSaveable { mutableStateOf(false) }
@@ -64,9 +66,9 @@ internal fun TvListNamePanel(
         fontWeight = FontWeight.Bold,
     )
     TvTextField(
-        label = stringResource(R.string.lists_name),
+        label = label,
         value = name,
-        onValueChange = { name = it },
+        onValueChange = { name = it.take(longest) },
         modifier = Modifier.focusRequester(field),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go),
         // Not saved yet: who sees it may still have to be chosen.

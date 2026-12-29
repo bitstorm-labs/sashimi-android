@@ -126,6 +126,13 @@ class ChannelReminders(
         save(everybodys.filterNot { it.account == account })
     }
 
+    /** The channel is gone, for everybody. */
+    fun forgetChannel(channelId: String) {
+        val isOfIt = { it: ChannelReminder -> channelKey(it.channelId) == channelKey(channelId) }
+        forget(isOfIt)
+        save(everybodys.filterNot(isOfIt))
+    }
+
     /** A player opens on [channelId]: nobody needs to be told about that one. */
     fun watches(channelId: String) {
         watching += channelId
