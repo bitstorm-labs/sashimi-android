@@ -1,0 +1,4 @@
+• New for server administrators: add, rename and delete TV channels, and put titles on them, in the app.
+• Fixed: breaks and reminders were early or late when the device's clock was off.
+• Fixed: with Keep next episodes on, a download you removed came straight back.
+• Fixed: a crash on some Android 11 devices.
