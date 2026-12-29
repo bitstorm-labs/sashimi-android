@@ -20,9 +20,11 @@ import dev.bitstorm.sashimi.core.cast.CastRelay
 import dev.bitstorm.sashimi.core.cast.PrefsCastLedger
 import dev.bitstorm.sashimi.core.cast.RelayRoute
 import dev.bitstorm.sashimi.core.cast.endLastCast
+import dev.bitstorm.sashimi.core.channels.ChannelManagement
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.channels.ReminderAlarm
+import dev.bitstorm.sashimi.core.channels.ServerClock
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
@@ -83,6 +85,7 @@ import dev.bitstorm.sashimi.core.session.PrefsPlexPutBackStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
 import dev.bitstorm.sashimi.core.session.PrefsReminderStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
+import dev.bitstorm.sashimi.core.session.PrefsServerClockStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
 import dev.bitstorm.sashimi.core.session.PrefsTrackMemoryStore
 import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
@@ -98,6 +101,7 @@ import dev.bitstorm.sashimi.core.settingssync.SettingsSyncService
 import dev.bitstorm.sashimi.core.settingssync.SyncingHomeRowStore
 import dev.bitstorm.sashimi.core.util.AppVersion
 import dev.bitstorm.sashimi.core.util.appCoroutineScope
+import dev.bitstorm.sashimi.core.util.retryWithBackoff
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowMemory
 import dev.bitstorm.sashimi.core.wrapped.WrappedService
@@ -267,8 +271,17 @@ object ServiceLocator {
      */
     val wrapped: WrappedService by lazy { WrappedService(jellyfin) }
 
+    /** The active server's time, by which its channels run. */
+    var serverClock: ServerClock = ServerClock()
+        private set
+
     /** What the active server's channels have on. */
-    val channels: HomeChannels by lazy { HomeChannels(jellyfin) }
+    val channels: HomeChannels by lazy { HomeChannels(jellyfin, serverClock) }
+
+    /** Changing the channels from the app: for administrators, on a server whose plugin has it. */
+    val channelManagement: ChannelManagement by lazy {
+        ChannelManagement(jellyfin, appScope, adminGate.isAdmin, onNotAdmin = adminGate::forbidden)
+    }
 
     /** "Remind Me" in the channels' guide. For the main thread. */
     lateinit var reminders: ChannelReminders
@@ -277,6 +290,7 @@ object ServiceLocator {
     /** Shows the signed-in account's reminders, once it is known whose that is. */
     suspend fun useReminderAccount() {
         session.isRestoring.first { !it }
+        serverClock.useAccount(accountKey())
         reminders.useAccount(accountKey())
     }
 
@@ -514,8 +528,10 @@ object ServiceLocator {
                 }
             }
         }
+        serverClock = ServerClock(PrefsServerClockStore(app))
         startWrapped(app)
         startReminders(app)
+        startChannelManagement()
         networkMonitor = NetworkMonitor(app)
         localNetworks = { localNetworks(app) }
         // Unconfined: known the moment it changes, before the next request goes out.
@@ -606,6 +622,7 @@ object ServiceLocator {
         appScope.launch(Dispatchers.Main) {
             sessionSnapshots.collectLatest { (auth) ->
                 channels.clear()
+                channelManagement.clear()
                 wrapped.clear()
                 wrappedHomeRow.accountChanged()
                 if (auth && offers { this.wrapped }) wrapped.refresh(force = true)
@@ -678,8 +695,19 @@ object ServiceLocator {
         val isTv =
             dev.bitstorm.sashimi.ui.util
                 .isTelevision(app)
-        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm.None else AndroidReminderAlarm(app))
+        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm.None else AndroidReminderAlarm(app), serverClock)
         appScope.launch(Dispatchers.Main) { sessionSnapshots.collect { useReminderAccount() } }
+        appScope.launch(Dispatchers.Main) { serverClock.isAhead.collect { reminders.clockChanged() } }
+    }
+
+    private fun startChannelManagement() {
+        appScope.launch(Dispatchers.Main) {
+            combine(adminGate.isAdmin, session.activeServerId, networkMonitor.isOnline, ::Triple).collectLatest { (isAdmin, _, isOnline) ->
+                if (isAdmin && isOnline && offers { channels }) retryWithBackoff { channelManagement.check() }
+            }
+        }
+        appScope.launch(Dispatchers.Main) { channelManagement.changes.collect { channels.load() } }
+        appScope.launch(Dispatchers.Main) { channelManagement.deleted.collect(reminders::forgetChannel) }
     }
 
     /**

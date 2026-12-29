@@ -64,6 +64,17 @@ data class ListDetailRoute(
     val listId: String,
 )
 
+/** Admin: the server's channels, to change them. */
+@Serializable
+data object ManageChannelsRoute
+
+/** Admin: which channels a title is on. */
+@Serializable
+data class AddToChannelRoute(
+    val itemId: String,
+    val name: String,
+)
+
 /** Admin: a title's metadata, to change it. */
 @Serializable
 data class EditMetadataRoute(

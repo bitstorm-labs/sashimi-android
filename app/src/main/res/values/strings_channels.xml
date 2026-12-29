@@ -4,4 +4,74 @@
     <string name="channels_reminder_starts_in_spoken">Starts in %1$s on %2$s</string>
     <!-- A sentence: the guide couldn\'t be read. -->
     <string name="channels_guide_load_failed">Couldn\'t load the guide.</string>
+    <!-- A page, and the button that opens it. For the server's administrators. -->
+    <string name="channels_manage">Manage Channels</string>
+    <!-- A page, and the menu entry that opens it: puts a film or series on one of the server's TV channels. -->
+    <string name="channels_add_title">Add to Channel</string>
+    <string name="channels_new">New Channel</string>
+    <!-- A button at the end of the list of channels. The same words as channels_new. -->
+    <string name="channels_new_ellipsis">New Channel…</string>
+    <!-- Above the field for it. -->
+    <string name="channels_name">Channel name</string>
+    <!-- A heading, over the logos to choose from. -->
+    <string name="channels_logo">Logo</string>
+    <string name="channels_no_logo">No logo</string>
+    <!-- Above the title a new channel begins with. -->
+    <string name="channels_starts_with">Starts with</string>
+    <!-- A sentence. "Dayparts" are the parts of the day a channel divides its programmes over. -->
+    <string name="channels_rules_elsewhere">Dayparts, seasons and genre rules are edited in the Jellyfin dashboard.</string>
+    <!-- A sentence, on the page for a new channel. -->
+    <string name="channels_rules_later">Dayparts, seasons and genre rules can be added later in the Jellyfin dashboard.</string>
+    <!-- %1$s is a film or series. -->
+    <string name="channels_which_daypart">Which part of the day should %1$s air in?</string>
+    <!-- A heading, over the titles somebody put on this channel. -->
+    <string name="channels_added_here">Shows added here</string>
+    <!-- A sentence. -->
+    <string name="channels_nothing_added">Nothing added here yet.</string>
+    <!-- Under a channel's name: the title is on it through a genre or a library. -->
+    <string name="channels_by_rule">Airs through a rule</string>
+    <!-- Under a channel's name. -->
+    <string name="channels_pick_daypart">Scheduled · pick a daypart</string>
+    <!-- When a part of a channel's day runs. -->
+    <string name="channels_all_day">All day</string>
+    <!-- Only in a part of the year. -->
+    <string name="channels_seasonal">Seasonal</string>
+    <!-- After a channel's name. -->
+    <string name="channels_via_rule">(via a rule)</string>
+    <!-- After a channel's name. %1$s is what puts the title on it, in the server's words ("Science Fiction"). -->
+    <string name="channels_via_named">(via %1$s)</string>
+    <!-- %1$s is a list in the server's words ("Science Fiction, Library: Movies"). -->
+    <string name="channels_also_airs">Also airs: %1$s — edit rules in the Jellyfin dashboard.</string>
+    <!-- %1$s is "3 dayparts", %2$s is "12 titles added". -->
+    <string name="channels_scheduled_summary">Scheduled · %1$s · %2$s</string>
+    <!-- Read out by TalkBack. %1$s is a film or series. -->
+    <string name="channels_remove_title">Remove %1$s</string>
+    <string name="channels_delete">Delete Channel</string>
+    <!-- A question. %1$s is a channel. -->
+    <string name="channels_delete_named">Delete %1$s?</string>
+    <!-- What is lost, and what is not. -->
+    <string name="channels_delete_text">The channel and its guide are removed from every device. The titles stay in your library.</string>
+    <!-- A question. %1$s is a channel. -->
+    <string name="channels_off_air_title">Take %1$s off air?</string>
+    <!-- %1$s is a film or series, %2$s a channel. -->
+    <string name="channels_off_air_text">%1$s is the last title on %2$s and nothing else feeds it, so the channel will go off air.</string>
+    <!-- A sentence. Why follows as a second one. -->
+    <string name="channels_change_failed">Couldn\'t update the channel.</string>
+    <!-- A sentence. Why can follow as a second one. -->
+    <string name="channels_load_failed">Couldn\'t load channels.</string>
+    <string name="channels_not_accepted">The server didn\'t accept that change.</string>
+    <string name="channels_not_admin">Only server administrators can manage channels.</string>
+    <!-- "Channels" is the name of the plugin. -->
+    <string name="channels_plugin_too_old">This server\'s Channels plugin can\'t manage channels yet. Update the plugin and try again.</string>
+    <string name="channels_gone">That channel or title no longer exists, or it comes from a rule set in the dashboard.</string>
+    <!-- How many films and series somebody put on a channel. -->
+    <plurals name="channels_titles_added">
+        <item quantity="one">%1$d title added</item>
+        <item quantity="other">%1$d titles added</item>
+    </plurals>
+    <!-- Into how many parts a channel divides its day. -->
+    <plurals name="channels_dayparts">
+        <item quantity="one">%1$d daypart</item>
+        <item quantity="other">%1$d dayparts</item>
+    </plurals>
 </resources>

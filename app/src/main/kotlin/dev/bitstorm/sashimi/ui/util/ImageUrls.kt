@@ -88,6 +88,9 @@ open class ImageUrlBuilder(
         inWhite: Boolean,
     ): String? = client.jellyfin?.channelLogoUrl(channel, inWhite)
 
+    /** One of the server's channel logos by its key. */
+    fun channelLogo(key: String): String? = client.jellyfin?.channelLogoUrl(key)
+
     /** Poster for a card: episodes use the series poster. */
     fun cardPoster(
         item: BaseItemDto,

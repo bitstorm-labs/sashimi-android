@@ -253,6 +253,8 @@ class CastPlaybackTest {
             assertFalse(it, TOKEN in it)
             assertFalse(it, ":${server.port}" in it)
         }
+        // It is told on its own, after the TV plays.
+        until("told that it plays") { told.any { it.first == "/Sessions/Playing" } }
         assertTrue("reported from the place it starts at", "600000000" in toldLast("/Sessions/Playing"))
     }
 

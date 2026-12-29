@@ -99,7 +99,7 @@ fun TvSidePanel(
 }
 
 /** Red enough to say what it does, light enough to read on a panel. */
-private val DestructiveColor = Color(0xFFFF7B72)
+internal val DestructiveColor = Color(0xFFFF7B72)
 
 /** Something a side panel can do. */
 @Composable

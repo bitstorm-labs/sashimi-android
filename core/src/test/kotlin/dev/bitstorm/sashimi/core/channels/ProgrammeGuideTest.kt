@@ -30,7 +30,7 @@ class ProgrammeGuideTest {
     fun `it goes by the server's clock`() =
         runTest {
             answers(channel("one", programme("a", Noon, 30, offsetSeconds = 60.0)))
-            val guide = ProgrammeGuide(inlineClient(server)) { Noon.plusMinutes(-3) }
+            val guide = ProgrammeGuide(inlineClient(server), ServerClock { Noon.plusMinutes(-3) })
             guide.load()
             assertEquals(Noon, guide.time())
         }
@@ -38,7 +38,7 @@ class ProgrammeGuideTest {
     @Test
     fun `a lost answer leaves the guide there was, and says why when there was none`() =
         runTest {
-            val guide = ProgrammeGuide(inlineClient(server)) { Noon }
+            val guide = ProgrammeGuide(inlineClient(server), ServerClock { Noon })
             server.routes[GUIDE] = 500 to ""
             guide.load()
             assertEquals(GuideState(isLoading = false, failure = ServerFailure.ERROR), guide.state.value)
@@ -59,7 +59,7 @@ class ProgrammeGuideTest {
     fun `in sight, it asks again every quarter of an hour`() =
         runTest {
             answers(channel("one"))
-            val guide = ProgrammeGuide(inlineClient(server)) { Noon.plusMillis(currentTime) }
+            val guide = ProgrammeGuide(inlineClient(server), ServerClock { Noon.plusMillis(currentTime) })
             backgroundScope.launch { guide.keepCurrent() }
             advanceTimeBy(899_000)
             assertEquals(1, server.calls(GUIDE).size)

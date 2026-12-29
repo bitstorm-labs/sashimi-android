@@ -94,6 +94,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             context,
                             it,
                             ServiceLocator.appSettings.use24HourTime.value,
+                            ServiceLocator.serverClock.now(),
                         )
                     }
                 }
@@ -114,6 +115,8 @@ internal fun notify(
     context: Context,
     reminder: ChannelReminder,
     use24Hour: Boolean,
+    /** By the server's clock, as [reminder]'s start is. */
+    now: Instant,
 ) {
     if (!canNotify(context)) return
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -136,7 +139,7 @@ internal fun notify(
             .setContentIntent(PendingIntent.getActivity(context, id, watch, PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
             // Gone once it's too late to join.
-            .setTimeoutAfter((Duration.between(Instant.now(), reminder.start) + ChannelReminders.GRACE).toMillis().coerceAtLeast(1))
+            .setTimeoutAfter((Duration.between(now, reminder.start) + ChannelReminders.GRACE).toMillis().coerceAtLeast(1))
             .build(),
     )
 }

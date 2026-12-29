@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.channels.ChannelTitle
 import dev.bitstorm.sashimi.core.detail.ItemContextAction
 import dev.bitstorm.sashimi.core.detail.ItemContextActions
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -64,6 +65,7 @@ val LocalItemPlayer = staticCompositionLocalOf<((itemId: String, fromBeginning: 
 class ItemEditors(
     val metadata: (BaseItemDto) -> Unit,
     val artwork: (BaseItemDto) -> Unit,
+    val channel: (ChannelTitle) -> Unit,
 )
 
 /** Null where there are no such pages, as on a TV. */

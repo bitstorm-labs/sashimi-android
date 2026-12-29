@@ -2,4 +2,43 @@
 <resources>
     <string name="channels_reminder_starts_in_spoken">%2$sで%1$s後に開始</string>
     <string name="channels_guide_load_failed">番組表を読み込めませんでした。</string>
+    <string name="channels_manage">チャンネルを管理</string>
+    <string name="channels_add_title">チャンネルに追加</string>
+    <string name="channels_new">新規チャンネル</string>
+    <string name="channels_new_ellipsis">新規チャンネル…</string>
+    <string name="channels_name">チャンネル名</string>
+    <string name="channels_logo">ロゴ</string>
+    <string name="channels_no_logo">ロゴなし</string>
+    <string name="channels_starts_with">先頭の文字</string>
+    <string name="channels_rules_elsewhere">時間帯、季節限定の枠、ジャンルのルールはJellyfinダッシュボードで編集します。</string>
+    <string name="channels_rules_later">時間帯、季節限定の枠、ジャンルのルールは、後でJellyfinダッシュボードで追加できます。</string>
+    <string name="channels_which_daypart">%1$sはどの時間帯に放送しますか？</string>
+    <string name="channels_added_here">ここに追加された番組</string>
+    <string name="channels_nothing_added">まだ何も追加されていません。</string>
+    <string name="channels_by_rule">ルールにより放送</string>
+    <string name="channels_pick_daypart">予定済み · 時間帯を選択</string>
+    <string name="channels_all_day">終日</string>
+    <string name="channels_seasonal">季節限定</string>
+    <string name="channels_via_rule">（ルール経由）</string>
+    <string name="channels_via_named">（%1$s経由）</string>
+    <string name="channels_also_airs">ほかの放送: %1$s — ルールはJellyfinダッシュボードで編集します。</string>
+    <string name="channels_scheduled_summary">予定済み · %1$s · %2$s</string>
+    <string name="channels_remove_title">%1$sを削除</string>
+    <string name="channels_delete">チャンネルを削除</string>
+    <string name="channels_delete_named">%1$sを削除しますか？</string>
+    <string name="channels_delete_text">チャンネルとその番組表はすべてのデバイスから削除されます。作品はライブラリに残ります。</string>
+    <string name="channels_off_air_title">%1$sの放送を休止しますか？</string>
+    <string name="channels_off_air_text">%1$sは%2$sの最後の作品で、他に配信元がないため、チャンネルは放送休止になります。</string>
+    <string name="channels_change_failed">チャンネルを更新できませんでした。</string>
+    <string name="channels_load_failed">チャンネルを読み込めませんでした。</string>
+    <string name="channels_not_accepted">サーバがその変更を受け付けませんでした。</string>
+    <string name="channels_not_admin">チャンネルを管理できるのはサーバ管理者のみです。</string>
+    <string name="channels_plugin_too_old">このサーバのChannelsプラグインでは、まだチャンネルを管理できません。プラグインを更新して、もう一度お試しください。</string>
+    <string name="channels_gone">そのチャンネルまたは作品は存在しないか、ダッシュボードで設定されたルールによるものです。</string>
+    <plurals name="channels_titles_added">
+        <item quantity="other">%1$d作品を追加</item>
+    </plurals>
+    <plurals name="channels_dayparts">
+        <item quantity="other">%1$d件の時間帯</item>
+    </plurals>
 </resources>

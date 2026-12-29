@@ -38,13 +38,11 @@ data class ChannelCard(
  */
 class HomeChannels(
     private val client: JellyfinClient,
-    now: () -> Instant = Instant::now,
+    private val clock: ServerClock = ServerClock(),
 ) {
     private val _cards = MutableStateFlow<List<ChannelCard>>(emptyList())
     val cards: StateFlow<List<ChannelCard>> = _cards.asStateFlow()
     private val loading = Mutex()
-
-    private val clock = ServerClock(now)
 
     /** Somebody else has signed in, or on another server. */
     fun clear() {
@@ -64,6 +62,7 @@ class HomeChannels(
         }
 
     private suspend fun cards(guide: List<ChannelGuide>): List<ChannelCard> {
+        client.checkSession()
         clock.setBy(guide)
         val time = clock.now()
         val onAir = guide.map { row -> row to row.programmes.filter { it.end > time }.sortedBy { it.start } }

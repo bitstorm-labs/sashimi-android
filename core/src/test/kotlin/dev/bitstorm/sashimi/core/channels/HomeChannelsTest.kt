@@ -20,7 +20,7 @@ private const val GUIDE = "GET /VirtualChannels/Guide"
 class HomeChannelsTest {
     private val server = StubServer()
 
-    private fun TestScope.channels() = HomeChannels(inlineClient(server)) { Noon.plusMillis(currentTime) }
+    private fun TestScope.channels() = HomeChannels(inlineClient(server), ServerClock { Noon.plusMillis(currentTime) })
 
     private fun guide(vararg channels: String) {
         server.routes[GUIDE] = 200 to channels.joinToString(prefix = "[", postfix = "]")
@@ -74,7 +74,7 @@ class HomeChannelsTest {
                 channel("two", programme("c", Noon.plusMinutes(3), 60, "Night Desk")),
             )
             for (minutes in listOf(-4L, 4L)) {
-                val home = HomeChannels(inlineClient(server)) { Noon.plusMinutes(minutes).plusMillis(currentTime) }
+                val home = HomeChannels(inlineClient(server), ServerClock { Noon.plusMinutes(minutes).plusMillis(currentTime) })
                 home.load()
                 val (one, two) = home.cards.value
                 assertEquals("The Tape", one.current?.title)

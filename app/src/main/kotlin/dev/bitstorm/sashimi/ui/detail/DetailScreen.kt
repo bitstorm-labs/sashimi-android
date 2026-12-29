@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.AddToQueue
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.CheckCircle
@@ -100,6 +101,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import dev.bitstorm.sashimi.R
+import dev.bitstorm.sashimi.core.channels.ChannelTitle
 import dev.bitstorm.sashimi.core.detail.DetailActions
 import dev.bitstorm.sashimi.core.detail.DetailMenuItem
 import dev.bitstorm.sashimi.core.detail.DetailRowButton
@@ -832,7 +834,17 @@ private fun DetailActionOverflow(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val editors = LocalItemEditors.current
-    val entries = DetailActions.moreMenu(item, online, isAdmin, hasEditor = editors != null, LocalItemServer.current.client.capabilities)
+    val mayManageChannels by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
+    val entries =
+        DetailActions.moreMenu(
+            item,
+            online,
+            isAdmin,
+            hasEditor = editors != null,
+            LocalItemServer.current.client.capabilities,
+            // The channels are the active server's, as [isAdmin] is.
+            managesChannels = isAdmin && mayManageChannels && editors != null,
+        )
     val requestMissing = LocalMissingSeasons.current
     if (entries.isEmpty() && requestMissing == null) return
 
@@ -857,6 +869,7 @@ private fun DetailActionOverflow(
                 when (entry) {
                     DetailMenuItem.GO_TO_SERIES -> stringResource(R.string.detail_go_to_series) to Icons.Filled.Tv
                     DetailMenuItem.GO_TO_SEASON -> goToSeasonWords(item).asString() to Icons.Filled.VideoLibrary
+                    DetailMenuItem.ADD_TO_CHANNEL -> stringResource(R.string.channels_add_title) to Icons.Filled.AddToQueue
                     DetailMenuItem.FAVORITE ->
                         (
                             if (isFavorite) {
@@ -882,6 +895,7 @@ private fun DetailActionOverflow(
                     when (entry) {
                         DetailMenuItem.GO_TO_SERIES -> item.seriesId?.let { onOpenDetail(it, libraryName) }
                         DetailMenuItem.GO_TO_SEASON -> item.seasonId?.let { onOpenDetail(it, libraryName) }
+                        DetailMenuItem.ADD_TO_CHANNEL -> ChannelTitle.of(item)?.let { editors?.channel?.invoke(it) }
                         DetailMenuItem.FAVORITE -> vm.toggleFavorite()
                         DetailMenuItem.FILE_INFO -> showFileInfo = true
                         DetailMenuItem.EDIT_METADATA -> editors?.metadata?.invoke(item)

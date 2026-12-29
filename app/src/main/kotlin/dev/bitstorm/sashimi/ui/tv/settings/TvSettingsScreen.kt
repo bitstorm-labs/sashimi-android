@@ -52,6 +52,7 @@ import dev.bitstorm.sashimi.ui.settings.ViewModeOptions
 import dev.bitstorm.sashimi.ui.settings.hasUnfinishedDownloads
 import dev.bitstorm.sashimi.ui.settings.serverRowDetail
 import dev.bitstorm.sashimi.ui.settings.worded
+import dev.bitstorm.sashimi.ui.tv.channels.TvChannelsPanel
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
 import dev.bitstorm.sashimi.ui.util.UiText
 import dev.bitstorm.sashimi.ui.util.asString
@@ -81,9 +82,15 @@ internal fun TvSettingsScreen(
     val playback = playbackRows(ServiceLocator.appSettings)
     val wrapped by ServiceLocator.wrapped.current.collectAsStateWithLifecycle()
     val capabilities by session.capabilities.collectAsStateWithLifecycle()
+    val managesChannels by ServiceLocator.channelManagement.isOffered.collectAsStateWithLifecycle()
     val general =
         generalRows(ServiceLocator.appSettings, capabilities.settingsSync) +
-            listOfNotNull(wrappedSettingRow(wrapped, resources, onOpenWrapped))
+            listOfNotNull(
+                wrappedSettingRow(wrapped, resources, onOpenWrapped),
+                TvSettingRow
+                    .Panel("manage_channels", resources.getString(R.string.channels_manage)) { onDone -> TvChannelsPanel(onDone = onDone) }
+                    .takeIf { managesChannels },
+            )
     // A read that failed at launch is tried again here, as on the phone. Without it an admin has no Dashboard.
     val isSignedIn by session.isAuthenticated.collectAsStateWithLifecycle()
     LaunchedEffect(isSignedIn) {

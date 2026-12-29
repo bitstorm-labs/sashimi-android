@@ -95,12 +95,15 @@ class TvDetailActions(
     val cardRows: (BaseItemDto) -> List<TvMenuRow> = { emptyList() },
     /** Add to List, over the page until it is done. Null where the title can't go on one. */
     val addToList: (@Composable (item: BaseItemDto, onDone: () -> Unit) -> Unit)? = null,
+    /** Add to Channel, over the page as well. The More menu only has it for who may do that. */
+    val addToChannel: @Composable (item: BaseItemDto, onDone: () -> Unit) -> Unit = { _, _ -> },
 )
 
 /** What the More menu can ask the page to show. */
 class TvDetailPrompts(
     val onFileInfo: () -> Unit,
     val onDelete: () -> Unit,
+    val onAddToChannel: () -> Unit = {},
 )
 
 /** The page's rows, top to bottom. */
@@ -124,6 +127,8 @@ private sealed interface Overlay {
     data object MarkSeason : Overlay
 
     data object AddToList : Overlay
+
+    data object AddToChannel : Overlay
 }
 
 private val PageStart = 70.dp
@@ -449,7 +454,7 @@ private fun Prompt(
 ) = when (overlay) {
     is Overlay.Card -> TvCardMenu(overlay.item.name, actions.cardRows(overlay.item), overlay.near, onClose)
     is Overlay.More -> {
-        val prompts = TvDetailPrompts(onFileInfo = { onShow(Overlay.FileInfo) }, onDelete = { onShow(Overlay.Delete) })
+        val prompts = TvDetailPrompts({ onShow(Overlay.FileInfo) }, { onShow(Overlay.Delete) }, { onShow(Overlay.AddToChannel) })
         // As it opened: a row that is known only later would move the others under the remote.
         val rows = remember(overlay) { actions.moreRows(item, prompts) }
         TvCardMenu(item.name, rows, overlay.near, onClose)
@@ -474,6 +479,7 @@ private fun Prompt(
             },
         )
     Overlay.AddToList -> actions.addToList?.invoke(item, onClose)
+    Overlay.AddToChannel -> actions.addToChannel(item, onClose)
     Overlay.MarkSeason -> {
         val action = SeasonPage.watchedAction(item, state.episodes)
         TvDialog(

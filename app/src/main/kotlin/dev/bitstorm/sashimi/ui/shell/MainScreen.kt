@@ -61,6 +61,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import dev.bitstorm.sashimi.MainActivity
+import dev.bitstorm.sashimi.core.channels.ChannelTitle
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkResolver
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.downloads.DownloadKey
@@ -86,7 +87,9 @@ import dev.bitstorm.sashimi.ui.cast.CastRouteScreen
 import dev.bitstorm.sashimi.ui.cast.OpenCastControls
 import dev.bitstorm.sashimi.ui.cast.PlayHereOrOnTv
 import dev.bitstorm.sashimi.ui.cast.rememberIsCasting
+import dev.bitstorm.sashimi.ui.channels.AddToChannelScreen
 import dev.bitstorm.sashimi.ui.channels.GuideScreen
+import dev.bitstorm.sashimi.ui.channels.ManageChannelsScreen
 import dev.bitstorm.sashimi.ui.channels.ReminderBanner
 import dev.bitstorm.sashimi.ui.components.ItemEditors
 import dev.bitstorm.sashimi.ui.components.LocalItemEditors
@@ -110,6 +113,7 @@ import dev.bitstorm.sashimi.ui.lists.ListsScreen
 import dev.bitstorm.sashimi.ui.lists.WatchlistAddScreen
 import dev.bitstorm.sashimi.ui.lists.WatchlistScreen
 import dev.bitstorm.sashimi.ui.lists.WatchlistTitleScreen
+import dev.bitstorm.sashimi.ui.nav.AddToChannelRoute
 import dev.bitstorm.sashimi.ui.nav.AdminActivityRoute
 import dev.bitstorm.sashimi.ui.nav.AdminHealthRoute
 import dev.bitstorm.sashimi.ui.nav.CastRoute
@@ -124,6 +128,7 @@ import dev.bitstorm.sashimi.ui.nav.LibrariesRoute
 import dev.bitstorm.sashimi.ui.nav.LibraryBrowseRoute
 import dev.bitstorm.sashimi.ui.nav.ListDetailRoute
 import dev.bitstorm.sashimi.ui.nav.ListsRoute
+import dev.bitstorm.sashimi.ui.nav.ManageChannelsRoute
 import dev.bitstorm.sashimi.ui.nav.PersonRoute
 import dev.bitstorm.sashimi.ui.nav.PlayerRoute
 import dev.bitstorm.sashimi.ui.nav.RecentlyAddedRoute
@@ -389,6 +394,11 @@ private fun AppShell(
                 val route = entry.toRoute<EditArtworkRoute>()
                 EditArtworkScreen(route.itemId, ItemType.valueOf(route.type), onBack = { navController.popBackStack() })
             }
+            composable<ManageChannelsRoute> { ManageChannelsScreen(onClose = { navController.popBackStack() }) }
+            composable<AddToChannelRoute> { entry ->
+                val route = entry.toRoute<AddToChannelRoute>()
+                AddToChannelScreen(ChannelTitle(route.itemId, route.name), onClose = { navController.popBackStack() })
+            }
             composable<ChannelGuideRoute> {
                 GuideScreen(
                     onWatch = {
@@ -397,6 +407,7 @@ private fun AppShell(
                     },
                     // The side menu's own page on wide layouts.
                     onBack = if (isCompact) ({ navController.popBackStack() }) else null,
+                    onManage = { navController.navigate(ManageChannelsRoute) },
                 )
             }
             composable<RequestsRoute> {
@@ -498,6 +509,7 @@ private fun AppShell(
                     onAddServer = { showAddServer = true },
                     onOpenRowOrder = { navController.navigate(HomeRowOrderRoute) },
                     onOpenServerDashboard = { navController.navigate(ServerDashboardRoute) },
+                    onOpenManageChannels = { navController.navigate(ManageChannelsRoute) },
                     onOpenServerPlugins = { navController.navigate(ServerPluginsRoute) },
                     onOpenRequestsSettings = { navController.navigate(RequestsSettingsRoute) },
                     onOpenWrapped = { navController.navigate(WrappedRoute()) },
@@ -630,6 +642,7 @@ private fun AppShell(
             ItemEditors(
                 metadata = { navController.navigate(EditMetadataRoute(it.id)) },
                 artwork = { item -> item.type?.let { navController.navigate(EditArtworkRoute(item.id, it.name)) } },
+                channel = { navController.navigate(AddToChannelRoute(it.id, it.name)) },
             )
         }
     val host: @Composable (Modifier) -> Unit = { hostModifier ->

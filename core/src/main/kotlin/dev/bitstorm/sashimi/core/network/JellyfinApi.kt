@@ -7,6 +7,7 @@ import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Tag
 import retrofit2.http.Url
@@ -39,6 +40,13 @@ interface JellyfinApi {
     suspend fun postEmpty(
         @Url url: String,
         @Header("Authorization") authorization: String,
+    ): Response<ResponseBody>
+
+    @PATCH
+    suspend fun patch(
+        @Url url: String,
+        @Header("Authorization") authorization: String,
+        @Body body: RequestBody,
     ): Response<ResponseBody>
 
     @HTTP(method = "DELETE", hasBody = false)

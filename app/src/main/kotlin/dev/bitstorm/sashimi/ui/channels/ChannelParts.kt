@@ -41,6 +41,7 @@ import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.channels.programmeDetail
 import dev.bitstorm.sashimi.core.time.ClockFormat
 import dev.bitstorm.sashimi.core.time.Ticks
+import dev.bitstorm.sashimi.di.ServiceLocator
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.util.Formatting
@@ -58,13 +59,13 @@ internal const val SECONDS_PER_MINUTE = 60L
 internal val LiveRed = Color(0xFFFF453A)
 internal val NewRed = Color(0xFFD32F2F)
 
-/** The time, again every [everyMs]. */
+/** The time by the server's clock, which the programmes go by, again every [everyMs]. */
 @Composable
 internal fun rememberNow(everyMs: Long): Instant =
-    produceState(Instant.now(), everyMs) {
+    produceState(ServiceLocator.serverClock.now(), everyMs) {
         while (true) {
             delay(everyMs)
-            value = Instant.now()
+            value = ServiceLocator.serverClock.now()
         }
     }.value
 

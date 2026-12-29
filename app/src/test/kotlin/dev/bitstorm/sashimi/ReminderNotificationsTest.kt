@@ -31,13 +31,16 @@ import java.time.ZoneId
 class ReminderNotificationsTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val start = Instant.now().plusSeconds(500)
+
+    /** A server whose clock is six minutes ahead of the device's. */
+    private val now = Instant.now().plusSeconds(360)
     private val reminder = ChannelReminder("alice", "0123456789abcdef0123456789abcdef", "Late Films", "Low Tide", start)
     private val manager = app.getSystemService(NotificationManager::class.java)
 
     @Test
     fun `a notification says what starts, and leads to the channel`() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        notify(app, reminder, use24Hour = true)
+        notify(app, reminder, use24Hour = true, now)
         val shown = shadowOf(manager).allNotifications.single()
         assertEquals("Low Tide", shown.extras.getString(Notification.EXTRA_TITLE))
         val at =
@@ -45,7 +48,7 @@ class ReminderNotificationsTest {
                 .ofPattern("HH:mm")
                 .format(start.atZone(ZoneId.systemDefault()))
         assertEquals("Starts at $at on Late Films.", shown.extras.getString(Notification.EXTRA_TEXT))
-        val untilTooLate = Duration.between(Instant.now(), start.plusSeconds(300)).toMillis()
+        val untilTooLate = Duration.between(now, start.plusSeconds(300)).toMillis()
         assertEquals("gone when it is too late to join", untilTooLate.toDouble(), shown.timeoutAfter.toDouble(), 60_000.0)
         val opens = shadowOf(shown.contentIntent).savedIntent
         assertEquals("sashimi://channel/0123456789abcdef0123456789abcdef", opens.dataString)
@@ -54,7 +57,7 @@ class ReminderNotificationsTest {
 
     @Test
     fun `without the permission there is none`() {
-        notify(app, reminder, use24Hour = true)
+        notify(app, reminder, use24Hour = true, now)
         assertEquals(0, shadowOf(manager).size())
     }
 

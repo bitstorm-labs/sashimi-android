@@ -2,4 +2,45 @@
 <resources>
     <string name="channels_reminder_starts_in_spoken">Beginnt in %1$s auf %2$s</string>
     <string name="channels_guide_load_failed">Das Programm konnte nicht geladen werden.</string>
+    <string name="channels_manage">Sender verwalten</string>
+    <string name="channels_add_title">Zum Sender hinzufügen</string>
+    <string name="channels_new">Neuer Sender</string>
+    <string name="channels_new_ellipsis">Neuer Sender…</string>
+    <string name="channels_name">Sendername</string>
+    <string name="channels_logo">Logo</string>
+    <string name="channels_no_logo">Kein Logo</string>
+    <string name="channels_starts_with">Beginnt mit</string>
+    <string name="channels_rules_elsewhere">Tageszeiten, Saisonzeiten und Genre-Regeln werden im Jellyfin-Dashboard bearbeitet.</string>
+    <string name="channels_rules_later">Tageszeiten, Saisonzeiten und Genre-Regeln kannst du später im Jellyfin-Dashboard hinzufügen.</string>
+    <string name="channels_which_daypart">In welchem Tagesabschnitt soll %1$s laufen?</string>
+    <string name="channels_added_here">Hier hinzugefügte Serien</string>
+    <string name="channels_nothing_added">Hier wurde noch nichts hinzugefügt.</string>
+    <string name="channels_by_rule">Läuft über eine Regel</string>
+    <string name="channels_pick_daypart">Geplant · Tageszeit wählen</string>
+    <string name="channels_all_day">Ganztägig</string>
+    <string name="channels_seasonal">Saisonal</string>
+    <string name="channels_via_rule">(über eine Regel)</string>
+    <string name="channels_via_named">(über %1$s)</string>
+    <string name="channels_also_airs">Läuft auch: %1$s – Regeln bearbeitest du im Jellyfin-Dashboard.</string>
+    <string name="channels_scheduled_summary">Geplant · %1$s · %2$s</string>
+    <string name="channels_remove_title">%1$s entfernen</string>
+    <string name="channels_delete">Sender löschen</string>
+    <string name="channels_delete_named">%1$s löschen?</string>
+    <string name="channels_delete_text">Der Sender und sein Programm werden von allen Geräten entfernt. Die Titel bleiben in deiner Mediathek.</string>
+    <string name="channels_off_air_title">%1$s aus dem Programm nehmen?</string>
+    <string name="channels_off_air_text">%1$s ist der letzte Titel auf %2$s und wird sonst von nichts gespeist, deshalb geht der Sender vom Netz.</string>
+    <string name="channels_change_failed">Der Sender konnte nicht aktualisiert werden.</string>
+    <string name="channels_load_failed">Sender konnten nicht geladen werden.</string>
+    <string name="channels_not_accepted">Der Server hat diese Änderung nicht akzeptiert.</string>
+    <string name="channels_not_admin">Nur Serveradministratoren können Sender verwalten.</string>
+    <string name="channels_plugin_too_old">Das Channels-Plugin dieses Servers kann Sender noch nicht verwalten. Aktualisiere das Plugin und versuche es erneut.</string>
+    <string name="channels_gone">Dieser Sender oder Titel existiert nicht mehr oder stammt aus einer im Dashboard festgelegten Regel.</string>
+    <plurals name="channels_titles_added">
+        <item quantity="one">%1$d Titel hinzugefügt</item>
+        <item quantity="other">%1$d Titel hinzugefügt</item>
+    </plurals>
+    <plurals name="channels_dayparts">
+        <item quantity="one">%1$d Tageszeit</item>
+        <item quantity="other">%1$d Tageszeiten</item>
+    </plurals>
 </resources>

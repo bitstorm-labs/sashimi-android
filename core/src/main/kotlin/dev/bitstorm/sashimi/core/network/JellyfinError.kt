@@ -30,6 +30,8 @@ sealed class JellyfinError(
 
     data class HttpError(
         val statusCode: Int,
+        /** Why, when the server says so in words for the viewer. */
+        val serverWords: String? = null,
     ) : JellyfinError(
             when (statusCode) {
                 401, 403 -> "Session expired. Please sign in again."

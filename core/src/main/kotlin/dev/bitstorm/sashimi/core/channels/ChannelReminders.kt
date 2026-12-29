@@ -37,7 +37,7 @@ interface ReminderAlarm {
     /** Whether a notification would be seen if it came now. */
     fun canNotify(): Boolean
 
-    /** Has [ChannelReminders.takeForNotification] called by [at], also when the app isn't running. Null takes that back. */
+    /** Has [ChannelReminders.takeForNotification] called by [at] on the device's clock, also when the app isn't running. Null takes that back. */
     fun set(at: Instant?)
 
     /** Where there are no notifications: only the open app tells. */
@@ -57,7 +57,8 @@ interface ReminderAlarm {
 class ChannelReminders(
     private val store: ReminderStore,
     private val alarm: ReminderAlarm = ReminderAlarm.None,
-    private val now: () -> Instant = Instant::now,
+    /** The programmes' times are the server's. */
+    private val clock: ServerClock = ServerClock(),
 ) {
     private var account: String? = null
     private var everybodys = store.load()
@@ -99,6 +100,9 @@ class ChannelReminders(
         changed()
     }
 
+    /** The server's clock turns out to differ from what the alarm was set by. */
+    fun clockChanged() = setAlarm()
+
     fun toggle(
         channel: VirtualChannel,
         programme: Programme,
@@ -120,6 +124,13 @@ class ChannelReminders(
     fun clearAll() {
         forget { true }
         save(everybodys.filterNot { it.account == account })
+    }
+
+    /** The channel is gone, for everybody. */
+    fun forgetChannel(channelId: String) {
+        val isOfIt = { it: ChannelReminder -> channelKey(it.channelId) == channelKey(channelId) }
+        forget(isOfIt)
+        save(everybodys.filterNot(isOfIt))
     }
 
     /** A player opens on [channelId]: nobody needs to be told about that one. */
@@ -157,7 +168,7 @@ class ChannelReminders(
 
     /** Time has passed, with the app on screen. */
     fun tick() {
-        val time = now()
+        val time = clock.now()
         forget { it.isOverAt(time) }
         if (everybodys.any { it.isOverAt(time) }) save(everybodys.filterNot { it.isOverAt(time) })
         val shown = _due.value
@@ -177,7 +188,7 @@ class ChannelReminders(
             setAlarm()
             return emptyList()
         }
-        val time = now()
+        val time = clock.now()
         val wanted = _reminders.value.filter { !it.isTold && !it.isOverAt(time) && time >= it.start - NOTIFICATION_LEAD }
         told(wanted)
         return wanted.filterNot { isInSmallWindow && isWatched(it) }
@@ -203,12 +214,12 @@ class ChannelReminders(
      * is there none for a time already past: it would do nothing, and be set again and again.
      */
     private fun setAlarm() {
-        val time = now()
+        val time = clock.now()
         val next =
             _reminders.value.firstOrNull {
                 !it.isTold && !it.isOverAt(time) && (time < it.start - NOTIFICATION_LEAD || !isOnScreen && alarm.canNotify())
             }
-        alarm.set(next?.let { it.start - NOTIFICATION_LEAD })
+        alarm.set(next?.let { clock.toDevice(it.start - NOTIFICATION_LEAD) })
     }
 
     companion object {

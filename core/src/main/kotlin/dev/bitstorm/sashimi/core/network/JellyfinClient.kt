@@ -10,8 +10,14 @@ import dev.bitstorm.sashimi.core.admin.SessionInfoDto
 import dev.bitstorm.sashimi.core.admin.SessionMessage
 import dev.bitstorm.sashimi.core.admin.SystemInfoDto
 import dev.bitstorm.sashimi.core.admin.SystemStorageDto
+import dev.bitstorm.sashimi.core.channels.ChannelChangeBody
 import dev.bitstorm.sashimi.core.channels.ChannelGuide
+import dev.bitstorm.sashimi.core.channels.ChannelItemBody
+import dev.bitstorm.sashimi.core.channels.ChannelMembership
 import dev.bitstorm.sashimi.core.channels.ChannelNowPlaying
+import dev.bitstorm.sashimi.core.channels.ManagedChannel
+import dev.bitstorm.sashimi.core.channels.NewChannelBody
+import dev.bitstorm.sashimi.core.channels.ProblemBody
 import dev.bitstorm.sashimi.core.channels.VirtualChannel
 import dev.bitstorm.sashimi.core.edit.ArtworkKind
 import dev.bitstorm.sashimi.core.edit.ItemArtwork
@@ -425,6 +431,7 @@ class JellyfinClient(
                         } else {
                             service.postEmpty(url, auth)
                         }
+                    "PATCH" -> service.patch(url, auth, jsonBody.orEmpty().toRequestBody(JSON_MEDIA_TYPE))
                     else -> throw JellyfinError.InvalidResponse
                 }
             } catch (e: CancellationException) {
@@ -1513,6 +1520,69 @@ class JellyfinClient(
         } catch (e: JellyfinError.HttpError) {
             if (e.statusCode == 404) missing else throw e
         }
+
+    // MARK: - Managing the channels (the Channels plugin from 0.11 on, administrators only)
+
+    /** A 404 is a server without the plugin, or with an older one. */
+    suspend fun getManagedChannels(): List<ManagedChannel> = decode(manageChannels("GET"))
+
+    /** Where a title airs, one answer for each daypart of each channel. */
+    suspend fun getChannelMembership(itemId: String): List<ChannelMembership> =
+        decode(manageChannels("GET", "/Membership", listOf("itemId" to itemId)))
+
+    /** The keys of the logos a channel can have. */
+    suspend fun getChannelLogoKeys(): List<String> = decode(execute("GET", "/VirtualChannels/Logos"))
+
+    /** With [seedItemId] on it from the start, when there is one. */
+    suspend fun createManagedChannel(
+        name: String,
+        logo: String?,
+        seedItemId: String?,
+    ): ManagedChannel = decode(manageChannels("POST", jsonBody = json.encodeToString(NewChannelBody(name, logo, seedItemId))))
+
+    /** Null leaves something as it is; an empty [logo] takes it away. */
+    suspend fun updateManagedChannel(
+        channelId: String,
+        name: String? = null,
+        logo: String? = null,
+    ): ManagedChannel = decode(manageChannels("PATCH", "/$channelId", jsonBody = json.encodeToString(ChannelChangeBody(name, logo))))
+
+    suspend fun deleteManagedChannel(channelId: String) {
+        manageChannels("DELETE", "/$channelId")
+    }
+
+    /** Without a [daypart] the server picks one. */
+    suspend fun addToChannel(
+        channelId: String,
+        itemId: String,
+        daypart: Int?,
+    ): ManagedChannel =
+        decode(manageChannels("POST", "/$channelId/Items", jsonBody = json.encodeToString(ChannelItemBody(itemId, daypart))))
+
+    suspend fun removeFromChannel(
+        channelId: String,
+        itemId: String,
+        daypart: Int?,
+    ): ManagedChannel =
+        decode(manageChannels("DELETE", "/$channelId/Items/$itemId", listOfNotNull(daypart?.let { "daypartIndex" to it.toString() })))
+
+    /** As [execute], with the plugin's own words on why it refused. */
+    private suspend fun manageChannels(
+        method: String,
+        path: String = "",
+        query: List<Pair<String, String>> = emptyList(),
+        jsonBody: String? = null,
+    ): String {
+        // Deleted or taken out twice, the second answer would say there is no such thing.
+        val response = send(method, "/VirtualChannels/Manage$path", query, jsonBody, mayRepeat = method == "GET")
+        if (response.isSuccessful) return response.body()?.string() ?: ""
+        val answer = response.errorBody()?.string().orEmpty()
+        val words = runCatchingCancellable { json.decodeFromString<ProblemBody>(answer).detail }.getOrNull()?.trim()
+        throw JellyfinError.HttpError(response.code(), words?.ifEmpty { null })
+    }
+
+    /** One of the server's logos by its key, whichever a season shows on the channel today. */
+    fun channelLogoUrl(key: String): String? = account.takeIf { it.server != null }?.buildUrl("/VirtualChannels/Logos/$key")
 
     /** Null for a channel without one. [inWhite] is the plain shape, to lay over a picture. */
     fun channelLogoUrl(

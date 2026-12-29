@@ -34,7 +34,7 @@ data class OnAir(
 /** Finds what the server's channels air, for a player that stays on one or goes from one to the next. */
 class ChannelTuner(
     private val client: JellyfinClient,
-    private val now: () -> Instant = Instant::now,
+    private val clock: ServerClock = ServerClock(),
     /** A clock that only goes forward. */
     private val elapsedMs: () -> Long,
 ) {
@@ -43,7 +43,9 @@ class ChannelTuner(
     private suspend fun channels(): List<VirtualChannel> = channels.ifEmpty { client.getVirtualChannels().also { channels = it } }
 
     /** Null when the channel is off the air. Throws when the server doesn't say. */
-    suspend fun tune(channelId: String): TunedChannel? = client.getChannelNowPlaying(channelId)?.let { found(channelId, it) }
+    suspend fun tune(channelId: String): TunedChannel? = nowPlaying(channelId)?.let { found(channelId, it) }
+
+    private suspend fun nowPlaying(channelId: String) = client.getChannelNowPlaying(channelId)?.also(clock::setBy)
 
     private suspend fun found(
         channelId: String,
@@ -78,24 +80,35 @@ class ChannelTuner(
      */
     suspend fun next(last: TunedChannel): TunedChannel? {
         if (last.now.isBreak) {
-            // The server's clock isn't the device's: asked now and then, and never without a pause.
-            val left = Duration.between(now(), last.now.start).toMillis()
+            // A break doesn't say what time it is for the server, but another channel in the guide can.
+            if (clock.isAhead.value == null) guide()
+            // Even so it is asked now and then, and never without a pause.
+            val left = Duration.between(clock.now(), last.now.start).toMillis()
             delay(left.coerceIn(BREAK_ASK_MIN_MS, BREAK_ASK_MAX_MS))
         }
         var tries = 0
         while (true) {
-            val playing = client.getChannelNowPlaying(last.channel.id) ?: return null
+            val playing = nowPlaying(last.channel.id) ?: return null
             val hasMovedOn = last.now.isBreak || playing.isBreak || playing.itemId != last.now.itemId || playing.start != last.now.start
             if (hasMovedOn || ++tries > BOUNDARY_TRIES) return found(last.channel.id, playing)
             delay(playing.left.toMillis().coerceIn(0, BOUNDARY_MAX_MS - MS_PER_SECOND) + MS_PER_SECOND)
         }
     }
 
+    /** Empty when the server doesn't say. */
+    private suspend fun guide(): List<ChannelGuide> =
+        runCatchingCancellable { client.getChannelGuide(GUIDE_HOURS) }.getOrDefault(emptyList()).also(clock::setBy)
+
+    /** What is on [tuned] by the server's clock, in [known] or else asked for again. */
+    suspend fun onAir(
+        tuned: TunedChannel,
+        known: OnAir?,
+    ): OnAir = known?.takeIf { clock.now() < it.end } ?: onAir(tuned)
+
     /** For the bar. Without the guide it still says what plays. */
     suspend fun onAir(tuned: TunedChannel): OnAir {
         val programmes =
-            runCatchingCancellable { client.getChannelGuide(GUIDE_HOURS) }
-                .getOrDefault(emptyList())
+            guide()
                 .firstOrNull { tuned.channel.isSameAs(it.id) }
                 ?.programmes
                 .orEmpty()

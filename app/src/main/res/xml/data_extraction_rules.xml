@@ -31,6 +31,8 @@
   6. sashimi_plex_downloads.xml is what a Plex server prepares for this device's
      download list, which does not travel either (3).
 
+  7. sashimi_server_clock.xml is how far this device's clock is from the server's.
+
   Settings are still backed up, which is the part a user actually wants
   restored.
 -->
@@ -47,6 +49,7 @@
         <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
         <exclude domain="sharedpref" path="sashimi_plex_downloads.xml" />
         <exclude domain="sharedpref" path="sashimi_cast.xml" />
+        <exclude domain="sharedpref" path="sashimi_server_clock.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="sashimi_tokens.xml" />
@@ -60,5 +63,6 @@
         <exclude domain="sharedpref" path="sashimi_plex_subtitles.xml" />
         <exclude domain="sharedpref" path="sashimi_plex_downloads.xml" />
         <exclude domain="sharedpref" path="sashimi_cast.xml" />
+        <exclude domain="sharedpref" path="sashimi_server_clock.xml" />
     </device-transfer>
 </data-extraction-rules>

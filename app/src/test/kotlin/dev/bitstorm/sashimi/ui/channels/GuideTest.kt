@@ -108,6 +108,12 @@ class GuideTest {
     }
 
     @Test
+    fun `TalkBack says what kind of programme it is in words`() {
+        show()
+        card("Late Films, Night Desk, 1980, ").assertIsDisplayed()
+    }
+
+    @Test
     fun `a reminder is set and taken back from the sheet, and listed above the guide`() {
         show()
         compose.onNodeWithText("Reminders", substring = true).assertDoesNotExist()

@@ -26,6 +26,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -37,7 +38,7 @@ import java.util.Locale
 class GuideViewModel(
     private val client: JellyfinClient = ServiceLocator.jellyfin,
 ) : ViewModel() {
-    val guide = ProgrammeGuide(client)
+    val guide = ProgrammeGuide(client, ServiceLocator.serverClock)
 
     /** Null is now, and stays now as time passes. */
     var jump by mutableStateOf<GuideJump?>(null)
@@ -60,6 +61,11 @@ class GuideViewModel(
         viewModelScope.launch { guide.load() }
     }
 
+    /** For as long as the guide is in sight: again whenever somebody changes the channels in the app. */
+    suspend fun keepUpWithChanges() {
+        ServiceLocator.channelManagement.changes.collect { guide.load() }
+    }
+
     /** For its picture and story. Without them there is still the guide's own word on it. */
     suspend fun item(id: String): BaseItemDto? = runCatchingCancellable { client.getItem(id) }.getOrNull()
 }
@@ -71,6 +77,7 @@ internal fun rememberGuide(): GuideViewModel {
     val vm: GuideViewModel = viewModel(key = "guide-$account")
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(vm) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { vm.guide.keepCurrent() } }
+    LaunchedEffect(vm) { vm.keepUpWithChanges() }
     return vm
 }
 
@@ -190,7 +197,7 @@ internal fun Programme.spoken(
     listOfNotNull(
         channel.name,
         title,
-        detail,
+        detail?.words(resources.episodeLetters()),
         resources.getString(R.string.player_guide_new_spoken).takeIf { isNew },
         airsSpoken(now, use24Hour, resources = resources),
     ).joinToString(", ")
