@@ -131,7 +131,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
 data class PlayerUiState(
@@ -604,7 +603,9 @@ class PlayerViewModel(
     }
 
     // MARK: Channels (above init, which starts the first one)
-    private val tuner by lazy { ChannelTuner(client.requireJellyfin()) { android.os.SystemClock.elapsedRealtime() } }
+    private val tuner by lazy {
+        ChannelTuner(client.requireJellyfin(), ServiceLocator.serverClock) { android.os.SystemClock.elapsedRealtime() }
+    }
 
     /** What the channel has on. */
     private var tuned: TunedChannel? = null
@@ -2510,8 +2511,7 @@ class PlayerViewModel(
         channelBar?.cancel()
         channelBar =
             scope.launch {
-                val known = _channel.value?.onAir?.takeIf { Instant.now() < it.end }
-                val onAir = known ?: tuner.onAir(shown)
+                val onAir = tuner.onAir(shown, known = _channel.value?.onAir)
                 _channel.update { it?.copy(onAir = onAir) }
                 _state.first { !it.isLoading && !it.showPlayButton }
                 delay(readingTime(CHANNEL_BAR_MS))

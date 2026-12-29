@@ -6,10 +6,12 @@ import dev.bitstorm.sashimi.core.model.EpisodeLetters
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,7 +19,13 @@ import org.junit.Test
 class ChannelTunerTest {
     private val server = StubServer().apply { has("a", "b") }
 
-    private fun TestScope.tuner() = ChannelTuner(inlineClient(server), { Noon.plusMillis(currentTime) }, { currentTime })
+    /** With a device whose clock says noon as the test begins, and [wrongBySeconds] more. */
+    private fun TestScope.tuner(wrongBySeconds: Long = 0) =
+        ChannelTuner(inlineClient(server), ServerClock { Noon.plusSeconds(wrongBySeconds).plusMillis(currentTime) }) { currentTime }
+
+    private fun guide(vararg channels: String) {
+        server.routes["GET /VirtualChannels/Guide"] = 200 to channels.joinToString(prefix = "[", postfix = "]")
+    }
 
     @Test
     fun `a channel is joined where the broadcast is, and that goes on by itself`() =
@@ -90,6 +98,71 @@ class ChannelTunerTest {
             val tuner = tuner()
             tuner.next(tuner.tune("one")!!)
             assertEquals(2_000L, currentTime)
+        }
+
+    @Test
+    fun `a break ends when the programme starts by the server's clock, whatever the device's says`() =
+        runTest {
+            for (wrongBySeconds in listOf(-60L, 60L)) {
+                val began = currentTime
+                val pause = playing("b", Noon.plusSeconds(8), 30, isBreak = true)
+                server.airs("one", pause, playing("b", Noon.plusSeconds(8), 30))
+                // Only another channel gives away what time it is.
+                guide(
+                    channel("one", programme("b", Noon.plusSeconds(8), 30)),
+                    channel("two", programme("a", Noon, 9, offsetSeconds = 60.0)),
+                )
+                val tuner = tuner(wrongBySeconds - began / 1_000)
+                assertEquals(false, tuner.next(tuner.tune("one")!!)!!.now.isBreak)
+                assertEquals("a device off by $wrongBySeconds s", 8_000L, currentTime - began)
+            }
+        }
+
+    @Test
+    fun `a break that follows a programme needs no guide to know the time`() =
+        runTest {
+            val pause = playing("b", Noon.plusSeconds(8), 30, isBreak = true)
+            server.airs("one", playing("a", Noon.minusSeconds(60), 1, offsetSeconds = 60.0), pause, playing("b", Noon.plusSeconds(8), 30))
+            val tuner = tuner(wrongBySeconds = 60)
+            val inBreak = tuner.next(tuner.tune("one")!!)!!
+            tuner.next(inBreak)
+            assertEquals(8_000L, currentTime)
+            assertEquals(0, server.calls("GET /VirtualChannels/Guide").size)
+        }
+
+    @Test
+    fun `the wait at a programme's end goes by the server's clock`() =
+        runTest {
+            for (wrongBySeconds in listOf(-60L, 60L)) {
+                val began = currentTime
+                server.airs(
+                    "one",
+                    playing("a", Noon, 1),
+                    playing("a", Noon, 1, offsetSeconds = 58.0),
+                    playing("b", Noon.plusMinutes(1), 30),
+                )
+                val tuner = tuner(wrongBySeconds)
+                assertEquals("b", tuner.next(tuner.tune("one")!!)!!.item.id)
+                assertEquals("a device off by $wrongBySeconds s", 3_000L, currentTime - began)
+            }
+        }
+
+    @Test
+    fun `the bar names what is on by the server's clock`() =
+        runTest {
+            server.airs("one", playing("a", Noon, 30, offsetSeconds = 1_740.0))
+            guide(channel("one", programme("a", Noon.plusMinutes(29), 1, "The Tape", offsetSeconds = 1_740.0)))
+            for (wrongBySeconds in listOf(-120L, 120L)) {
+                server.airs("one", playing("a", Noon, 30, offsetSeconds = 1_740.0))
+                val tuner = tuner(29 * 60 + wrongBySeconds)
+                val tuned = tuner.tune("one")!!
+                val known = tuner.onAir(tuned)
+                assertSame("a minute left of it", known, tuner.onAir(tuned, known))
+                val calls = server.calls("GET /VirtualChannels/Guide").size
+                advanceTimeBy(60_001)
+                tuner.onAir(tuned, known)
+                assertEquals("over, so asked again", calls + 1, server.calls("GET /VirtualChannels/Guide").size)
+            }
         }
 
     @Test

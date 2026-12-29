@@ -23,6 +23,7 @@ import dev.bitstorm.sashimi.core.cast.endLastCast
 import dev.bitstorm.sashimi.core.channels.ChannelReminders
 import dev.bitstorm.sashimi.core.channels.HomeChannels
 import dev.bitstorm.sashimi.core.channels.ReminderAlarm
+import dev.bitstorm.sashimi.core.channels.ServerClock
 import dev.bitstorm.sashimi.core.deeplink.DeepLinkTarget
 import dev.bitstorm.sashimi.core.deeplink.PendingDeepLink
 import dev.bitstorm.sashimi.core.downloads.DownloadDatabase
@@ -83,6 +84,7 @@ import dev.bitstorm.sashimi.core.session.PrefsPlexPutBackStore
 import dev.bitstorm.sashimi.core.session.PrefsRecentSearchStore
 import dev.bitstorm.sashimi.core.session.PrefsReminderStore
 import dev.bitstorm.sashimi.core.session.PrefsSeerrSettingsStore
+import dev.bitstorm.sashimi.core.session.PrefsServerClockStore
 import dev.bitstorm.sashimi.core.session.PrefsServerStore
 import dev.bitstorm.sashimi.core.session.PrefsTrackMemoryStore
 import dev.bitstorm.sashimi.core.session.PrefsWrappedHomeRowStore
@@ -267,8 +269,12 @@ object ServiceLocator {
      */
     val wrapped: WrappedService by lazy { WrappedService(jellyfin) }
 
+    /** The active server's time, by which its channels run. */
+    var serverClock: ServerClock = ServerClock()
+        private set
+
     /** What the active server's channels have on. */
-    val channels: HomeChannels by lazy { HomeChannels(jellyfin) }
+    val channels: HomeChannels by lazy { HomeChannels(jellyfin, serverClock) }
 
     /** "Remind Me" in the channels' guide. For the main thread. */
     lateinit var reminders: ChannelReminders
@@ -277,6 +283,7 @@ object ServiceLocator {
     /** Shows the signed-in account's reminders, once it is known whose that is. */
     suspend fun useReminderAccount() {
         session.isRestoring.first { !it }
+        serverClock.useAccount(accountKey())
         reminders.useAccount(accountKey())
     }
 
@@ -514,6 +521,7 @@ object ServiceLocator {
                 }
             }
         }
+        serverClock = ServerClock(PrefsServerClockStore(app))
         startWrapped(app)
         startReminders(app)
         networkMonitor = NetworkMonitor(app)
@@ -678,8 +686,9 @@ object ServiceLocator {
         val isTv =
             dev.bitstorm.sashimi.ui.util
                 .isTelevision(app)
-        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm.None else AndroidReminderAlarm(app))
+        reminders = ChannelReminders(PrefsReminderStore(app), if (isTv) ReminderAlarm.None else AndroidReminderAlarm(app), serverClock)
         appScope.launch(Dispatchers.Main) { sessionSnapshots.collect { useReminderAccount() } }
+        appScope.launch(Dispatchers.Main) { serverClock.isAhead.collect { reminders.clockChanged() } }
     }
 
     /**

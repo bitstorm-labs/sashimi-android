@@ -22,9 +22,8 @@ data class GuideState(
 /** What the server's channels have on, for the week to come. */
 class ProgrammeGuide(
     private val client: JellyfinClient,
-    now: () -> Instant = Instant::now,
+    private val clock: ServerClock = ServerClock(),
 ) {
-    private val clock = ServerClock(now)
     private val _state = MutableStateFlow(GuideState())
     val state: StateFlow<GuideState> = _state.asStateFlow()
 

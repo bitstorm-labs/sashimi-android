@@ -37,7 +37,7 @@ import java.util.Locale
 class GuideViewModel(
     private val client: JellyfinClient = ServiceLocator.jellyfin,
 ) : ViewModel() {
-    val guide = ProgrammeGuide(client)
+    val guide = ProgrammeGuide(client, ServiceLocator.serverClock)
 
     /** Null is now, and stays now as time passes. */
     var jump by mutableStateOf<GuideJump?>(null)

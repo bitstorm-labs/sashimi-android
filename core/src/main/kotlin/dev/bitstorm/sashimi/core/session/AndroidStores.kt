@@ -7,6 +7,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
 import dev.bitstorm.sashimi.core.channels.ReminderStore
+import dev.bitstorm.sashimi.core.channels.ServerClockStore
 import dev.bitstorm.sashimi.core.downloads.DownloadFoldStore
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesPersistence
 import dev.bitstorm.sashimi.core.downloads.KeepNextEpisodesSetting
@@ -23,6 +24,7 @@ import dev.bitstorm.sashimi.core.server.ServerKind
 import dev.bitstorm.sashimi.core.wrapped.WrappedHomeRowStore
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.time.Duration
 
 /**
  * SharedPreferences-backed [ServerStore]. The server list is non-secret
@@ -323,6 +325,34 @@ class PrefsReminderStore(
     companion object {
         private const val PREFS_NAME = "sashimi_channel_reminders"
         private const val KEY_REMINDERS = "reminders"
+    }
+}
+
+/** SharedPreferences-backed [ServerClockStore], for the last account only. */
+class PrefsServerClockStore(
+    context: Context,
+) : ServerClockStore {
+    private val prefs: SharedPreferences =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun load(account: String): Duration? =
+        if (prefs.getString(KEY_ACCOUNT, null) == account) Duration.ofMillis(prefs.getLong(KEY_AHEAD_MS, 0)) else null
+
+    override fun save(
+        account: String,
+        isAhead: Duration,
+    ) {
+        prefs
+            .edit()
+            .putString(KEY_ACCOUNT, account)
+            .putLong(KEY_AHEAD_MS, isAhead.toMillis())
+            .apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "sashimi_server_clock"
+        private const val KEY_ACCOUNT = "account"
+        private const val KEY_AHEAD_MS = "ahead_ms"
     }
 }
 

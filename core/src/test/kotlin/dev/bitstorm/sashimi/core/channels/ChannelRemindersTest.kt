@@ -30,7 +30,9 @@ class ChannelRemindersTest {
             }
         }
 
-    private fun reminders(account: String? = "alice") = ChannelReminders(store, alarm) { time }.also { it.useAccount(account) }
+    private val clock = ServerClock { time }
+
+    private fun reminders(account: String? = "alice") = ChannelReminders(store, alarm, clock).also { it.useAccount(account) }
 
     private fun ChannelReminders.set(
         channel: String,
@@ -264,6 +266,49 @@ class ChannelRemindersTest {
         alarms.clear()
         reminders.isOnScreen = false
         assertEquals(listOf<Instant?>(Noon.plusMinutes(20)), alarms)
+        assertEquals(listOf("Film a 30"), reminders.takeForNotification().map { it.title })
+    }
+
+    /** The device's clock is [minutes] ahead, and an answer of the server's has given that away. */
+    private fun deviceIsAhead(minutes: Long) {
+        time = Noon.plusMinutes(minutes)
+        clock.setBy(listOf(ChannelGuide("a", "Late Films", programmes = listOf(Programme("on", Noon, Noon.plusMinutes(9), 60.0)))))
+    }
+
+    @Test
+    fun `with a clock that is ahead, what is about to start can still be asked for`() {
+        deviceIsAhead(6)
+        val reminders = reminders()
+        reminders.set("a", 1)
+        reminders.tick()
+        assertEquals("Film a 1", reminders.due.value?.title)
+        assertEquals(listOf("Film a 1"), reminders.titles())
+    }
+
+    @Test
+    fun `it is due by the server's clock`() {
+        for (ahead in listOf(-6L, 6L)) {
+            deviceIsAhead(ahead)
+            val reminders = reminders()
+            reminders.clearAll()
+            reminders.set("a", 30)
+            assertNull("too early", reminders.dueAt(24 + ahead))
+            assertEquals("Film a 30", reminders.dueAt(25 + ahead))
+            assertNull("too late", reminders.dueAt(35 + ahead))
+        }
+    }
+
+    @Test
+    fun `the alarm is set by the device's clock, and again once the difference is known`() {
+        val reminders = reminders()
+        reminders.set("a", 30)
+        assertEquals(Noon.plusMinutes(20), alarms.last())
+        for (ahead in listOf(-6L, 6L)) {
+            deviceIsAhead(ahead)
+            reminders.clockChanged()
+            assertEquals(Noon.plusMinutes(20 + ahead), alarms.last())
+        }
+        time = Noon.plusMinutes(26)
         assertEquals(listOf("Film a 30"), reminders.takeForNotification().map { it.title })
     }
 
