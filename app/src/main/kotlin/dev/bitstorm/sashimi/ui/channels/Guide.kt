@@ -26,6 +26,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.network.JellyfinClient
 import dev.bitstorm.sashimi.core.util.runCatchingCancellable
 import dev.bitstorm.sashimi.di.ServiceLocator
+import dev.bitstorm.sashimi.ui.util.episodeLetters
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -190,7 +191,7 @@ internal fun Programme.spoken(
     listOfNotNull(
         channel.name,
         title,
-        detail,
+        detail?.words(resources.episodeLetters()),
         resources.getString(R.string.player_guide_new_spoken).takeIf { isNew },
         airsSpoken(now, use24Hour, resources = resources),
     ).joinToString(", ")
