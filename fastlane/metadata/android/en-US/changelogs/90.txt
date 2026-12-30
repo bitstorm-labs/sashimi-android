@@ -1,0 +1,3 @@
+• Settings now belong to each account: on a shared device, one person's changes no longer reach another person's account.
+• The order of your Home rows is kept per account, and stays when you sign out and in again.
+• If a setting already changed for the wrong person, change it back once.
