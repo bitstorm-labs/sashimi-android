@@ -76,6 +76,12 @@ class VideoViewModeStore(
         _sessionMode.value = null
     }
 
+    /** Somebody else is signed in: their saved default, and no pick yet. */
+    fun reload() {
+        _defaultMode.value = VideoViewMode.fromKey(persistence.load())
+        _sessionMode.value = null
+    }
+
     /** "Use for All Videos": the active mode becomes the saved default. */
     fun useForAllVideos() = setDefault(activeMode)
 

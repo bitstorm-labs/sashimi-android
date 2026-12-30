@@ -30,7 +30,7 @@ class HomeRowAccountsTest {
 
     @Test
     fun `switching servers and back keeps the first server's library rows, order and toggles`() {
-        val settings = HomeRowSettings(PrefsHomeRowStore(ctx) { account }) { account }
+        val settings = HomeRowSettings(PrefsHomeRowStore(ctx, { account })) { account }
         settings.updateLibraries(listOf(lib("a-movies", "Movies"), lib("a-shows", "Shows")))
         settings.moveRow("a-shows", "a-movies")
         settings.toggleRow("a-movies")
@@ -54,7 +54,7 @@ class HomeRowAccountsTest {
 
     @Test
     fun `a reconcile that beats the account change still edits the right account`() {
-        val settings = HomeRowSettings(PrefsHomeRowStore(ctx) { account }) { account }
+        val settings = HomeRowSettings(PrefsHomeRowStore(ctx, { account })) { account }
         settings.updateLibraries(listOf(lib("a-movies", "Movies")))
 
         // Server B's libraries arrive before anything called accountChanged().
@@ -69,11 +69,11 @@ class HomeRowAccountsTest {
     @Test
     fun `an account with no order of its own starts from the one saved before per-account orders`() {
         // What earlier versions saved: one device-wide order.
-        val legacy = HomeRowSettings(PrefsHomeRowStore(ctx) { null })
+        val legacy = HomeRowSettings(PrefsHomeRowStore(ctx, { null }))
         legacy.updateLibraries(listOf(lib("a-movies", "Movies"), lib("a-shows", "Shows")))
         legacy.moveRow("a-shows", "a-movies")
 
-        val upgraded = HomeRowSettings(PrefsHomeRowStore(ctx) { account }) { account }
+        val upgraded = HomeRowSettings(PrefsHomeRowStore(ctx, { account })) { account }
 
         assertEquals(listOf("a-shows", "a-movies"), libraryIds(upgraded))
     }

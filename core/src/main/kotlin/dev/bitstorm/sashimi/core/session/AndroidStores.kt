@@ -3,6 +3,7 @@ package dev.bitstorm.sashimi.core.session
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.UserManager
+import androidx.core.content.edit
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dev.bitstorm.sashimi.core.channels.ChannelReminder
@@ -253,20 +254,23 @@ internal class PrefsTokenStoreFailureLedger(
 
 /**
  * SharedPreferences-backed [HomeRowStore] — the Home row order/visibility, one
- * per signed-in account ([account], server + user; #318). An account with no
- * order of its own yet starts from the device-wide one earlier versions saved,
- * which is left in place for the next new account.
+ * per signed-in account ([account], server + user; #318). The device-wide one
+ * earlier versions saved goes, once, to the accounts there were then. One added
+ * later starts from the defaults: that order is somebody else's.
  */
 class PrefsHomeRowStore(
     context: Context,
     private val account: () -> String? = { null },
+    /** The same for every saved server. */
+    private val savedAccounts: () -> List<String> = { emptyList() },
 ) : HomeRowStore {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
 
     override fun load(): List<HomeRowConfig>? {
-        val raw = prefs.getString(key(), null) ?: prefs.getString(KEY_ROWS, null) ?: return null
+        account()?.let(::shareUnattributed)
+        val raw = prefs.getString(key(), null) ?: return null
         return runCatching { json.decodeFromString<List<HomeRowConfig>>(raw) }.getOrNull()
     }
 
@@ -274,11 +278,25 @@ class PrefsHomeRowStore(
         prefs.edit().putString(key(), json.encodeToString(rows)).apply()
     }
 
+    private fun shareUnattributed(current: String) {
+        if (prefs.getBoolean(KEY_PER_ACCOUNT, false)) return
+        val rows = prefs.getString(KEY_ROWS, null)
+        prefs.edit(commit = true) {
+            if (rows != null) {
+                (savedAccounts().toSet() + current)
+                    .filter { !prefs.contains("$KEY_ROWS.$it") }
+                    .forEach { putString("$KEY_ROWS.$it", rows) }
+            }
+            putBoolean(KEY_PER_ACCOUNT, true)
+        }
+    }
+
     private fun key(): String = account()?.let { "$KEY_ROWS.$it" } ?: KEY_ROWS
 
     companion object {
         private const val PREFS_NAME = "sashimi_home_rows"
         private const val KEY_ROWS = "homeRowOrder"
+        private const val KEY_PER_ACCOUNT = "rowsPerAccount"
     }
 }
 

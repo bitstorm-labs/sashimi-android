@@ -18,22 +18,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** In-memory settings: values as JSON, with the explicitly set keys tracked. */
+/** In-memory settings: values as JSON. */
 internal class FakeSyncedSettings(
     override val keys: List<String> = SettingsSyncSchema.ANDROID_KEYS,
 ) : SyncedSettings {
     val values = mutableMapOf<String, JsonElement>()
-    val explicit = mutableSetOf<String>()
     val applied = mutableListOf<Pair<String, JsonElement>>()
-
-    override fun explicitlySet(): Set<String> = explicit
 
     override fun value(
         key: String,
@@ -260,19 +256,17 @@ class SettingsSyncServiceTest {
         }
 
     @Test
-    fun `V10 first run seeds explicitly set keys with stamp 1 and leaves defaults out`() =
+    fun `V10 a first run writes nothing, whoever set what is on the device`() =
         runTest {
             state.stampMap = null
             settings.values["autoSkipIntro"] = JsonPrimitive(true)
             settings.values["showQualityBadges"] = JsonPrimitive(true)
-            settings.explicit += "autoSkipIntro"
             serve()
 
             service(this).reconcile()
 
-            assertEquals(StampedValue(JsonPrimitive(true), 1), postedEntry("autoSkipIntro"))
-            assertFalse("showQualityBadges" in postedCustom())
-            assertEquals(mapOf("autoSkipIntro" to 1L), state.stampMap)
+            assertTrue(stub.calls(post).isEmpty())
+            assertNull(state.stampMap)
         }
 
     @Test

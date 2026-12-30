@@ -410,6 +410,9 @@ object ServiceLocator {
         return "$server/$user"
     }
 
+    /** [accountKey] of every saved server. */
+    private fun savedAccountKeys(): List<String> = session.servers.value.map { "${it.id}/${it.userId}" }
+
     fun init(context: Context) {
         if (::client.isInitialized) return
         val app = context.applicationContext
@@ -483,10 +486,9 @@ object ServiceLocator {
                 servers.firstOrNull { isSignedIn && it.id == id }?.kind ?: ServerKind.JELLYFIN
             }.collect { ServerAccent.kind = it }
         }
-        val homeRowStore = PrefsHomeRowStore(app, ::accountKey)
         homeRowSettings =
             HomeRowSettings(
-                SyncingHomeRowStore(homeRowStore) { key ->
+                SyncingHomeRowStore(PrefsHomeRowStore(app, ::accountKey, ::savedAccountKeys)) { key ->
                     if (::settingsSync.isInitialized && offers { settingsSync }) settingsSync.localChanged(key)
                 },
                 ::accountKey,
@@ -503,8 +505,14 @@ object ServiceLocator {
         continueWatchingHides = ContinueWatchingHides(PrefsHiddenSeriesStore(app))
         recentSearchStore = RecentSearchStore(PrefsRecentSearchStore(app))
         trackMemory = TrackMemory(PrefsTrackMemoryStore(app))
-        appSettings = AppSettings(app, serverIds = { session.servers.value.map { it.id } })
-        startSettingsSync(app, homeRowStore)
+        appSettings =
+            AppSettings(
+                app,
+                serverIds = { session.servers.value.map { it.id } },
+                account = ::accountKey,
+                savedAccounts = ::savedAccountKeys,
+            )
+        startSettingsSync(app)
         seerr =
             SeerrSession(
                 settings = seerrSettings,
@@ -714,18 +722,17 @@ object ServiceLocator {
      * Settings sync: a change in the app is pushed; the app coming to the
      * foreground, signing in and switching server or user reconcile.
      */
-    private fun startSettingsSync(
-        app: Context,
-        homeRowStore: PrefsHomeRowStore,
-    ) {
+    private fun startSettingsSync(app: Context) {
         settingsSync =
             SettingsSyncService(
                 transport = JellyfinSettingsSyncTransport(jellyfin),
-                local = AppSyncedSettings(appSettings, homeRowSettings, homeRowStore::load),
+                local = AppSyncedSettings(appSettings, homeRowSettings),
                 state = PrefsSettingsSyncState(app, ::accountKey),
                 scope = appScope,
                 main = Dispatchers.Main,
             )
+        // Every account, one on a server without settings sync too: what it changes is its own.
+        appScope.launch(Dispatchers.Main) { sessionSnapshots.collect { appSettings.accountChanged() } }
         appSettings.onSyncedSettingChanged = { key -> if (offers { settingsSync }) settingsSync.localChanged(key) }
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {

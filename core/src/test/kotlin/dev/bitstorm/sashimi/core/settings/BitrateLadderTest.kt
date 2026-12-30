@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -114,10 +113,12 @@ class BitrateLadderTest {
                     override fun save(rows: List<HomeRowConfig>) = Unit
                 },
             )
-        val synced = AppSyncedSettings(settings, rows) { null }
+        val synced = AppSyncedSettings(settings, rows)
         synced.apply("maxBitrate", JsonPrimitive(10_000_000), 5, emptyMap())
         assertEquals(0, settings.maxBitrate.value)
+        var reported: String? = null
+        settings.onSyncedSettingChanged = { reported = it }
         settings.setMaxBitrate(8_000_000)
-        assertTrue("maxBitrate" !in synced.explicitlySet())
+        assertNull(reported)
     }
 }

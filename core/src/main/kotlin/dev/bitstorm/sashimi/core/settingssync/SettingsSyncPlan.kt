@@ -60,9 +60,4 @@ object SettingsSyncRules {
         val entry = StampedValueCodec.decode(raw) ?: return true
         return stamp > entry.t
     }
-
-    /** First run after the upgrade: every explicitly set key gets stamp 1, defaults get none. */
-    fun seed(explicitlySet: Set<String>): Map<String, Long> = explicitlySet.associateWith { SEED_STAMP }
-
-    const val SEED_STAMP = 1L
 }

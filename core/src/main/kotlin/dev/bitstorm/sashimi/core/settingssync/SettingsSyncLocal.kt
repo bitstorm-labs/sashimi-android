@@ -44,25 +44,12 @@ object SettingsSyncSuppression {
 class AppSyncedSettings(
     private val settings: AppSettings,
     private val homeRows: HomeRowSettings,
-    /** The saved row order, or null when nothing was ever saved. */
-    private val savedRows: () -> List<HomeRowConfig>?,
 ) : SyncedSettings {
     override val keys: List<String> = SettingsSyncSchema.ANDROID_KEYS
 
-    override fun explicitlySet(): Set<String> {
-        val set =
-            keys
-                .filter {
-                    it != SettingsSyncSchema.HOME_ROWS &&
-                        it != SettingsSyncSchema.SIDE_MENU &&
-                        settings.isStored(
-                            it,
-                        )
-                }.toMutableSet()
-        if (savedRows()?.let(HomeRowsLayout::isCustomised) == true) set += SettingsSyncSchema.HOME_ROWS
-        val menuRows = HomeRowSettings.normalized(savedRows() ?: HomeRowSettings.DEFAULT_ROWS)
-        if (SideMenuLayout.isCustomised(menuRows, settings.showLists.value)) set += SettingsSyncSchema.SIDE_MENU
-        return set
+    override fun accountChanged() {
+        settings.accountChanged()
+        homeRows.accountChanged()
     }
 
     override fun value(
@@ -166,11 +153,9 @@ class SyncingHomeRowStore(
  * they are only meaningful against one account's server entry. One device-wide
  * map made a newly signed-in user's older server values lose to the previous
  * account's stamps, and the device wrote the previous user's settings into the
- * new account (#318). A new account starts unseeded, so its server values win.
- * The pre-#318 map (`settingsSyncStamps`) moves to the first account that reads
- * it, the one signed in at the upgrade; changes made while signed out are kept
- * there for the next account. `enabled` stays device-wide: it is this device's
- * opt-out, not an account setting.
+ * new account (#318). The settings themselves are per account too
+ * ([AppSettings.accountChanged], which also drops the stamps from before that).
+ * `enabled` stays device-wide: it is this device's opt-out, not an account setting.
  */
 class PrefsSettingsSyncState(
     context: Context,
@@ -201,27 +186,21 @@ class PrefsSettingsSyncState(
 
     private fun read(key: String): Map<String, Long>? {
         val raw = prefs.getString(key, null) ?: return null
-        // A corrupt map is treated as never written: the next run seeds again.
+        // A corrupt map is treated as never written: what the server has wins.
         return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
     }
 
-    /** The current account's key, adopting the device-wide map if this account has none yet. */
-    private fun stampsKey(): String {
-        val key = account()?.let { "$KEY_STAMPS.$it" } ?: return KEY_STAMPS
-        if (!prefs.contains(key)) {
-            prefs.getString(KEY_STAMPS, null)?.let { legacy ->
-                prefs
-                    .edit()
-                    .putString(key, legacy)
-                    .remove(KEY_STAMPS)
-                    .commit()
-            }
-        }
-        return key
-    }
+    private fun stampsKey(): String = account()?.let { "$KEY_STAMPS.$it" } ?: KEY_STAMPS
 
     companion object {
         const val KEY_ENABLED = "settingsSyncEnabled"
         const val KEY_STAMPS = "settingsSyncStamps"
+
+        /** [stamps] as stored, less those of the row orders, for an account whose rows did not come along. */
+        fun withoutLayouts(stamps: String): String =
+            runCatching { Json.decodeFromString<Map<String, Long>>(stamps) }
+                .getOrDefault(emptyMap())
+                .minus(setOf(SettingsSyncSchema.HOME_ROWS, SettingsSyncSchema.SIDE_MENU))
+                .let { Json.encodeToString(it) }
     }
 }

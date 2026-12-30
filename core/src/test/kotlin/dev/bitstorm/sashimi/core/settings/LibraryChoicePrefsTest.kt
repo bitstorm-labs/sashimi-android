@@ -43,7 +43,7 @@ class LibraryChoicePrefsTest {
             .commit()
     }
 
-    private fun settings() = AppSettings(context) { servers }
+    private fun settings() = AppSettings(context, serverIds = { servers })
 
     private fun AppSettings.of(server: String) = LibraryKey(server, "movies").let { librarySorts.load(it) to libraryLooks.load(it) }
 

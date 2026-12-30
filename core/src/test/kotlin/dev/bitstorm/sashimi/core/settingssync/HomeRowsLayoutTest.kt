@@ -149,15 +149,6 @@ class HomeRowsLayoutTest {
     }
 
     @Test
-    fun `seeding counts a hidden or reordered layout, not one grown by default`() {
-        assertFalse(HomeRowsLayout.isCustomised(listOf(watchlist, cw, list, requests, movies, shows, menuLists, dashboard)))
-        assertFalse(HomeRowsLayout.isCustomised(listOf(watchlist, cw, requests, menuLists, dashboard)))
-        assertTrue(HomeRowsLayout.isCustomised(listOf(cw, movies, requests)))
-        assertTrue(HomeRowsLayout.isCustomised(listOf(movies, cw, requests)))
-        assertTrue(HomeRowsLayout.isCustomised(listOf(cw, requests, movies.copy(isEnabled = false))))
-    }
-
-    @Test
     fun `the channels are the row Apple calls fintv`() {
         val placed = HomeRowConfig.channels().copy(isUnplaced = false)
         assertEquals("fintv", HomeRowsLayout.sharedId(placed))
@@ -186,6 +177,5 @@ class HomeRowsLayoutTest {
             listOf("library:m", "continueWatching"),
             layoutIds(HomeRowsLayout.write(listOf(movies, cw, HomeRowConfig.channels()), null)),
         )
-        assertFalse(HomeRowsLayout.isCustomised(listOf(cw, HomeRowConfig.channels(), requests, movies)))
     }
 }

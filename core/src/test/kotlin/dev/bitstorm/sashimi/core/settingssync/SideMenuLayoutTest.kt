@@ -256,48 +256,4 @@ class SideMenuLayoutTest {
 
         assertFalse(SideMenuLayout.isUserChange(old, HomeRowSettings.normalized(old)))
     }
-
-    @Test
-    fun `seeding counts a hidden entry or a moved one, not an order grown by default`() {
-        assertFalse("fresh", SideMenuLayout.isCustomised(fresh, showLists = true))
-        assertFalse(
-            "libraries only reordered",
-            SideMenuLayout.isCustomised(
-                fresh.map {
-                    if (it ==
-                        movies
-                    ) {
-                        shows
-                    } else if (it == shows) {
-                        movies
-                    } else {
-                        it
-                    }
-                },
-                true,
-            ),
-        )
-        assertFalse("rows moved", SideMenuLayout.isCustomised(listOf(search, watchlist, movies, list, shows, cw) + fresh.drop(5), true))
-        val oldDefault = HomeRowSettings.normalized(listOf(watchlist, cw, requests, movies, shows, lists, dashboard))
-        assertFalse("an untouched order from before Search", SideMenuLayout.isCustomised(oldDefault, true))
-
-        assertTrue("Lists switched off", SideMenuLayout.isCustomised(fresh, showLists = false))
-        assertTrue(
-            "a library hidden",
-            SideMenuLayout.isCustomised(
-                fresh.map {
-                    if (it ==
-                        movies
-                    ) {
-                        it.copy(showInSideMenu = false)
-                    } else {
-                        it
-                    }
-                },
-                true,
-            ),
-        )
-        assertTrue("Downloads moved up", SideMenuLayout.isCustomised(listOf(search, downloads) + fresh.drop(1).dropLast(1), true))
-        assertTrue("Lists above Search", SideMenuLayout.isCustomised(listOf(lists) + fresh.filter { it != lists }, true))
-    }
 }

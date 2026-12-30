@@ -1,10 +1,13 @@
 package dev.bitstorm.sashimi.core.settings
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
+import dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSuppression
 import dev.bitstorm.sashimi.core.shuffle.HomeShuffle
@@ -27,8 +30,96 @@ class AppSettings(
     context: Context,
     /** The saved servers' ids, for what is kept per server. */
     private val serverIds: () -> List<String> = { emptyList() },
+    /** The signed-in server + user ("serverId/userId"), or null when signed out. */
+    private val account: () -> String? = { null },
+    /** The same for every saved server. */
+    private val savedAccounts: () -> List<String> = { emptyList() },
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Whose synced settings these are. They are kept under `<key>.<account>`, as their stamps are
+     * ([dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState]): with one value for the device,
+     * what one person chose was shown, and written, as the next person's.
+     */
+    @Volatile private var loadedFor: String? = null
+    private val reloads = mutableListOf<() -> Unit>()
+
+    /**
+     * Sign-in and server or user switch: show that account's own settings, or the defaults for what it never
+     * chose here. Signed out, the last ones stay. Every change and every sync checks first, so neither can be
+     * early.
+     */
+    @Synchronized
+    fun accountChanged() {
+        val now = account() ?: return
+        if (now == loadedFor) return
+        shareUnattributed(now)
+        takeOverFromEarlierEntry(now)
+        loadedFor = now
+        reloads.forEach { it() }
+        videoViewModes.reload()
+    }
+
+    /**
+     * Once, on an install from before the settings were kept per account: nobody knows who made the choices on
+     * it. Every account it has keeps seeing them, but the stamps go, so none is written to anybody's account
+     * and what an account has stored wins over them. The old keys stay, for whoever is signed out.
+     */
+    private fun shareUnattributed(current: String) {
+        if (prefs.getBoolean(KEY_PER_ACCOUNT, false)) return
+        val stored = prefs.all
+        prefs.edit(commit = true) {
+            for (key in PER_ACCOUNT_KEYS) {
+                val value = stored[key] ?: continue
+                for (account in savedAccounts().toSet() + current) putAny("$key.$account", value)
+            }
+            stored.keys.filter { it.startsWith(PrefsSettingsSyncState.KEY_STAMPS) }.forEach(::remove)
+            putBoolean(KEY_PER_ACCOUNT, true)
+        }
+    }
+
+    /** Signing out removes the server entry and signing in again makes a new one: the same user finds their settings there. */
+    private fun takeOverFromEarlierEntry(current: String) {
+        val stored = prefs.all
+        if (stored.keys.any { it.endsWith(".$current") }) return
+        val keys = PER_ACCOUNT_KEYS + PrefsSettingsSyncState.KEY_STAMPS
+        val saved = savedAccounts()
+        val earlier =
+            stored.keys
+                .mapNotNull { name -> keys.firstOrNull { name.startsWith("$it.") }?.let { name.removePrefix("$it.") } }
+                .firstOrNull { it !in saved && it.substringAfterLast('/') == current.substringAfterLast('/') } ?: return
+        prefs.edit(commit = true) {
+            for (key in keys) {
+                val value = stored["$key.$earlier"] ?: continue
+                putAny("$key.$current", if (key in PER_ACCOUNT_KEYS) value else PrefsSettingsSyncState.withoutLayouts(value as String))
+                remove("$key.$earlier")
+            }
+        }
+    }
+
+    private fun SharedPreferences.Editor.putAny(
+        key: String,
+        value: Any,
+    ) {
+        when (value) {
+            is Boolean -> putBoolean(key, value)
+            is Int -> putInt(key, value)
+            is String -> putString(key, value)
+        }
+    }
+
+    /** Where [key] is kept: with the account's name for a setting each account has its own of. */
+    private fun at(key: String): String = loadedFor?.takeIf { key in PER_ACCOUNT_KEYS }?.let { "$key.$it" } ?: key
+
+    private fun <T> perAccount(
+        key: String,
+        read: (String) -> T,
+    ): MutableStateFlow<T> {
+        val flow = MutableStateFlow(read(at(key)))
+        reloads += { flow.value = read(at(key)) }
+        return flow
+    }
 
     /**
      * Told the shared key of every synced setting the user changes on this
@@ -37,16 +128,13 @@ class AppSettings(
      */
     @Volatile var onSyncedSettingChanged: ((String) -> Unit)? = null
 
-    /** Whether [key] was ever written on this device, as opposed to still at its default. */
-    fun isStored(key: String): Boolean = prefs.contains(key)
-
-    private val _showQualityBadges = MutableStateFlow(prefs.getBoolean(KEY_QUALITY_BADGES, true))
+    private val _showQualityBadges = perAccount(KEY_QUALITY_BADGES) { prefs.getBoolean(it, true) }
     val showQualityBadges: StateFlow<Boolean> = _showQualityBadges.asStateFlow()
 
-    private val _showReviewRatings = MutableStateFlow(prefs.getBoolean(KEY_REVIEW_RATINGS, true))
+    private val _showReviewRatings = perAccount(KEY_REVIEW_RATINGS) { prefs.getBoolean(it, true) }
     val showReviewRatings: StateFlow<Boolean> = _showReviewRatings.asStateFlow()
 
-    private val _useEpisodeRatings = MutableStateFlow(prefs.getBoolean(KEY_USE_EPISODE_RATINGS, false))
+    private val _useEpisodeRatings = perAccount(KEY_USE_EPISODE_RATINGS) { prefs.getBoolean(it, false) }
     val useEpisodeRatings: StateFlow<Boolean> = _useEpisodeRatings.asStateFlow()
 
     // A value saved by an older list is mapped onto the shared ladder and written back once
@@ -64,7 +152,7 @@ class AppSettings(
         )
     val maxBitrate: StateFlow<Int> = _maxBitrate.asStateFlow()
 
-    private val _autoPlayNextEpisode = MutableStateFlow(prefs.getBoolean(KEY_AUTO_PLAY_NEXT, true))
+    private val _autoPlayNextEpisode = perAccount(KEY_AUTO_PLAY_NEXT) { prefs.getBoolean(it, true) }
     val autoPlayNextEpisode: StateFlow<Boolean> = _autoPlayNextEpisode.asStateFlow()
 
     private val _showEpisodeButtons = MutableStateFlow(prefs.getBoolean(KEY_EPISODE_BUTTONS, false))
@@ -72,25 +160,25 @@ class AppSettings(
     /** Previous and next episode in the player. Off unless asked for, and not synced, as on Apple. */
     val showEpisodeButtons: StateFlow<Boolean> = _showEpisodeButtons.asStateFlow()
 
-    private val _autoSkipIntro = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_INTRO, false))
+    private val _autoSkipIntro = perAccount(KEY_AUTO_SKIP_INTRO) { prefs.getBoolean(it, false) }
     val autoSkipIntro: StateFlow<Boolean> = _autoSkipIntro.asStateFlow()
 
-    private val _autoSkipCredits = MutableStateFlow(prefs.getBoolean(KEY_AUTO_SKIP_CREDITS, false))
+    private val _autoSkipCredits = perAccount(KEY_AUTO_SKIP_CREDITS) { prefs.getBoolean(it, false) }
     val autoSkipCredits: StateFlow<Boolean> = _autoSkipCredits.asStateFlow()
 
-    private val _resumeThresholdSeconds = MutableStateFlow(prefs.getInt(KEY_RESUME_THRESHOLD, 30))
+    private val _resumeThresholdSeconds = perAccount(KEY_RESUME_THRESHOLD) { prefs.getInt(it, 30) }
     val resumeThresholdSeconds: StateFlow<Int> = _resumeThresholdSeconds.asStateFlow()
 
-    private val _forceDirectPlay = MutableStateFlow(prefs.getBoolean(KEY_FORCE_DIRECT_PLAY, false))
+    private val _forceDirectPlay = perAccount(KEY_FORCE_DIRECT_PLAY) { prefs.getBoolean(it, false) }
     val forceDirectPlay: StateFlow<Boolean> = _forceDirectPlay.asStateFlow()
 
-    private val _subtitlesEnabled = MutableStateFlow(prefs.getBoolean(KEY_SUBTITLES_ENABLED, false))
+    private val _subtitlesEnabled = perAccount(KEY_SUBTITLES_ENABLED) { prefs.getBoolean(it, false) }
     val subtitlesEnabled: StateFlow<Boolean> = _subtitlesEnabled.asStateFlow()
 
-    private val _preferredAudioLanguage = MutableStateFlow(prefs.getString(KEY_PREF_AUDIO_LANG, "") ?: "")
+    private val _preferredAudioLanguage = perAccount(KEY_PREF_AUDIO_LANG) { prefs.getString(it, "") ?: "" }
     val preferredAudioLanguage: StateFlow<String> = _preferredAudioLanguage.asStateFlow()
 
-    private val _preferredSubtitleLanguage = MutableStateFlow(prefs.getString(KEY_PREF_SUB_LANG, "") ?: "")
+    private val _preferredSubtitleLanguage = perAccount(KEY_PREF_SUB_LANG) { prefs.getString(it, "") ?: "" }
     val preferredSubtitleLanguage: StateFlow<String> = _preferredSubtitleLanguage.asStateFlow()
 
     /**
@@ -125,7 +213,7 @@ class AppSettings(
      * Show clock times as 24-hour ("21:45") instead of 12-hour ("9:45 PM").
      * Defaults off, like the other clients. Read by [dev.bitstorm.sashimi.core.time.ClockFormat] callers.
      */
-    private val _use24HourTime = MutableStateFlow(prefs.getBoolean(KEY_USE_24_HOUR_TIME, false))
+    private val _use24HourTime = perAccount(KEY_USE_24_HOUR_TIME) { prefs.getBoolean(it, false) }
     val use24HourTime: StateFlow<Boolean> = _use24HourTime.asStateFlow()
 
     /** Off, downloads wait for Wi-Fi. On until the user says otherwise, as before there was a choice. For this device only, as on Apple. */
@@ -137,11 +225,11 @@ class AppSettings(
     val deleteDownloadsAfterWatching: StateFlow<Boolean> = _deleteDownloadsAfterWatching.asStateFlow()
 
     /** Lists in the side menu and tab bar; hidden from Home & Side Menu, like a library. */
-    private val _showLists = MutableStateFlow(prefs.getBoolean(KEY_SHOW_LISTS, true))
+    private val _showLists = perAccount(KEY_SHOW_LISTS) { prefs.getBoolean(it, true) }
     val showLists: StateFlow<Boolean> = _showLists.asStateFlow()
 
     /** What a TV library's Shuffle button plays (sashimi-roku#141). */
-    private val _tvShuffleMode = MutableStateFlow(TvShuffleMode.fromKey(prefs.getString(KEY_TV_SHUFFLE_MODE, null)))
+    private val _tvShuffleMode = perAccount(KEY_TV_SHUFFLE_MODE) { TvShuffleMode.fromKey(prefs.getString(it, null)) }
     val tvShuffleMode: StateFlow<TvShuffleMode> = _tvShuffleMode.asStateFlow()
 
     /** Home's Shuffle button, and the libraries it picks from without asking ([HomeShuffle]). For this device: its shape decides. */
@@ -159,10 +247,11 @@ class AppSettings(
     val videoViewModes =
         VideoViewModeStore(
             object : ViewModeDefaultPersistence {
-                override fun load(): String? = prefs.getString(KEY_DEFAULT_VIEW_MODE, null)
+                override fun load(): String? = prefs.getString(at(KEY_DEFAULT_VIEW_MODE), null)
 
                 override fun save(key: String) {
-                    prefs.edit().putString(KEY_DEFAULT_VIEW_MODE, key).apply()
+                    accountChanged()
+                    prefs.edit().putString(at(KEY_DEFAULT_VIEW_MODE), key).apply()
                     changed(KEY_DEFAULT_VIEW_MODE)
                 }
             },
@@ -202,8 +291,9 @@ class AppSettings(
     fun setAutoSkipCredits(value: Boolean) = putBoolean(_autoSkipCredits, KEY_AUTO_SKIP_CREDITS, value)
 
     fun setResumeThresholdSeconds(value: Int) {
+        accountChanged()
         _resumeThresholdSeconds.value = value
-        prefs.edit().putInt(KEY_RESUME_THRESHOLD, value).apply()
+        prefs.edit().putInt(at(KEY_RESUME_THRESHOLD), value).apply()
         changed(KEY_RESUME_THRESHOLD)
     }
 
@@ -234,8 +324,9 @@ class AppSettings(
     fun setShowLists(value: Boolean) = putBoolean(_showLists, KEY_SHOW_LISTS, value)
 
     fun setTvShuffleMode(value: TvShuffleMode) {
+        accountChanged()
         _tvShuffleMode.value = value
-        prefs.edit().putString(KEY_TV_SHUFFLE_MODE, value.key).apply()
+        prefs.edit().putString(at(KEY_TV_SHUFFLE_MODE), value.key).apply()
         changed(KEY_TV_SHUFFLE_MODE)
     }
 
@@ -254,8 +345,9 @@ class AppSettings(
         key: String,
         value: Boolean,
     ) {
+        accountChanged()
         flow.value = value
-        prefs.edit().putBoolean(key, value).apply()
+        prefs.edit().putBoolean(at(key), value).apply()
         changed(key)
     }
 
@@ -264,8 +356,9 @@ class AppSettings(
         key: String,
         value: String,
     ) {
+        accountChanged()
         flow.value = value
-        prefs.edit().putString(key, value).apply()
+        prefs.edit().putString(at(key), value).apply()
         changed(key)
     }
 
@@ -326,6 +419,12 @@ class AppSettings(
                 KEY_TV_SHUFFLE_MODE,
                 KEY_DEFAULT_VIEW_MODE,
             )
+
+        /** Each account has its own on this device: the synced settings, and the Lists switch that is part of `sideMenu`. */
+        private val PER_ACCOUNT_KEYS = SYNCED_KEYS + KEY_SHOW_LISTS
+
+        /** The choices from before that have been handed to the accounts there were. */
+        private const val KEY_PER_ACCOUNT = "settingsPerAccount"
 
         /**
          * Sentinel for "send no meaningful ceiling". Distinct from 0, which

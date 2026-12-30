@@ -57,16 +57,17 @@ class AppSyncedSettingsTest {
 
     @Before
     fun setUp() {
-        context
-            .getSharedPreferences(AppSettings.PREFS, Context.MODE_PRIVATE)
+        prefs()
             .edit()
             .clear()
             .commit()
         settings = AppSettings(context).also { it.onSyncedSettingChanged = { key -> changes += key } }
         rowStore = MemoryRowStore(listOf(HomeRowConfig.continueWatching(), HomeRowConfig.requests(), HomeRowConfig.library("m", "Movies")))
         rows = HomeRowSettings(SyncingHomeRowStore(rowStore) { key -> changes += key })
-        synced = AppSyncedSettings(settings, rows) { rowStore.rows }
+        synced = AppSyncedSettings(settings, rows)
     }
+
+    private fun prefs() = context.getSharedPreferences(AppSettings.PREFS, Context.MODE_PRIVATE)
 
     private fun entry(
         v: String,
@@ -210,7 +211,7 @@ class AppSyncedSettingsTest {
                     HomeRowConfig.library("s", "Shows"),
                 )
             rows = HomeRowSettings(SyncingHomeRowStore(rowStore) { key -> changes += key })
-            synced = AppSyncedSettings(settings, rows) { rowStore.rows }
+            synced = AppSyncedSettings(settings, rows)
             val state = PrefsSettingsSyncState(context)
             val service =
                 SettingsSyncService(
@@ -244,25 +245,6 @@ class AppSyncedSettingsTest {
         }
 
     @Test
-    fun `seeding counts a customised side menu`() {
-        assertFalse(SettingsSyncSchema.SIDE_MENU in synced.explicitlySet())
-
-        settings.setShowLists(false)
-
-        assertTrue(SettingsSyncSchema.SIDE_MENU in synced.explicitlySet())
-    }
-
-    @Test
-    fun `only settings that were written count as explicitly set`() {
-        assertTrue(synced.explicitlySet().isEmpty())
-
-        settings.setAutoSkipIntro(false)
-        rowStore.rows = listOf(HomeRowConfig.library("m", "Movies"), HomeRowConfig.continueWatching())
-
-        assertEquals(setOf("autoSkipIntro", "homeRows"), synced.explicitlySet())
-    }
-
-    @Test
     fun `theme songs are device-only on the wire, so a sync round trip leaves an unset phone unset`() =
         runTest {
             // Neither Android's nor Apple's schema carries theme songs (Apple: playThemeSongs, local only).
@@ -289,14 +271,12 @@ class AppSyncedSettingsTest {
 
             assertTrue("the schema's own key still applies", settings.autoSkipCredits.value)
             assertNull("a phone that never chose stays unset", settings.themeSongsEnabled.value)
-            assertFalse(settings.isStored("themeSongsEnabled"))
+            assertFalse(prefs().contains("themeSongsEnabled"))
             assertFalse(ThemeSongPolicy.settingOn(settings.themeSongsEnabled.value, isCompactWidth = true))
-            assertFalse("themeSongsEnabled" in synced.explicitlySet())
 
             // And a choice made here is never pushed.
             settings.setThemeSongsEnabled(true)
             assertTrue(changes.isEmpty())
-            assertFalse("themeSongsEnabled" in synced.explicitlySet())
         }
 
     @Test
@@ -346,51 +326,6 @@ class AppSyncedSettingsTest {
         val reread = PrefsSettingsSyncState(context)
         assertFalse(reread.enabled.value)
         assertEquals(mapOf("autoSkipIntro" to 5L), reread.stamps())
-    }
-
-    @Test
-    fun `a newly signed-in account's server values win over the previous account's stamps`() =
-        runTest {
-            var account = "server-1/user-1"
-            val state = PrefsSettingsSyncState(context) { account }
-            val service =
-                SettingsSyncService(
-                    JellyfinSettingsSyncTransport(client),
-                    synced,
-                    state,
-                    backgroundScope,
-                    EmptyCoroutineContext,
-                    now = { 7_000 },
-                )
-            val pushes = mutableListOf<kotlinx.coroutines.Job?>()
-            settings.onSyncedSettingChanged = { pushes += service.localChanged(it) }
-            stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{}}"""
-            stub.routes[post] = 204 to ""
-            // The first user turns auto-skip intro off at t=7000.
-            settings.setAutoSkipIntro(false)
-            pushes.single()!!.join()
-            val firstAccountPosts = stub.calls(post).size
-
-            // Another user, whose server entry set it on at t=5000 (older than the first user's change).
-            account = "server-2/user-9"
-            stub.routes[get] = 200 to """{"Id":"sashimi-settings","CustomPrefs":{"autoSkipIntro":${entry("true", 5_000)}}}"""
-            service.reconcile()
-
-            assertTrue("the new account's own setting is applied", settings.autoSkipIntro.value)
-            assertTrue("and the previous user's is not written into it", stub.calls(post).size == firstAccountPosts)
-            assertEquals(5_000L, state.stamps()!!["autoSkipIntro"])
-
-            account = "server-1/user-1"
-            assertEquals("the first account's stamps are its own", 7_000L, state.stamps()!!["autoSkipIntro"])
-        }
-
-    @Test
-    fun `stamps from before per-account keys belong to the first account that reads them`() {
-        PrefsSettingsSyncState(context).updateStamps { mapOf("autoSkipIntro" to 5L) }
-
-        assertEquals(mapOf("autoSkipIntro" to 5L), PrefsSettingsSyncState(context) { "server-1/user-1" }.stamps())
-        assertNull(PrefsSettingsSyncState(context) { "server-2/user-9" }.stamps())
-        assertEquals(mapOf("autoSkipIntro" to 5L), PrefsSettingsSyncState(context) { "server-1/user-1" }.stamps())
     }
 
     private fun lib(
