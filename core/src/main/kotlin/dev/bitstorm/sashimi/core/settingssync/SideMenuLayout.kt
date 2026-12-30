@@ -179,39 +179,6 @@ object SideMenuLayout {
         return old.filter { it.id in common } != new.filter { it.id in common }
     }
 
-    /**
-     * Seeding: whether the user clearly customised the menu. A destination
-     * switched off counts, and so does an order of destinations no Sashimi
-     * version grows by default: `search, watchlist, libraries…, lists,
-     * requests, dashboard, downloads` today, or an order from before Search
-     * joined it, where Requests sat wherever Continue Watching was. A reorder
-     * among libraries alone does not count, as for `homeRows`.
-     */
-    fun isCustomised(
-        rows: List<HomeRowConfig>,
-        showLists: Boolean,
-    ): Boolean {
-        if (!showLists) return true
-        if (rows.any { it.isSideMenuDestination && it.kind != HomeRowConfig.Kind.LISTS && !it.showInSideMenu }) return true
-        val sequence =
-            rows
-                .mapNotNull {
-                    when (it.kind) {
-                        HomeRowConfig.Kind.SEARCH -> 'S'
-                        HomeRowConfig.Kind.WATCHLIST -> 'W'
-                        HomeRowConfig.Kind.LIBRARY -> 'B'
-                        HomeRowConfig.Kind.LISTS -> 'T'
-                        HomeRowConfig.Kind.REQUESTS -> 'R'
-                        HomeRowConfig.Kind.DASHBOARD -> 'D'
-                        HomeRowConfig.Kind.DOWNLOADS -> 'O'
-                        else -> null
-                    }
-                }.joinToString("")
-        return DEFAULT_SEQUENCES.none { it.matches(sequence) }
-    }
-
-    private val DEFAULT_SEQUENCES = listOf(Regex("S?W?B*T?R?D?O?"), Regex("S?W?B*R?B*T?D?O?"))
-
     private fun Entry.toJson(): JsonObject =
         JsonObject(
             buildMap {

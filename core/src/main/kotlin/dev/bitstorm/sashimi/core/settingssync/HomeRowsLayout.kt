@@ -138,31 +138,6 @@ object HomeRowsLayout {
         return old.filter { it.id in common } != new.filter { it.id in common }
     }
 
-    /**
-     * Seeding: whether this order looks set by the user rather than grown by
-     * default. A hidden row, or rows out of the order Android adds them in
-     * (Continue Watching, lists, Requests, libraries), counts. A reorder among
-     * libraries alone cannot be told from the server's order and does not.
-     * Nor does the channels' place, which came with an update.
-     */
-    fun isCustomised(rows: List<HomeRowConfig>): Boolean {
-        if (rows.any { sharedId(it) != null && !it.isEnabled }) return true
-        val sequence =
-            rows
-                .mapNotNull {
-                    when (it.kind) {
-                        HomeRowConfig.Kind.CONTINUE_WATCHING -> 'C'
-                        HomeRowConfig.Kind.LIST -> 'L'
-                        HomeRowConfig.Kind.REQUESTS -> 'R'
-                        HomeRowConfig.Kind.LIBRARY -> 'B'
-                        else -> null
-                    }
-                }.joinToString("")
-        return !DEFAULT_SEQUENCE.matches(sequence)
-    }
-
-    private val DEFAULT_SEQUENCE = Regex("C?L*R?B*")
-
     private fun Entry.toJson() = JsonObject(mapOf("id" to JsonPrimitive(id), "on" to JsonPrimitive(on)))
 
     private fun JsonObject.id(): String? = (this["id"] as? JsonPrimitive)?.takeIf { it.isString }?.content

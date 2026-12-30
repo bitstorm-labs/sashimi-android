@@ -21,8 +21,8 @@ interface SyncedSettings {
     /** The shared keys this platform supports. */
     val keys: List<String>
 
-    /** Keys the user has set on this device (seeding); keys still at their default are absent. */
-    fun explicitlySet(): Set<String>
+    /** Before anything is read, applied or stamped: the settings are the signed-in account's from here. */
+    fun accountChanged() = Unit
 
     /** The local value of [key] to write, given what the server holds now (layouts carry remote rows through). */
     fun value(
@@ -45,8 +45,14 @@ interface SettingsSyncState {
 
     fun setEnabled(on: Boolean)
 
-    /** The stamp map, or null when it has never been written (the first run after the upgrade). */
+    /** The signed-in account's stamp map, or null when it has never changed a setting here. */
     fun stamps(): Map<String, Long>?
+
+    /**
+     * How far a version from before settings were kept per account had got with each key, for the signed-in
+     * account. Read-only: it decides whether what the server has is news here, never what to write.
+     */
+    fun seen(): Map<String, Long> = emptyMap()
 
     /** Atomically replaces the stamp map with [change] of the current one. */
     fun updateStamps(change: (Map<String, Long>?) -> Map<String, Long>)
@@ -119,8 +125,9 @@ class SettingsSyncService(
      */
     fun localChanged(key: String): Job? {
         if (key !in local.keys) return null
+        local.accountChanged()
         val t = now()
-        state.updateStamps { current -> (current ?: seed()) + (key to t) }
+        state.updateStamps { current -> current.orEmpty() + (key to t) }
         return if (state.enabled.value) scope.launch { runCatchingCancellable { push(key) } } else null
     }
 
@@ -132,10 +139,9 @@ class SettingsSyncService(
         if (!state.enabled.value) return
         mutex.withLock {
             inOneSession {
-                ensureSeeded()
                 val prefs = load()
                 val remote = customPrefs(prefs)
-                val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty())
+                val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty(), state.seen())
                 for ((key, entry) in plan.apply) applyIfStillNewer(key, entry)
                 if (plan.write.isNotEmpty()) save(prefs, remote, plan.write)
             }
@@ -155,13 +161,13 @@ class SettingsSyncService(
         }
     }
 
-    private suspend fun inOneSession(work: suspend () -> Unit) = withContext(main) { transport.inOneSession(work) }
-
-    private fun ensureSeeded() {
-        if (state.stamps() == null) state.updateStamps { current -> current ?: seed() }
-    }
-
-    private fun seed(): Map<String, Long> = SettingsSyncRules.seed(local.explicitlySet().intersect(local.keys.toSet()))
+    private suspend fun inOneSession(work: suspend () -> Unit) =
+        withContext(main) {
+            transport.inOneSession {
+                local.accountChanged()
+                work()
+            }
+        }
 
     /** A change made on this device while the read was in flight wins over the remote value. */
     private fun applyIfStillNewer(
@@ -170,8 +176,8 @@ class SettingsSyncService(
     ) {
         val stamp = state.stamps()?.get(key)
         if (stamp != null && stamp >= entry.t) return
-        local.apply(key, entry.v, entry.t, state.stamps().orEmpty())
-        state.updateStamps { current -> (current ?: emptyMap()) + (key to entry.t) }
+        local.apply(key, entry.v, entry.t, state.seen() + state.stamps().orEmpty())
+        state.updateStamps { current -> current.orEmpty() + (key to entry.t) }
     }
 
     private suspend fun load(): JsonObject = json.parseToJsonElement(transport.load()).jsonObject

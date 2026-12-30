@@ -18,22 +18,18 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** In-memory settings: values as JSON, with the explicitly set keys tracked. */
+/** In-memory settings: values as JSON. */
 internal class FakeSyncedSettings(
     override val keys: List<String> = SettingsSyncSchema.ANDROID_KEYS,
 ) : SyncedSettings {
     val values = mutableMapOf<String, JsonElement>()
-    val explicit = mutableSetOf<String>()
     val applied = mutableListOf<Pair<String, JsonElement>>()
-
-    override fun explicitlySet(): Set<String> = explicit
 
     override fun value(
         key: String,
@@ -152,6 +148,23 @@ class SettingsSyncServiceTest {
         }
 
     @Test
+    fun `V12 to V14 what an earlier version saw only decides what is news`() {
+        val key = "autoSkipIntro"
+        val remote = mapOf<String, JsonElement>(key to JsonPrimitive(StampedValueCodec.encode(StampedValue(JsonPrimitive(true), 200))))
+
+        fun plan(
+            seen: Long,
+            remote: Map<String, JsonElement>,
+        ) = SettingsSyncRules.reconcile(listOf(key), remote, emptyMap(), mapOf(key to seen))
+
+        val nothing = SyncPlan(emptyMap(), emptySet())
+        assertEquals("V12: passed over before", nothing, plan(200, remote))
+        assertEquals("V13: news", setOf(key), plan(199, remote).apply.keys)
+        assertEquals("V14: newer here, but not known to be this account's", nothing, plan(300, remote))
+        assertEquals(nothing, plan(300, emptyMap()))
+    }
+
+    @Test
     fun `V4 a resume threshold that is not an option is ignored and the stamp stays`() =
         runTest {
             settings.values["resumeThresholdSeconds"] = JsonPrimitive(30)
@@ -260,19 +273,17 @@ class SettingsSyncServiceTest {
         }
 
     @Test
-    fun `V10 first run seeds explicitly set keys with stamp 1 and leaves defaults out`() =
+    fun `V10 a first run writes nothing, whoever set what is on the device`() =
         runTest {
             state.stampMap = null
             settings.values["autoSkipIntro"] = JsonPrimitive(true)
             settings.values["showQualityBadges"] = JsonPrimitive(true)
-            settings.explicit += "autoSkipIntro"
             serve()
 
             service(this).reconcile()
 
-            assertEquals(StampedValue(JsonPrimitive(true), 1), postedEntry("autoSkipIntro"))
-            assertFalse("showQualityBadges" in postedCustom())
-            assertEquals(mapOf("autoSkipIntro" to 1L), state.stampMap)
+            assertTrue(stub.calls(post).isEmpty())
+            assertNull(state.stampMap)
         }
 
     @Test

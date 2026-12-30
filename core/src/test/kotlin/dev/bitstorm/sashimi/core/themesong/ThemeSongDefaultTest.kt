@@ -48,7 +48,7 @@ class ThemeSongDefaultTest {
     fun `a fresh install has no stored choice`() {
         val settings = AppSettings(context)
         assertNull(settings.themeSongsEnabled.value)
-        assertFalse(settings.isStored("themeSongsEnabled"))
+        assertFalse(prefs().contains("themeSongsEnabled"))
     }
 
     @Test
@@ -68,6 +68,6 @@ class ThemeSongDefaultTest {
 
         assertEquals(true, settings.themeSongsEnabled.value)
         assertEquals(true, AppSettings(context).themeSongsEnabled.value)
-        assertTrue(settings.isStored("themeSongsEnabled"))
+        assertTrue(prefs().contains("themeSongsEnabled"))
     }
 }

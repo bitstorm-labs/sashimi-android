@@ -19,6 +19,9 @@ object SettingsSyncRules {
      * 2. local stamp newer, or the remote key missing while there is a local stamp: write;
      * 3. equal: nothing.
      *
+     * [seen] stands in for a missing stamp in the first rule only: how far an earlier version had got with a
+     * key whose change is not known to be this account's. It decides what is news and is never a reason to write.
+     *
      * An entry that does not decode ("{not json") is left alone, as is a
      * newer value this platform does not know: a newer device may have written it.
      */
@@ -26,6 +29,7 @@ object SettingsSyncRules {
         keys: List<String>,
         remote: Map<String, JsonElement>,
         stamps: Map<String, Long>,
+        seen: Map<String, Long> = emptyMap(),
     ): SyncPlan {
         val apply = linkedMapOf<String, StampedValue>()
         val write = linkedSetOf<String>()
@@ -38,7 +42,7 @@ object SettingsSyncRules {
             }
             val entry = StampedValueCodec.decode(raw) ?: continue
             when {
-                entry.t > (local ?: Long.MIN_VALUE) -> if (SettingsSyncSchema.isValid(key, entry.v)) apply[key] = entry
+                entry.t > (local ?: seen[key] ?: Long.MIN_VALUE) -> if (SettingsSyncSchema.isValid(key, entry.v)) apply[key] = entry
                 local != null && local > entry.t -> write += key
             }
         }
@@ -60,9 +64,4 @@ object SettingsSyncRules {
         val entry = StampedValueCodec.decode(raw) ?: return true
         return stamp > entry.t
     }
-
-    /** First run after the upgrade: every explicitly set key gets stamp 1, defaults get none. */
-    fun seed(explicitlySet: Set<String>): Map<String, Long> = explicitlySet.associateWith { SEED_STAMP }
-
-    const val SEED_STAMP = 1L
 }
