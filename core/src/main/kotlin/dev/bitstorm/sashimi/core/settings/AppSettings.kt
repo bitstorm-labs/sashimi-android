@@ -7,6 +7,7 @@ import dev.bitstorm.sashimi.core.browse.LibraryLookStore
 import dev.bitstorm.sashimi.core.browse.LibrarySortStore
 import dev.bitstorm.sashimi.core.playback.VideoViewModeStore
 import dev.bitstorm.sashimi.core.playback.ViewModeDefaultPersistence
+import dev.bitstorm.sashimi.core.session.PrefsHomeRowStore
 import dev.bitstorm.sashimi.core.settingssync.PrefsSettingsSyncState
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSchema
 import dev.bitstorm.sashimi.core.settingssync.SettingsSyncSuppression
@@ -35,7 +36,8 @@ class AppSettings(
     /** The same for every saved server. */
     private val savedAccounts: () -> List<String> = { emptyList() },
 ) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
      * Whose synced settings these are. They are kept under `<key>.<account>`, as their stamps are
@@ -63,36 +65,67 @@ class AppSettings(
 
     /**
      * Once, on an install from before the settings were kept per account: nobody knows who made the choices on
-     * it. Every account it has keeps seeing them, but the stamps go, so none is written to anybody's account
-     * and what an account has stored wins over them. The old keys stay, for whoever is signed out.
+     * it. Every account it has keeps seeing them, but the stamps stop being stamps, so none is written to
+     * anybody's account. They stay as what was seen ([PrefsSettingsSyncState.seen]) where the value shown is
+     * known to be that account's, so that an entry this device had already passed over does not change it now.
+     * The old keys stay, for whoever is signed out.
      */
     private fun shareUnattributed(current: String) {
         if (prefs.getBoolean(KEY_PER_ACCOUNT, false)) return
         val stored = prefs.all
+        val accounts = savedAccounts().toSet() + current
         prefs.edit(commit = true) {
             for (key in PER_ACCOUNT_KEYS) {
                 val value = stored[key] ?: continue
-                for (account in savedAccounts().toSet() + current) putAny("$key.$account", value)
+                for (account in accounts) putAny("$key.$account", value)
+            }
+            for (account in accounts) {
+                val seen = seenBefore(account, stored, isShared = accounts.size > 1)
+                putString("${PrefsSettingsSyncState.KEY_SEEN}.$account", PrefsSettingsSyncState.encode(seen))
             }
             stored.keys.filter { it.startsWith(PrefsSettingsSyncState.KEY_STAMPS) }.forEach(::remove)
             putBoolean(KEY_PER_ACCOUNT, true)
         }
     }
 
+    /**
+     * The stamps [account] had, as far as they say something about the value it is shown. That value was one for
+     * the device: with several accounts here it may be another person's, and what the account has stored wins
+     * over it. The Home order was each account's own.
+     */
+    private fun seenBefore(
+        account: String,
+        stored: Map<String, *>,
+        isShared: Boolean,
+    ): Map<String, Long> {
+        val own = PrefsSettingsSyncState.decode(stored["${PrefsSettingsSyncState.KEY_STAMPS}.$account"] as? String).orEmpty()
+        val seen =
+            if (isShared) {
+                own.filterKeys { it == SettingsSyncSchema.HOME_ROWS }
+            } else {
+                PrefsSettingsSyncState.decode(stored[PrefsSettingsSyncState.KEY_STAMPS] as? String).orEmpty() + own
+            }
+        // A value set here never gave way to an entry that only says how a setting was before sync, whoever's it is.
+        val set = SYNCED_KEYS.filter { it in stored }.toMutableSet()
+        if (PrefsHomeRowStore.hasRows(appContext, account)) set += listOf(SettingsSyncSchema.HOME_ROWS, SettingsSyncSchema.SIDE_MENU)
+        if (KEY_SHOW_LISTS in stored) set += SettingsSyncSchema.SIDE_MENU
+        return seen + set.associateWith { maxOf(seen[it] ?: 0, SettingsSyncSchema.SEED_STAMP) }
+    }
+
     /** Signing out removes the server entry and signing in again makes a new one: the same user finds their settings there. */
     private fun takeOverFromEarlierEntry(current: String) {
         val stored = prefs.all
         if (stored.keys.any { it.endsWith(".$current") }) return
-        val keys = PER_ACCOUNT_KEYS + PrefsSettingsSyncState.KEY_STAMPS
-        val saved = savedAccounts()
-        val earlier =
-            stored.keys
-                .mapNotNull { name -> keys.firstOrNull { name.startsWith("$it.") }?.let { name.removePrefix("$it.") } }
-                .firstOrNull { it !in saved && it.substringAfterLast('/') == current.substringAfterLast('/') } ?: return
+        val keys = PER_ACCOUNT_KEYS + PrefsSettingsSyncState.KEY_STAMPS + PrefsSettingsSyncState.KEY_SEEN
+        val kept = stored.keys.mapNotNull { name -> keys.firstOrNull { name.startsWith("$it.") }?.let { name.removePrefix("$it.") } }
+        val earlier = earlierEntry(kept, current, savedAccounts()) ?: return
+        // The Home order comes along too (PrefsHomeRowStore), before or after this.
+        val hasRows = PrefsHomeRowStore.hasRows(appContext, earlier) || PrefsHomeRowStore.hasRows(appContext, current)
         prefs.edit(commit = true) {
             for (key in keys) {
                 val value = stored["$key.$earlier"] ?: continue
-                putAny("$key.$current", if (key in PER_ACCOUNT_KEYS) value else PrefsSettingsSyncState.withoutLayouts(value as String))
+                val comesAlong = hasRows || key in PER_ACCOUNT_KEYS
+                putAny("$key.$current", if (comesAlong) value else PrefsSettingsSyncState.withoutLayouts(value as String))
                 remove("$key.$earlier")
             }
         }

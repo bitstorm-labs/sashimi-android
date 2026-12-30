@@ -48,6 +48,12 @@ interface SettingsSyncState {
     /** The signed-in account's stamp map, or null when it has never changed a setting here. */
     fun stamps(): Map<String, Long>?
 
+    /**
+     * How far a version from before settings were kept per account had got with each key, for the signed-in
+     * account. Read-only: it decides whether what the server has is news here, never what to write.
+     */
+    fun seen(): Map<String, Long> = emptyMap()
+
     /** Atomically replaces the stamp map with [change] of the current one. */
     fun updateStamps(change: (Map<String, Long>?) -> Map<String, Long>)
 }
@@ -135,7 +141,7 @@ class SettingsSyncService(
             inOneSession {
                 val prefs = load()
                 val remote = customPrefs(prefs)
-                val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty())
+                val plan = SettingsSyncRules.reconcile(local.keys, remote, state.stamps().orEmpty(), state.seen())
                 for ((key, entry) in plan.apply) applyIfStillNewer(key, entry)
                 if (plan.write.isNotEmpty()) save(prefs, remote, plan.write)
             }
@@ -170,7 +176,7 @@ class SettingsSyncService(
     ) {
         val stamp = state.stamps()?.get(key)
         if (stamp != null && stamp >= entry.t) return
-        local.apply(key, entry.v, entry.t, state.stamps().orEmpty())
+        local.apply(key, entry.v, entry.t, state.seen() + state.stamps().orEmpty())
         state.updateStamps { current -> current.orEmpty() + (key to entry.t) }
     }
 

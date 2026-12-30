@@ -214,11 +214,82 @@ class SettingsSyncAccountsTest {
             assertTrue(device.settings.autoSkipIntro.value)
             assertEquals(600, device.settings.resumeThresholdSeconds.value)
 
-            signIn("s2/bob", "resumeThresholdSeconds" to StampedValue(JsonPrimitive(60), 1))
+            signIn(
+                "s2/bob",
+                "resumeThresholdSeconds" to StampedValue(JsonPrimitive(60), 300),
+                "autoSkipIntro" to StampedValue(JsonPrimitive(false), 1),
+            )
             service.reconcile()
             assertTrue(device.settings.autoSkipIntro.value)
             assertEquals("what the account has stored wins", 60, device.settings.resumeThresholdSeconds.value)
 
+            assertTrue(stub.calls(post).isEmpty())
+        }
+
+    @Test
+    fun `an upgrade changes nothing for a person who never shared the device`() =
+        runTest {
+            // Each device had seeded its own value at 1, and passed over the entry's ever since.
+            saved.remove("s2/bob")
+            val rows = listOf(HomeRowConfig.library(id = "m", name = "Movies"), HomeRowConfig.continueWatching(isEnabled = false))
+            rowPrefs().edit().putString("homeRowOrder.s1/ann", Json.encodeToString(rows)).commit()
+            prefs()
+                .edit()
+                .putBoolean("autoSkipIntro", true)
+                .putInt("resumeThresholdSeconds", 600)
+                .putBoolean("showListsInSideMenu", false)
+                .putString(
+                    "settingsSyncStamps.s1/ann",
+                    """{"autoSkipIntro":1,"resumeThresholdSeconds":6000,"homeRows":1,"sideMenu":5000}""",
+                ).commit()
+            launchApp()
+            val order = Json.parseToJsonElement("""[{"id":"continueWatching","on":true},{"id":"library:m","on":false}]""")
+            val menu = Json.parseToJsonElement("""[{"id":"lists","menu":true},{"id":"library:m","menu":false}]""")
+            signIn(
+                "s1/ann",
+                "autoSkipIntro" to StampedValue(JsonPrimitive(false), 1),
+                "resumeThresholdSeconds" to StampedValue(JsonPrimitive(60), 5_000),
+                "homeRows" to StampedValue(order, 1),
+                "sideMenu" to StampedValue(menu, 5_000),
+            )
+            val before = device.rows.rows.value
+            service.reconcile()
+
+            assertTrue(device.settings.autoSkipIntro.value)
+            assertEquals(600, device.settings.resumeThresholdSeconds.value)
+            assertFalse(device.settings.showLists.value)
+            assertFalse(continueWatching().isEnabled)
+            assertEquals(before, device.rows.rows.value)
+            assertTrue("what was seen is no reason to write", stub.calls(post).isEmpty())
+
+            // A change made elsewhere since then still arrives.
+            serve(
+                "autoSkipIntro" to StampedValue(JsonPrimitive(false), 9_000),
+                "homeRows" to StampedValue(order, 9_000),
+                "sideMenu" to StampedValue(menu, 9_000),
+            )
+            service.reconcile()
+            assertFalse(device.settings.autoSkipIntro.value)
+            assertTrue(continueWatching().isEnabled)
+            assertTrue(device.settings.showLists.value)
+            assertTrue(stub.calls(post).isEmpty())
+        }
+
+    @Test
+    fun `an upgrade from before sync keeps what was set`() =
+        runTest {
+            saved.remove("s2/bob")
+            prefs().edit().putBoolean("autoSkipIntro", true).commit()
+            launchApp()
+            signIn(
+                "s1/ann",
+                "autoSkipIntro" to StampedValue(JsonPrimitive(false), 1),
+                "autoSkipCredits" to on(1),
+            )
+            service.reconcile()
+
+            assertTrue(device.settings.autoSkipIntro.value)
+            assertTrue("never set here", device.settings.autoSkipCredits.value)
             assertTrue(stub.calls(post).isEmpty())
         }
 
@@ -294,6 +365,46 @@ class SettingsSyncAccountsTest {
             assertTrue(device.settings.autoSkipIntro.value)
             assertNotNull(writtenFor("ann").single()["autoSkipIntro"])
             assertNull(prefs().getString("settingsSyncStamps.s1/ann", null))
+        }
+
+    @Test
+    fun `signing out and in again keeps the Home order, and a change to it not sent yet`() =
+        runTest {
+            launchApp()
+            signIn("s1/ann")
+            device.rows.updateLibraries(listOf(JellyfinLibrary(id = "m", name = "Movies"), JellyfinLibrary(id = "t", name = "TV")))
+            stub.unreachable += get
+            device.rows.moveRow("t", "m")
+            device.rows.toggleRow(HomeRowConfig.CONTINUE_WATCHING_ID)
+            settle()
+            stub.unreachable -= get
+            val order = device.rows.rows.value
+
+            saved -= "s1/ann"
+            account = null
+            device.accountChanged()
+            saved += "s9/ann"
+            signIn("s9/ann")
+            assertEquals(order, device.rows.rows.value)
+            service.reconcile()
+
+            assertEquals(order, device.rows.rows.value)
+            assertEquals(7_000L, StampedValueCodec.decode(writtenFor("ann").single()["homeRows"])?.t)
+            assertFalse(rowPrefs().contains("homeRowOrder.s1/ann"))
+        }
+
+    @Test
+    fun `another user of the same server does not get the Home order of one who signed out`() =
+        runTest {
+            launchApp()
+            signIn("s1/ann")
+            device.rows.toggleRow(HomeRowConfig.CONTINUE_WATCHING_ID)
+            settle()
+            saved -= "s1/ann"
+            saved += "s9/cat"
+            signIn("s9/cat")
+
+            assertTrue(continueWatching().isEnabled)
         }
 
     @Test

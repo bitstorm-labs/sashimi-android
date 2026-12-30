@@ -154,7 +154,7 @@ class SyncingHomeRowStore(
  * map made a newly signed-in user's older server values lose to the previous
  * account's stamps, and the device wrote the previous user's settings into the
  * new account (#318). The settings themselves are per account too
- * ([AppSettings.accountChanged], which also drops the stamps from before that).
+ * ([AppSettings.accountChanged], which turns the stamps from before that into [seen]).
  * `enabled` stays device-wide: it is this device's opt-out, not an account setting.
  */
 class PrefsSettingsSyncState(
@@ -163,7 +163,6 @@ class PrefsSettingsSyncState(
     private val account: () -> String? = { null },
 ) : SettingsSyncState {
     private val prefs: SharedPreferences = context.applicationContext.getSharedPreferences(AppSettings.PREFS, Context.MODE_PRIVATE)
-    private val json = Json
     private val lock = Any()
 
     private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, true))
@@ -180,27 +179,29 @@ class PrefsSettingsSyncState(
         synchronized(lock) {
             // One key for the read and the write, even if the account changes meanwhile.
             val key = stampsKey()
-            prefs.edit().putString(key, json.encodeToString(change(read(key)))).apply()
+            prefs.edit().putString(key, encode(change(read(key)))).apply()
         }
     }
 
-    private fun read(key: String): Map<String, Long>? {
-        val raw = prefs.getString(key, null) ?: return null
-        // A corrupt map is treated as never written: what the server has wins.
-        return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrNull()
-    }
+    override fun seen(): Map<String, Long> = account()?.let { read("$KEY_SEEN.$it") }.orEmpty()
+
+    private fun read(key: String): Map<String, Long>? = decode(prefs.getString(key, null))
 
     private fun stampsKey(): String = account()?.let { "$KEY_STAMPS.$it" } ?: KEY_STAMPS
 
     companion object {
         const val KEY_ENABLED = "settingsSyncEnabled"
         const val KEY_STAMPS = "settingsSyncStamps"
+        const val KEY_SEEN = "settingsSyncSeen"
+
+        fun encode(stamps: Map<String, Long>): String = Json.encodeToString(stamps)
+
+        /** Null for a corrupt map too, as if never written: what the server has wins. */
+        fun decode(stamps: String?): Map<String, Long>? =
+            stamps?.let { runCatching { Json.decodeFromString<Map<String, Long>>(it) }.getOrNull() }
 
         /** [stamps] as stored, less those of the row orders, for an account whose rows did not come along. */
         fun withoutLayouts(stamps: String): String =
-            runCatching { Json.decodeFromString<Map<String, Long>>(stamps) }
-                .getOrDefault(emptyMap())
-                .minus(setOf(SettingsSyncSchema.HOME_ROWS, SettingsSyncSchema.SIDE_MENU))
-                .let { Json.encodeToString(it) }
+            encode(decode(stamps).orEmpty() - setOf(SettingsSyncSchema.HOME_ROWS, SettingsSyncSchema.SIDE_MENU))
     }
 }

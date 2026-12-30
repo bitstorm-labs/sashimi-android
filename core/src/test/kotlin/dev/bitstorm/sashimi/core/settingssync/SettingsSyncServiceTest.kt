@@ -148,6 +148,23 @@ class SettingsSyncServiceTest {
         }
 
     @Test
+    fun `V12 to V14 what an earlier version saw only decides what is news`() {
+        val key = "autoSkipIntro"
+        val remote = mapOf<String, JsonElement>(key to JsonPrimitive(StampedValueCodec.encode(StampedValue(JsonPrimitive(true), 200))))
+
+        fun plan(
+            seen: Long,
+            remote: Map<String, JsonElement>,
+        ) = SettingsSyncRules.reconcile(listOf(key), remote, emptyMap(), mapOf(key to seen))
+
+        val nothing = SyncPlan(emptyMap(), emptySet())
+        assertEquals("V12: passed over before", nothing, plan(200, remote))
+        assertEquals("V13: news", setOf(key), plan(199, remote).apply.keys)
+        assertEquals("V14: newer here, but not known to be this account's", nothing, plan(300, remote))
+        assertEquals(nothing, plan(300, emptyMap()))
+    }
+
+    @Test
     fun `V4 a resume threshold that is not an option is ignored and the stamp stays`() =
         runTest {
             settings.values["resumeThresholdSeconds"] = JsonPrimitive(30)

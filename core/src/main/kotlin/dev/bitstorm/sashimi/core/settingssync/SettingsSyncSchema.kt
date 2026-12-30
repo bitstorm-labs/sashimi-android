@@ -21,6 +21,9 @@ object SettingsSyncSchema {
     const val SCHEMA_KEY = "schema"
     const val SCHEMA_VERSION = 1
 
+    /** Older than any real change: what an entry published for a value from before sync holds. */
+    const val SEED_STAMP = 1L
+
     const val AUTO_PLAY_NEXT_EPISODE = "autoPlayNextEpisode"
     const val AUTO_SKIP_INTRO = "autoSkipIntro"
     const val AUTO_SKIP_CREDITS = "autoSkipCredits"

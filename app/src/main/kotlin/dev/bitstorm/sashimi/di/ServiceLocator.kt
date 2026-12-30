@@ -403,15 +403,12 @@ object ServiceLocator {
      * The signed-in server + user ("serverId/userId"), or null when signed out:
      * the key for device-local memory that belongs to one account (#318).
      */
-    private fun accountKey(): String? {
-        if (!session.isAuthenticated.value) return null
-        val server = session.activeServerId.value ?: return null
-        val user = session.currentUser.value?.id ?: return null
-        return "$server/$user"
-    }
+    private fun accountKey(): String? = session.activeServer?.takeIf { session.isAuthenticated.value }?.let(::keyOf)
+
+    private fun keyOf(server: ServerConfig) = "${server.id}/${server.userId}"
 
     /** [accountKey] of every saved server. */
-    private fun savedAccountKeys(): List<String> = session.servers.value.map { "${it.id}/${it.userId}" }
+    private fun savedAccountKeys(): List<String> = session.servers.value.map(::keyOf)
 
     fun init(context: Context) {
         if (::client.isInitialized) return
