@@ -59,6 +59,7 @@ import dev.bitstorm.sashimi.core.lists.PosterStack
 import dev.bitstorm.sashimi.core.lists.SharedList
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.lists.Watchlist
+import dev.bitstorm.sashimi.core.lists.WatchlistFilter
 import dev.bitstorm.sashimi.ui.theme.SashimiAccent
 import dev.bitstorm.sashimi.ui.theme.SashimiCard
 import dev.bitstorm.sashimi.ui.theme.SashimiTextPrimary
@@ -72,6 +73,15 @@ internal val NewBlue = Color(0xFF3D7BFD)
 /** "1 title", "12 titles". */
 @Composable
 internal fun titleCount(count: Int): String = pluralStringResource(R.plurals.lists_title_count, count, count)
+
+/** "12 titles", or "5 of 12 titles" with the filter on. */
+@Composable
+internal fun titleCount(filter: WatchlistFilter): String =
+    if (filter.isOn) {
+        pluralStringResource(R.plurals.lists_title_count_shown, filter.total, filter.shown.size, filter.total)
+    } else {
+        titleCount(filter.total)
+    }
 
 /** "Public · 12 titles" for your own; "Marge · 18 titles" for someone else's. */
 @Composable

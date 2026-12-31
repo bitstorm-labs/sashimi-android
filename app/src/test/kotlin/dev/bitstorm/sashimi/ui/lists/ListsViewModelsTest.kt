@@ -21,6 +21,7 @@ import dev.bitstorm.sashimi.core.model.BaseItemDto
 import dev.bitstorm.sashimi.core.model.ItemType
 import dev.bitstorm.sashimi.core.network.JellyfinError
 import dev.bitstorm.sashimi.core.network.ServerFailure
+import dev.bitstorm.sashimi.core.settings.AppSettings
 import dev.bitstorm.sashimi.english
 import dev.bitstorm.sashimi.signedOutSeerr
 import dev.bitstorm.sashimi.ui.util.UiText
@@ -625,7 +626,16 @@ class ListsViewModelsTest {
 
     private val linker by lazy { WatchlistPlexLinker(watchlist, rule.appScope, { false }, uiText(R.string.plex_watchlist_linked)) }
 
-    private fun watchlistViewModel() = WatchlistViewModel(watchlist, signedOutSeerr(), linker)
+    private val settings by lazy { AppSettings(ApplicationProvider.getApplicationContext()) }
+
+    private fun watchlistViewModel() =
+        WatchlistViewModel(
+            watchlist,
+            signedOutSeerr(),
+            linker,
+            settings.watchlistAvailableOnly,
+            settings::setWatchlistAvailableOnly,
+        )
 
     /** As when the viewer goes Back: the ViewModel is cleared. */
     private fun leaving(vm: ViewModel) = ViewModelStore().apply { put("page", vm) }.clear()
@@ -1186,6 +1196,135 @@ class ListsViewModelsTest {
             assertTrue(vm.state.value.watchlistKnown)
             assertFalse(vm.state.value.watchlistFailed)
             assertNull(vm.state.value.entryId)
+        }
+
+    // MARK: - All or Available
+
+    /** A title is on the server when its name is in [onServer]. */
+    private fun mixed(
+        titles: String,
+        onServer: String,
+    ) = server.json(
+        "/SashimiLists/Watchlist",
+        titles.toList().joinToString(prefix = """{"entries":[""", postfix = "]}") {
+            val itemId = if (it in onServer) ""","itemId":"item$it"""" else ""
+            """{"id":"$it","type":"Movie","title":"$it","tmdbId":"t$it","addedAt":"2026-11-08T10:00:00Z"$itemId}"""
+        },
+    )
+
+    private fun WatchlistViewModel.shown() =
+        state.value.filter.shown
+            .joinToString("") { it.id }
+
+    @Test
+    fun `Available shows what is on the server without asking it again, and the spotlight is on one of those`() =
+        rule.test {
+            mixed("abcd", onServer = "bd")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            val read = server.asked("GET /SashimiLists/Watchlist")
+            assertEquals("abcd", vm.shown())
+
+            vm.select(
+                vm.state.value.filter.shown[2],
+            )
+            vm.setAvailableOnly(true)
+            advanceUntilIdle()
+            assertEquals("bd", vm.shown())
+            assertEquals("not the next one, d", "b", vm.spotlight.selected.value)
+
+            vm.select(
+                vm.state.value.filter.shown[1],
+            )
+            vm.setAvailableOnly(false)
+            advanceUntilIdle()
+            assertEquals("abcd", vm.shown())
+            assertEquals("still there, so it stays", "d", vm.spotlight.selected.value)
+            assertEquals(read, server.asked("GET /SashimiLists/Watchlist"))
+        }
+
+    @Test
+    fun `the choice stays through a reload, a removal, a Watchlist that was gone, and the next visit`() =
+        rule.test {
+            mixed("abc", onServer = "b")
+            server.json("DELETE /SashimiLists/Watchlist/Items/b", "")
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            vm.setAvailableOnly(true)
+            mixed("abc", onServer = "bc")
+            vm.load()
+            advanceUntilIdle()
+            assertEquals("c has arrived on the server", "bc", vm.shown())
+
+            vm.remove(
+                vm.state.value.filter.shown[0],
+            )
+            assertEquals("c", vm.shown())
+            assertEquals("c", vm.spotlight.selected.value)
+            advanceUntilIdle()
+            assertEquals("the one shown, not the first on the list", 1, server.asked("DELETE /SashimiLists/Watchlist/Items/b"))
+
+            server.fail("/SashimiLists/Watchlist", 404)
+            vm.load()
+            advanceUntilIdle()
+            assertTrue(vm.state.value.gone)
+            mixed("ac", onServer = "c")
+            vm.load()
+            advanceUntilIdle()
+            assertEquals("c", vm.shown())
+
+            leaving(vm)
+            val next = watchlistViewModel()
+            advanceUntilIdle()
+            assertEquals("c", next.shown())
+            assertEquals("c", next.spotlight.selected.value)
+        }
+
+    @Test
+    fun `with nothing available the spotlight is empty, and Show All fills it again`() =
+        rule.test {
+            mixed("ab", onServer = "")
+            settings.setWatchlistAvailableOnly(true)
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            assertEquals("", vm.shown())
+            assertTrue(vm.state.value.filter.hidesAll)
+            assertNull(vm.spotlight.selected.value)
+
+            vm.setAvailableOnly(false)
+            advanceUntilIdle()
+            assertEquals("a", vm.spotlight.selected.value)
+        }
+
+    @Test
+    fun `the only available title is in the spotlight again when it couldn't be removed`() =
+        rule.test {
+            mixed("ab", onServer = "b")
+            server.fail("DELETE /SashimiLists/Watchlist/Items/b")
+            settings.setWatchlistAvailableOnly(true)
+            val vm = watchlistViewModel()
+            advanceUntilIdle()
+            vm.remove(
+                vm.state.value.filter.shown
+                    .single(),
+            )
+            assertNull(vm.spotlight.selected.value)
+            advanceUntilIdle()
+            assertEquals("b", vm.shown())
+            assertEquals("b", vm.spotlight.selected.value)
+        }
+
+    @Test
+    fun `two open Watchlists show the same choice`() =
+        rule.test {
+            mixed("ab", onServer = "b")
+            val tab = watchlistViewModel()
+            val fromLists = watchlistViewModel()
+            advanceUntilIdle()
+            fromLists.setAvailableOnly(true)
+            advanceUntilIdle()
+            assertEquals("b", tab.shown())
+            assertEquals("b", tab.spotlight.selected.value)
         }
 
     // MARK: - Add to Watchlist

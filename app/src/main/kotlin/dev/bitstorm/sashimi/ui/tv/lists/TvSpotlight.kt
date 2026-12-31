@@ -48,8 +48,10 @@ import dev.bitstorm.sashimi.ui.tv.detail.TvDetailButton
 import dev.bitstorm.sashimi.ui.tv.focus.TvFirstFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvLostFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvMenuRow
+import dev.bitstorm.sashimi.ui.tv.focus.TvNextFocus
 import dev.bitstorm.sashimi.ui.tv.focus.TvRow
 import dev.bitstorm.sashimi.ui.util.asString
+import androidx.compose.runtime.key as composeKey
 
 /** What the page does with the list's titles. */
 internal class TvSpotlightActions<T>(
@@ -85,6 +87,8 @@ internal fun <T> TvSpotlight(
     isCovered: Boolean = false,
     /** Over the list's own menu. */
     menuTitle: String = stringResource(R.string.common_more),
+    /** What the viewer chose to see of the list. Another choice starts the posters at the spotlight. */
+    choice: Any? = null,
     start: Dp = PageStart,
     poster: @Composable (entry: T, isHeld: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, modifier: Modifier) -> Unit,
 ) {
@@ -103,6 +107,9 @@ internal fun <T> TvSpotlight(
 
     TvFirstFocus(page)
     TvLostFocus(page, { hasFocus }, isPaused = menu != null || isCovered)
+    // After the row above has seen to its own focus: with nothing left to show, the way back comes first.
+    val wayBack = if (entries.isEmpty()) buttons.firstNotNullOfOrNull { it.whenEmpty } else null
+    TvNextFocus(wayBack != null, wayBack ?: buttonRow, unless = { wayBack == null || menu != null || isCovered })
 
     Box(Modifier.fillMaxSize().background(SashimiBackground)) {
         spotlight?.let { TvSpotlightBackdrop(it) }
@@ -136,26 +143,28 @@ internal fun <T> TvSpotlight(
                 }
             }
             if (entries.isNotEmpty()) {
-                TvRow(
-                    items = entries,
-                    key = key,
-                    modifier = Modifier.onFocusChanged { if (it.hasFocus) inUse = Area.POSTERS },
-                    focusRequester = posterRow,
-                    // Room for the ring and glow of the one with focus.
-                    contentPadding = PaddingValues(start = start, end = TvMargins.Side, top = 22.dp, bottom = 15.dp),
-                    spacing = 18.dp,
-                    startKey = selectedKey,
-                ) { entry, modifier ->
-                    val place = remember { arrayOf(Rect.Zero) }
-                    poster(
-                        entry,
-                        menu?.entry?.let(key) == key(entry),
-                        { actions.onOpen(entry) },
-                        { menu = OpenMenu(entry, place[0]) },
-                        modifier
-                            .onGloballyPositioned { place[0] = it.boundsInRoot() }
-                            .onFocusChanged { if (it.isFocused) actions.onSelect(entry) },
-                    )
+                composeKey(choice) {
+                    TvRow(
+                        items = entries,
+                        key = key,
+                        modifier = Modifier.onFocusChanged { if (it.hasFocus) inUse = Area.POSTERS },
+                        focusRequester = posterRow,
+                        // Room for the ring and glow of the one with focus.
+                        contentPadding = PaddingValues(start = start, end = TvMargins.Side, top = 22.dp, bottom = 15.dp),
+                        spacing = 18.dp,
+                        startKey = selectedKey,
+                    ) { entry, modifier ->
+                        val place = remember { arrayOf(Rect.Zero) }
+                        poster(
+                            entry,
+                            menu?.entry?.let(key) == key(entry),
+                            { actions.onOpen(entry) },
+                            { menu = OpenMenu(entry, place[0]) },
+                            modifier
+                                .onGloballyPositioned { place[0] = it.boundsInRoot() }
+                                .onFocusChanged { if (it.isFocused) actions.onSelect(entry) },
+                        )
+                    }
                 }
             }
         }

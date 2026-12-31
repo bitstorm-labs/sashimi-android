@@ -44,6 +44,9 @@
     <plurals name="lists_title_count">
         <item quantity="other">%1$d作品</item>
     </plurals>
+    <plurals name="lists_title_count_shown">
+        <item quantity="other">%2$d作品中%1$d作品</item>
+    </plurals>
     <string name="lists_two_facts">%1$s · %2$s</string>
     <string name="lists_shared_list">共有リスト</string>
     <string name="lists_could_not_load">読み込めませんでした</string>
@@ -100,6 +103,11 @@
     <string name="lists_watchlist_gone">サーバにウォッチリストがなくなりました。</string>
     <string name="lists_watchlist_empty_can_add">まだ何もありません。「＋ 追加」か、映画や番組の「リストに追加」を使ってください。</string>
     <string name="lists_watchlist_private_yours">自分のリスト · 非公開: 自分だけが閲覧できます</string>
+    <string name="lists_filter_all">すべて</string>
+    <string name="lists_filter_available">利用可能</string>
+    <string name="lists_available_only">利用可能のみ</string>
+    <string name="lists_show_all">すべて表示</string>
+    <string name="lists_nothing_available">ウォッチリストの作品は、まだこのサーバにありません。</string>
     <string name="lists_plex_stopped">Plexとの同期が停止しました。再接続すると再開します。</string>
     <string name="lists_plex_synced">✓ Plexと同期済み</string>
     <string name="lists_private_synced">非公開: 自分だけが閲覧できます · Plexと同期済み</string>

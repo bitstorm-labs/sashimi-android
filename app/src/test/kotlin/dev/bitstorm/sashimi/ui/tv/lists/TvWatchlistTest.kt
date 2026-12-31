@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -109,9 +110,8 @@ class TvWatchlistTest {
     private fun show(state: WatchlistUiState) {
         this.state = state
         selected =
-            state.view
-                ?.entries
-                ?.firstOrNull()
+            state.filter.shown
+                .firstOrNull()
                 ?.id
         tv.show {
             TvSections(listOf(SideMenuItem.Home, SideMenuItem.Settings), TvAccount("Alice", emptyList(), null, {}, {})) { nav ->
@@ -133,7 +133,11 @@ class TvWatchlistTest {
                                             nav.navigate(DetailRoute(it.id))
                                         },
                                         onPlay = { done += "play ${it.name}" },
-                                        onAdd = { done += "add" },
+                                        onAdd = {
+                                            done += "add"
+                                            nav.navigate(DetailRoute("add"))
+                                        },
+                                        onAvailableOnly = ::showOnlyAvailable,
                                         onShuffle = { done += "shuffle" },
                                         onRemove = ::remove,
                                         onRetry = { done += "retry" },
@@ -158,11 +162,23 @@ class TvWatchlistTest {
     /** As the view model does it: gone at once, and the spotlight with it to the one that took its place. */
     private fun remove(entry: WatchlistEntry) {
         done += "remove ${entry.title}"
-        val before = state.view?.entries.orEmpty()
-        val left = before.filterNot { it.id == entry.id }
+        val before = state.filter.shown.map { it.id }
+        val left =
+            state.view
+                ?.entries
+                .orEmpty()
+                .filterNot { it.id == entry.id }
         state = state.copy(view = state.view?.copy(entries = left))
-        selected = ListSpotlight.selected(left.map { it.id }, selected, before.map { it.id })
+        selected = ListSpotlight.selected(state.filter.shown.map { it.id }, selected, before)
     }
+
+    private fun showOnlyAvailable(value: Boolean) {
+        done += "available $value"
+        state = state.copy(availableOnly = value)
+        selected = ListSpotlight.selected(state.filter.shown.map { it.id }, selected)
+    }
+
+    private fun mixed(vararg missing: String) = stateOf(titles.map { entry(it, isOnServer = it !in missing) })
 
     private fun assertFocused(name: String) = assertTrue("$name should have focus, not ${tv.focusedWords()}", name in tv.focusedWords())
 
@@ -364,5 +380,120 @@ class TvWatchlistTest {
         state = stateOf(listOf(entry("Half Acre")))
         tv.compose.waitForIdle()
         assertFocused("Half Acre")
+    }
+
+    // MARK: - All or Available
+
+    @Test
+    fun `Available Only comes before Add, keeps the focus, and Down goes to the title in the spotlight`() {
+        show(mixed("Night Desk", "Salt and Thunder", "Juniper Road", "Lowlight"))
+        tv.press(KEYCODE_DPAD_RIGHT, times = 4)
+        assertFocused("Juniper Road")
+        tv.press(KEYCODE_DPAD_UP)
+        assertEquals("Details", tv.focusedText())
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Available Only", tv.focusedText())
+        tv.screenshot("watchlist-filter-all")
+        tv.text("WATCHLIST · 8 TITLES").assertExists()
+
+        // Play comes in before it, now that the spotlight is on a title there is to play.
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Show All", tv.focusedText())
+        assertTrue(tv.focusIsOnScreen())
+        assertTrue(tv.focusIsVisible())
+        tv.text("Play").assertIsDisplayed()
+        assertSpotlit("The Glass Orchard")
+        tv.text("WATCHLIST · 4 OF 8 TITLES").assertExists()
+        tv.compose.onAllNodesWithText("Juniper Road").assertCountEquals(0)
+        tv.screenshot("watchlist-filter-available")
+
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("The Glass Orchard")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertFocused("Eleven Lanterns")
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals("Available Only", tv.focusedText())
+        assertSpotlit("Eleven Lanterns")
+        tv.press(KEYCODE_DPAD_RIGHT)
+        assertEquals("Add", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Eleven Lanterns")
+        assertEquals(listOf("available true", "available false"), done)
+    }
+
+    @Test
+    fun `with nothing available the button has the focus and brings the titles back`() {
+        show(mixed(*titles.toTypedArray()).copy(availableOnly = true))
+        assertEquals("Show All", tv.focusedText())
+        tv.text("Nothing on your Watchlist is on this server yet.").assertExists()
+        tv.text("WATCHLIST · 0 OF 8 TITLES").assertExists()
+        tv.screenshot("watchlist-filter-nothing")
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("nowhere to go", "Show All", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        // With one kind of title there is nothing to choose any more: the remote goes to the button that took its place.
+        assertTrue(tv.hasFocus())
+        tv.compose.onAllNodesWithText("Available Only").assertCountEquals(0)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertFocused("Night Desk")
+    }
+
+    @Test
+    fun `removing the last available title goes to the button that shows the rest, but not from another page`() {
+        show(mixed(*titles.drop(1).toTypedArray()).copy(availableOnly = true))
+        assertFocused("Night Desk")
+        // Add was used before: that is where the row of buttons would have put the viewer.
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 3)
+        assertEquals("Add", tv.focusedText())
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.hold(KEYCODE_DPAD_CENTER)
+        tv.release(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("remove Night Desk"), done)
+        assertEquals("Show All", tv.focusedText())
+
+        tv.press(KEYCODE_DPAD_RIGHT)
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_BACK)
+        assertEquals("Back goes to the button that was pressed", "Add", tv.focusedText())
+    }
+
+    @Test
+    fun `More takes off the title shown, not the one at its place on the whole list`() {
+        show(mixed("Night Desk").copy(availableOnly = true))
+        assertFocused("The Glass Orchard")
+        tv.press(KEYCODE_DPAD_UP)
+        tv.press(KEYCODE_DPAD_RIGHT, times = 5)
+        assertEquals("More", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        tv.press(KEYCODE_DPAD_DOWN)
+        assertEquals("Remove The Glass Orchard", tv.focusedText())
+        tv.press(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("remove The Glass Orchard"), done)
+        assertSpotlit("Salt and Thunder")
+    }
+
+    @Test
+    fun `the button is there only when it can change something, and to be turned off`() {
+        fun buttons(state: WatchlistUiState): List<String> {
+            this.state = state
+            tv.compose.waitForIdle()
+            return listOf("Available Only", "Show All").filter {
+                tv.compose
+                    .onAllNodesWithText(it)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+        }
+        show(mixed())
+        assertEquals(emptyList<String>(), buttons(mixed()))
+        assertEquals(listOf("Available Only"), buttons(mixed("Lowlight")))
+        assertEquals(listOf("Show All"), buttons(mixed().copy(availableOnly = true)))
+        assertEquals(emptyList<String>(), buttons(stateOf(emptyList()).copy(availableOnly = true)))
+        tv.text("Nothing here yet. Add finds movies and shows to put here.").assertExists()
+        tv.text("WATCHLIST · 0 TITLES").assertExists()
     }
 }

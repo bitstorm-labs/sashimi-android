@@ -45,6 +45,10 @@
         <item quantity="one">%1$d Titel</item>
         <item quantity="other">%1$d Titel</item>
     </plurals>
+    <plurals name="lists_title_count_shown">
+        <item quantity="one">%1$d von %2$d Titel</item>
+        <item quantity="other">%1$d von %2$d Titeln</item>
+    </plurals>
     <string name="lists_two_facts">%1$s · %2$s</string>
     <string name="lists_shared_list">Geteilte Liste</string>
     <string name="lists_could_not_load">Laden fehlgeschlagen</string>
@@ -103,6 +107,11 @@
     <string name="lists_watchlist_gone">Dein Server hat keine Merkliste mehr.</string>
     <string name="lists_watchlist_empty_can_add">Hier ist noch nichts. Nutze „＋ Hinzufügen“ oder „Zur Liste hinzufügen“ bei einem Film oder einer Serie.</string>
     <string name="lists_watchlist_private_yours">Deine Liste · Privat: Nur du kannst sie sehen</string>
+    <string name="lists_filter_all">Alle</string>
+    <string name="lists_filter_available">Verfügbar</string>
+    <string name="lists_available_only">Nur verfügbare</string>
+    <string name="lists_show_all">Alle anzeigen</string>
+    <string name="lists_nothing_available">Von deiner Merkliste ist noch nichts auf diesem Server.</string>
     <string name="lists_plex_stopped">Die Plex-Synchronisierung wurde beendet. Verbinde Plex erneut, um sie fortzusetzen.</string>
     <string name="lists_plex_synced">✓ Mit Plex synchronisiert</string>
     <string name="lists_private_synced">Privat: Nur du kannst sie sehen · Mit Plex synchronisiert</string>

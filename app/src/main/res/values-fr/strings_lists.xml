@@ -46,6 +46,11 @@
         <item quantity="many">%1$d titres</item>
         <item quantity="other">%1$d titres</item>
     </plurals>
+    <plurals name="lists_title_count_shown">
+        <item quantity="one">%1$d titre sur %2$d</item>
+        <item quantity="many">%1$d titres sur %2$d</item>
+        <item quantity="other">%1$d titres sur %2$d</item>
+    </plurals>
     <string name="lists_two_facts">%1$s · %2$s</string>
     <string name="lists_shared_list">Liste partagée</string>
     <string name="lists_could_not_load">Chargement impossible</string>
@@ -106,6 +111,11 @@
     <string name="lists_watchlist_gone">Votre serveur n’a plus de liste de suivi.</string>
     <string name="lists_watchlist_empty_can_add">Rien ici pour le moment. Utilisez «\u00A0＋ Ajouter\u00A0», ou «\u00A0Ajouter à une liste\u00A0» sur un film ou une série.</string>
     <string name="lists_watchlist_private_yours">Votre liste · Privée\u00A0: vous seul pouvez la voir</string>
+    <string name="lists_filter_all">Tout</string>
+    <string name="lists_filter_available">Disponible</string>
+    <string name="lists_available_only">Disponibles uniquement</string>
+    <string name="lists_show_all">Tout afficher</string>
+    <string name="lists_nothing_available">Rien de votre liste de suivi n’est encore sur ce serveur.</string>
     <string name="lists_plex_stopped">Plex a arrêté la synchronisation. Reconnectez-le pour la reprendre.</string>
     <string name="lists_plex_synced">✓ Synchronisée avec Plex</string>
     <string name="lists_private_synced">Privée\u00A0: vous seul pouvez la voir · Synchronisée avec Plex</string>

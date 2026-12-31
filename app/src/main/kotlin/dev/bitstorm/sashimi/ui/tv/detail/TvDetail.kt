@@ -302,7 +302,10 @@ internal fun TvButtonRow(
     TvButton(
         text = button.label,
         onClick = if (button.key == MORE_KEY) ({ onMore(place[0]) }) else button.onClick,
-        modifier = modifier.onGloballyPositioned { place[0] = it.boundsInRoot() },
+        modifier =
+            modifier
+                .then(button.whenEmpty?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .onGloballyPositioned { place[0] = it.boundsInRoot() },
         icon = button.icon,
         style = if (button.key == PLAY_KEY) TvButtonStyle.Prominent else TvButtonStyle.Normal,
         iconTint =
