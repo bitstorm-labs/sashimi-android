@@ -257,6 +257,11 @@ class AppSettings(
     private val _deleteDownloadsAfterWatching = MutableStateFlow(prefs.getBoolean(KEY_DELETE_AFTER_WATCHING, false))
     val deleteDownloadsAfterWatching: StateFlow<Boolean> = _deleteDownloadsAfterWatching.asStateFlow()
 
+    private val _watchlistAvailableOnly = MutableStateFlow(prefs.getBoolean(KEY_WATCHLIST_AVAILABLE_ONLY, false))
+
+    /** The Watchlist shows only what is on the server. One choice for this device, not synced, as on Apple and Roku. */
+    val watchlistAvailableOnly: StateFlow<Boolean> = _watchlistAvailableOnly.asStateFlow()
+
     /** Lists in the side menu and tab bar; hidden from Home & Side Menu, like a library. */
     private val _showLists = perAccount(KEY_SHOW_LISTS) { prefs.getBoolean(it, true) }
     val showLists: StateFlow<Boolean> = _showLists.asStateFlow()
@@ -354,6 +359,8 @@ class AppSettings(
 
     fun setDeleteDownloadsAfterWatching(value: Boolean) = putBoolean(_deleteDownloadsAfterWatching, KEY_DELETE_AFTER_WATCHING, value)
 
+    fun setWatchlistAvailableOnly(value: Boolean) = putBoolean(_watchlistAvailableOnly, KEY_WATCHLIST_AVAILABLE_ONLY, value)
+
     fun setShowLists(value: Boolean) = putBoolean(_showLists, KEY_SHOW_LISTS, value)
 
     fun setTvShuffleMode(value: TvShuffleMode) {
@@ -430,6 +437,7 @@ class AppSettings(
         private const val KEY_HOME_SHUFFLE_BUTTON = "homeShuffleButton"
         private const val KEY_HOME_SHUFFLE_LIBRARIES = "homeShuffleLibraries"
         private const val KEY_SHOW_LISTS = "showListsInSideMenu"
+        private const val KEY_WATCHLIST_AVAILABLE_ONLY = "watchlistAvailableOnly"
         private const val KEY_DOWNLOAD_OVER_MOBILE_DATA = "downloadOverMobileData"
         private const val KEY_DELETE_AFTER_WATCHING = "deleteDownloadsAfterWatching"
         private const val KEY_DEFAULT_VIEW_MODE = "defaultViewMode"

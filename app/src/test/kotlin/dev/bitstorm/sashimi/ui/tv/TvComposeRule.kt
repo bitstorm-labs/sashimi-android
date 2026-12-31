@@ -182,22 +182,6 @@ class TvComposeRule : TestRule {
 
     private val server by lazy { HeldServer() }
 
-    /** Every picture is a plain colour of its own, so nothing is fetched and renders still show where pictures go. */
-    private fun paintedImages(): ImageLoader =
-        ImageLoader
-            .Builder(ApplicationProvider.getApplicationContext())
-            .components {
-                add(
-                    object : Interceptor {
-                        override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
-                            val hue = Math.floorMod(chain.request.data.hashCode(), 360).toFloat()
-                            val color = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.45f))
-                            return SuccessResult(ColorImage(color, 1600, 900), chain.request, DataSource.MEMORY)
-                        }
-                    },
-                )
-            }.build()
-
     private var inputModes: InputModeManager? = null
 
     /** One short press. */
@@ -322,3 +306,19 @@ class TvComposeRule : TestRule {
         const val RING_PX = 4f
     }
 }
+
+/** Every picture is a plain colour of its own, so nothing is fetched and renders still show where pictures go. */
+internal fun paintedImages(): ImageLoader =
+    ImageLoader
+        .Builder(ApplicationProvider.getApplicationContext())
+        .components {
+            add(
+                object : Interceptor {
+                    override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+                        val hue = Math.floorMod(chain.request.data.hashCode(), 360).toFloat()
+                        val color = Color.HSVToColor(floatArrayOf(hue, 0.45f, 0.45f))
+                        return SuccessResult(ColorImage(color, 1600, 900), chain.request, DataSource.MEMORY)
+                    }
+                },
+            )
+        }.build()

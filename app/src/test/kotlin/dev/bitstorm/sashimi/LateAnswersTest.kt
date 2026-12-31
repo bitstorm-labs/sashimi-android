@@ -522,6 +522,7 @@ class LateAnswersTest {
                     service,
                     noSeerr(),
                     WatchlistPlexLinker(service, backgroundScope, { false }, uiText(R.string.plex_watchlist_linked)),
+                    MutableStateFlow(false),
                 )
             advanceUntilIdle()
             vm.onScreenResumed()

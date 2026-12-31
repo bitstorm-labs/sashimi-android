@@ -6,6 +6,7 @@ import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.lists.MissingTitleDetails
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistEntry
+import dev.bitstorm.sashimi.core.lists.WatchlistFilter
 import dev.bitstorm.sashimi.core.lists.WatchlistPlexLinker
 import dev.bitstorm.sashimi.core.lists.WatchlistService
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleDetails
@@ -46,15 +47,23 @@ data class WatchlistUiState(
     val badges: Map<String, SeerrBadge> = emptyMap(),
     /** The server answered 404: no Watchlist (plugin removed or too old). */
     val gone: Boolean = false,
-)
+    /** Show only what is on the server. */
+    val availableOnly: Boolean = false,
+) {
+    /** What the page shows of [view]. */
+    val filter: WatchlistFilter = WatchlistFilter(view?.entries.orEmpty(), availableOnly)
+}
 
 /** The Watchlist screen: its entries, the Plex card and link, Remove a Title. */
 class WatchlistViewModel(
     private val service: WatchlistService = ServiceLocator.watchlist,
     private val seerr: SeerrSession = ServiceLocator.seerr,
     private val linker: WatchlistPlexLinker<UiText> = ServiceLocator.watchlistLinker,
+    /** The setting behind All or Available, and what changes it. */
+    private val availableOnly: StateFlow<Boolean> = ServiceLocator.appSettings.watchlistAvailableOnly,
+    private val saveAvailableOnly: (Boolean) -> Unit = { ServiceLocator.appSettings.setWatchlistAvailableOnly(it) },
 ) : ViewModel() {
-    private val _state = MutableStateFlow(WatchlistUiState())
+    private val _state = MutableStateFlow(WatchlistUiState(availableOnly = availableOnly.value))
     val state: StateFlow<WatchlistUiState> = _state.asStateFlow()
 
     private val _messages = MutableSharedFlow<UiText>(extraBufferCapacity = 2)
@@ -75,9 +84,11 @@ class WatchlistViewModel(
         }
     }
 
-    private fun syncSpotlight(view: WatchlistView) {
-        val byId = view.entries.associateBy { it.id }
-        spotlight.sync(view.entries.map { it.id }) { byId[it]?.itemId }
+    /** Only ever on a title the page shows. */
+    private fun syncSpotlight(elseFirst: Boolean = false) {
+        val shown = _state.value.filter.shown
+        val byId = shown.associateBy { it.id }
+        spotlight.sync(shown.map { it.id }, elseFirst) { byId[it]?.itemId }
         spotlight.selected.value
             ?.let { byId[it] }
             ?.let(::loadMissing)
@@ -137,6 +148,20 @@ class WatchlistViewModel(
         viewModelScope.launch { merge(linker.changes, service.changes).collect { if (resumeGate.onChange()) load() } }
     }
 
+    /** All, or only what is on the server: remembered on this device. */
+    fun setAvailableOnly(value: Boolean) = saveAvailableOnly(value)
+
+    init {
+        // From the setting: the Watchlist can be open twice, as a tab and from Lists.
+        viewModelScope.launch {
+            availableOnly.collect { value ->
+                if (value == _state.value.availableOnly) return@collect
+                _state.update { it.copy(availableOnly = value) }
+                syncSpotlight(elseFirst = true)
+            }
+        }
+    }
+
     /** ＋ Add: only with Sashimi Lists 0.3.0 (asked once per server and user). */
     private val _canAdd = MutableStateFlow(false)
     val canAdd: StateFlow<Boolean> = _canAdd.asStateFlow()
@@ -165,7 +190,7 @@ class WatchlistViewModel(
                         return@launch
                     }
                 if (answer == null) {
-                    _state.update { WatchlistUiState(isLoading = false, gone = true) }
+                    _state.update { WatchlistUiState(isLoading = false, gone = true, availableOnly = it.availableOnly) }
                     return@launch
                 }
                 val view =
@@ -174,7 +199,7 @@ class WatchlistViewModel(
                         cardDismissed = answer.cardDismissed || dismissing,
                     )
                 _state.update { it.copy(isLoading = false, error = null, view = view, gone = false) }
-                syncSpotlight(view)
+                syncSpotlight()
                 val ids = view.entries.mapNotNull { it.itemId }
                 val items = runCatchingCancellable { service.libraryItems(ids) }.getOrNull()
                 if (items != null) _state.update { it.copy(items = items) }
@@ -212,7 +237,7 @@ class WatchlistViewModel(
         val before = _state.value.view ?: return
         removed += entry.id
         _state.update { it.copy(view = before.copy(entries = before.entries.filterNot { e -> e.id == entry.id })) }
-        _state.value.view?.let(::syncSpotlight)
+        syncSpotlight()
         launchForGood(service.forThisSession()) {
             val result = runCatchingCancellable { service.remove(entry.id) }
             // Read again from here on, so the server knows best: the title may be added back.
@@ -221,6 +246,8 @@ class WatchlistViewModel(
                 _state.update { s ->
                     s.copy(view = s.view?.let { v -> v.copy(entries = Watchlist.afterFailedRemove(v.entries, entry, before.entries)) })
                 }
+                // It may be the only one there is to show.
+                syncSpotlight()
                 _messages.say(
                     watchlistErrorMessage(e),
                     lateWatchlistMessage(uiText(R.string.lists_watchlist_remove_failed_named, entry.title), e),

@@ -70,7 +70,8 @@ internal data class SpotlightContent(
  * above the poster grid, and tapping a poster opens its page as before.
  *
  * [listControls] (Subscribe, Shuffle, the ⋯ menu) and [extras] (the Watchlist's
- * Plex card) stay at the top, under the spotlight's own actions.
+ * Plex card) stay at the top, under the spotlight's own actions, with [picker],
+ * which chooses what the posters are.
  */
 @Composable
 internal fun <T> SpotlightPage(
@@ -86,12 +87,27 @@ internal fun <T> SpotlightPage(
     actions: @Composable () -> Unit,
     listControls: @Composable () -> Unit,
     extras: @Composable ColumnScope.() -> Unit = {},
+    picker: @Composable () -> Unit = {},
     tile: @Composable (entry: T, width: Dp) -> Unit,
 ) {
     if (isCompact) {
-        PhoneSpotlight(overline, entries, key, spotlight, onOpen, emptyText, actions, listControls, extras, tile)
+        PhoneSpotlight(overline, entries, key, spotlight, onOpen, emptyText, actions, listControls, extras, picker, tile)
     } else {
-        WideSpotlight(overline, entries, key, selectedKey, spotlight, onSelect, onOpen, emptyText, actions, listControls, extras, tile)
+        WideSpotlight(
+            overline,
+            entries,
+            key,
+            selectedKey,
+            spotlight,
+            onSelect,
+            onOpen,
+            emptyText,
+            actions,
+            listControls,
+            extras,
+            picker,
+            tile,
+        )
     }
 }
 
@@ -106,6 +122,7 @@ private fun <T> PhoneSpotlight(
     actions: @Composable () -> Unit,
     listControls: @Composable () -> Unit,
     extras: @Composable ColumnScope.() -> Unit,
+    picker: @Composable () -> Unit,
     tile: @Composable (entry: T, width: Dp) -> Unit,
 ) {
     val sidePadding = 16.dp
@@ -135,6 +152,7 @@ private fun <T> PhoneSpotlight(
                     if (spotlight != null) actions()
                     listControls()
                     extras()
+                    picker()
                     if (entries.isEmpty()) Text(emptyText, color = SashimiTextTertiary)
                 }
             }
@@ -158,6 +176,7 @@ private fun <T> WideSpotlight(
     actions: @Composable () -> Unit,
     listControls: @Composable () -> Unit,
     extras: @Composable ColumnScope.() -> Unit,
+    picker: @Composable () -> Unit,
     tile: @Composable (entry: T, width: Dp) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -214,10 +233,13 @@ private fun <T> WideSpotlight(
                 .padding(top = 8.dp, end = 24.dp)
                 .clip(RoundedCornerShape(12.dp))
                 .background(SashimiBackground.copy(alpha = 0.8f))
+                // Taller than a phone on its side once the Plex card is there.
+                .verticalScroll(rememberScrollState())
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             listControls()
+            picker()
             extras()
         }
     }

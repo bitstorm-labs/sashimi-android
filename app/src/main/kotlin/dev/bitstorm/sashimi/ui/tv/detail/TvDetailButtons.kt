@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import dev.bitstorm.sashimi.R
 import dev.bitstorm.sashimi.core.detail.DetailActions
@@ -25,12 +26,16 @@ import dev.bitstorm.sashimi.ui.detail.labelRes
 import dev.bitstorm.sashimi.ui.detail.playButtonLabel
 import dev.bitstorm.sashimi.ui.detail.words
 
-/** A button under a title, here or on a list. [isOn] tints a toggle that is set. */
+/**
+ * A button under a title, here or on a list. [isOn] tints a toggle that is set. A list that runs out of
+ * titles puts the viewer on the button with [whenEmpty], the way to get them back.
+ */
 internal data class TvDetailButton(
     val key: String,
     val label: String,
     val icon: ImageVector,
     val isOn: Boolean = false,
+    val whenEmpty: FocusRequester? = null,
     val onClick: () -> Unit,
 )
 

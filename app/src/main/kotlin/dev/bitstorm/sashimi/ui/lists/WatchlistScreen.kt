@@ -29,11 +29,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -68,6 +72,7 @@ import dev.bitstorm.sashimi.core.lists.ListSpotlight
 import dev.bitstorm.sashimi.core.lists.SharedLists
 import dev.bitstorm.sashimi.core.lists.Watchlist
 import dev.bitstorm.sashimi.core.lists.WatchlistEntry
+import dev.bitstorm.sashimi.core.lists.WatchlistFilter
 import dev.bitstorm.sashimi.core.lists.WatchlistRequest
 import dev.bitstorm.sashimi.core.lists.WatchlistTap
 import dev.bitstorm.sashimi.core.lists.WatchlistTitleDetails
@@ -88,6 +93,7 @@ import dev.bitstorm.sashimi.ui.theme.SashimiTextSecondary
 import dev.bitstorm.sashimi.ui.theme.SashimiTextTertiary
 import dev.bitstorm.sashimi.ui.util.ImageUrlBuilder
 import dev.bitstorm.sashimi.ui.util.ImageUrls
+import dev.bitstorm.sashimi.ui.util.LocalImageUrls
 import dev.bitstorm.sashimi.ui.util.asString
 import dev.bitstorm.sashimi.ui.util.rememberImageWidth
 
@@ -110,8 +116,8 @@ fun WatchlistScreen(
     onOpenRequestsSettings: () -> Unit,
     onOpenTitle: (WatchlistTitleRef) -> Unit,
     onAdd: () -> Unit,
+    vm: WatchlistViewModel = viewModel(),
 ) {
-    val vm: WatchlistViewModel = viewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var removing by remember { mutableStateOf(false) }
@@ -143,7 +149,7 @@ fun WatchlistScreen(
                 view == null && state.isLoading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
                 view == null ->
                     CannotLoad(state.error?.asString() ?: stringResource(R.string.lists_watchlist_load_failed), vm::load)
-                removing -> RemoveTitles(view, state, isCompact, vm, onDone = { removing = false })
+                removing -> RemoveTitles(state, isCompact, vm, onDone = { removing = false })
                 else ->
                     WatchlistGrid(
                         view = view,
@@ -198,39 +204,43 @@ private fun WatchlistGrid(
     val selectedKey by vm.spotlight.selected.collectAsStateWithLifecycle()
     val loaded by vm.spotlight.loaded.collectAsStateWithLifecycle()
     val missing by vm.missing.collectAsStateWithLifecycle()
-    val selected = view.entries.firstOrNull { it.id == selectedKey }
+    val images = LocalImageUrls.current
+    val filter = state.filter
+    val selected = filter.shown.firstOrNull { it.id == selectedKey }
     // The full item once it arrives, else the outline the page already has.
     val selectedItem = selected?.itemId?.let { loaded[it] ?: state.items[SharedLists.normalizeId(it)] }
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
-    val count = view.entries.size
     SpotlightPage(
         isCompact = isCompact,
-        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(count)),
-        entries = view.entries,
+        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(filter)),
+        entries = filter.shown,
         key = { it.id },
         selectedKey = selectedKey,
         spotlight =
             selected?.let { entry ->
                 val tag = Watchlist.tag(entry, state.badges[entry.id])?.let { stringResource(it.labelRes) }
-                watchlistSpotlight(entry, selectedItem, missing[entry.id], tag, ImageUrls, imageWidth)
+                watchlistSpotlight(entry, selectedItem, missing[entry.id], tag, images, imageWidth)
             },
-        onSelect = { key -> view.entries.firstOrNull { it.id == key }?.let { vm.select(it) } },
+        onSelect = { key -> filter.shown.firstOrNull { it.id == key }?.let { vm.select(it) } },
         onOpen = onTap,
         emptyText =
-            if (canAdd) {
-                stringResource(R.string.lists_watchlist_empty_can_add)
-            } else {
-                stringResource(R.string.lists_empty_own)
-            },
+            stringResource(
+                when {
+                    filter.hidesAll -> R.string.lists_nothing_available
+                    canAdd -> R.string.lists_watchlist_empty_can_add
+                    else -> R.string.lists_empty_own
+                },
+            ),
         actions = {
             selected?.let { entry ->
                 SpotlightActions(entry, selectedItem, vm, onOpenDetail, onPlay, onOpenSeerrTarget, onOpenRequestsSettings, onOpenTitle)
             }
         },
-        listControls = { Header(view, vm, canAdd, onOpenDetail, onAdd, onConnect, onRemove) },
+        listControls = { Header(view, filter, vm, canAdd, onOpenDetail, onAdd, onConnect, onRemove) },
         extras = {
             if (Watchlist.showsCard(view)) PlexCard(onConnect = onConnect, onNotNow = vm::dismissCard)
         },
+        picker = { if (filter.isOffered) AvailablePicker(state.availableOnly, vm::setAvailableOnly) },
     ) { entry, width ->
         val item = entry.itemId?.let { state.items[SharedLists.normalizeId(it)] }
         if (item != null) {
@@ -314,6 +324,7 @@ private fun SpotlightActions(
 @Composable
 private fun Header(
     view: WatchlistView,
+    filter: WatchlistFilter,
     vm: WatchlistViewModel,
     canAdd: Boolean,
     onOpenDetail: (String) -> Unit,
@@ -341,20 +352,38 @@ private fun Header(
                     Text(stringResource(R.string.common_add), modifier = Modifier.padding(start = 4.dp))
                 }
             }
-            if (view.entries.any { it.itemId != null }) {
+            if (filter.shown.any { it.itemId != null }) {
                 OutlinedButton(onClick = { vm.shuffleTarget()?.let(onOpenDetail) }) {
                     Icon(Icons.Filled.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text(stringResource(R.string.common_shuffle), modifier = Modifier.padding(start = 4.dp))
                 }
             }
-            WatchlistMenu(view, vm, onConnect, onRemove)
+            WatchlistMenu(view, filter, vm, onConnect, onRemove)
         }
+    }
+}
+
+/** All the titles, or only those on the server. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AvailablePicker(
+    availableOnly: Boolean,
+    onChange: (Boolean) -> Unit,
+) = SingleChoiceSegmentedButtonRow {
+    val choices = listOf(false to R.string.lists_filter_all, true to R.string.lists_filter_available)
+    choices.forEachIndexed { index, (value, label) ->
+        SegmentedButton(
+            selected = value == availableOnly,
+            onClick = { onChange(value) },
+            shape = SegmentedButtonDefaults.itemShape(index, choices.size),
+        ) { Text(stringResource(label)) }
     }
 }
 
 @Composable
 private fun WatchlistMenu(
     view: WatchlistView,
+    filter: WatchlistFilter,
     vm: WatchlistViewModel,
     onConnect: () -> Unit,
     onRemove: () -> Unit,
@@ -382,7 +411,7 @@ private fun WatchlistMenu(
                     confirmDisconnect = true
                 })
             }
-            if (view.entries.isNotEmpty()) {
+            if (filter.shown.isNotEmpty()) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.lists_remove_a_title)) }, onClick = {
                     open = false
                     onRemove()
@@ -492,10 +521,9 @@ private fun MissingTile(
     }
 }
 
-/** Remove a Title, as rows (the lists' REMOVE layout). */
+/** Remove a Title, as rows (the lists' REMOVE layout): the titles the page shows. */
 @Composable
 private fun RemoveTitles(
-    view: WatchlistView,
     state: WatchlistUiState,
     isCompact: Boolean,
     vm: WatchlistViewModel,
@@ -519,7 +547,7 @@ private fun RemoveTitles(
                 Button(onClick = onDone) { Text(stringResource(R.string.common_done)) }
             }
         }
-        items(view.entries, key = { it.id }) { entry ->
+        items(state.filter.shown, key = { it.id }) { entry ->
             val item = entry.itemId?.let { state.items[SharedLists.normalizeId(it)] }
             Row(
                 Modifier

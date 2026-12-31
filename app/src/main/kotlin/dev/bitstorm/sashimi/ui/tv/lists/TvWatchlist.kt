@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.MoreVert
@@ -122,6 +123,7 @@ fun TvWatchlistScreen(
                 },
                 onPlay = { item -> vm.play(item) { onPlay(it, false) } },
                 onAdd = onAdd,
+                onAvailableOnly = vm::setAvailableOnly,
                 onShuffle = { vm.shuffleTarget()?.let(onOpenDetail) },
                 onRemove = vm::remove,
                 onRetry = vm::load,
@@ -131,6 +133,8 @@ fun TvWatchlistScreen(
             ),
     )
 }
+
+private const val AVAILABLE_KEY = "AVAILABLE"
 
 /** A held arrow passes a poster well within this; somebody who stops to look waits no longer than it. */
 internal const val STAYED_MILLIS = 250L
@@ -157,6 +161,7 @@ internal class TvWatchlistActions(
     val onOpen: (WatchlistEntry) -> Unit = {},
     val onPlay: (BaseItemDto) -> Unit = {},
     val onAdd: () -> Unit = {},
+    val onAvailableOnly: (Boolean) -> Unit = {},
     val onShuffle: () -> Unit = {},
     val onRemove: (WatchlistEntry) -> Unit = {},
     val onRetry: () -> Unit = {},
@@ -195,15 +200,16 @@ internal fun TvWatchlist(
     }
     // Saved: the code is still good if Android recreates the app behind it.
     var isConnecting by rememberSaveable { mutableStateOf(false) }
+    val availableFocus = remember { FocusRequester() }
     var asksToDisconnect by remember { mutableStateOf(false) }
 
     fun item(entry: WatchlistEntry): BaseItemDto? = entry.itemId?.let { id -> state.items[SharedLists.normalizeId(id)] }
 
-    val selected = view.entries.firstOrNull { it.id == spotlit.key }
+    val filter = state.filter
+    val selected = filter.shown.firstOrNull { it.id == spotlit.key }
     val selectedItem = selected?.let { entry -> spotlit.items[entry.itemId] ?: item(entry) }
     val images = LocalImageUrls.current
     val imageWidth = rememberImageWidth(LocalConfiguration.current.screenWidthDp.dp)
-    val count = view.entries.size
     // Resolved here: the menu's rows are built by a plain function, at the press.
     val resources = LocalContext.current.resources
 
@@ -232,20 +238,28 @@ internal fun TvWatchlist(
             },
         )
     TvSpotlight(
-        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(count)),
+        overline = stringResource(R.string.lists_two_facts, stringResource(R.string.lists_watchlist), titleCount(filter)),
         note =
             when {
                 view.plex == null -> stringResource(R.string.lists_private_explained)
                 view.plex?.needsReconnect == true -> stringResource(R.string.lists_plex_stopped)
                 else -> stringResource(R.string.lists_private_synced)
             },
-        entries = view.entries,
+        entries = filter.shown,
+        choice = state.availableOnly,
         key = { it.id },
         title = { it.title },
         selectedKey = spotlit.key,
         spotlight =
             selected?.let { watchlistSpotlight(it, selectedItem, spotlit.missing[it.id], tag(it), images, imageWidth) },
-        emptyText = stringResource(if (canAdd) R.string.lists_nothing_here_add else R.string.lists_nothing_here),
+        emptyText =
+            stringResource(
+                when {
+                    filter.hidesAll -> R.string.lists_nothing_available
+                    canAdd -> R.string.lists_nothing_here_add
+                    else -> R.string.lists_nothing_here
+                },
+            ),
         buttons =
             listOfNotNull(
                 selectedItem?.let {
@@ -262,9 +276,16 @@ internal fun TvWatchlist(
                         Icons.Outlined.Info,
                     ) { actions.onOpen(it) }
                 },
+                TvDetailButton(
+                    AVAILABLE_KEY,
+                    stringResource(if (state.availableOnly) R.string.lists_show_all else R.string.lists_available_only),
+                    Icons.Filled.FilterList,
+                    isOn = state.availableOnly,
+                    whenEmpty = availableFocus,
+                ) { actions.onAvailableOnly(!state.availableOnly) }.takeIf { filter.isOffered },
                 TvDetailButton("ADD", stringResource(R.string.common_add), Icons.Filled.Add, onClick = actions.onAdd).takeIf { canAdd },
                 TvDetailButton("SHUFFLE", stringResource(R.string.common_shuffle), Icons.Filled.Shuffle, onClick = actions.onShuffle)
-                    .takeIf { view.entries.any { it.itemId != null } },
+                    .takeIf { filter.shown.any { it.itemId != null } },
                 TvDetailButton(MORE_KEY, stringResource(R.string.common_more), Icons.Filled.MoreVert) {},
             ),
         actions =

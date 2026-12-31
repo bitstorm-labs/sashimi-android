@@ -64,6 +64,11 @@
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
     </plurals>
+    <!-- The Watchlist with its filter on: %1$d titles are shown, of %2$d in all, which decides the form. -->
+    <plurals name="lists_title_count_shown">
+        <item quantity="one">%1$d of %2$d title</item>
+        <item quantity="other">%1$d of %2$d titles</item>
+    </plurals>
     <!-- Two facts side by side: who made a list, or its name, then how many titles it has. %1$s and %2$s are whole phrases. -->
     <string name="lists_two_facts">%1$s · %2$s</string>
     <string name="lists_shared_list">Shared list</string>
@@ -144,6 +149,13 @@
     <!-- "＋ Add" is the button named Add; "Add to List" is a button too. -->
     <string name="lists_watchlist_empty_can_add">Nothing here yet. Use ＋ Add, or Add to List on a movie or show.</string>
     <string name="lists_watchlist_private_yours">Your list · Private: only you can see it</string>
+    <!-- The two parts of a picker: every title on the Watchlist, or only those on the server. -->
+    <string name="lists_filter_all">All</string>
+    <string name="lists_filter_available">Available</string>
+    <!-- Buttons on TV that do the same. -->
+    <string name="lists_available_only">Available Only</string>
+    <string name="lists_show_all">Show All</string>
+    <string name="lists_nothing_available">Nothing on your Watchlist is on this server yet.</string>
     <string name="lists_plex_stopped">Plex stopped syncing. Reconnect to pick it up again.</string>
     <string name="lists_plex_synced">✓ Synced with Plex</string>
     <string name="lists_private_synced">Private: only you can see it · Synced with Plex</string>

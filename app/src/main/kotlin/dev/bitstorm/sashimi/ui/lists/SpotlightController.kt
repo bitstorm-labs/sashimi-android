@@ -67,12 +67,16 @@ class SpotlightController(
         scope.launch { details.load(libraryId)?.let { item -> _loaded.update { it + (libraryId to item) } } }
     }
 
-    /** After the list changed: keep the spotlight on its title while it's there, else on what took its place. */
+    /**
+     * After the list changed: keep the spotlight on its title while it's there, else on what took its place,
+     * or on the first with [elseFirst]: another choice of titles, where nothing took its place.
+     */
     fun sync(
         keys: List<String>,
+        elseFirst: Boolean = false,
         libraryIdOf: (String) -> String?,
     ) {
-        val key = ListSpotlight.selected(keys, _selected.value, before = this.keys)
+        val key = ListSpotlight.selected(keys, _selected.value, before = if (elseFirst) emptyList() else this.keys)
         this.keys = keys
         if (key == null) {
             _selected.value = null

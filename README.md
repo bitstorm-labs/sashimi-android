@@ -73,8 +73,8 @@ No screenshots yet.
 - **Lists.** Make lists, share them with the people on your server, and
   subscribe to theirs.
 - **Watchlist.** One private Watchlist per person. It can hold titles the server
-  doesn't have yet, and stay in step with your Plex watchlist. Needs the
-  [Sashimi Lists plugin](#get-more-out-of-sashimi).
+  doesn't have yet, show only the ones it has, and stay in step with your Plex
+  watchlist. Needs the [Sashimi Lists plugin](#get-more-out-of-sashimi).
 - **Requests.** Connect a Seerr or Overseerr server to discover titles, request
   them, ask for missing seasons and follow what is on its way. Admins approve and
   decline from the app.
