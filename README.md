@@ -57,6 +57,17 @@ No screenshots yet.
   button.
 - **Quality and rating badges** on artwork.
 
+### Channels and the guide
+
+- **SashimiTV.** With the [Channels plugin](#get-more-out-of-sashimi), the
+  server runs TV channels made from your own library. Home shows what is on and
+  what comes next. Open a channel and you join the program where it is. Nothing
+  you watch there is marked as watched.
+- **The guide.** What is on every channel now and in the days after, with
+  reminders for what is coming up.
+- **For admins:** Manage Channels and Add to Channel, on phones, tablets and TV.
+  These need version 0.11 or later of the plugin.
+
 ### Lists, Watchlist and Requests
 
 - **Lists.** Make lists, share them with the people on your server, and
@@ -158,13 +169,14 @@ connection:
 ## Get more out of Sashimi
 
 Sashimi works against a plain Jellyfin server. These server add-ons make it
-better. None are required. The first three are made by Bitstorm Labs. The last two
+better. None are required. The first four are made by Bitstorm Labs. The last two
 are separate projects by other people; see [Acknowledgments](#acknowledgments).
 
 | Add-on | What you get in Sashimi for Android | Without it |
 |--------|-------------------------------------|------------|
 | [Sashimi Lists plugin](https://github.com/bitstorm-labs/jellyfin-plugin-sashimi-lists) | Shared lists name who made them. 0.2.0 and later adds the Watchlist, 0.4.0 and later Wrapped. | Shared lists read "Shared list" instead of the creator's name, and there is no Watchlist and no Wrapped. |
 | [Continue Watching plugin](https://github.com/bitstorm-labs/jellyfin-plugin-continue-watching) | The server merges Resume and Next Up into one ranked row (`GET /ContinueWatching`), and Home shows it as Continue Watching. | The app builds the same row itself from Resume, Next Up and your recent plays when the server answers 404. |
+| [Channels plugin](https://github.com/bitstorm-labs/jellyfin-plugin-channels) | TV channels made from your library: the SashimiTV row on Home, the guide and reminders. 0.11 and later adds Manage Channels and Add to Channel for admins. | No SashimiTV row and no guide. |
 | [Theme Songs plugin](https://github.com/bitstorm-labs/jellyfin-theme-songs) (manifest: `https://raw.githubusercontent.com/bitstorm-labs/jellyfin-theme-songs/main/manifest.json`) | Theme music plays on series pages. Toggle: Settings, Play theme songs. | Series pages are silent. |
 | [Intro Skipper](https://github.com/intro-skipper/intro-skipper), by the Intro Skipper team (not Bitstorm Labs) | Skip Intro and Skip Credits buttons in the player. Sashimi reads Jellyfin's native `/MediaSegments`, and falls back to the plugin's own endpoint on older servers. | No skip buttons. |
 | [Trailarr](https://github.com/nandyalu/trailarr) by nandyalu (separate app, not a plugin, not Bitstorm Labs) | Downloads trailers next to your media. Sashimi plays them from the Trailer button and behind detail pages. Toggle: Settings, Play trailers on detail screens. | The Trailer button and hero trailers only appear for titles that have a local trailer. |
