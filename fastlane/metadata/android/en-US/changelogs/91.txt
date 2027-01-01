@@ -1,0 +1,2 @@
+• Your Watchlist can show only what is on your server: choose Available, or All to see everything.
+• The device remembers what you chose.
